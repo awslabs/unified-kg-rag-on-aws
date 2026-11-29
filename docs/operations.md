@@ -523,7 +523,7 @@ covered by it, and CloudFormation can replace the domain with an empty one.
 So keep such a domain on 2.13 while the stack itself is upgraded: set
 `OPENSEARCH_VERSION = opensearch.EngineVersion.OPENSEARCH_2_13` in
 `iac/stacks/storage_stack.py` for those deploys (steps 6-8 of the
-CHANGELOG's [Upgrading](../CHANGELOG.md#upgrading); `cdk diff
+CHANGELOG's [0.3.0 Upgrading](../CHANGELOG.md#upgrading-1); `cdk diff
 GraphRagStorage` then adds the `UpdatePolicy` and leaves `EngineVersion`
 alone). Once they are done, put back `OPENSEARCH_2_19` and upgrade with the
 steps below, before rebuilding the indices.
