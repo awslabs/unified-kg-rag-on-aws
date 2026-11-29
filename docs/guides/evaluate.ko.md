@@ -31,6 +31,14 @@ a,b`), LLM이 필요 없는 세 개가 기본으로 켜져 있고 데이터셋 �
 | `ragas` | 심사 | `answer` | `answer_correctness`, `answer_relevancy`, `context_precision`, `context_recall`, `faithfulness` |
 | `assertion` | 심사 | `assertions` | `assertion_recall`, `assertion_contradiction_rate`, `negative_assertion_violation_rate`(선택 사항) |
 
+`answer_contains`는 문맥을 인용하는 뒷받침 부분이 아니라 답변의 첫 줄을 읽습니다. 첫 줄은
+글자나 숫자가 있고 Markdown 제목이 아닌 첫 줄이며(`---` 구분선과 코드 펜스는 건너뜀), 그
+줄이 도입 줄이면 다음 줄과 이어서 읽습니다. 도입 줄은 전체가 강조 표시인 줄(`**Answer**`,
+굵은 제목)이나 콜론으로 끝나는 줄(`Answer:`, `Based on the data:`)입니다. 인용 표시는
+줄바꿈을 남긴 채 먼저 지우므로 `[2]`로 시작하는 뒷받침 줄은 읽지 않습니다. 답변 형식과
+관계없이 같은 규칙을 쓰며, `comprehensive` 답변의 첫 줄은 첫 문단입니다
+([Evaluation output: answer_match](../reference/evaluation-output.md#answer_match), 영문).
+
 `assertion`도 선택 사항입니다(`enabled_evaluators`에 추가). 답변마다 항목의 단언문(assertion)을
 확인하며, 답변당 심사 호출을 `evaluation.assertion_trials`번(기본값 3) 하고 extra는 필요 없습니다.
 자세한 내용은 [단언문, 길이 통제, 클로즈드북 기준선](#단언문-길이-통제-클로즈드북-기준선)에 있습니다.
@@ -47,7 +55,9 @@ a,b`), LLM이 필요 없는 세 개가 기본으로 켜져 있고 데이터셋 �
 평가기마다의 채점 방식(`ragas` 컨텍스트 상한, `graph_aware`의 답변·검색 커버리지,
 `retrieval`의 귀속과 파일 이름 매칭, `answer_match`의 구문 매칭, 채점하는 답 구간과
 정규화)은 [Evaluation output: Evaluator details](../reference/evaluation-output.md#evaluator-details)(영문)에
-있습니다.
+있습니다. `retrieval`의 인용 지표(`citation_precision`, `citation_recall`)는 인용을 파일로
+판정합니다. 참조 파일을 가리키는 인용은 인용한 단락이 그 인용이 붙은 주장을 뒷받침하는지와
+상관없이 셉니다. 따라서 이 지표는 뒷받침(support)이 아니라 관련성(relevance)을 잽니다.
 
 ## 평가 데이터 형식
 
@@ -333,6 +343,14 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
   전략의 답변이 인용하는지(`search.citations`를 전략별로 판정한 값, 매니페스트의
   `citations.strategies`)가 다르면 답변 프롬프트도 다르다고 경고합니다. `global`과 `drift`는
   기본값으로 인용하지 않으므로, 맵에서 같게 맞추지 않으면 다른 전략과 비교할 때 경고합니다.
+- 같은 방식으로, 실행마다 답변 프롬프트(`search.answer_prompt_style`을 전략별로 판정한 값,
+  매니페스트의 `answer_prompt_style`)가 다르면 차이에 전략뿐 아니라 프롬프트의 차이도 섞인다고
+  경고합니다. comprehensive 답변은 여러 문단의 마크다운 답변이고 concise 답변은 직접 답하는 한
+  문장입니다. `global`은 기본값이 comprehensive이므로, 맵에서 같게 맞추지 않으면 다른 전략과
+  비교할 때 경고합니다. 이 값을 기록하기 전에 저장한 실행은 알 수 없음으로 보고 경고 하나에
+  모아 알립니다. 점수는 바뀌지 않습니다. 두 경고 모두 라우팅 대상마다 값이 다를 수 있는
+  `auto` 실행은 맵 전체로 비교합니다. 두 `auto` 실행은 맵이 같아야 경고하지 않으며, 경고는
+  각 맵을 `per strategy (global comprehensive, else concise)`처럼 보여 줍니다.
 - 오버레이가 질의 추출(질문마다 한 번씩 호출하는 번역, 엔터티, 키워드)을 바꾸지 않으면 비교군은 기본
   실행의 추출 결과로 검색합니다. 추출 모델, 기본 계층의 추론 강도(effort),
   `search.output_ceilings.query_extraction`, `models.default_max_output_tokens`, LLM

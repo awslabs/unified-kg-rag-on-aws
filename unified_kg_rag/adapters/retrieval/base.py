@@ -692,14 +692,9 @@ def answer_prompt_class(
 ) -> type[BasePrompt]:
     """The answer prompt of ``strategy`` (``search.answer_prompt_style``):
     the concise default, or the comprehensive one."""
-    style = (
-        config.search.answer_prompt_style.get(strategy)
-        if strategy is not None
-        else None
-    )
     return (
         ComprehensiveAnswerPrompt
-        if style == "comprehensive"
+        if config.search.answer_prompt_style_for(strategy) == "comprehensive"
         else AnswerGenerationPrompt
     )
 
@@ -1031,9 +1026,8 @@ class BaseSearchStrategy(ABC):
         )
         key = (answer_keys, schema)
         if (reader := readers.get(key)) is None:
-            providers = getattr(self, "providers", None)
             reader = readers[key] = create_json_output_parser(
-                getattr(providers, "llm_factory", None),  # type: ignore[arg-type]
+                self.providers.llm_factory,
                 self.config.model_id(ModelRole.FIXING),
                 answer_keys=answer_keys,
                 schema=schema,

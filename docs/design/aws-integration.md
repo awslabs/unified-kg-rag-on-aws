@@ -14,8 +14,10 @@ the section numbers: they never change.
 | **DynamoDB** | `adapters/doc_status/dynamodb.py` | The doc-status registry |
 
 The AWS session is the bundle's (`Providers(boto_session=...)`, so a fake or
-moto session can be injected), created from `aws.profile_name` when an AWS
-client first asks for it.
+moto session can be injected), created from `aws.profile_name` and
+`aws.region_name` (`unified_kg_rag/adapters/aws/session.py`, the one place a session is
+built) when an AWS client first asks for it. A Bedrock client names
+`aws.bedrock.region_name` itself.
 
 ### 8.1 Retrieval Error Visibility
 
@@ -90,12 +92,16 @@ exposes a best-effort `close()` / `aclose()` that never raises:
 - `OpenSearchClient` and `NeptuneClient` close their pools (OpenSearch also
   when the event loop changes). A sync `close()` closes the async client's
   aiohttp connectors synchronously on the thread of the loop that owns them:
-  at once when that is the caller's thread or the loop is gone, else as a
-  callback that loop runs next. It schedules no awaited close, which the
-  loop's end could cancel before it ran: `GraphRAGChain.close()` called from
-  a coroutine blocks that loop's thread while the closes run, and
-  `asyncio.run` then cancelled the close and left every keep-alive socket
-  open. `aclose()` awaits the close on the caller's loop.
+  at once when that is the caller's thread, else as a callback that loop
+  runs next. It schedules no awaited close, which the loop's end could
+  cancel before it ran: `GraphRAGChain.close()` called from a coroutine
+  blocks that loop's thread while the closes run, and `asyncio.run` then
+  cancelled the close and left every keep-alive socket open. When that loop
+  is closed (an earlier `asyncio.run`: the chain's eviction of a closed
+  loop's retrievers, or a close after it), aiohttp's close returns without
+  closing a connection, so the client closes each pooled connection's
+  socket itself, as the loop would have. `aclose()` awaits the close on the
+  caller's loop, or closes a client of a closed loop the same way.
   A closed Neptune retriever opens no connection or worker pool again: a
   traversal still running at the close, or started after it, fails with
   `StoreConnectionError`.

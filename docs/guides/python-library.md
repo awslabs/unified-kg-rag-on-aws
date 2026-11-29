@@ -177,6 +177,16 @@ the stores only. `run-describe` prints them
   `PipelineInterrupted` (a `KeyboardInterrupt`); all but the last are
   `GraphRAGException`s. `DataIngestionPipeline(...)` raises `SeedGraphError`
   (a `ConfigurationError`) for a seed graph it cannot import.
+- `export_graph` is the one function that raises `ConfigurationError`, not
+  `InvalidArgumentError`, for a bad argument: an unknown `format` or a
+  `max_items` below 1 (class `configuration`, which a CLI exits 2 on as it
+  does `invalid_argument`); an existing `path` without `overwrite=True` is an
+  `InvalidArgumentError`, as elsewhere. The two classes are siblings, so
+  `except InvalidArgumentError` does not catch it. The next minor release
+  is planned to raise `InvalidArgumentError` for these too, a *Breaking*
+  change then: a caller that catches
+  `(ConfigurationError, InvalidArgumentError)` around `export_graph` works
+  with both.
 - `DataIngestionPipeline.run` raises `ConfigurationError`,
   `StoreConnectionError`, `NamespaceLeaseError` and
   `ConfirmationDeclinedError` as they are, and wraps any other crash outside
@@ -240,11 +250,12 @@ call replaces only the handlers it added. What the logs contain:
 
 ## Extensions and injected backends
 
-Extensions import from the package root too: the ports (`LLMFactoryPort`,
+Plugins import from the package root too: the ports (`LLMFactoryPort`,
 `GraphIndexer`, `DocStatusPort`, ...), `Providers`, `register_provider`,
-`BaseSearchStrategy` with `register_strategy`, `ParserFactory` and
-`register_renderer` (a new strategy also needs a `SearchStrategy` member,
-so it is an in-tree change). Both constructors take injected backends, either as a
+`ParserFactory` and `register_renderer`. A new search strategy needs a
+`SearchStrategy` member, so it is an in-tree change, and in-tree code imports
+from the package's own modules, not the root
+([Extension Guide](./extend.md#15-extension-guide)). Both constructors take injected backends, either as a
 `providers=Providers(config, ...)` bundle or as individual arguments, not
 both: `doc_status=`, `vector_indexer=` and `graph_indexer=` on the pipeline,
 `model_factory=` and `retriever_builders=` on the chain (which also takes

@@ -11,8 +11,12 @@ template is formatted. Pure functions, no backend imports.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable
 from functools import lru_cache
+from typing import NamedTuple
+
+from unified_kg_rag.shared.utils.scripts import OTHER_DEFAULT_IGNORABLE_CODES
 
 # A tag pair whose content holds a template placeholder and no other tag:
 # ``<context>\n{context}\n</context>``.
@@ -37,14 +41,162 @@ def neutralise_delimiters(value: str, tags: Iterable[str]) -> str:
     and so on (case-insensitive, whitespace-tolerant), so the value can no
     longer end its block or open a new one; other text, including other tags,
     is kept as is.
+
+    A form that only looks like one is escaped too: characters shown as
+    nothing or on the one before them (:func:`_hidden`: a zero-width space,
+    a tag character, a Hangul filler, a control character, a variation
+    selector, an accent) inside it, a blank (a braille blank) where it may
+    have white space, a ``<`` or ``/`` written as a lookalike (fullwidth ``＜``,
+    small ``﹤``, ``‹``, fullwidth ``／``), and a name that differs from a
+    tag's only in non-ASCII letters or marks (``ｃontext`` with a fullwidth
+    letter, ``cоntext`` with a Cyrillic ``о``, ``İnput_text`` with a dotted
+    capital I): the tag names are ASCII, so such a word can only imitate
+    one. Its ``<`` (or lookalike) becomes ``&lt;``.
     """
-    names = frozenset(tags)
-    if not names or "<" not in value:
+    names = frozenset(name.casefold() for name in tags)
+    if not names:
         return value
-    return _delimiter_pattern(names).sub(r"&lt;\1\2", value)
+    marks = _marks()
+    pieces: list[str] = []
+    kept = 0  # value[:kept] is in pieces
+    resume = 0  # where the next form may start (after the last one's word)
+    for opener in marks.opener.finditer(value):
+        if opener.start() < resume:
+            continue
+        # The gap, an optional slash and its gap, then the word: as a
+        # possessive "<gap>(?:/<gap>)?<word>+".
+        start = _run_end(marks.gap, value, opener.end())
+        if start < len(value) and value[start] in marks.slashes:
+            start = _run_end(marks.gap, value, start + 1)
+        end = _run_end(marks.word, value, start)
+        if end == start:
+            continue
+        resume = end
+        if _imitates(value[start:end], names):
+            pieces += (value[kept : opener.start()], "&lt;")
+            kept = opener.end()
+    if not pieces:
+        return value
+    pieces.append(value[kept:])
+    return "".join(pieces)
 
 
-@lru_cache(maxsize=64)
-def _delimiter_pattern(names: frozenset[str]) -> re.Pattern[str]:
-    alternatives = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
-    return re.compile(r"<(\s*/?\s*)(" + alternatives + r")(?![\w\-])", re.IGNORECASE)
+class _Marks(NamedTuple):
+    opener: re.Pattern[str]  # a "<" or a lookalike
+    slashes: frozenset[str]  # a "/" and its lookalikes
+    # A run of the gap's characters (white space, hidden ones) and of a
+    # tag-like word's (word characters, "-", hidden ones), the hidden ones
+    # of the Basic Multilingual Plane alone (see _run_end).
+    gap: re.Pattern[str]
+    word: re.Pattern[str]
+
+
+# The confusables of "<" and "/" in Unicode's UTS #39 data that NFKC leaves
+# alone (MODIFIER LETTER LEFT ARROWHEAD, CANADIAN SYLLABICS PA, RUNIC LETTER
+# KAUNA, the single and heavy left-pointing angle quotation marks; FRACTION
+# SLASH, DIVISION SLASH, BIG SOLIDUS). Those NFKC folds to "<" or "/" (the
+# fullwidth and small forms) are found in the character data.
+_LESS_THAN_CONFUSABLES = "\u02c2\u1438\u16b2\u2039\u276e"
+_SLASH_CONFUSABLES = "\u2044\u2215\u29f8"
+
+# The characters a form may hide in, in any plane (the tag characters
+# U+E0020-E007F and some format controls lie beyond the Basic Multilingual
+# Plane), are those shown as nothing (_ignorable) and the combining marks
+# (Mn, Me: accents, variation selectors), which show on the character
+# before them, a "<" too.
+_MARK_CATEGORIES = frozenset({"Mn", "Me"})
+
+# The control characters (Cc) a text shows are its white space (tab, the line
+# ends, VT, FF, which pdftotext writes between pages, FS-US and NEL): a gap, as
+# a space is. The others (NUL, ESC, DEL, the other C1 controls) show as nothing.
+
+# Shown as a space, though not white space to Unicode: BRAILLE PATTERN BLANK,
+# a gap of a form as a space is ("< /context>"), not in a name ("con text"
+# is no tag).
+_BLANKS = "\u2800"
+
+
+def _ignorable(char: str) -> bool:
+    """Whether ``char`` is shown as nothing: a format character (every Cf,
+    a superset of those Default_Ignorable_Code_Point names), another
+    Default_Ignorable_Code_Point (UAX #44: Cf, the variation selectors,
+    which are marks, and ``OTHER_DEFAULT_IGNORABLE_CODES``; UTS #39
+    restricts every one in identifiers), or a control character that is no
+    white space (tab, the line ends, VT, FF, FS-US and NEL are shown as a
+    gap, as a space is)."""
+    category = unicodedata.category(char)
+    if category == "Cf":
+        return True
+    if category == "Cc":
+        return not char.isspace()
+    return ord(char) in OTHER_DEFAULT_IGNORABLE_CODES
+
+
+def _hidden(char: str) -> bool:
+    return unicodedata.category(char) in _MARK_CATEGORIES or _ignorable(char)
+
+
+def _run_end(run: re.Pattern[str], value: str, at: int) -> int:
+    """Where the run of ``run``'s characters at ``at`` ends, a hidden
+    character beyond the Basic Multilingual Plane (a tag character) taken
+    in too: ``run`` names the plane's own, read once, and those beyond it
+    are read here as they come (rare, and reading every plane's character
+    data would take a second)."""
+    while True:
+        at = run.match(value, at).end()  # type: ignore[union-attr]  # matches ""
+        if at < len(value) and ord(value[at]) > 0xFFFF and _hidden(value[at]):
+            at += 1
+            continue
+        return at
+
+
+@lru_cache(maxsize=1)
+def _marks() -> _Marks:
+    """The characters shown as a "<" or a "/", and the runs of a gap and a
+    word, read once from the Basic Multilingual Plane's character data (no
+    compatibility mapping beyond it folds to "<" or "/")."""
+    less_thans, slashes, hidden = ["<"], ["/"], []
+    for code in range(0x10000):
+        char = chr(code)
+        if _hidden(char):
+            hidden.append(char)
+        # A compatibility mapping to the character alone ("<wide> 003C"):
+        # what NFKC folds to it.
+        elif (mapping := unicodedata.decomposition(char)).endswith(" 003C"):
+            less_thans.append(char)
+        elif mapping.endswith(" 002F"):
+            slashes.append(char)
+    less_than = f"[{re.escape(''.join(less_thans) + _LESS_THAN_CONFUSABLES)}]"
+    shown_as_nothing = re.escape("".join(hidden))
+    return _Marks(
+        re.compile(less_than),
+        frozenset([*slashes, *_SLASH_CONFUSABLES]),
+        re.compile(f"[\\s{re.escape(_BLANKS)}{shown_as_nothing}]*+"),
+        re.compile(f"[\\w\\-{shown_as_nothing}]*+"),
+    )
+
+
+def _imitates(word: str, names: frozenset[str]) -> bool:
+    """Whether ``word``, its characters shown as nothing dropped, NFKC-folded
+    and casefolded, and its combining marks then dropped (those it has, and
+    those casefolding adds: ``İ`` folds to ``i`` and a combining dot), is
+    one of the tag ``names`` (casefolded ASCII), or differs from one only
+    in non-ASCII letters where it keeps at least one of its ASCII
+    characters (a word of another script alone imitates no tag)."""
+    if word.isascii() and word.isprintable():  # nothing to fold or drop
+        return word.casefold() in names
+    visible = "".join(c for c in word if not _ignorable(c))
+    folded = "".join(
+        c for c in unicodedata.normalize("NFKC", visible).casefold() if not _hidden(c)
+    )
+    if folded in names:
+        return True
+    return any(
+        len(folded) == len(name)
+        and any(a == b for a, b in zip(folded, name, strict=True))
+        and all(
+            a == b or (not a.isascii() and a.isalpha())
+            for a, b in zip(folded, name, strict=True)
+        )
+        for name in names
+    )

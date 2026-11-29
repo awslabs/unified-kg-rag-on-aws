@@ -48,7 +48,10 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     index_language,
     unbuilt_record_prefixes,
 )
-from unified_kg_rag.domain.ingestion.community_hierarchy import attach_report_lineage
+from unified_kg_rag.domain.ingestion.community_hierarchy import (
+    attach_report_lineage,
+    community_report_id,
+)
 from unified_kg_rag.domain.ingestion.contributions import (
     RECORD_KEYS_ATTRIBUTE,
     RECORD_KINDS,
@@ -167,7 +170,16 @@ class TextUnitRemoval:
         )
         if summaries.total_items or summaries.failed_items:
             results[f"vector_summary_nodes_{suffix}"] = summaries
-        if outdated:
+        # The communities kept with no outdated report (a seed-only one, one
+        # whose report failed or was emptied): their graph vertices are
+        # written again from their current members by the same refresh.
+        flagged = set(outdated)
+        stale = sorted(
+            i
+            for i, units in citing.communities.items()
+            if not gone(units) and community_report_id(i) not in flagged
+        )
+        if outdated or stale:
             # Noted, then flagged, before the text they were written from is
             # stripped from the rest: a run that dies after this leaves them
             # flagged, and listed for its successor's refresh. A note that
@@ -175,26 +187,35 @@ class TextUnitRemoval:
             # it is retried).
             key = f"vector_outdated_reports_{suffix}"
             try:
-                m.note_outdated_reports(suffix, outdated, shared_entities)
+                m.note_outdated_reports(suffix, outdated, shared_entities, stale)
             except NamespaceLeaseError:
                 raise
             except Exception as e:  # noqa: BLE001 - reported as failed items
+                noted = len(outdated) + len(stale)
                 log_error(
                     logger,
                     logging.ERROR,
-                    "Noting %d outdated community reports of '%s' failed: %s",
+                    "Noting %d outdated community reports and %d communities "
+                    "of '%s' failed: %s",
                     len(outdated),
+                    len(stale),
                     suffix,
                     error=e,
                 )
-                results[key] = IndexingStats(total_items=len(outdated))
-                results[key].add_error(e, count=len(outdated))
+                results[key] = IndexingStats(total_items=noted)
+                results[key].add_error(e, count=noted)
             else:
-                narrowed = self._narrow_reports(suffix, outdated, set(text_unit_ids))
-                if narrowed is not None:
-                    results[f"vector_narrowed_reports_{suffix}"] = narrowed
-                results[key] = m.vector_indexer.mark_reports_outdated(outdated, suffix)
-                m.outdated_reports.setdefault(suffix, set()).update(outdated)
+                m.stale_communities.setdefault(suffix, set()).update(stale)
+                if outdated:
+                    narrowed = self._narrow_reports(
+                        suffix, outdated, set(text_unit_ids)
+                    )
+                    if narrowed is not None:
+                        results[f"vector_narrowed_reports_{suffix}"] = narrowed
+                    results[key] = m.vector_indexer.mark_reports_outdated(
+                        outdated, suffix
+                    )
+                    m.outdated_reports.setdefault(suffix, set()).update(outdated)
         m.deleted_reports.setdefault(suffix, set()).update(
             i for i, units in citing.reports.items() if gone(units)
         )
@@ -241,9 +262,11 @@ class TextUnitRemoval:
         matches a report the refresh may not write again. Their text is
         kept (flagged outdated next, it is written again from what remains
         or stays flagged); an unchanged text keeps its vectors. ``None``
-        when the store cannot read reports by id, or the attributes of
-        their text units (``stored_unit_attributes``): the reports keep
-        their stored lineage rather than lose every document and filter."""
+        when the store cannot read reports by id. A store that cannot read
+        their text units' attributes (``stored_unit_attributes``) narrows
+        their text units only, which needs none: the reports keep their
+        stored documents and filters (the removed ones' included) rather
+        than lose every one."""
         vector = self._m.vector_indexer
         stored = vector.read_community_reports(report_ids, suffix)
         if not stored:
@@ -258,7 +281,9 @@ class TextUnitRemoval:
             suffix,
         )
         if attributes is None:
-            return None
+            for report in stored:
+                report.text_unit_ids = remaining[report.community_id]
+            return vector.upsert_community_reports(stored)
         attach_report_lineage(
             stored,
             remaining,
@@ -375,10 +400,13 @@ class TextUnitRemoval:
         # A backend that cannot tell keeps every community still citing
         # other text units.
         live = set(other_units if stored is None else stored)
+        # The keys live only in the units' attributes: a store that cannot
+        # read them (stored_unit_attributes) collects none of the removed
+        # units' records (garbage, which costs space only).
         m._removed_record_keys.setdefault(suffix, set()).update(
             key
-            for attributes in vector.read_text_unit_attributes(
-                text_unit_ids, suffix=suffix
+            for attributes in (
+                stored_unit_attributes(vector, text_unit_ids, suffix) or {}
             ).values()
             for key in attribute_record_keys(attributes).values()
         )
@@ -1224,7 +1252,9 @@ class TextUnitRemoval:
                 if naming_attributes is None:
                     # Nor which records the units name (its
                     # read_text_unit_attributes left at the default, warned
-                    # of): every record is kept, the note with them.
+                    # of): every record is kept, the note with them. A
+                    # tripwire: such a store notes no key itself (above), so
+                    # only a note an earlier store class wrote gets here.
                     continue
                 still_named = {
                     key

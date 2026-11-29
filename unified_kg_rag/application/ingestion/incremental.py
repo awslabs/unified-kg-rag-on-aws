@@ -827,12 +827,16 @@ class IncrementalIndexer:
                 if ids
             }
         for suffix, ids in sorted(left.items()):
+            # The refresh named the remedy of those only a reset writes.
+            retried = ids - self.indexing_manager.reset_only_reports.get(suffix, set())
+            if not retried:
+                continue
             logger.warning(
                 "%d community reports in '%s' cite removed text and stay "
                 "flagged outdated: the next run writes them again (rebuild "
                 "reason outdated_reports; indexing.reset: true rebuilds every "
                 "report)",
-                len(ids),
+                len(retried),
                 suffix,
             )
         self.community_drift = self._measure_drift(
@@ -884,7 +888,7 @@ class IncrementalIndexer:
         suffix. A note that cannot be read is kept for a later run."""
         m = self.indexing_manager
         candidates: dict[str, set[str]] = {}
-        for suffix in sorted({*m.outdated_reports, self.suffix}):
+        for suffix in sorted({*m.outdated_reports, *m.stale_communities, self.suffix}):
             try:
                 candidates[suffix] = m.merge_outdated_note(suffix)
             except NamespaceLeaseError:
@@ -913,13 +917,17 @@ class IncrementalIndexer:
         candidates. Those written again or deleted leave the run's outdated
         reports and are taken out of the record's
         (``IndexingManager.refreshed_reports``); the others stay, for the
-        next run, and are returned by suffix."""
+        next run, and are returned by suffix, those only a reset writes
+        noted (``IndexingManager.reset_only_reports``). The communities the
+        removals left citing removed text with no outdated report
+        (``IndexingManager.stale_communities``) have their graph vertices
+        written again with them."""
         left: dict[str, set[str]] = {}
         m = self.indexing_manager
         delta_reports: dict[str, set[str]] = defaultdict(set)
         for report in written:
             delta_reports[BaseIndexer.get_suffix(report)].add(report.id)
-        for suffix in sorted({*m.outdated_reports, self.suffix}):
+        for suffix in sorted({*m.outdated_reports, *m.stale_communities, self.suffix}):
             try:
                 stored = m.vector_indexer.read_build_record(suffix) or {}
             except NamespaceLeaseError:
@@ -939,16 +947,20 @@ class IncrementalIndexer:
                 m.outdated_reports.get(suffix, set())
                 | set(listed if isinstance(listed, list) else ())
             ) - (m.deleted_reports.get(suffix, set()) | delta_reports[suffix])
-            if not ids:
+            m.reset_only_reports[suffix] = set()
+            stale = m.stale_communities.get(suffix, set())
+            if not ids and not stale:
                 continue
             done = refresh(
                 suffix,
                 ids,
                 m.stripped_entities.get(suffix, set()) | candidates.get(suffix, set()),
+                stale,
             )
             settled = done.written | done.deleted
             m.outdated_reports[suffix] = m.outdated_reports.get(suffix, set()) - settled
             m.refreshed_reports.setdefault(suffix, set()).update(settled)
+            m.reset_only_reports[suffix] = done.reset_only
             if ids - settled:
                 left[suffix] = ids - settled
         return left

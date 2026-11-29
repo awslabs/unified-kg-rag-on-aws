@@ -51,7 +51,7 @@ Ctrl-C.
 | Tool | What it does | Model calls |
 |---|---|---|
 | `kg_search` | Retrieval only: the ranked supporting content for a query (any language), at most `top_k` records, each kind keeping its share of the strategy's results (kinds the reranker scored together, as `tree`'s summaries and passages, compete by score), with `strategy`, `search_type`, `top_k` and `filters` as in `run-rag --mode search` | The strategy's query processing, the query embedding, the rerank |
-| `kg_answer` | The full RAG answer first, with the abstention fields (`abstained`, `abstention_reason`), then the records it rests on and `usage`. `records`: `cited` (the default: the sources and model-written sections the answer cites; when it cites none, as a `global` or `drift` answer, the first `mcp.uncited_records`, `records_kept: top`), `all` (every source the answer model saw, after the model-written sections it may cite: global search's key points, DRIFT's intermediate answers) or `none`; `records_kept` says which applied. `degraded` lists the steps the answer was given without (a partial answer: each `step`, `reason` and `error_type`), `citations_unresolved` the lineage reads that failed For a follow-up question, pass the conversation so far as `history` (below) | The above, the follow-up rewrite with a `history`, and the answer |
+| `kg_answer` | The full RAG answer first, with the abstention fields (`abstained`, `abstention_reason`), then the records it rests on, `usage` and `cost_usd`. `records`: `cited` (the default: the sources and model-written sections the answer cites; when it cites none, as a `global` or `drift` answer, the first `mcp.uncited_records`, `records_kept: top`), `all` (every source the answer model saw, after the model-written sections it may cite: global search's key points, DRIFT's intermediate answers) or `none`; `records_kept` says which applied. `degraded` lists the steps the answer was given without (a partial answer: each `step`, `reason` and `error_type`), `citations_unresolved` the lineage reads that failed. For a follow-up question, pass the conversation so far as `history` (below) | The above, the follow-up rewrite with a `history`, and the answer |
 | `kg_get_entity` | Entities by `id`, `iri` or `name` (exact first, as the strategies link a name: case, Arabic alef forms or `ё`/`е` aside; without one, the closest names, `match: search`) | None |
 | `kg_neighbors` | The entities within `max_hops` of one entity and the relationships among them | None |
 | `kg_get_chunks` | The chunks (text units) of up to `mcp.max_top_k` `ids`, as other records list them (`chunk_id`, `text_unit_ids`): each one's text, document and lineage, in the order asked ([below](#reading-the-chunks-a-record-cites)) | None |
@@ -254,8 +254,40 @@ To serve agents from AWS:
   reaches the stores (local mode, or a host in the VPC), with stdio for an
   agent on the same machine.
 
-Neither AgentCore nor an ECS service running the server is verified on AWS
-yet.
+**Stopping the task.** ECS sends one `SIGTERM` and kills the container at
+its `stopTimeout` (30 s by default; Fargate allows at most 120 s, and on
+the EC2 launch type an unset `stopTimeout` takes the container agent's
+`ECS_CONTAINER_STOP_TIMEOUT`). On the signal the server takes no new call
+and lets the calls in flight run for 60 s, then cuts them: a cut call's query ends `ERROR`, recorded `stopped`
+([Spans of a stopped query](../reference/telemetry.md#spans-of-a-stopped-query)),
+and its client gets `503` with a JSON-RPC error (code `-32000`) saying the
+server is shutting down, a call to make again.
+Set the container's `stopTimeout` to 120 s (Fargate's maximum), which
+leaves the rest for the spans to flush; at the default 30 s a call still
+running is killed with no span and no audit record. A call may run for
+`search.query_timeout_seconds` (180 s by default), longer than the 60 s: keep it under 60 s where calls
+must finish across a deploy.
+
+**Behind an Application Load Balancer** the 60 s grace and the `503` see no
+call. A StopTask or a deployment of an ECS service first deregisters the
+task from its target group and waits for the target group's deregistration
+delay (`deregistration_delay.timeout_seconds`, 300 s by default) before ECS
+sends `SIGTERM`. In that time the ALB sends the task no new call, and at its
+end the ALB closes the calls still open: their clients get the ALB's `502`,
+and the server records each as a client that left (`cancelled`, audit
+outcome `stopped`, no error span), not as a cut. `SIGTERM` then finds
+nothing in flight. So the order is: deregistration (no new calls), the
+delay (calls in flight finish or the ALB closes them), `SIGTERM`, the
+server's exit within `stopTimeout`. Set the deregistration delay at or
+above `search.query_timeout_seconds` for calls to finish across a deploy.
+The grace and the `503` decide for a server reached directly, or through a
+Network Load Balancer, which by default keeps a connection open past the
+delay (unless `deregistration_delay.connection_termination.enabled`).
+
+An ECS service running the server behind an internal ALB that
+authenticates with Amazon Cognito has run on AWS (the identity header, a
+stop with a call in flight, the spans and the metrics); AgentCore Runtime
+has not.
 
 A host application can mount the server itself. `build_mcp_app` returns
 the stateless ASGI application; `allowed_hosts` (the `Host` values the
@@ -279,7 +311,12 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   `kg_answer` what `run-rag` costs, and the graph tools no model call. An
   agent may call tools many times per task: restrict `mcp.tools` and
   `mcp.strategies` to bound it. `kg_search` and `kg_answer` return `usage`
-  (model calls and tokens, by role and model).
+  (model calls and tokens, by role and model) and `cost_usd`, its USD by the
+  server's `models.prices` as `run-rag` states it: `null` when a language
+  model or reranker it called has no price there, while an embedding model
+  without `embedding_per_million_tokens` is left out of the cost, which
+  stays a number. Both are named in `unpriced_models`
+  ([audit record](../reference/telemetry.md#audit-record)).
 - **Telemetry.** With [observability](./observability.md) on, each call is
   a `kg_rag.mcp.tool` span; its arguments are recorded only with
   `observability.capture_content`, after `redact_patterns`. Logs carry a

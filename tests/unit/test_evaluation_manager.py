@@ -915,6 +915,26 @@ class TestWarmUp:
             "drift",
         }
 
+    def test_the_manifest_records_each_strategys_answer_prompt_style(
+        self, config: Config
+    ) -> None:
+        # A comparison warns when runs answered with different prompts: the
+        # style each strategy resolved to, auto being no strategy of its own.
+        config.search.answer_prompt_style = {SearchStrategy.DRIFT: "comprehensive"}
+        manifest = EvaluationManager(config, rag_chain=object()).build_run_manifest()
+        styles = manifest["answer_prompt_style"]
+        assert "auto" not in styles
+        assert set(styles) == {s.value for s in SearchStrategy} - {"auto"}
+        assert {k for k, v in styles.items() if v == "comprehensive"} == {
+            "global",
+            "drift",
+        }
+        assert set(styles.values()) == {"concise", "comprehensive"}
+        default = EvaluationManager(Config(), rag_chain=object()).build_run_manifest()
+        assert {
+            k for k, v in default["answer_prompt_style"].items() if v != "concise"
+        } == {"global"}
+
     def test_the_manifest_records_the_judge_effort_span_model_and_citations(
         self, config: Config
     ) -> None:
@@ -1356,7 +1376,7 @@ class TestComparability:
             "answer_span": "first_line",
             "answer_normalization": "default",
             "token_f1_tokens": "script_aware_v2",
-            "answer_contains_reads": "first_line",
+            "answer_contains_reads": "first_line_v2",
         }
         assert manifest["models"]["answer_span"] is None
         manager.config.evaluation.answer_span = "extracted"
@@ -1384,9 +1404,18 @@ class TestComparability:
             )
 
         stats = manager._calculate_answer_span_statistics(
-            [report("a"), report("b", answer_span_fallback="throttled")]
+            [
+                report("a"),
+                report("b", answer_span_fallback="throttled"),
+                report("c", answer_span_empty=True),
+            ]
         )
-        assert stats == {"answer_span": "first_line", "scored": 2, "fallbacks": 1}
+        assert stats == {
+            "answer_span": "first_line",
+            "scored": 3,
+            "fallbacks": 1,
+            "empty": 1,
+        }
         manager.evaluators = {}
         assert manager._calculate_answer_span_statistics([report("a")]) == {}
 

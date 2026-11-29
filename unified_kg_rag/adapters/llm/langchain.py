@@ -1,6 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
+import bisect
 import concurrent.futures
 import functools
 import inspect
@@ -12,7 +13,7 @@ import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, Final, NamedTuple
+from typing import TYPE_CHECKING, Any, Final, Generic, NamedTuple, TypeVar
 
 from langchain_core.callbacks import BaseCallbackHandler, BaseCallbackManager
 from langchain_core.exceptions import OutputParserException
@@ -21,7 +22,6 @@ from lxml import etree
 from pydantic import BaseModel, ConfigDict, Field
 from structlog.contextvars import bound_contextvars
 from tqdm import tqdm
-from tqdm.asyncio import tqdm as async_tqdm
 
 from unified_kg_rag.adapters.llm.retry import (
     DEFAULT_CALL_TIMEOUT_SECONDS,
@@ -50,7 +50,7 @@ from unified_kg_rag.shared.query_stop import (
 from unified_kg_rag.shared.utils.common import text_digest
 from unified_kg_rag.shared.utils.concurrency import (
     ContextThreadPoolExecutor,
-    cancel_on_exit,
+    gather_or_cancel,
 )
 from unified_kg_rag.shared.utils.model_output import parse_model_object
 
@@ -746,28 +746,34 @@ class BatchProcessor(BaseModel):
         semaphore = asyncio.Semaphore(self.max_concurrency)
         progress = ProgressLogger(task_name, len(inputs))
 
-        async def process_one(idx: int, single_input: dict[str, Any]) -> Any:
-            ids = item_ids(single_input) if item_ids is not None else {}
-            async with semaphore:
-                with bound_contextvars(**ids):
-                    try:
-                        result = await retrying_sequential_func(single_input)
-                    except Exception as error:  # noqa: BLE001 - isolate one item
-                        if errors is not None:
-                            errors[idx] = error
-                        result = self._failed(task_name, error)
-            progress.update()
-            return result
+        with tqdm(
+            total=len(inputs),
+            desc=f"Processing: {task_name}",
+            disable=None if show_progress else True,
+        ) as bar:
 
-        tasks = [
-            asyncio.ensure_future(process_one(idx, single_input))
-            for idx, single_input in enumerate(inputs)
-        ]
-        async with cancel_on_exit(tasks):
-            results: list[Any] = await async_tqdm.gather(
-                *tasks,
-                desc=f"Processing: {task_name}",
-                disable=None if show_progress else True,
+            async def process_one(idx: int, single_input: dict[str, Any]) -> Any:
+                ids = item_ids(single_input) if item_ids is not None else {}
+                async with semaphore:
+                    with bound_contextvars(**ids):
+                        try:
+                            result = await retrying_sequential_func(single_input)
+                        except Exception as error:  # noqa: BLE001 - isolate one item
+                            if errors is not None:
+                                errors[idx] = error
+                            result = self._failed(task_name, error)
+                progress.update()
+                bar.update()
+                return result
+
+            # The item tasks are awaited by a plain gather, not tqdm's (whose
+            # own wrapper tasks, out of reach of the cancel, were left holding
+            # an unretrieved exception when an item ended on a non-Exception):
+            # gather retrieves every item's ending, and the rest are cancelled
+            # and waited for.
+            results: list[Any] = await gather_or_cancel(
+                process_one(idx, single_input)
+                for idx, single_input in enumerate(inputs)
             )
         return self._completed(task_name, results)
 
@@ -788,6 +794,119 @@ _BARE_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+
 # `<` not followed by what can start a tag, end tag, comment or declaration.
 _TEXT_LESS_THAN = re.compile(r"<(?![A-Za-z_/!?])")
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-:]*)([^<>]*)>")
+# A tag as the last-resort fallbacks read one: possessive, and no `<` or `>`
+# inside, so each scan is linear (a lazy `.*?>` backtracked cubically on
+# many unclosed opening tags).
+_FALLBACK_TAG = re.compile(r"<(/?)([a-zA-Z0-9_]++)([^<>]*+)>")
+
+
+class _Element(NamedTuple):
+    """A closed element the fallbacks found: its name, and where its opening
+    tag starts, its content starts and ends, and its end tag ends."""
+
+    tag: str
+    start: int
+    content_start: int
+    content_end: int
+    end: int
+
+
+class _ElementScan:
+    """The tags of one text, read once, for the regex-free fallbacks.
+
+    :meth:`elements` is what ``re.findall(r"<(name)>(.*?)</\\1>")`` finds in
+    a span of the text, in O(log n) per tag it reads. A span is read again
+    for each element the fallbacks descend into, and every tag is read in
+    only one span (the one it is directly inside), so a whole parse stays
+    O(n log n) however deep the elements nest."""
+
+    def __init__(self, text: str, *, attributes: bool = False) -> None:
+        self.text = text
+        self._openings: list[re.Match[str]] = []
+        self._closings: defaultdict[str, list[int]] = defaultdict(list)
+        for match in _FALLBACK_TAG.finditer(text):
+            if match.group(1):
+                if not match.group(3):
+                    self._closings[match.group(2)].append(match.start())
+            elif attributes or not match.group(3):
+                self._openings.append(match)
+        self._opening_starts = [match.start() for match in self._openings]
+
+    def elements(self, start: int = 0, end: int | None = None) -> list[_Element]:
+        """The elements ``<name>...</name>`` in ``text[start:end]``, left to
+        right and not overlapping, each ending at the first ``</name>`` after
+        its opening tag. An opening tag with no end tag after it in the span
+        is skipped (``attributes`` also takes an opening tag with text after
+        its name, ``<entity id="1">``)."""
+        end = len(self.text) if end is None else end
+        found: list[_Element] = []
+        at = bisect.bisect_left(self._opening_starts, start)
+        while at < len(self._openings) and self._opening_starts[at] < end:
+            match = self._openings[at]
+            name = match.group(2)
+            ends = self._closings.get(name, [])
+            close = bisect.bisect_left(ends, match.end())
+            if close == len(ends) or ends[close] + len(name) + 3 > end:
+                at += 1
+                continue
+            element_end = ends[close] + len(name) + 3
+            found.append(
+                _Element(name, match.start(), match.end(), ends[close], element_end)
+            )
+            at = bisect.bisect_left(self._opening_starts, element_end, lo=at + 1)
+        return found
+
+    def strip(self, start: int, end: int) -> tuple[int, int]:
+        """The span ``text[start:end]`` without its surrounding whitespace."""
+        # Index by index, not a slice: the fallbacks strip every element.
+        text = self.text
+        while start < end and text[start].isspace():
+            start += 1
+        while end > start and text[end - 1].isspace():
+            end -= 1
+        return start, end
+
+
+_Frame = TypeVar("_Frame")
+
+
+class _OpenElements(Generic[_Frame]):
+    """The elements open at one point of a tag scan, innermost last, each
+    with a name and a frame of the caller's state.
+
+    The innermost open element of a name is found in O(1) (each name keeps
+    where its open elements sit), and closing elements costs one step per
+    element closed, so one scan over n tags takes O(n) however deep the
+    elements nest. A list searched by name took O(depth) per tag, O(n^2) on
+    a few thousand nested tags."""
+
+    def __init__(self) -> None:
+        self.names: list[str] = []
+        self.frames: list[_Frame] = []
+        self._at: defaultdict[str, list[int]] = defaultdict(list)
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    def push(self, name: str, frame: _Frame) -> None:
+        self._at[name].append(len(self.names))
+        self.names.append(name)
+        self.frames.append(frame)
+
+    def innermost(self, name: str) -> int | None:
+        """Where the innermost open element named ``name`` sits, if any."""
+        at = self._at.get(name)
+        return at[-1] if at else None
+
+    def positions(self, name: str) -> list[int]:
+        """Where the open elements named ``name`` sit, outermost first."""
+        return self._at.get(name, [])
+
+    def close_through(self, index: int) -> None:
+        """Close the element at ``index`` and every element inside it."""
+        while len(self.names) > index:
+            self._at[self.names.pop()].pop()
+            self.frames.pop()
 
 
 def _holds_text_only(value: Any) -> bool:
@@ -843,12 +962,6 @@ class _Section(NamedTuple):
     closed: bool
 
 
-def _starts_line(text: str, index: int) -> bool:
-    """Whether only whitespace precedes ``index`` on its line: a section tag
-    a model writes, not one prose names ("the <relationships> above")."""
-    return not text[text.rfind("\n", 0, index) + 1 : index].strip()
-
-
 def _content_elements(text: str, expected: set[str]) -> set[int]:
     """Where each element of ``text`` that is not an expected section but
     holds one as content starts: it is closed and has a closed child that is
@@ -856,26 +969,24 @@ def _content_elements(text: str, expected: set[str]) -> set[int]:
     ``<explanation>``). An expected tag inside one is not top-level. An
     element holding expected sections only (an ``<output>`` wrapper) or never
     closed (prose naming a tag) hides nothing."""
-    open_elements: list[tuple[str, int, bool]] = []  # name, start, has content
+    open_elements: _OpenElements[list[Any]] = _OpenElements()  # [start, has content]
     containers: set[int] = set()
     for match in _TAG.finditer(text):
         is_close, name, rest = match.group(1), match.group(2), match.group(3)
         if not is_close:
             if not rest.rstrip().endswith("/"):
-                open_elements.append((name, match.start(), False))
+                open_elements.push(name, [match.start(), False])
             continue
-        names = [element[0] for element in open_elements]
-        if name not in names:
+        index = open_elements.innermost(name)
+        if index is None:
             continue
-        index = len(names) - 1 - names[::-1].index(name)
-        _, element_start, has_content = open_elements[index]
-        del open_elements[index:]
+        element_start, has_content = open_elements.frames[index]
+        open_elements.close_through(index)
         if name not in expected:
             if has_content:
                 containers.add(element_start)
             if open_elements:
-                parent, parent_start, _ = open_elements[-1]
-                open_elements[-1] = (parent, parent_start, True)
+                open_elements.frames[-1][1] = True
     return containers
 
 
@@ -1169,70 +1280,102 @@ class RobustXMLOutputParser(XMLOutputParser):
             return ()
         containers = _content_elements(text, expected)
         sections: list[_Section] = []
-        stack: list[str] = []
-        outer: list[str] = []  # open containers outside any section
+        stack: _OpenElements[None] = _OpenElements()
+        outer: _OpenElements[None] = _OpenElements()  # containers outside sections
+        closed: set[str] = set()  # the sections closed at the top level so far
+        last_end_tags: dict[str, int] = {}
         start = 0
         after_section = -1  # where the last closed top-level section ended
+        previous_end = 0  # where the tag before this one ended
+        # Each tag reads only the text since the tag before it, and the end
+        # tags of a name are found once: one pass is O(n) (slicing back to
+        # the line start or the last section was O(n^2) on a long line).
         for match in _TAG.finditer(text):
+            gap_start, previous_end = previous_end, match.end()
             is_close, name, rest = match.group(1), match.group(2), match.group(3)
             if name not in expected:
                 if stack:
                     continue
                 if is_close:
-                    if name in outer:
-                        del outer[len(outer) - 1 - outer[::-1].index(name) :]
+                    if (index := outer.innermost(name)) is not None:
+                        outer.close_through(index)
                 elif match.start() in containers:
-                    outer.append(name)
+                    outer.push(name, None)
                 continue
             if outer:
                 continue
             if is_close:
-                if name in stack:
-                    del stack[len(stack) - 1 - stack[::-1].index(name) :]
+                if (index := stack.innermost(name)) is not None:
+                    stack.close_through(index)
                     if not stack:
                         sections.append(_Section(name, start, match.end(), True))
+                        closed.add(name)
                         after_section = match.end()
                 continue
             self_closing = rest.rstrip().endswith("/")
-            if stack and not (name == stack[0] and _starts_line(text, match.start())):
+            gap = text[gap_start : match.start()]
+            # Only whitespace before the tag on its line: every tag is text
+            # that is not whitespace, so a line start since the tag before.
+            line = gap.rfind("\n")
+            starts_line = (
+                not gap[line + 1 :].strip()
+                if line >= 0
+                else gap_start == 0 and not gap.strip()
+            )
+            if stack and not (name == stack.names[0] and starts_line):
                 if not self_closing:
-                    stack.append(name)
+                    stack.push(name, None)
                 continue
             if not stack and not (
-                _starts_line(text, match.start())
-                or (
-                    after_section >= 0
-                    and not text[after_section : match.start()].strip()
+                starts_line
+                or (gap_start == after_section and not gap.strip())
+                or RobustXMLOutputParser._repeats_closed_section(
+                    text, match, closed, last_end_tags
                 )
-                or RobustXMLOutputParser._repeats_closed_section(text, match, sections)
             ):
                 continue
             if stack:
-                sections.append(_Section(stack[0], start, match.start(), False))
-                stack = []
+                sections.append(_Section(stack.names[0], start, match.start(), False))
+                stack = _OpenElements()
             if self_closing:
                 sections.append(_Section(name, match.start(), match.end(), True))
+                closed.add(name)
                 after_section = match.end()
             else:
-                stack, start = [name], match.start()
+                stack, start = _OpenElements(), match.start()
+                stack.push(name, None)
         if stack:
-            sections.append(_Section(stack[0], start, len(text), False))
+            sections.append(_Section(stack.names[0], start, len(text), False))
         return tuple(sections)
 
     @staticmethod
     def _repeats_closed_section(
-        text: str, match: re.Match[str], sections: list[_Section]
+        text: str,
+        match: re.Match[str],
+        closed: set[str],
+        last_end_tags: dict[str, int],
     ) -> bool:
         """Whether a mid-line opening tag starts a section again: one already
-        closed at the top level, written in full again (self-closing, or an
-        end tag of its name follows), as a model correcting itself after
-        prose on the same line ("... Sorry, correction: <entities>") does.
-        Prose naming a section ("the <entities> above") writes no end tag."""
+        closed at the top level (``closed``), written in full again
+        (self-closing, or an end tag of its name follows), as a model
+        correcting itself after prose on the same line ("... Sorry,
+        correction: <entities>") does. Prose naming a section ("the
+        <entities> above") writes no end tag. ``last_end_tags`` caches where
+        the last end tag of each name starts (-1: none), so the text is
+        searched once per name, not once per tag."""
         name = match.group(2)
-        if not any(section.closed and section.tag == name for section in sections):
+        if name not in closed:
             return False
-        return match.group(3).rstrip().endswith("/") or bool(
-            re.compile(rf"</{re.escape(name)}\s*>").search(text, match.end())
+        if name not in last_end_tags:
+            last_end_tags[name] = max(
+                (
+                    end_tag.start()
+                    for end_tag in re.finditer(rf"</{re.escape(name)}\s*>", text)
+                ),
+                default=-1,
+            )
+        return (
+            match.group(3).rstrip().endswith("/") or last_end_tags[name] >= match.end()
         )
 
     def _detect_xml_sections(self, text: str) -> set[str]:
@@ -1247,7 +1390,7 @@ class RobustXMLOutputParser(XMLOutputParser):
             return {
                 tag for tag in self.tags if re.search(rf"<{re.escape(tag)}[\s/>]", text)
             }
-        return set(re.findall(r"<([a-zA-Z0-9_]+)>.*?</\1>", text, re.DOTALL))
+        return {element.tag for element in _ElementScan(text).elements()}
 
     @staticmethod
     def _sections_preserved(
@@ -1270,17 +1413,15 @@ class RobustXMLOutputParser(XMLOutputParser):
         result = {}
 
         try:
-            section_pattern = r"<([a-zA-Z0-9_]+)>(.*?)</\1>"
-            section_matches = re.findall(section_pattern, text, re.DOTALL)
-
-            for section_name, section_content in section_matches:
-                section_result = RobustXMLOutputParser._parse_xml_section(
-                    section_content
+            scan = _ElementScan(text)
+            for section in scan.elements():
+                section_result = RobustXMLOutputParser._section_of(
+                    scan, section.content_start, section.content_end
                 )
                 # An empty section is an empty answer (e.g. a chunk with no
                 # relationships), kept as {} like the lxml path does, so a
                 # response of only empty sections still parses.
-                result[section_name] = {} if section_result is None else section_result
+                result[section.tag] = {} if section_result is None else section_result
 
             return result if result else None
 
@@ -1291,20 +1432,27 @@ class RobustXMLOutputParser(XMLOutputParser):
     def _parse_xml_section(
         content: str,
     ) -> dict[str, Any] | list[dict[str, Any]] | None:
-        content = content.strip()
-        if not content:
+        return RobustXMLOutputParser._section_of(_ElementScan(content), 0, len(content))
+
+    @staticmethod
+    def _section_of(
+        scan: _ElementScan, start: int, end: int
+    ) -> dict[str, Any] | list[dict[str, Any]] | None:
+        start, end = scan.strip(start, end)
+        if start == end:
             return None
 
-        child_pattern = r"<([a-zA-Z0-9_]+)>(.*?)</\1>"
-        child_matches = re.findall(child_pattern, content, re.DOTALL)
+        child_matches = scan.elements(start, end)
 
         if not child_matches:
-            return {"#text": content}
+            return {"#text": scan.text[start:end]}
 
         children_by_tag = defaultdict(list)
-        for child_tag, child_content in child_matches:
-            parsed_child = RobustXMLOutputParser._parse_xml_element(child_content)
-            children_by_tag[child_tag].append(parsed_child)
+        for child in child_matches:
+            parsed_child = RobustXMLOutputParser._element_of(
+                scan, child.content_start, child.content_end
+            )
+            children_by_tag[child.tag].append(parsed_child)
 
         result = {}
         for tag, children in children_by_tag.items():
@@ -1320,19 +1468,25 @@ class RobustXMLOutputParser(XMLOutputParser):
 
     @staticmethod
     def _parse_xml_element(content: str) -> dict[str, Any] | str:
-        content = content.strip()
-        if not content:
+        return RobustXMLOutputParser._element_of(_ElementScan(content), 0, len(content))
+
+    @staticmethod
+    def _element_of(scan: _ElementScan, start: int, end: int) -> dict[str, Any] | str:
+        start, end = scan.strip(start, end)
+        if start == end:
             return ""
 
-        nested_pattern = r"<([a-zA-Z0-9_]+)>(.*?)</\1>"
-        nested_matches = re.findall(nested_pattern, content, re.DOTALL)
+        nested_matches = scan.elements(start, end)
 
         if not nested_matches:
-            return content
+            return scan.text[start:end]
 
         result: dict[str, Any] = {}
-        for nested_tag, nested_content in nested_matches:
-            parsed_nested = RobustXMLOutputParser._parse_xml_element(nested_content)
+        for nested in nested_matches:
+            nested_tag = nested.tag
+            parsed_nested = RobustXMLOutputParser._element_of(
+                scan, nested.content_start, nested.content_end
+            )
 
             if nested_tag in result:
                 if not isinstance(result[nested_tag], list):
@@ -1341,10 +1495,11 @@ class RobustXMLOutputParser(XMLOutputParser):
             else:
                 result[nested_tag] = parsed_nested
 
-        text_content = content
-        for nested_tag, nested_content in nested_matches:
-            full_nested = f"<{nested_tag}>{nested_content}</{nested_tag}>"
-            text_content = text_content.replace(full_nested, "").strip()
+        # The text around the elements (one pass, not a replace per element).
+        bounds = [start, *(at for n in nested_matches for at in (n.start, n.end)), end]
+        text_content = "".join(
+            scan.text[bounds[i] : bounds[i + 1]] for i in range(0, len(bounds), 2)
+        ).strip()
 
         if text_content and result:
             result["#text"] = text_content
@@ -1429,8 +1584,8 @@ class RobustXMLOutputParser(XMLOutputParser):
         Any other ``<`` left in text is escaped too.
         """
         vocabulary = RobustXMLOutputParser._structural_tag_names(text) | set(known_tags)
-        # Per open element: [name, has_child, has_text, escaped tag names].
-        stack: list[list[Any]] = []
+        # Per open element: [has_child, has_text, escaped tag names (counts)].
+        stack: _OpenElements[list[Any]] = _OpenElements()
         last_closed = ""
         out: list[str] = []
         pos = 0
@@ -1438,19 +1593,18 @@ class RobustXMLOutputParser(XMLOutputParser):
 
         def close_through(index: int) -> str:
             nonlocal last_closed
-            closes = []
-            while len(stack) > index:
-                last_closed = stack.pop()[0]
-                closes.append(f"</{last_closed}>")
+            closes = [f"</{name}>" for name in reversed(stack.names[index:])]
+            last_closed = stack.names[index]
+            stack.close_through(index)
             if stack:
-                stack[-1][1] = True
+                stack.frames[-1][0] = True
             return "".join(closes)
 
         def next_tag_closes_innermost(i: int) -> bool:
             if i + 1 >= len(matches):
                 return False
             following = matches[i + 1]
-            return bool(following.group(1)) and following.group(2) == stack[-1][0]
+            return bool(following.group(1)) and following.group(2) == stack.names[-1]
 
         for i, match in enumerate(matches):
             is_close, name, rest = match.group(1), match.group(2), match.group(3)
@@ -1458,37 +1612,37 @@ class RobustXMLOutputParser(XMLOutputParser):
             segment = text[pos : match.start()]
             segment = re.sub(r"<(?![!?])", "&lt;", segment)
             if stack and segment.strip():
-                stack[-1][2] = True
-            top = stack[-1] if stack else None
-            names = [frame[0] for frame in stack]
+                stack.frames[-1][1] = True
+            top = stack.frames[-1] if stack else None
             if is_close:
-                if top is not None and name in top[3]:
-                    top[3].remove(name)
+                if top is not None and top[2][name]:
+                    top[2][name] -= 1
                     tag = _escape_markup(tag)
-                elif name in names:
-                    index = len(names) - 1 - names[::-1].index(name)
+                elif (index := stack.innermost(name)) is not None:
                     tag = close_through(index)
-                elif top is None or name == last_closed or top[1]:
+                elif top is None or name == last_closed or top[0]:
                     tag = ""
                 elif next_tag_closes_innermost(i):
                     tag = ""
                 else:
                     tag = close_through(len(stack) - 1)
-            elif top is not None and top[2] and not top[1] and name not in vocabulary:
+            elif top is not None and top[1] and not top[0] and name not in vocabulary:
                 if not rest.rstrip().endswith("/"):
-                    top[3].append(name)
+                    top[2][name] += 1
                 tag = _escape_markup(tag)
             else:
                 prefix = ""
-                for index in range(len(stack) - 1, -1, -1):
-                    if stack[index][0] == name and stack[index][1]:
+                # Every open element but the innermost has a child (the one
+                # opened in it), so this looks at two elements at most.
+                for index in reversed(stack.positions(name)):
+                    if stack.frames[index][0]:
                         prefix = close_through(index)
                         break
                 if stack:
-                    stack[-1][1] = True
+                    stack.frames[-1][0] = True
                 last_closed = ""
                 if not rest.rstrip().endswith("/"):
-                    stack.append([name, False, False, []])
+                    stack.push(name, [False, False, Counter()])
                 tag = prefix + tag
             out.append(segment)
             out.append(tag)
@@ -1571,17 +1725,16 @@ class RobustXMLOutputParser(XMLOutputParser):
 
     @staticmethod
     def _extract_tags_fallback(text: str) -> dict[str, Any] | None:
-        pattern = re.compile(r"<([a-zA-Z0-9_]+)\s*.*?>(.*?)</\1>", re.DOTALL)
-        matches = pattern.findall(text)
+        matches = _ElementScan(text, attributes=True).elements()
 
         if not matches:
             return None
 
         content_map = defaultdict(list)
-        for tag, content in matches:
-            stripped_content = content.strip()
+        for element in matches:
+            stripped_content = text[element.content_start : element.content_end].strip()
             if stripped_content:
-                content_map[tag].append(stripped_content)
+                content_map[element.tag].append(stripped_content)
 
         if not content_map:
             return None

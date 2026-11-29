@@ -205,9 +205,14 @@ class CommunityDetectionConfig(ConfigSection):
             " the neighbour it shares the most edge weight with, unless that "
             "would exceed max_cluster_size. A connected component of fewer "
             "entities (an isolated entity, a pair) has no neighbour and gets "
-            "no community or report. 1 = cluster every component."
+            "no community or report. 1 = cluster every component. MS GraphRAG "
+            "keeps every Leiden community whatever its size: a deliberate "
+            "extension, as a one- or two-entity report restates its members "
+            "at a report call each."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence(
+            "deviation", "MS GraphRAG keeps every community (no size floor)"
+        ),
     )
     report_generation: ReportGenerationConfig = Field(
         default_factory=ReportGenerationConfig,
@@ -261,11 +266,14 @@ class InteractiveGraphSettings(ConfigSection):
     max_edges: int | None = Field(
         default=3000,
         ge=0,
-        description="Links a drawn graph keeps between its max_nodes, this "
-        "page's and the console's Graph page's: each node's strongest first "
-        "(by weight, then the other end's degree), so every node keeps its "
-        "own before any node a second; an entity's panel in the console "
-        "still lists all of its links. 0 or null disables the cap. 3000 is "
+        description="Relationships a drawn graph keeps between its max_nodes, "
+        "this page's and the console's Graph page's, by their links: each "
+        "node's strongest link first (by weight, then the other end's "
+        "degree), so every node keeps its own before any node a second; a "
+        "link merging several relationships of one pair counts each, and one "
+        "that no longer fits whole is drawn with its heaviest relationships "
+        "that fit, one kept for each node's own strongest link. An entity's "
+        "panel in the console still lists all of its links. 0 or null disables the cap. 3000 is "
         "5 per node at max_nodes 600: a sparse graph keeps all of them, and "
         "a dense one (the structural benchmark's large seed graph, 27,863 "
         "links between its 600 drawn nodes) went from 8.1 MB to 1.1 MB on "

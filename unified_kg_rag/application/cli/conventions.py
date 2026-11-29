@@ -45,6 +45,7 @@ import logging
 import multiprocessing
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -104,6 +105,14 @@ _CHILD_EXIT_SECONDS = 1.0
 # the stack gives the app container (ECS's default is 30 s). A second signal
 # ends it at once.
 _STOP_GRACE_SECONDS = 100.0
+# How long a server (run-console, run-mcp-server over HTTP) a signal stopped
+# lets its requests in flight run before it cancels them (uvicorn's
+# timeout_graceful_shutdown): a cancelled one's query ends ERROR, recorded
+# stopped, its spans exported as the process ends. Inside a 120 s
+# StopTimeout (the most ECS allows) it leaves the rest for that flush;
+# a query longer than it (search.query_timeout_seconds is 180 s by default)
+# is cut. A second Ctrl-C cancels them at once.
+SERVER_GRACEFUL_SHUTDOWN_SECONDS = 60
 # The task a stop cancels (see stoppable), the signal that stopped the
 # run once one did, whether the loop's thread waits in a blocking call
 # (see interruptible), and the turn a Ctrl-C cancels instead of the task,
@@ -531,23 +540,134 @@ def signal_stopped_server(config: Any) -> Any:
     ``SIGTERM`` while it serves. Its shutdown lets the requests in flight
     finish (their queries answer); one it then cancels (past its graceful
     shutdown's timeout, or at a second ``Ctrl-C``) is the server stopping,
-    and its query ends with its error status, not as a reader that left."""
+    and its query ends with its error status, not as a reader that left.
+
+    A second ``Ctrl-C`` cancels the requests in flight, as uvicorn's own
+    graceful-shutdown timeout does: uvicorn's force exit only ends its own
+    waits, and then (CPython 3.12+) waits for every connection to close,
+    so the requests would run to their end.
+
+    ``stopped_by`` names the first signal it took. uvicorn raises the
+    signals it took again once it has served; this server raises the first
+    alone, so the process stops as that signal's stop would: a second one
+    raised again would read, to :func:`exits_on_sigterm`, as a second stop
+    and end the process at once, before the cancelled requests' queries
+    wrote their audit records and the tracing backend flushed their spans.
+    A ``SIGINT`` the process inherited ignored (a background launch) raises
+    nothing, and the caller exits with ``128 + stopped_by`` itself
+    (:func:`served_exit_code`)."""
     import uvicorn
 
     class _Server(uvicorn.Server):
+        # The first signal that stopped it (None: not stopped by one).
+        stopped_by: int | None = None
+
         def handle_exit(self, sig: int, frame: FrameType | None) -> None:
             mark_process_stopping()
+            if self.stopped_by is None:
+                self.stopped_by = sig
+            forced = self.force_exit
             super().handle_exit(sig, frame)
+            if not self.force_exit or forced:
+                return
+            try:
+                # The serving loop (its thread takes the signal).
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return  # not serving: no request to cancel
+            # A signal handler: the cancels run on the loop.
+            loop.call_soon_threadsafe(self._cancel_requests)
+
+        def _cancel_requests(self) -> None:
+            for task in list(self.server_state.tasks):
+                task.cancel(msg="Task cancelled, the server was forced to stop")
+
+        @contextlib.contextmanager
+        def capture_signals(self) -> Iterator[None]:
+            with super().capture_signals():
+                try:
+                    yield
+                finally:
+                    # Before uvicorn raises them again: the first alone.
+                    del self._captured_signals[1:]
 
     return _Server(config)
+
+
+def served_exit_code(server: Any) -> int:
+    """The exit code of a CLI whose :func:`signal_stopped_server` ``server``
+    has served: ``128 + signum`` of the signal that stopped it (``130`` for
+    Ctrl-C, ``143`` for SIGTERM, as the CLIs exit at a stop), else ``0``."""
+    stopped_by = getattr(server, "stopped_by", None)
+    return 0 if stopped_by is None else 128 + int(stopped_by)
 
 
 async def stoppable(main: Awaitable[_R]) -> _R:
     """Await ``main`` as the task a SIGTERM or Ctrl-C cancels: a CLI wraps
     the coroutine it runs (``asyncio.run(stoppable(...))``) under
-    :func:`exits_on_sigterm`."""
+    :func:`exits_on_sigterm`.
+
+    While it runs, a stop signal wakes the loop (:func:`_signals_wake_loop`),
+    so an idle loop takes it wherever the kernel delivered it."""
     _stop["task"] = asyncio.current_task()
-    return await main
+    with _signals_wake_loop():
+        return await main
+
+
+@contextlib.contextmanager
+def _signals_wake_loop() -> Iterator[None]:
+    """Make a signal wake the running loop while the block runs.
+
+    CPython runs a signal's Python handler (:func:`exits_on_sigterm`'s) on
+    the main thread, the next time it runs Python code. A signal the kernel
+    delivers to another thread (a ``kill`` targets the process, so any of
+    its threads may take it), or one that lands just before the loop blocks
+    in its selector, leaves an idle loop (a stdio server waiting on a
+    silent client) blocked with the handler pending: the stop never ran.
+    The signal's C handler also writes to the wakeup descriptor
+    (``signal.set_wakeup_fd``), from whichever thread took it; one the loop
+    watches wakes it, and the handler then runs as it would have on the
+    main thread. Where the process already has a wakeup descriptor (a loop
+    with ``add_signal_handler`` handlers), or off the main thread, it
+    changes nothing."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    loop = asyncio.get_running_loop()
+    receive, send = socket.socketpair()
+    try:
+        receive.setblocking(False)
+        send.setblocking(False)
+        previous = signal.set_wakeup_fd(send.fileno(), warn_on_full_buffer=False)
+        if previous != -1:
+            signal.set_wakeup_fd(previous)  # a wakeup someone else reads
+            yield
+            return
+        try:
+            loop.add_reader(receive.fileno(), _drain, receive)
+        except NotImplementedError:  # a loop without readers (Windows)
+            signal.set_wakeup_fd(-1)
+            yield
+            return
+        try:
+            yield
+        finally:
+            loop.remove_reader(receive.fileno())
+            current = signal.set_wakeup_fd(-1)
+            if current != send.fileno():
+                # Replaced while it ran (add_signal_handler): keep theirs.
+                signal.set_wakeup_fd(current)
+    finally:
+        receive.close()
+        send.close()
+
+
+def _drain(receive: socket.socket) -> None:
+    """Read the signal numbers the wakeup wrote (the handler, run once the
+    loop woke, is what acts on them)."""
+    with contextlib.suppress(OSError):
+        while receive.recv(4096):
+            pass
 
 
 class TurnInterrupted(Exception):

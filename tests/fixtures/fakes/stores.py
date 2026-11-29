@@ -426,6 +426,28 @@ class FakeGraphStore:
                 found[item_id] = units
         return found
 
+    def read_communities(
+        self, ids: list[str], suffix: str | None = None
+    ) -> list[Any] | None:
+        # As a vertex holds it: no member or relationship ids.
+        scope = suffix or Constants.DEFAULT_SUFFIX.value
+        bucket = self.data.get("communities", {})
+        return [
+            bucket[(scope, i)].model_copy(
+                update={"entity_ids": None, "relationship_ids": None}, deep=True
+            )
+            for i in dict.fromkeys(ids)
+            if (scope, i) in bucket
+        ]
+
+    def read_community_children(
+        self, ids: list[str], suffix: str | None = None
+    ) -> dict[str, list[str]] | None:
+        communities = self.read_communities(ids, suffix)
+        if communities is None:
+            return None
+        return {c.id: list(c.children or []) for c in communities}
+
     def find_relationship_ids_citing(
         self, text_unit_ids: list[str], suffix: str | None = None
     ) -> dict[str, list[str]] | None:

@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One `retry` profile per caller, an evidence tag on every numeric default, MinHash name matching and deduplication
   that propose the pairs at their threshold (deduplication also compares the numbers: a form filled in twice stays two
   documents) (#758, #762).
+- A per-query audit record from every surface, its caller named by a trusted proxy's identity header (#820), and
+  `namespace` as the one name of an index namespace, the old names deprecated (#834).
+- Path filters (`attr_file`, `attr_folder`) that scope a question to a file or a folder (#835), and the MCP tool
+  `kg_get_chunks`, which reads the chunks a record cites (#836).
+- Held-out evaluation splits and retrieval nDCG@k (#818); Korean on a CDK deployment split from the Latin terms beside
+  it (`cjk_script_split`, #819).
+- Two later breaking changes: the CLIs log to stderr, stdout holding only a run's output (#833), and a community
+  report's `depth` counts from the first Leiden pass, as MS GraphRAG's `community_level` does (#828).
 
 ### Breaking changes
 
@@ -82,6 +90,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `holds_any_item`), which `GraphIndexer` inherits too, one contract for both stores. The rest stays on
   `VectorIndexer`. `VectorIndexer.scan_text_units` is gone, and `scan_text_unit_pages` no longer pages it by default:
   a store that implemented only `scan_text_units` implements `scan_text_unit_pages` or builds no summary tree.
+- CDK: the stacks map `ko` to `cjk_script_split` (*Fixed*), so a redeployed stack's Korean indices, built with `cjk`,
+  stop the first incremental run before any write until one run with `indexing.reset: true` rebuilds them (*Upgrading*
+  step 2; `-c opensearch_korean_analyzer=cjk` keeps the old analyzer).
+- With `processing.deduplicate` on, an incremental run deletes the near-copies 0.3.0 indexed beside their originals
+  and indexes the template documents 0.3.0 dropped as copies (*Fixed*; *Upgrading* step 6).
+- A custom language-model factory whose models cache prompts keeps a prompt-cache checkpoint on its system prompts
+  only if it defines `prompt_cache_marker(llm)` (*Changed*; *Upgrading* step 18).
+- `run-visualization` without `--output-directory` writes its pages to `visualization_outputs/<namespace>/`, not
+  `visualization_outputs/` (*Changed*; *Upgrading* step 19).
+- `run-console` exits 130 when Ctrl-C (SIGINT) stops it, a background launch included, where it exited 0 (*Fixed*;
+  *Upgrading* step 21). A second signal while it drains keeps the first one's code: SIGTERM and then Ctrl-C exits 143,
+  where it exited 130.
+- `run-mcp-server --transport streamable-http` started in the background (SIGINT inherited ignored) exits 130 when
+  Ctrl-C (SIGINT) stops it, where it exited 0 (*Fixed*; *Upgrading* step 22). A second signal while it drains keeps
+  the first one's code, as for `run-console`: SIGTERM and then Ctrl-C exits 143, where it exited 130.
 
 ### Upgrading
 From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-the-library) links here.
@@ -142,16 +165,50 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
     `search.search_type`), and code that reads `EvaluationConfig.retrieval_k` gets a list of cutoffs (*Breaking
     changes*): read `config.search.search_type` for the type a query runs, and `retrieval_k[0]` for the cutoff that
     scores `hit_at_k`, `recall_at_k` and `ndcg_at_k`.
-15. A namespace a development build of `main` before #852 wrote holds community reports without `min_cut_depth` too,
-    though its build record names 0.4.0.dev0: `run-describe` names `community_depths` for it (it reads the reports,
-    not the record), and global search steps no cut below depth 0 there. Run with `indexing.reset: true` to write
-    every report at its depth.
+15. From a `main` checkout: a namespace a development build of `main` before #852 wrote holds community reports
+    without `min_cut_depth` too, though its build record names 0.4.0.dev0: `run-describe` names `community_depths` for
+    it (it reads the reports, not the record), and global search steps no cut below depth 0 there. Run with
+    `indexing.reset: true` to write every report at its depth.
+16. A `custom_prompts` block that 0.3.0's `run-prompt-tuning` wrote holds its few-shot examples (corpus text) bare in
+    `graph_extraction_system`, and the profile's domain, language and persona as the model answered them
+    (*Security*), so a sampled document can still add instructions to every extraction and report. Run
+    `run-prompt-tuning` again and copy the prompts it writes
+    ([Domain adaptation](docs/guides/domain-adaptation.md#prompt-tuning-run-prompt-tuning)), or edit the old block:
+    the examples inside a `<domain_examples>` block the prompt declares as data, each profile answer one short line
+    without `<`. A changed `graph_extraction_system` extracts every document again on the next run (model calls); a
+    changed `community_report_system` is a rebuild reason (`answer_settings`) until the next full build.
+17. From a `main` checkout: a `run-eval` result a development build of `main` saved with
+    `answer_scoring.answer_contains_reads: first_line` cannot be compared with a run of now, which records
+    `first_line_v2` (*Fixed*): its first line stopped at a lead-in line and ran on into a support line opening with a
+    citation marker, so its `answer_contains`, and its `exact_match` and `token_f1` under a `first_line` or
+    `extracted` `answer_span`, read other text. Score its saved answers again:
+    `run-eval --from-results <its results> --rescore`.
+18. A custom language-model factory whose model records set `supports_prompt_caching` puts no prompt-cache checkpoint
+    on its system prompts unless it defines `prompt_cache_marker(llm)` (`"cache_point"` or `"cache_control"`): the
+    choice moved from the provider-neutral chain builder into the Bedrock factory. Define it, as
+    `BedrockLanguageModelFactory.prompt_cache_marker` does, to keep the checkpoint.
+19. A script that reads `run-visualization`'s pages from `visualization_outputs/` without passing
+    `--output-directory` finds them under `visualization_outputs/<namespace>/` (*Changed*); pass
+    `--output-directory visualization_outputs` to keep the old place.
+20. A DynamoDB doc-status registry or an S3 stage-cache sync that ran in the environment's region (`AWS_DEFAULT_REGION`
+    or the profile's), not `aws.region_name`, now runs in `aws.region_name` (*Fixed*). If its table or bucket is in
+    the other region, set `aws.region_name` to that region, or move the table; a registry left behind reads every
+    document as new.
+21. A script or supervisor that stops `run-console` with Ctrl-C (SIGINT) and reads its exit code gets 130 now, not 0
+    (*Breaking changes*): read 130 as the stop it asked for, as for `run-mcp-server`
+    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
+22. A script or supervisor that starts `run-mcp-server --transport streamable-http` in the background and stops it
+    with Ctrl-C (SIGINT) gets 130 now, not 0 (*Breaking changes*): read 130 as the stop it asked for
+    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
 
 ### Added
 
-- `graph.visualization.interactive.max_edges`: a drawn graph keeps at most this many links between its nodes (3000;
-  0 for all), each node's strongest first: a dense graph's 600 drawn nodes sent all of their 27,863 links (8.1 MB) and
-  blocked the Graph page's main thread 4-5 s; with the cap 1.1 MB and about 1 s
+- `graph.visualization.interactive.max_edges`: a drawn graph keeps at most this many relationships between its nodes
+  (3000; 0 for all), by their links, each node's strongest first (a link merging several relationships of one pair
+  counts each, and one that no longer fits whole is drawn with its heaviest relationships that fit, one kept for each
+  node's own strongest link, so a pair merging more than the cap neither vanishes nor takes every other node's link;
+  `run-visualization`'s tooltip of such a link says how many of them it draws): a dense graph's 600 drawn nodes sent
+  all of their 27,863 links (8.1 MB) and blocked the Graph page's main thread 4-5 s; with the cap 1.1 MB and about 1 s
   ([measured](docs/concepts/defaults-and-evidence.md#graph-page-size)). The Graph page says how many it drew, and an
   entity's panel lists all of its links (the first 40, the rest on "Show all relationships"); `run-visualization`'s
   interactive page says at its top how many of the nodes and links it drew when it drew part of the graph, and the run
@@ -204,12 +261,11 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   `astream_events` is left as LangChain defines it. `astream` / `stream` yield the text of these events, so a streamed
   answer now reads its citations' lineage, records its answer on the query span and is traced in the query's trace, as
   an unstreamed one is. The query waits for its reader at each event; a reader that stops ends it as the Fixed entry
-  on a cancelled streamed answer says, its query span naming the strategy it ran.
-  Under the output guardrail the answer model still streams (its first chunk bounded by
-  `search.model_timeout_seconds`) and nothing is shown until the whole answer is screened: then its sources and the
-  screened answer, one chunk, before the turn is written. The console's Ask page reads the events. A transient retry
-  while the stream waits for its first chunk starts only if it can end within that window, as in 0.3.0: past it the
-  model's error is raised, not a first-chunk timeout.
+  on a cancelled streamed answer says, its query span naming the strategy it ran. Under the output guardrail the
+  answer model still streams (its first chunk bounded by `search.model_timeout_seconds`) and nothing is shown until
+  the whole answer is screened: then its sources and the screened answer, one chunk, before the turn is written. The
+  console's Ask page reads the events. A transient retry while the stream waits for its first chunk starts only if it
+  can end within that window, as in 0.3.0: past it the model's error is raised, not a first-chunk timeout.
 - Rebuild due: `run-describe` (`rebuild`, `Rebuild due (...)` lines), the console's Ingest page
   (`/api/namespace/methodologies`, under the methodologies picked) and the MCP `kg_describe_schema` tool say why a
   namespace is due for a rebuild under the config, from one owner (`rebuild_due`; `RebuildReason`, `RebuildReasonKind`
@@ -236,21 +292,20 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   already sent have answered (`RunBudgetExhausted`, exported, error class `limit_exceeded`, exit 1): its finished
   stages are checkpointed and those answers kept in the LLM response cache, whose hits take none of the budget, so a
   re-run with the same pipeline id (the stop's message names it, as does a refusal to index after a failed corpus
-  stage) resumes and pays only for what was not answered. The
-  stop's JSON status and message give the calls the run paid for (`token_usage`, `cost_usd` when priced), and the
-  stage it stopped in keeps its calls in its record and publishes them (`llm_calls_<stage>`), so the stop and its
-  resume count each paid call once. `run-ingestion` refuses a `max_run_usd` run whose stages call a model
-  `models.prices` does not price before any stage runs (exit 2, error class `configuration`), naming it (the
-  description summaries of the community detection and the indexing included).
-  `run-ingestion --estimate` parses, deduplicates (`processing.deduplicate`) and chunks the corpus without a model
-  call and prints each stage's calls, tokens and USD for the stages the text units decide (extraction, gleaning,
-  claims, translation, intelligent chunking; `about` for the stages that read text translated into another
+  stage) resumes and pays only for what was not answered. The stop's JSON status and message give the calls the run
+  paid for (`token_usage`, `cost_usd` when priced), and the stage it stopped in keeps its calls in its record and
+  publishes them (`llm_calls_<stage>`), so the stop and its resume count each paid call once. `run-ingestion` refuses
+  a `max_run_usd` run whose stages call a model `models.prices` does not price before any stage runs (exit 2, error
+  class `configuration`), naming it (the description summaries of the community detection and the indexing
+  included). `run-ingestion --estimate` parses, deduplicates (`processing.deduplicate`) and chunks the corpus without
+  a model call and prints each stage's calls, tokens and USD for the stages the text units decide (extraction,
+  gleaning, claims, translation, intelligent chunking; `about` for the stages that read text translated into another
   language, counted at the source text), naming the graph-dependent ones it cannot count (its table folds a long
-  model id or stage name at 80 columns rather than cutting it). The console's Ingest
-  page offers to resume a run stopped at its budget (its options without the forced recompute), and its run lists and
-  the Dashboard mark such a run as stopped at its budget, a warning, not failed, its card keeping its own stages after
-  the resume. The Dashboard and the Ingest job card give a job's USD as its run recorded it (`cost_usd`), else an
-  ingestion job's at `models.prices`.
+  model id or stage name at 80 columns rather than cutting it). The console's Ingest page offers to resume a run
+  stopped at its budget (its options without the forced recompute), and its run lists and the Dashboard mark such a
+  run as stopped at its budget, a warning, not failed, its card keeping its own stages after the resume. The
+  Dashboard and the Ingest job card give a job's USD as its run recorded it (`cost_usd`), else an ingestion job's at
+  `models.prices`.
 - Every numeric configuration default says what it rests on: an evidence tag (`json_schema_extra=evidence(...)`,
   `domain/models/evidence.py`) of `measured` (linked to its run in Defaults and evidence), `upstream` or `deviation`
   (naming the original's value), `operational` or `unmeasured`. The configuration reference prints it in an Evidence
@@ -300,6 +355,11 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   settings that differ.
 - Retrieval `ndcg_at_k` (binary relevance, log2 discount), and several cutoffs: `evaluation.retrieval_k` takes a
   list, the first keeping the `*_at_k` names, each further k adding `hit_at_<k>`, `recall_at_<k>`, `ndcg_at_<k>`.
+  nDCG credits a file to one reference: the one its full name is, else one its stem names. A reference spelled as
+  others' stem is one with them when every file retrieved within the cutoff it matches one of them matches too, the
+  specific spelling kept (`report-a` beside `Report-A.pdf` is one relevant document; a file past the cutoff never
+  changes a score at it). A file only the stem matches is another document, so a title another title begins with
+  (`Amazon` beside `Amazon.com`) stays its own reference, and two files of one stem stay two.
 - `search.search_type`, the search type of a query that names none (hybrid), so a `run-eval --arm` compares hybrid
   with lexical or vector in one paired run. The console's questions, the MCP tools and the LangChain retriever
   interface (a retriever's `invoke` / `ainvoke`) read it too when they name none (they sent hybrid).
@@ -320,7 +380,9 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   `run-eval` manifest's `retrieval_config_sha256`), the strategy, the ids it rests on and cites, its models, usage,
   `cost_usd` and outcome, the search type, `top_k` and filter keys (never the values) in force, with the question and
   the answer as SHA-256 digests, never their text (for verification, not anonymization: a guessed question can be
-  confirmed) (`QueryAuditRecord`, `record_version` 2; [fields](docs/reference/telemetry.md#audit-record)).
+  confirmed) (`QueryAuditRecord`, `record_version` 2; [fields](docs/reference/telemetry.md#audit-record)). A query
+  that sent no model call (refused, or ended before it ran) records `cost_usd` `0.0` and a usage of 0, and its query
+  metrics `query_cost_usd` 0.
   `logging.library_levels: {unified_kg_rag.audit: WARNING}` turns it off.
 - A query's spend and evidence in its trace and metrics: `metadata["cost_usd"]` (with `metadata["unpriced_models"]`,
   which names an unpriced embedding model too, left out of the USD)
@@ -334,7 +396,9 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   authenticating proxy's, such as an Application Load Balancer's `x-amzn-oidc-identity`) as their `user_id`, and a
   request without exactly one valid value (UTF-8, no comma: a comma is a second copy folded into one line) is
   refused (401, saying whether it was missing, sent more than once or malformed). Only behind a proxy that replaces
-  (removes or overwrites, never appends to) any copy a client sends.
+  (removes or overwrites, never appends to) any copy a client sends. The console's `/api/history` rows name the
+  `namespace` a question asked and, under the header, the `user_id` who asked it (new keys; the console's
+  `console.sqlite3` gains a `user_id` column on open).
 - A `golden-metrics` CI job: every strategy and search type answers the synthetic structural and bridge datasets on
   fake models, and the LLM-free scores and each answer's fingerprint (its ranked sources, the context it read and the
   answer) of the held-out `test` half must equal `tests/fixtures/golden_metrics.json`, which
@@ -356,12 +420,29 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   document's, an `InputDocument.id`) that starts with a Windows drive (`C:/`) or a URL scheme gets none: that
   document matches no path filter, and ingestion names it in a WARNING. The build record names the keys
   (`document_filter_keys`), and a namespace built without them refuses them, in `kg_get_chunks` too
-  ([Path filters](docs/reference/filters.md#path-filters)).
+  ([Path filters](docs/reference/filters.md#path-filters)). A document in a corpus folder named like a drive
+  (`x:/y.txt`) is cited with that path too (`run-rag`, the console, MCP and `kg_get_chunks`' `relative_path`): the
+  corpus walk marks such a path on its text units (`walked_drive_folder`), and a marked `relative_path` that is the
+  unit's stamped `file` filter is read as its path. A document's own drive path stays unnamed even when its own
+  `filters.file` equals it (a pre-parsed document's `C:/Users/...`). A text unit an earlier build wrote has no mark:
+  re-chunking its document (a full build) names its path.
 - MCP `kg_get_chunks(ids)`: an agent reads the chunks a record cites (`chunk_id`, `text_unit_ids`) by id, with their
   text, document, relative path, pages, communities and document filters, and no model call; at most
   `mcp.max_top_k` ids, each record's text cut to `mcp.max_text_chars`; the namespace and filters apply as in
   `kg_search`, and an id that names no chunk they pass is listed in `missing`. It is in `mcp.tools` by default, and
   the server's instructions name it ([MCP server](docs/guides/mcp.md#reading-the-chunks-a-record-cites)).
+- MCP `kg_search` and `kg_answer` return the call's `cost_usd` and `unpriced_models`, as `run-rag`, the console and
+  `RAGOutput.metadata` state them (`null` when a model called has no price in `models.prices`): they returned only
+  `usage`, so an agent host that budgets per call priced the tokens itself.
+- The `run-eval` manifest records the answer prompt each strategy's answers were written with (`answer_prompt_style`:
+  `concise` or `comprehensive`, `search.answer_prompt_style` resolved), and a comparison of runs that differ warns
+  that its deltas measure the prompt as well as the strategies (`global` is comprehensive by default, so a default
+  `global` against another strategy warns), as it does for runs that differ in whether they cite. A run saved before
+  it was recorded is unknown, named in one warning; `--rescore` keeps the answering run's. Two `auto` runs are
+  compared by their whole maps (the default map is already mixed, so two `auto` runs of different maps warn). No score
+  changes ([Evaluation output](docs/reference/evaluation-output.md#run-manifest)). `iterative` answers with its own
+  `answer_prompt_style` entry, not its base's as `search.citations.strategies` reads it; the setting's description now
+  says so.
 
 ### Changed
 
@@ -390,9 +471,11 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   with exit code 130. `Ctrl-C` at the prompt, or a second one while the question stops, ends the session as before.
 - Dependencies: pypdf 7.1.0, langchain-core 1.8.1, langchain-aws 1.9.3, langchain-openai 1.8.0, pydantic 2.14.3, fastapi
   0.163.1, ragas 0.4.4, boto3 1.44 (also in the CDK lock), aws-cdk-lib 2.277, the `ollama/ollama` 0.40.16 image in
-  `docker/compose.local.yaml`. ragas 0.4.4 fixes the multi-modal SSRF (PYSEC-2026-3046), which the pip-audit job
-  no longer accepts. botocore 1.44 makes `standard` the default retry mode, so the clients the package leaves
-  at botocore's defaults (the Bedrock control plane client that resolves inference profiles, and STS: the role check of
+  `docker/compose.local.yaml`. The `eval` extra requires ragas 0.4.4 (it allowed 0.4.3) and no longer caps
+  langchain-community below 0.4 (locked at 0.4.2, dropping dataclasses-json, marshmallow and typing-inspect): ragas
+  0.4.4 imports its Vertex AI chat model only when installed; 0.4.3 imported it from a module community 0.4 removed.
+  With botocore 1.44, whose default retry mode is `standard`, the clients the package leaves at botocore's defaults
+  (the Bedrock control plane client that resolves inference profiles, and STS: the role check of
   `aws.bedrock.assumed_role_arn` and credential refresh) make 3 attempts, not 5. Every client in standard or adaptive
   mode now also retries an unmodeled HTTP 429 as throttling. The Bedrock runtime, guardrail, DynamoDB and S3 clients set
   their own attempts (S3: 5 requests, see below). The IaC's Nori package handlers run on Python 3.15, the newest Python
@@ -414,9 +497,6 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
 - Every final `--output-format json` document has the run's `status` and `exit_code` (`completed` and `0` for a
   success): `run-rag` said `success`, `run-ingestion` `status`, and a successful `run-eval` neither. Additive: no key
   was removed.
-- The `unstructured` extra requires `unstructured>=0.27.37` (locked at 0.27.37, from 0.24.1), the first release that
-  allows filelock 4, so the lockfile no longer overrides its filelock cap and a `pip install` gets the patched
-  filelock too.
 - `tenacity` is no longer a dependency of the package (langchain-core still installs it): a batch item retries through
   the package's one retry loop and schedule, with the same attempts, waits, budget, stops and log line.
 - Every S3 client (the stage-cache sync, `run-eval`'s `s3://` paths, schema and seed sources) connects within 10 s
@@ -443,6 +523,24 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   notes of a removal and a commit (`pending-strip`, `pending-commit`, `pending-writes`, `stripped-summaries`,
   `outdated-reports`, `removed-records`) live in that store, so a run stopped mid-removal or mid-commit cannot resume
   them.
+- `run-ingestion`'s sample-entities table and `run-rag`'s source snippets mark a cut text with "…", as the console
+  does, not "..."; every CLI and console cut goes through one helper.
+- The prompt-cache marker of a system prompt (Converse's `cachePoint` block or InvokeModel's `cache_control` key) is
+  chosen by the language-model factory's optional `prompt_cache_marker(llm)` hook, not by the provider-neutral chain
+  builder, which imported langchain-aws to tell the two Bedrock clients apart. Bedrock prompts are marked as before;
+  see Upgrading for a custom factory.
+- `run-visualization` without `--output-directory` writes to `visualization_outputs/<namespace>` (the namespace the
+  data names, else `--namespace`'s) instead of `visualization_outputs/`, where a second namespace's render replaced
+  the first's pages with no warning. A renderer also removes the pages it does not draw this time (the hierarchy and
+  community-size pages of data without communities), which an earlier render had left beside the new ones.
+- Docs: the CDK stack's Korean analyzer (`opensearch_korean_analyzer`, `cjk_script_split` or `nori`) applies only to
+  a corpus whose `processing.translation.source_language` is `ko`; the stack sets no source language, so a Korean
+  corpus under the image defaults (`en`) is analyzed `english`. The deployment guide and the runbook say so and how
+  to set it ([Korean with Nori](docs/operations.md#korean-with-nori)).
+- Docs: an MCP server behind an Application Load Balancer is stopped by the target group's deregistration delay, not
+  by the server's 60 s grace: ECS sends `SIGTERM` only after the delay, and the ALB closes the calls still open
+  (`502`, recorded as a client that left). Set the delay at or above `search.query_timeout_seconds`
+  ([MCP server](docs/guides/mcp.md#http-and-remote-deployment)).
 
 ### Deprecated
 Each name below warns and still works, and is removed in 0.5.0
@@ -478,6 +576,7 @@ Each name below warns and still works, and is removed in 0.5.0
   (`... is deprecated (removed in 0.5.0): ...`).
 
 ### Fixed
+Bugs present in 0.3.0.
 
 - Closing a chain (or the garbage collector releasing a dropped one) whose retrievers are bound to an event loop that
   ends before it runs their close now closes them synchronously instead of leaving them open and waiting 30 s; that
@@ -489,8 +588,6 @@ Each name below warns and still works, and is removed in 0.5.0
   ("11-2111-22") when adjacent days have bars; they thin out, counted back from the latest day.
 - The console's Graph page: an entity's relationship types (`RELATED_TO`, `DELIVERS_TO`) no longer shrink to one or
   two letters per line beside a long description in the Entity panel.
-Bugs present in 0.3.0.
-
 - The guardrail's client made 4 requests per screening call, not 3: it set botocore's `max_attempts`, which counts
   retries only, where every other client of the package sets `total_max_attempts`. A stalled guardrail held a query for
   up to about 160 s (10 s connect + 30 s read per request); it is now about 120 s.
@@ -515,15 +612,6 @@ Bugs present in 0.3.0.
   `kg_search` the same way, to the largest such cut that fits: it trimmed the tail, so with `mcp.max_top_k` raised to
   60 and long chunks the graph records were dropped again. An answer's context keeps the
   strategy's pools, and `kg_answer`'s `top_k` schema says so.
-- `cjk_script_split` on OpenSearch put a space between halfwidth Katakana and the Hangul after it (`ｶﾀｶﾅ한글` lost the
-  `ナ한` bigram) where the embedded engine, which folds width first, did not: its split reads U+FF65-FF9F as Kana. An
-  index's analysis is set when it is created, so an index built before keeps the old split until a reset.
-- `retrieval`'s nDCG@k counted two references a single file matches (`report-a` beside `Report-A.pdf`) as two
-  relevant documents, so perfect retrieval scored 0.61. A reference spelled as others' stem is one with them when
-  every file retrieved within the cutoff it matches one of them matches too, the specific spelling kept (a file past
-  the cutoff never changes a score at it: `a.txt` at rank 20 lowered nDCG@5 to 0.61). A file only the stem matches
-  is another document, so a title another title begins with (`Amazon` beside `Amazon.com`) stays its own reference,
-  and two files of one stem stay two.
 - The Graph page's layout, and `run-visualization`'s, moved from one process to the next: a component's nodes were laid
   out in a set's order, which follows the process's hash seed. They are laid out in the graph's own order.
 - Entity and community writes to Neptune or a Gremlin Server closed a batch at `indexing.neptune.batch_size` items
@@ -543,7 +631,8 @@ Bugs present in 0.3.0.
   `cjk_script_split`, `cjk` with a Hangul run split from the Latin letters, digits and other characters next to it,
   which the indexer defines in each index from built-in components (no plugin;
   `adapters/storage/opensearch_analysis.py`) and tokenizes as the embedded engine and `nori` do (every term found).
-  Japanese and Chinese were not affected.
+  Its split reads halfwidth Katakana (U+FF65-FF9F) as Kana, as the embedded engine, which folds width first, does
+  (`ｶﾀｶﾅ한글` keeps the `ナ한` bigram). Japanese and Chinese were not affected.
 - A base-level community report that failed for an error of its own (cut off at the output limit, output that does
   not parse) recorded its documents `FAILED` uncounted, so every incremental run processed them again and, at
   temperature 0, failed the same way. It now counts toward `indexing.max_document_failures`, as an extraction's own
@@ -567,7 +656,15 @@ Bugs present in 0.3.0.
   flagged `outdated` in the stores (a query reads it in the report's source metadata, and on a global key point drawn
   from it), listed in the build record (`outdated_reports`) and named by every reader of the record as an
   `outdated_reports` rebuild reason (remedy `next_run`; the console words it apart from re-clustering) whatever
-  `on_drift_recommendation` says, until a later run writes it. A note in the extraction store lists the flagged
+  `on_drift_recommendation` says, until a later run writes it. A parent whose community lists a child stored without
+  a report (one a removal deleted, a seed-only one, one whose report failed) is written again too, from its members
+  read down the stored hierarchy, a child without a report through its graph vertex
+  (`GraphIndexer.read_community_children`), as a full build packs it; a deleted child is no longer listed. On a graph
+  backend that cannot read community vertices (`read_communities` and `read_community_children` at the port's
+  defaults) such a parent stays until
+  `indexing.reset: true`: the build record lists it in `reset_only_reports`, its rebuild reason says remedy `reset`,
+  and its run's WARNING names that remedy alone. A note in
+  the extraction store lists the flagged
   reports until the build record does: a run killed after the removal deleted the documents' registry records, before
   its refresh, left them flagged and listed nowhere, and the next run now writes them again (a run that writes no
   report again, after a write failure the run tolerates or under a profile without reports, lists them in its build
@@ -627,8 +724,8 @@ Bugs present in 0.3.0.
   `kg_answer` timeout one without its `user_id`, `top_k` and `filter_keys`). A stopped query names the strategy it was
   routed to, else the explicit one it asked for, in its audit record and span as in its metrics (an `ainvoke` stopped
   after its route recorded `strategy: null`).
-  uvicorn's start line keeps the address the server listens on, which the logging setup digested (`Uvicorn running
-  on len=4 sha=...`); a record that matches it keeps no traceback, and only the text and numbers it formats.
+- The logging setup digested uvicorn's start line (`Uvicorn running on len=4 sha=...`): the line keeps the address
+  the server listens on, and a record that matches it keeps no traceback, only the text and numbers it formats.
 - The console's Settings page read a field a `UKR__` variable of the console sets as its default, and passed an edit
   of it that had no effect (the variable wins over the file): the field names the variable (`AWS_PROFILE` and
   `AWS_REGION` as filling it while the file leaves it unset), and a review lists such changes (removing a key
@@ -778,17 +875,6 @@ Bugs present in 0.3.0.
 - An `auto` query's speculative extraction left running past its query failed silently once its retries ran out; its
   failure is logged at WARNING (type and digest; the text at DEBUG).
 - An Ollama model's capability check (`/api/show`) left its connection's socket unclosed; the client is closed.
-- `run-prompt-tuning` wrote corpus-derived text into the tuned system prompts unfenced: the profile's sample sat in
-  plain quotes, the model's domain, language and persona answers could span lines, and the few-shot examples were
-  pasted bare, so a sampled document could add instructions to every later extraction and report. The sample and the
-  examples sit in tag blocks the prompts declare as data (their tags neutralised), and each answer is one short line
-  without `<`.
-- More prompts pasted corpus-derived text outside a data tag: the `intelligent` chunker's boundary prompt
-  (`text_chunking`) the document's numbered lines, the description summary prompt (`description_summarization`) the
-  name of the entity or relationship, and the pairwise judge (`pairwise_comparison`) and the answer-span extractor
-  (`answer_span_extraction`) the answers they read. Each value sits in a tag block the prompt declares as data, whose
-  tags the chain neutralises in it, and the `structured` planner's refusal, quoted back for a repair, can no longer
-  close its `<refusal>` block. Judge scores from before read the answers through the earlier prompts.
 - The console's Graph page drew the newest export of any namespace, so once a second namespace was ingested it, and an
   answer's "Show in the graph", opened another namespace's graph under the config's name. It opens the config
   namespace's current export (`/api/graphs` names it as `current.ref`), and "Show in the graph" the graph of the
@@ -832,9 +918,9 @@ Bugs present in 0.3.0.
   the fallback counted.
 - The query entity prompt did not say what to answer for a query that names no entity, and a model's "none" was
   searched for as a focus entity. Local search now reads a focus that names no stored entity, no word of the query
-  and does not hold its own top hit's whole name (a placeholder such as "none" or "Empty", in any language; "New
-  York City" for the stored "New York" is kept, "Beatles" for "The Beatles" or 京都 for 東京都 is not, as "none" for
-  "None of the Above" is not) as no focus and searches by the query, and the prompt
+  and does not hold its own top hit's whole name (a one-word placeholder such as "none" or "Empty", in any language;
+  "New York City" for the stored "New York" is kept, "Beatles" for "The Beatles" or 京都 for 東京都 is not, as "none"
+  for "None of the Above" is not) as no focus and searches by the query, and the prompt
   asks for an empty answer without naming a placeholder: a wording that named "none" made a 3B model answer "none"
   for 8 of 30 MuSiQue questions that do name entities.
 - The embedded engine's `cjk` analyzer (the `ja` and `zh` default) did not fold width or drop stop words as
@@ -878,8 +964,6 @@ Bugs present in 0.3.0.
   WCAG 2.2's 24 px target size: each is a 24 px target now.
 - `run-mcp-server --help` said its `--log-level` logs are plain lines "with --output-format text", a flag it does not
   have: it names `logging.log_format` (structured JSON records by default), the format its logs take on stderr.
-- The console's `/api/history` rows name the `namespace` a question asked and, under `--trusted-identity-header`,
-  the `user_id` who asked it (new keys; the console's `console.sqlite3` gains a `user_id` column on open).
 - A query its reader stopped ended its spans as errors, while its metrics and audit record count it as stopped: an
   MCP client that left a `kg_search` or `kg_answer` call left its `kg_rag.query` span `ERROR` (`CancelledError`), and
   the console's Stop or a closed page its `kg_rag.console.ask` root; the retrieval or model span in flight was `ERROR`
@@ -890,34 +974,40 @@ Bugs present in 0.3.0.
 - Local search kept a focus whose top hit is a one-letter name in a script written without spaces and seeded that
   entity: 金 grounded 金正恩, 이 grounded 이순신, な the placeholder なし (10 of 16 shapes in a probe, none kept before
   #870), as a run of one letter starts every name that begins with it. Such a run now holds a focus only as a whole
-  word of it; a run of two or more letters keeps the start rule (東京 for 東京都).
+  word of it; a run of two or more letters keeps the start rule (東京 for 東京都). A letter counts with its combining
+  marks (Thai ก็, two code points, is one letter), and a Thai or Lao syllable with SARA AM (ดำ, น้ำ) is one letter, as
+  a grapheme cluster groups it. A placeholder of several words one of which is a stored name ("N/A"
+  with a stored "A", 정보 없음 with 정보, Thai ไม่มี with ไม่) is still kept, as the design page says.
 - On a custom vector store that leaves `VectorIndexer.read_text_unit_attributes` at its port's default (`{}`), a
   removal and the report refresh wrote every kept or refreshed community report with no `document_ids` and no
-  `filters`, so each attribute filter excluded it and its lineage was lost from the store, and the extraction-record
-  collection deleted the records live text units still name. The default now reads as "cannot tell" (one WARNING names
-  the store): the reports keep their stored documents and filters, the records are kept, and a stripped entity keeps
-  its stored description, as before. `docs/guides/extend.md` names the method.
+  `filters`, so each attribute filter excluded it and its lineage was lost from the store. The default now reads as
+  "cannot tell": a kept report's `text_unit_ids` are narrowed to the units left, its stored documents and filters are
+  kept, and a stripped entity keeps its stored description, as before. On such a store the documents and filters of
+  community reports, entities and relationships therefore stay as the last full build wrote them (a filter on a
+  removed or renamed file keeps matching them, a report does not gain an added file) and the removed text units'
+  extraction records are never collected (their keys are in those units' attributes); a WARNING names the store on
+  every incremental run, one that changes nothing included. `docs/guides/extend.md` names the method.
 - A sync `GraphRAGChain.close()` (or `OpenSearchClient.close()`) called from a coroutine left the OpenSearch async
   client's aiohttp session and every keep-alive socket open (7 of 7 after three searches inside `asyncio.run`), with
   "Unclosed client session" warnings: the awaited close it scheduled on the caller's loop was cancelled by
   `asyncio.run` before it ran. The connectors are now closed synchronously on that loop's thread (`await
   chain.aclose()` was not affected).
-- `retrieval`'s nDCG credited a file to every reference it names, so with `reference_sources` `[a, a.pdf]` the
-  ranking `[a.pdf, a.txt]` scored 0.613 and `[a.txt, a.pdf]` 1.0 for the same two relevant files (a deeper cutoff that
-  added a.txt lowered the score). A file is now credited to one reference: the one its full name is, else one its stem
-  names. Recall, hit and MRR are unchanged.
-- A document in a corpus folder named like a drive (`x:/y.txt`) was scoped by its path filters but cited with no
-  path, so `run-rag`, the console and MCP showed it as the root file of the same name and `kg_get_chunks` gave it no
-  `relative_path` (`run-describe` listed its file name): the read side still refused the path as a Windows one. A
-  stored `relative_path` that is the unit's stamped `file` filter is now read as its path.
+- An OpenSearch client whose event loop had closed (one `GraphRAGChain` used across several `asyncio.run` calls) was
+  closed in name only: aiohttp's connector close returns early on a closed loop, so the chain's eviction of that
+  loop's retrievers, and `close()` or `aclose()` after it, left every keep-alive socket open until the cyclic GC
+  (14 of 14 after two runs of three searches, 6-7 more per run). The client now closes each pooled connection's
+  socket itself (plain and TLS): 0 open after the close, none left for the GC. A pool or transport of a shape the
+  release cannot read (another aiohttp or CPython) is left to the GC, and its connector, and every later one, is still
+  closed: its session reads closed.
 - MCP `kg_search` and `kg_answer`: `mcp.max_response_chars` measured each record before its `documents` were filled in
   (up to 20 file names a graph record), so with a raised `mcp.max_top_k` or a lower cap a response's records ran 1.5
   to 2.9 times the cap; and a kept chunk's `entities` could name entity records the cap had dropped. The records are
   now measured as returned, the chunks naming only the entity records kept.
 - MCP `kg_search`: the response cap apportioned the seats of the search's cut again, so a trimmed response could
   differ by a seat between kinds from a search at the smaller `top_k` (trimmed to 10, a cut of 20 kept 6 chunks, 2
-  entities, 1 relationship, 1 report; a search at `top_k` 10 returns 5, 2, 2, 1). The search output names its score
-  groups' counts before its cut (`metadata.cut_group_counts`), and the cap apportions on them.
+  entities, 1 relationship, 1 report; the search's own cut to 10 keeps 5, 2, 2, 1). The search carries its score
+  groups' counts before its cut internally (never serialized, so not in `run-rag --mode search` output), and the cap
+  apportions on them.
 - A server stopped by a signal ended its in-flight queries as stopped readers: `Ctrl-C` or `SIGTERM` to
   `run-mcp-server` over stdio left a `kg_answer` or `kg_search` call's `kg_rag.query` span and the retrieval or model
   span in flight with no error status, marked `kg_rag.stopped`, as a client that left (and so would a console question
@@ -928,11 +1018,19 @@ Bugs present in 0.3.0.
   that question's reader stop, as the console's Stop (no error status, marked stopped); a `SIGTERM` stays `ERROR`. The
   [telemetry reference](docs/reference/telemetry.md#spans-of-a-stopped-query) has a table of every stop, and gives
   `kg_rag.mcp.tool`'s parent as the MCP SDK's `tools/call` span under a global tracer provider (it said root).
+- A second `Ctrl-C` to `run-console` or `run-mcp-server --transport streamable-http` while it drains its requests did
+  not cut them short on Python 3.12 and later (the image's): uvicorn's force exit then waits for every connection to
+  close, so the queries answered and the server exited when they ended, though uvicorn logs "CTRL+C to force quit" and
+  the telemetry reference says they end `ERROR`. The second `Ctrl-C` now cancels them, as `run-console`'s 60 s
+  graceful-shutdown limit does: their queries end `ERROR` (`CancelledError`), recorded `stopped`, and the server exits
+  at once.
+- `run-mcp-server` over stdio, stopped by `SIGTERM` or `Ctrl-C` while its host kept stdin open (a `kill`, a
+  supervisor), exited only at the stop's 100 s grace limit: the MCP SDK's stdin reader waits for its read in flight
+  before a cancel ends it. Its calls had ended (`ERROR`, recorded `stopped`), but a batching span exporter flushes at
+  the exit, so a platform's kill inside those 100 s lost their spans. The server now reads stdin itself, abandoning
+  the read in flight on a stop, and exits at once (143 or 130), its spans flushed; stdin's end still exits 0.
 - The console composer's "Search strategy" and "Options" toggles were 20 px high, under WCAG 2.2's 24 px target size
   (axe passed them only on their spacing): each is a 24 px target now.
-  entities, 1 relationship, 1 report; the search's own cut to 10 keeps 5, 2, 2, 1). The search carries its score
-  groups' counts before its cut internally (never serialized, so not in `run-rag --mode search` output), and the cap
-  apportions on them.
 - MCP `kg_neighbors` and `kg_get_entity` still measured their records against `mcp.max_response_chars` before their
   `documents` were filled in, and `kg_neighbors` left its start `entity` out of the budget, so a hub entity's
   neighbourhood ran 3.94 times the cap at the defaults (20 documents of 200-character file names a record). Both now
@@ -941,6 +1039,157 @@ Bugs present in 0.3.0.
 - The MCP guide and the `mcp.max_response_chars` description said a trimmed `kg_search` response is the response of a
   search at a smaller `top_k`. It holds the records the search's own `top_k` cut would keep at that size, which differs
   for `local`, `ppr`, `simple` and `drift` (they size their candidate pools by `top_k`); the wording says that now.
+- `answer_match` with citations on read a support line that opens with a citation marker as part of the answer's
+  first line: stripping the markers took the line break before `[11]` with them, so a wrong answer ("Forest Acres")
+  scored `answer_contains` 1 on the gold its support named ("Tucson"). The strip keeps line breaks now (the spaces
+  before a marker on its line, full-width ones too, still go).
+- `answer_contains` and the `first_line` span read no answer when the answer opened with a line of its own that
+  carries none: a bold title (`**Parent Company of Apple Records**`, the comprehensive style `global` answers in by
+  default), a label (`**Answer**`, `Answer:`), a preamble ending in a colon or a `---` rule each scored 0 on a correct
+  answer. The first line is now the first line with a letter or digit that is no heading, read with the next one while
+  it is a lead-in (wholly in emphasis, or ending in a colon); a lead-in is joined, not skipped, so an opening
+  `**Yes.**` keeps its polarity. The run manifest records the rule (`answer_scoring.answer_contains_reads:
+  first_line_v2`), and the refusal of a run that records `first_line` names `exact_match` and `token_f1` too when a
+  first-line span scored them.
+- `answer_match` with `evaluation.answer_span: extracted` scored a span the span model gave as none (`NO_ANSWER`) as
+  exact match and token F1 0, uncounted, while a fallback is counted and warned about (24 of 75 spans on the 3B local
+  baseline, 7 of them on an answer whose first line held the gold). The report marks it (`answer_span_empty`), the
+  run summary counts it (`answer_span_statistics.empty`), and a comparison names each strategy with empty spans and
+  warns when their rates differ, as it does for fallbacks.
+- `visualization_data.json` kept one relationship per entity pair: an edge stands for every relationship of its pair,
+  but the export dropped their list, so `run-visualization` and the console's Graph page showed only the smallest-id
+  one (101 of 433 relationships on a 3B local index). An edge of two or more lists them again (`relationships`, each
+  with only its id, ends, type, description, weight, text units, source kinds and schema fields); an edge of one
+  carries none, as before. The interactive page's edge tooltip names each by type and description, and the Graph
+  page lists each in the Entity panel and counts each in its statistics, while still drawing the pair as one line.
+  An export written before is read as it was.
+- A graph whose every edge weighs 0 (relationships of strength 0, as an incremental run over one such document
+  clusters) gave one community, and one report call, per entity: its singletons skipped the merge of communities
+  under `graph.community_detection.min_community_size`. They merge as Leiden's small leaves do (a 5-entity chain: one
+  community, not 5).
+- A `search.global_search.community_depth` deeper than the hierarchy ("a large value = the leaves") over
+  `max_reports_per_level` stepped down through every empty depth, one store request each (25.9 s at depth 2,000 on a
+  450-document store, against 2.2 s at depth 2 for the same 75 reports). A depth of
+  `graph.community_detection.max_levels` or more now starts the step-down at the deepest depth the stores hold, found
+  in about log2 of the depth one-report probes.
+- The XML parser's last-resort fallbacks (they run when lxml recovery loses a section of a malformed model response)
+  matched with backtracking regexes, which took cubic time on many unclosed opening tags: 1,600 bare `<e>` tags and a
+  missing later section (4.8 KB) took 30 s, 800 unclosed `<entity>` lines (12 KB) 112 s, with the GIL held, so a
+  model looping on a tag or a document written to provoke one stalled the whole ingestion process. One linear scan
+  reads the tags once now (0.01 s for both); it finds the same elements, except that a tag's name no longer ends early
+  (`<ab>x</a>` was read as an `<a>` element) and an opening tag no longer runs across other tags to a later `>`.
+- The XML parser's main path still took time quadratic in the number of tags on deep nesting: each tag searched the
+  open elements (or the sections read before it) again, so 8,000 nested tags, about what fits in a 16k-token output,
+  held the GIL for 2-11 s per response. Each tag now finds what it closes in one step, and the same responses parse
+  in 0.05-0.4 s; what they parse to is unchanged.
+- `mypy --strict` rejected every import from the package root (`Module "unified_kg_rag" does not explicitly export
+  attribute "GraphRAGChain"`): `__all__` was built from the lazy-import table, which a type checker cannot read, so it
+  took each name as a private import. `__all__` is a literal list now; the exported names are unchanged.
+- Seven argument checks raised a bare `ValueError`, which `classify_error` reads as a failure, not as an argument to
+  fix: `insert_documents` with no document or a repeated id, `delete_documents` with no id, either with an empty
+  `source_scope`, `providers=` given with a component it bundles (`DataIngestionPipeline`, `GraphRAGChain`), and an
+  entity lookup naming not exactly one of id, IRI and name. They raise `InvalidArgumentError` (a `ValueError`, so an
+  `except ValueError` still catches them), class `invalid_argument`.
+- `run-ingestion` (and the console's Ingest job, which shows its JSON status) printed "The call failed with an
+  unexpected error (a store or model error)" for a namespace another run is writing (`NamespaceLeaseError`), a resume
+  that cannot go on (`Pipeline resume failed: PipelineResumeError`), a corrupt pipeline metadata file
+  (`PipelineStateError`), a failed S3 cache sync (`CacheSyncError`) and an unknown or corrupt pipeline under
+  `--verify-metadata`. Each now shows its own message (the lease's holder and when it expires, the stage to run and
+  the flag, the file, the keys), as `docs/operations.md` documents, and a held lease no longer prints the recovery
+  suggestions that end in "Use --force-rebuild".
+- `run-rag --query Q --interactive` started the chat and never answered Q (exit 0 at stdin's end); the pair is
+  refused as a usage error (exit 2), as the help's "exactly one" says.
+- `run-console` exits 130 when Ctrl-C stops it, as `run-mcp-server` and the exit-code table say; the exit-code
+  reference said 0. A Ctrl-C the process inherited ignored (a background launch) still stopped it but exited 0: it
+  exits 130 too.
+- `run-ingestion --output-format json`: a run that resumed its pipeline id (a finished id run again, as the console
+  demo and the console's Ingest page do) reported the delta of the run that loaded the documents as if it were a new
+  diff (`"new": 8` for an unchanged corpus). The `delta` now says so (`"reused": true`); the resume itself is
+  unchanged. The console guide said such a re-run "finds nothing new": it resumes, calls no model and indexes the
+  documents again.
+- The DynamoDB doc-status registry and the S3 stage-cache sync, built through the provider bundle (every CLI and
+  `build_providers`), ignored `aws.region_name`: their session named no region, so they went to `AWS_DEFAULT_REGION`
+  or the profile's region, which the docs say is not read, and failed with a bare `NoRegionError` where neither was
+  set (a laptop or an EC2 host). With `create_table_if_missing` a run then made an empty registry table in that
+  region beside stores in the configured one. Every AWS session is now built in one place, from `aws.profile_name` and
+  `aws.region_name`.
+- `run-mcp-server --transport streamable-http` set no limit to its graceful shutdown, and a second `SIGTERM` does not
+  force uvicorn, so one `SIGTERM` (all ECS sends before its kill) let a call in flight run to its end: one longer than
+  the task's `stopTimeout` was killed with no span and no audit record. It now cuts the calls still running after
+  60 s, the console's limit (one named constant for both servers): their queries end `ERROR`, recorded `stopped`. The
+  MCP guide says to set the ECS container's `stopTimeout` to 120 s.
+- The console answered an API request that carried a wrong access token "the console's access token is missing", as
+  one that carried none; it says "wrong" for it now (both stay `401 unauthorized`).
+- An idle `run-mcp-server --transport stdio` (its client silent, stdin open) could miss a `SIGTERM` or `Ctrl-C` and
+  run until it was killed: Python runs a signal's handler on the main thread only when it next runs Python code, and
+  a signal the kernel gave another of the process's threads, or one that came just as the event loop went to sleep,
+  left the loop asleep with the stop pending. While a CLI's event loop runs its work, a stop signal now wakes it,
+  whichever thread took it, so the stop runs as before (143 or 130, the same spans and audit records).
+- `run-mcp-server --transport streamable-http` stopped by a second signal (a second Ctrl-C, or a Ctrl-C after a
+  SIGTERM) exported none of the cut call's spans and wrote its audit record in only some runs: uvicorn raised both
+  signals again once it had served, and the second ended the process at once, as a second stop does. The server
+  raises the first alone and stops as it would, the call's spans flushed and its record written, and the process ends
+  at once without waiting for the call's model request still running in a worker thread (a Bedrock call is one). The
+  client of a call the shutdown cuts gets `503` with a JSON-RPC error (code `-32000`) saying the server is shutting
+  down, not a bare `500`. Started in the background (SIGINT inherited ignored), the server exited `0` at a Ctrl-C; it
+  exits `130`, as `run-console` does.
+- An incremental run that removed some of the text units of a community stored without a report (a seed-only one,
+  after an edit to one of its seed shards, or one whose report failed or was emptied) left the removed units in the
+  community's graph vertex, since only a report's refresh wrote a vertex again. Such a vertex is now written again
+  from the community's current members, as a refreshed report's is, and deleted when none is left (a parent written
+  again in the same run no longer lists it as a child, in its report or its vertex); the removal lists it in its
+  outdated-report note, so a run killed before its commit leaves it to the next. A graph backend reads the vertices
+  through the new `GraphIndexer.read_communities` (`read_community_children` now reads through it); one that leaves it
+  at its default keeps the vertex as stored, as before.
+- A batch of model calls (`BatchProcessor.aexecute_with_fallback`) that ended on a `BaseException` that is not an
+  `Exception` or a cancel (a closed generator, a test's simulated death) left the progress bar's own wrapper tasks
+  holding that exception: asyncio logged "Task exception was never retrieved" at ERROR when the garbage collector took
+  them, later and in other code. The batch awaits its items with a plain `gather`, which retrieves each item's ending,
+  and cancels and waits for the rest as before.
+- A `run-eval` comparison of two `auto` runs whose `search.citations.strategies` maps differ (`--baseline-results`
+  of a run with another map) did not warn that their answers differ in citing when neither map was the same for every
+  strategy: both read as "per strategy". An `auto` run is now compared by its whole map, and the warning names each
+  map (`per strategy (drift, global off, else on)`).
+
+### Security
+- The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
+  disclosure through uninitialized memory), which the `python:3.12-slim` base still carries; the pin goes once the
+  base digest ships it.
+- ragas 0.4.4 fixes the multi-modal SSRF (PYSEC-2026-3046 / GHSA-95ww-475f-pr4f), one of the two advisories 0.3.0
+  accepted: the `eval` extra requires it (`ragas>=0.4.4`), and the pip-audit job no longer accepts the advisory
+  (`.github/pip-audit-accepted.txt` lists only diskcache PYSEC-2026-2447).
+- `run-prompt-tuning` wrote corpus-derived text into the tuned system prompts unfenced: the profile's sample sat in
+  plain quotes, the model's domain, language and persona answers could span lines, and the few-shot examples were
+  pasted bare, so a sampled document could add instructions to every later extraction and report. The sample and the
+  examples sit in tag blocks the prompts declare as data (their tags neutralised), and each answer is one short line
+  without `<`.
+- More prompts pasted corpus-derived text outside a data tag: the `intelligent` chunker's boundary prompt
+  (`text_chunking`) the document's numbered lines, the description summary prompt (`description_summarization`) the
+  name of the entity or relationship, and the pairwise judge (`pairwise_comparison`) and the answer-span extractor
+  (`answer_span_extraction`) the answers they read. Each value sits in a tag block the prompt declares as data, whose
+  tags the chain neutralises in it, and the `structured` planner's refusal, quoted back for a repair, can no longer
+  close its `<refusal>` block. Judge scores from before read the answers through the earlier prompts.
+- The `unstructured` extra requires `unstructured>=0.27.37` (locked at 0.27.37, from 0.24.1), the first release that
+  allows filelock 4, so the lockfile no longer overrides its filelock cap and a `pip install` gets the patched
+  filelock too (4.2.1 or later: GHSA-v4x8-3wr5-3wq8 and the other advisories 0.3.0's override fixed in the lock
+  only).
+- `--trusted-identity-header` (*Added*) refuses a request that holds the header more than once or with a comma, a
+  client's copy a proxy appended to, so a client cannot pass an identity of its own through a proxy that appends.
+- Prompt fencing escaped a data block's closing tag only in its exact ASCII forms: a value holding `</context>` with
+  a zero-width character inside, a fullwidth or small `<` (`＜/context＞`), a lookalike `/`, or a name with a fullwidth
+  or Cyrillic letter (`</cоntext>`) passed through, and a list value was formatted into the prompt unescaped. Those
+  forms are escaped too, and a list, tuple, set or dict value is escaped as the text it is formatted as. Whether a
+  model honours such a tag was not measured.
+- Prompt fencing read invisible characters from the Basic Multilingual Plane only and no combining marks: a closing
+  tag with a tag character (U+E0020-E007F) or another format control beyond it inside (`</con\U000E0020text>`), a
+  combining mark or variation selector after the `<` or in the name, or a name casefolding lengthens (`</İnput_text>`)
+  passed through. Those are escaped too; a word with visible letters after the mark (`</context́ual>`) is kept, as a
+  longer name is. The characters it counts as shown as nothing are now every Default_Ignorable_Code_Point of UAX #44
+  (a Hangul filler, U+3164, or a reserved one such as U+E0002 passed through) and the control characters that are
+  no white space (NUL, ESC, DEL, the other C1 controls); the white-space controls (tab, the line ends, VT, FF, the
+  page break pdftotext writes, FS-US, NEL) are a gap as a space is, so `</context\x0cfoo>` is escaped. A braille
+  blank (U+2800) counts as the space it shows as where a tag may have one (`<⠀/context>`). Korean text, a Hangul
+  filler outside a tag and a line end in a name are kept.
 
 ## [0.3.0] - 2026-11-14
 

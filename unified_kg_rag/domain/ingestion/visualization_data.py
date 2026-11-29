@@ -32,6 +32,7 @@ __all__ = [
     "VISUALIZATION_DATA_FILENAME",
     "displayed_graph",
     "graph_data",
+    "relationship_count",
     "spring_layout",
     "stored_visualization_data",
     "strip_heavy_attributes",
@@ -49,27 +50,51 @@ _ROW_WIDTH = 2.2
 _COMPONENT_GAP = 0.4
 
 
+# What a renderer reads of each relationship an edge merges (the console's
+# Graph page lists them in the Entity panel, run-visualization's tooltip
+# names them): the rest of a relationship (names, rank, timestamps) is the
+# edge's or no renderer's.
+_MERGED_RELATIONSHIP_FIELDS = (
+    "id",
+    "source_id",
+    "target_id",
+    "type",
+    "description",
+    "weight",
+    "text_unit_ids",
+    "source_kinds",
+    "in_schema",
+    "predicate_iri",
+)
+
+
 def strip_heavy_attributes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Drop the attributes no renderer reads from exported nodes and edges.
 
-    Vectors are large and dominate file size. ``relationships`` is the copy of
-    every relationship an edge merges (see ``GraphBuilder``), which only
-    community detection on the live graph reads; exported, it repeats each
-    edge's own attributes.
+    Vectors are large and dominate file size. An edge stands for every
+    relationship of its entity pair (``GraphBuilder``: the sum of their
+    weights, the smallest-id one's other attributes) and lists them in
+    ``relationships``. An edge of two or more keeps the list, each item
+    only the fields a renderer reads (``_MERGED_RELATIONSHIP_FIELDS``), so
+    every relationship of the pair is shown; an edge of one drops it (its
+    one item is the edge's own attributes).
     """
     return [
-        {
-            **item,
-            "attributes": {
-                key: value
-                for key, value in strip_embedding_fields(
-                    item.get("attributes") or {}
-                ).items()
-                if key != "relationships"
-            },
-        }
+        {**item, "attributes": _light_attributes(item.get("attributes") or {})}
         for item in items
     ]
+
+
+def _light_attributes(attributes: dict[str, Any]) -> dict[str, Any]:
+    light = strip_embedding_fields(attributes)
+    merged = light.pop("relationships", None)
+    if isinstance(merged, list) and len(merged) > 1:
+        light["relationships"] = [
+            {k: r[k] for k in _MERGED_RELATIONSHIP_FIELDS if r.get(k) is not None}
+            for r in merged
+            if isinstance(r, dict)
+        ]
+    return light
 
 
 def graph_data(
@@ -175,37 +200,74 @@ def stored_visualization_data(
     }
 
 
+def relationship_count(attributes: dict[str, Any]) -> int:
+    """The relationships a link of a drawn graph holds: those it merges (the
+    export's ``relationships``, listed for a pair of several), else 1."""
+    merged = attributes.get("relationships")
+    return len(merged) if isinstance(merged, list) and merged else 1
+
+
 def displayed_graph(
     graph: nx.Graph, max_nodes: int | None, max_edges: int | None = None
 ) -> nx.Graph:
     """The part of ``graph`` the interactive page draws: its top ``max_nodes``
     by degree (``graph.visualization.interactive.max_nodes``; None or 0 draws
-    every node), and of the links between them at most ``max_edges``
-    (``interactive.max_edges``; None or 0 keeps them all), as
-    :func:`kept_edges` picks them."""
+    every node), and of the relationships between them at most ``max_edges``
+    (``interactive.max_edges``, each link counting the relationships it
+    merges, :func:`relationship_count`; None or 0 keeps them all), as
+    :func:`kept_edges` picks their links."""
     if max_nodes and graph.number_of_nodes() > max_nodes:
         ranked = sorted(graph.degree(), key=lambda nd: nd[1], reverse=True)
         graph = graph.subgraph(node for node, _ in ranked[:max_nodes])
-    if not max_edges or graph.number_of_edges() <= max_edges:
+    if not max_edges or (
+        sum(relationship_count(a) for _, _, a in graph.edges(data=True)) <= max_edges
+    ):
         return graph
     # Every drawn node stays, one left with no link too.
     pruned = nx.Graph()
     pruned.add_nodes_from(graph.nodes(data=True))
     pruned.add_edges_from(
-        (u, v, graph.adj[u][v]) for u, v in kept_edges(graph, max_edges)
+        (u, v, _with_relationships(graph.adj[u][v], drawn))
+        for u, v, drawn in kept_edges(graph, max_edges)
     )
     return pruned
 
 
-def kept_edges(graph: nx.Graph, max_edges: int) -> list[tuple[Any, Any]]:
-    """``max_edges`` of an undirected ``graph``'s links, chosen so every node
-    keeps its own strongest: a node ranks its links by ``weight`` (heaviest
-    first), then by the other end's degree, and a link counts at the better
-    of its two ends' ranks; the lowest counts are kept, each node's first
-    link before any node's second (local-degree sparsification, Lindner et
-    al. 2015, "Structure-preserving sparsification methods for social
-    networks", with the weight first). In the graph's own order on ties, so
-    the same graph keeps the same links."""
+def _with_relationships(attributes: dict[str, Any], drawn: int) -> dict[str, Any]:
+    """A link's ``attributes``, of the relationships it merges the
+    ``drawn`` heaviest (in their order on ties), and ``relationships_total``
+    the count it merges, when that is fewer than all of them."""
+    merged = attributes.get("relationships")
+    if not isinstance(merged, list) or drawn >= len(merged):
+        return attributes
+
+    def weight(item: Any) -> float:
+        value = item.get("weight") if isinstance(item, dict) else None
+        return float(value) if isinstance(value, int | float) else 0.0
+
+    heaviest = sorted(range(len(merged)), key=lambda i: -weight(merged[i]))[:drawn]
+    return {
+        **attributes,
+        "relationships": [merged[i] for i in sorted(heaviest)],
+        "relationships_total": len(merged),
+    }
+
+
+def kept_edges(graph: nx.Graph, max_edges: int) -> list[tuple[Any, Any, int]]:
+    """The links of an undirected ``graph`` drawn with at most ``max_edges``
+    relationships (:func:`relationship_count`: a link merging several counts
+    each), each with the count of its relationships drawn, chosen so every
+    node keeps its own strongest: a node ranks its links by ``weight``
+    (heaviest first), then by the other end's degree, and a link counts at
+    the better of its two ends' ranks; the lowest counts are kept, each
+    node's first link before any node's second (local-degree
+    sparsification, Lindner et al. 2015, "Structure-preserving
+    sparsification methods for social networks", with the weight first).
+    A link is drawn with all of its relationships while they fit, else with
+    as many as fit, one held back for each node's own strongest link still
+    to come (as many as the budget holds): a link merging more than the
+    budget is drawn, and does not take every other node's. In the graph's
+    own order on ties, so the same graph keeps the same links."""
     nodes = list(graph)
     order = {node: i for i, node in enumerate(nodes)}
     adjacency = graph.adj
@@ -235,7 +297,22 @@ def kept_edges(graph: nx.Graph, max_edges: int) -> list[tuple[Any, Any]]:
             if seen is None or rank < seen[0]:
                 best[key] = (rank, weight(neighbours[other]))
     chosen = sorted(best, key=lambda key: (best[key][0], -best[key][1], key))
-    return [(nodes[a], nodes[b]) for a, b in chosen[:max_edges]]
+    kept: list[tuple[Any, Any, int]] = []
+    left = max_edges
+    # One relationship each for the links that are some node's strongest
+    # (rank 0, first in ``chosen``) not yet drawn.
+    held = min(sum(1 for key in chosen if best[key][0] == 0), max_edges)
+    for a, b in chosen:
+        if best[(a, b)][0] == 0 and held:
+            held -= 1
+        drawn = min(relationship_count(adjacency[nodes[a]][nodes[b]]), left - held)
+        if drawn < 1:
+            continue
+        kept.append((nodes[a], nodes[b], drawn))
+        left -= drawn
+        if not left:
+            break
+    return kept
 
 
 def spring_layout(

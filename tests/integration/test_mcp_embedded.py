@@ -1264,8 +1264,18 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
             await asyncio.sleep(0.05)
         url = f"http://{host}:{port}/mcp"
         async with httpx.AsyncClient(headers=_HEADERS, timeout=60) as client:
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(client.post(url, json=call), 0.5)
+            # The client leaves once its call holds the slot (inside the
+            # chain), not after a guessed time: on a slow host it could
+            # leave before the call started (r11base-1).
+            leaving = asyncio.create_task(client.post(url, json=call))
+            for _ in range(600):
+                if calls or leaving.done():
+                    break
+                await asyncio.sleep(0.05)
+            assert calls == ["screen"], leaving
+            leaving.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await leaving
             await asyncio.wait_for(cancelled.wait(), 10)
             # The one slot is free: the next call answers at once.
             answered = await asyncio.wait_for(client.post(url, json=call), 30)
@@ -1401,7 +1411,10 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
         assert record.top_k == 3 and record.filter_keys == ["n_tokens"]
         assert record.requested_strategy == "local"
         assert record.namespace == "default" and record.question is not None
-        assert record.usage is None
+        # Final review D-8: no model call, so 0.0 as a query that ran and
+        # called nothing records (null is a model without a price).
+        assert record.usage is not None and record.usage.llm_calls == 0
+        assert (record.cost_usd, record.unpriced_models) == (0.0, [])
     assert left.strategy == "local" and left.error_class is None
     assert answer_timeout.error_class == search_timeout.error_class == "timeout"
     # The answers' metrics: the stopped one no failure, the timeout one.

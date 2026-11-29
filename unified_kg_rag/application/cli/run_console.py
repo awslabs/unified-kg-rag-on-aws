@@ -25,6 +25,7 @@ from unified_kg_rag import __version__
 from unified_kg_rag.application.cli.config_args import add_config_arguments
 from unified_kg_rag.application.cli.conventions import (
     EXIT_FAILURE,
+    SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     ArgumentParser,
     add_output_format_argument,
     exits_on_sigterm,
@@ -32,6 +33,7 @@ from unified_kg_rag.application.cli.conventions import (
     is_loopback,
     json_output,
     print_json,
+    served_exit_code,
     setup_cli_logging,
     signal_stopped_server,
     usage_error,
@@ -345,11 +347,13 @@ def main(argv: list[str] | None = None) -> int:
             log_level=(args.log_level or "WARNING").lower(),
             access_log=False,
             lifespan="on",
-            timeout_graceful_shutdown=60,
+            timeout_graceful_shutdown=SERVER_GRACEFUL_SHUTDOWN_SECONDS,
         )
     )
     server.run(sockets=[sock])
-    return 0
+    # Reached when no signal stopped it, or a Ctrl-C the process inherited
+    # ignored did (uvicorn takes it, and raises it again into SIG_IGN).
+    return served_exit_code(server)
 
 
 if __name__ == "__main__":

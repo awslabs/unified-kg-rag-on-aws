@@ -47,7 +47,7 @@ extra가 없으면 `run-mcp-server`는 extra 이름을 알려 주고 종료 코�
 | 도구 | 하는 일 | 모델 호출 |
 |---|---|---|
 | `kg_search` | 검색만 합니다. 질의(어느 언어든)에 대한 근거 콘텐츠를 최대 `top_k`개 돌려주며(항목 종류마다 전략 결과에서 차지하는 비율을 유지하고 그 종류의 상위 항목을 남깁니다. `tree`의 요약과 구절처럼 재순위화 모델이 함께 점수를 매긴 종류는 점수로 겨룹니다), `strategy`, `search_type`, `top_k`, `filters`는 `run-rag --mode search`와 같습니다 | 전략의 질의 처리, 질의 임베딩, 재순위화 |
-| `kg_answer` | RAG 답변 전체와 답변 거절 필드(`abstained`, `abstention_reason`)를 먼저, 그다음 답변의 근거 레코드와 `usage`. `records`: `cited`(기본값: 답변이 인용한 출처와 모델 작성 섹션. `global`이나 `drift` 답변처럼 하나도 인용하지 않으면 앞의 `mcp.uncited_records`개, `records_kept: top`), `all`(답변 모델이 본 모든 출처. 답변이 인용할 수 있는 모델 작성 섹션인 global 검색의 핵심 요점과 DRIFT의 중간 답변이 먼저), `none`. 실제 적용된 값은 `records_kept`. `degraded`는 답변이 빠뜨린 단계(부분 답변: 각 `step`, `reason`, `error_type`), `citations_unresolved`는 실패한 계보(lineage) 읽기입니다. 후속 질문이면 지금까지의 대화를 `history`로 넘깁니다(아래 참고) | 위의 호출, `history`가 있으면 후속 질문 재작성, 답변 생성 |
+| `kg_answer` | RAG 답변 전체와 답변 거절 필드(`abstained`, `abstention_reason`)를 먼저, 그다음 답변의 근거 레코드, `usage`, `cost_usd`. `records`: `cited`(기본값: 답변이 인용한 출처와 모델 작성 섹션. `global`이나 `drift` 답변처럼 하나도 인용하지 않으면 앞의 `mcp.uncited_records`개, `records_kept: top`), `all`(답변 모델이 본 모든 출처. 답변이 인용할 수 있는 모델 작성 섹션인 global 검색의 핵심 요점과 DRIFT의 중간 답변이 먼저), `none`. 실제 적용된 값은 `records_kept`. `degraded`는 답변이 빠뜨린 단계(부분 답변: 각 `step`, `reason`, `error_type`), `citations_unresolved`는 실패한 계보(lineage) 읽기입니다. 후속 질문이면 지금까지의 대화를 `history`로 넘깁니다(아래 참고) | 위의 호출, `history`가 있으면 후속 질문 재작성, 답변 생성 |
 | `kg_get_entity` | `id`, `iri`, `name`으로 엔터티를 찾습니다(이름은 먼저 정확히 일치하는 것을 찾고(전략이 이름을 연결하는 방식대로 대소문자, 아랍어 알레프 형태, `ё`/`е` 차이는 무시), 없으면 가장 비슷한 이름을 찾고 `match: search`로 표시) | 없음 |
 | `kg_neighbors` | 한 엔터티에서 `max_hops` 안에 있는 엔터티와 그 사이의 관계 | 없음 |
 | `kg_get_chunks` | 다른 레코드가 가리키는 청크(텍스트 유닛) id(`chunk_id`, `text_unit_ids`)를 최대 `mcp.max_top_k`개 받아, 요청한 순서대로 각 청크의 텍스트, 문서, 계보를 돌려줍니다([아래](#레코드가-인용한-청크-읽기)) | 없음 |
@@ -223,7 +223,33 @@ extra가 없고, 스택의 질의 태스크는 서비스, 포트, 로드 밸런�
 - **에이전트 옆에서 실행.** 저장소에 닿는 컴퓨터(로컬 모드나 VPC 안의 호스트)에서
   `uv sync --inexact --extra mcp`로 설치하고, 같은 컴퓨터의 에이전트에는 stdio로 연결합니다.
 
-AgentCore나 이 서버를 실행하는 ECS 서비스 구성은 아직 AWS에서 검증하지 않았습니다.
+**태스크 중지.** ECS는 `SIGTERM`을 한 번 보내고, 컨테이너의 `stopTimeout`(기본 30초. Fargate는
+최대 120초이고, EC2 시작 유형에서 `stopTimeout`을 지정하지 않으면 컨테이너 에이전트의
+`ECS_CONTAINER_STOP_TIMEOUT` 값을 씁니다)이 지나면 컨테이너를 강제 종료합니다. 신호를 받은
+서버는 새 호출을 받지 않고 처리 중인 호출을 60초 동안 기다린 뒤 끊습니다. 끊긴 호출의 질의는 `ERROR`로 끝나고 `stopped`로
+기록됩니다([중지된 질의의 스팬](../reference/telemetry.md#spans-of-a-stopped-query)(영문)).
+그 호출의 클라이언트는 서버가 종료 중이라는 JSON-RPC 오류(코드 `-32000`)와 함께 `503`을 받으며,
+다시 호출하면 됩니다.
+컨테이너의 `stopTimeout`을 120초(Fargate의 최댓값)로 설정해 남은 시간에 스팬을 내보내게
+하세요. 기본값 30초에서는 처리 중인 호출이 스팬과 감사 레코드 없이 강제 종료됩니다. 호출은
+`search.query_timeout_seconds`(기본 180초)까지 실행될 수 있어 60초보다 깁니다. 배포 중에도
+호출이 끝나야 한다면 이 값을 60초 아래로 두세요.
+
+**Application Load Balancer 뒤에서는** 60초 유예와 `503`이 적용되는 호출이 없습니다. ECS 서비스의
+StopTask나 배포는 먼저 태스크를 대상 그룹에서 등록 해제하고, 대상 그룹의 등록 해제 지연
+(`deregistration_delay.timeout_seconds`, 기본 300초)만큼 기다린 뒤에 `SIGTERM`을 보냅니다. 그동안
+ALB는 태스크에 새 호출을 보내지 않고, 지연이 끝나면 아직 열려 있는 호출을 닫습니다. 그 클라이언트는
+ALB의 `502`를 받고, 서버는 끊긴 호출이 아니라 클라이언트가 떠난 호출로 기록합니다(`cancelled`, 감사
+결과 `stopped`, 오류 스팬 없음). 그래서 `SIGTERM`이 올 때는 처리 중인 호출이 없습니다. 순서는 등록
+해제(새 호출 없음), 지연(처리 중인 호출이 끝나거나 ALB가 닫음), `SIGTERM`, `stopTimeout` 안의 서버
+종료입니다. 배포 중에도 호출이 끝나야 한다면 등록 해제 지연을 `search.query_timeout_seconds` 이상으로
+두세요. 유예와 `503`은 서버에
+직접 연결할 때, 또는 기본값에서 지연이 끝난 뒤에도 연결을 열어 두는 Network Load Balancer
+(`deregistration_delay.connection_termination.enabled`를 켜지 않은 경우)를 거칠 때 적용됩니다.
+
+Amazon Cognito로 인증하는 내부 ALB 뒤에서 이 서버를 실행하는 ECS 서비스는 AWS에서 실행해
+보았습니다(신원 헤더, 처리 중인 호출이 있을 때의 중지, 스팬과 지표). AgentCore Runtime은 아직
+검증하지 않았습니다.
 
 호스트 애플리케이션이 서버를 직접 마운트할 수도 있습니다. `build_mcp_app`은 상태 없는
 ASGI 애플리케이션을 돌려줍니다. `allowed_hosts`(프록시가 전달하는 `Host` 값)를 주면
@@ -245,7 +271,12 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 - **비용.** `kg_search`는 `run-rag --mode search`, `kg_answer`는 `run-rag`와 비용이
   같고, 그래프 도구는 모델을 호출하지 않습니다. 에이전트는 작업 하나에서 도구를 여러 번
   호출할 수 있으니 `mcp.tools`와 `mcp.strategies`로 범위를 제한하세요. `kg_search`와
-  `kg_answer`는 `usage`(역할·모델별 모델 호출 수와 토큰)를 돌려줍니다.
+  `kg_answer`는 `usage`(역할·모델별 모델 호출 수와 토큰)와 `cost_usd`를 돌려줍니다.
+  `cost_usd`는 서버의 `models.prices`로 계산한 USD 비용으로 `run-rag`가 보여 주는 값과 같고,
+  호출한 언어 모델이나 재순위화 모델(reranker)의 가격이 없으면 `null`입니다.
+  `embedding_per_million_tokens`가 없는 임베딩 모델은 비용 계산에서 빠지고 `cost_usd`는 숫자로
+  남습니다. 두 경우 모두 그 모델이 `unpriced_models`에 나옵니다
+  ([감사 레코드](../reference/telemetry.md#audit-record)(영문)).
 - **텔레메트리.** [관측성](./observability.md)(영문)을 켜면 호출마다
   `kg_rag.mcp.tool` 스팬이 생깁니다. 인자는 `observability.capture_content`를 켰을 때만
   `redact_patterns`를 적용한 뒤 기록합니다. 로그에는 질의 텍스트가 아니라 요약값(digest)만

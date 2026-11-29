@@ -77,6 +77,8 @@ ALLOWED: dict[str, str] = {
     ),
     **_reason(
         UPSTREAM,
+        # datasketch's default permutation count, the LSH layouts' basis.
+        "domain/ingestion/base_resolver.py:NAME_MINHASH_PERMUTATIONS",
         "adapters/local/search_engine/bm25.py:K1",
         "adapters/local/search_engine/bm25.py:B",
         "adapters/search_strategies/drift_search.py:_FOLLOW_UPS_PER_ANSWER",
@@ -107,6 +109,7 @@ ALLOWED: dict[str, str] = {
         "application/cli/run_console.py:DEFAULT_PORT",
         "application/cli/run_console.py:MIN_TOKEN_LENGTH",
         "application/cli/run_mcp_server.py:DEFAULT_PORT",
+        "application/cli/mcp_server.py:SHUTDOWN_ERROR_CODE",
         "application/storage/visualization_export.py:EXPORT_HEAD_BYTES",
         "domain/ingestion/cache_keys.py:FINGERPRINT_LENGTH",
         "domain/ingestion/cache_keys.py:EXTRACTION_SETTINGS_VERSION",
@@ -153,6 +156,7 @@ ALLOWED: dict[str, str] = {
         "application/cli/mcp_tools.py:_BACKSTOP_GRACE_SECONDS",
         "application/cli/conventions.py:_CHILD_EXIT_SECONDS",
         "application/cli/conventions.py:_STOP_GRACE_SECONDS",
+        "application/cli/conventions.py:SERVER_GRACEFUL_SHUTDOWN_SECONDS",
         "application/ingestion/incremental.py:_PROBE_DOCUMENTS",
         "application/ingestion/incremental.py:_PROBE_UNITS",
         "application/ingestion/incremental.py:MASS_DELETION_MIN_DOCUMENTS",
@@ -213,6 +217,8 @@ ALLOWED: dict[str, str] = {
     ),
     **_reason(
         CAP,
+        "adapters/search_strategies/structured_search.py:_REPAIR_ERRORS_SHOWN",
+        "adapters/search_strategies/structured_search.py:_REPAIR_FEEDBACK_CHARS",
         "application/cli/trusted_identity.py:MAX_IDENTITY_CHARS",
         "adapters/graph_query/sqlite.py:MAX_BRANCHES",
         "adapters/schema_sources/file.py:MAX_S3_BYTES",
@@ -265,6 +271,8 @@ ALLOWED: dict[str, str] = {
     ),
     **_reason(
         PRESENTATION,
+        "domain/retrieval/graph_query.py:_PLAN_VALUE_CHARS",
+        "domain/retrieval/graph_query.py:_ANSWER_VALUE_CHARS",
         "adapters/llm/langchain.py:_EXCERPT_CHARS",
         "adapters/ingestion/loader.py:_DROPPED_NAMED",
         "adapters/aws/opensearch.py:_DELETE_REPORT_NAMES",

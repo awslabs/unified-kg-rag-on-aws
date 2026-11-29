@@ -101,17 +101,6 @@ from unified_kg_rag.adapters.retrieval.token_manager import (
     OptimizedContext,
     TokenManager,
 )
-
-# Importing the package executes each strategy module's @register_strategy
-# decorator, populating the strategy registry used by _get_strategy_instance.
-from unified_kg_rag.adapters.search_strategies import (  # noqa: F401
-    DriftSearchStrategy,
-    GlobalSearchStrategy,
-    IterativeSearchStrategy,
-    LightRAGSearchStrategy,
-    LocalSearchStrategy,
-    SimpleSearchStrategy,
-)
 from unified_kg_rag.application.bootstrap import (
     build_providers,
     build_query_guard,
@@ -739,7 +728,8 @@ class RAGOutput(BaseModel):
     ``input_tokens``, ``output_tokens``, ``cache_hits``, and the same
     ``by_role`` and ``by_model``; ``domain.models.LLMUsage``), and
     ``metadata["cost_usd"]`` their USD by ``models.prices`` (``None`` when a
-    model called has no price there, named in
+    language model or reranker called has no price there; an embedding
+    model without one is left out of the cost; both named in
     ``metadata["unpriced_models"]``). With a guardrail
     configured, ``metadata["guardrail"]`` lists its interventions (source,
     action, policies), and ``metadata["blocked"]`` is ``True`` when it
@@ -961,7 +951,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         if providers is not None and (
             model_factory is not None or retriever_builders is not None
         ):
-            raise ValueError(
+            raise InvalidArgumentError(
                 "Pass model_factory and retriever_builders either to GraphRAGChain "
                 "or on the Providers bundle (llm_factory=, retriever_builders=), "
                 "not both."
@@ -1509,19 +1499,17 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         by ``models.roles.fixing``), built once per chain. Its fixing model
         is built on the first answer that does not parse."""
         key = ("json", prompt_class, answer_keys, schema, instructions)
-        cache = getattr(self, "_prompt_chains", None)
-        with getattr(self, "_cache_lock", None) or threading.RLock():
-            if cache is not None and (cached := cache.get(key)) is not None:
+        with self._cache_lock:
+            if (cached := self._prompt_chains.get(key)) is not None:
                 return cast(FixingJsonOutputParser, cached)
             parser = create_json_output_parser(
-                getattr(self, "factory", None),  # type: ignore[arg-type]
+                self.factory,
                 self.config.model_id(ModelRole.FIXING),
                 answer_keys=answer_keys,
                 schema=schema,
                 instructions=instructions,
             )
-            if cache is not None:
-                cache[key] = cast(Runnable[Any, Any], parser)
+            self._prompt_chains[key] = cast(Runnable[Any, Any], parser)
             return parser
 
     def _start_query_inputs(
@@ -2853,7 +2841,12 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         except Exception as e:
             tag_query_failure(e, query_id)
             self._record_query(
-                started, input, search=search, query_id=query_id, error=e
+                started,
+                input,
+                search=search,
+                query_id=query_id,
+                error=e,
+                usage=_unspent(),
             )
             raise
         except asyncio.CancelledError:
@@ -2861,7 +2854,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             # deadline): recorded as below, then the cancellation goes on.
             # No query span is open yet: its audit record and metrics name
             # the strategy, the host's span (an MCP tool call's) the cancel.
-            self._record_cancelled(started, input, deadline, search, query_id)
+            self._record_cancelled(
+                started, input, deadline, search, query_id, usage=_unspent()
+            )
             raise
         finally:
             reset_contextvars(**admission_tokens)
@@ -3087,7 +3082,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         the one path the chain records its own queries by (a query
         cancelled once it ran is recorded by the chain). ``error``: why it
         ended (a timeout: a failed query); ``None``: its caller left (a
-        stopped query, no usage). ``query``: its input's fields, by
+        stopped query). It sent no model call: its usage is 0, its
+        ``cost_usd`` 0.0 (``null`` means a model without a price).
+        ``query``: its input's fields, by
         ``RAGInput`` name (``query``, ``search_strategy``, ``search_type``,
         ``top_k``, ``filters``, ``namespace``, ``user_id``, ...);
         ``started``: the ``time.monotonic()`` the call began; ``search``: a
@@ -3099,6 +3096,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             search=search,
             query_id=self._query_id(),
             error=error,
+            usage=_unspent(),
             ran=None if error is not None else _stopped_strategy(fields),
             stopped=error is None,
         )
@@ -3881,7 +3879,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         ``scope: joined``, so an intervention on the combination no single
         result draws is reported; its text is never used. ``plan_texts``
         receives the structured plan's texts and what the guardrail made of
-        each (``_screen_structured_metadata``).
+        each (``_screen_model_metadata``).
         """
         if not self._screen_outputs:
             return search_results
@@ -4744,6 +4742,13 @@ def stopped_strategy(
     except (TypeError, ValueError):
         return None
     return None if strategy is SearchStrategy.AUTO else strategy
+
+
+def _unspent() -> dict[str, Any]:
+    """The usage snapshot of a query that sent no model call (refused or
+    ended before it ran): every count 0, so its USD is 0.0, as a query that
+    ran and called nothing records, not ``null`` (a model without a price)."""
+    return UsageMeter().snapshot()
 
 
 def _stopped_strategy(query: RAGInput | Mapping[str, Any]) -> SearchStrategy | None:

@@ -34,6 +34,16 @@ without it.
 | `ragas` | judge | `answer` | `answer_correctness`, `answer_relevancy`, `context_precision`, `context_recall`, `faithfulness` |
 | `assertion` | judge | `assertions` | `assertion_recall`, `assertion_contradiction_rate`, `negative_assertion_violation_rate` (opt-in) |
 
+`answer_contains` reads the answer's first line, not the support after it
+(which quotes the context): the first line with a letter or digit that is
+no Markdown heading (a `---` rule or a code fence is skipped), read with the
+next one while it is a lead-in, a line wholly in emphasis (`**Answer**`, a
+bold title) or ending in a colon (`Answer:`, `Based on the data:`). Citation
+markers are stripped first and the line breaks kept, so a support line
+opening with `[2]` is not read. The same rule reads every answer style; a
+`comprehensive` answer's first line is its first paragraph
+([Evaluation output: answer_match](../reference/evaluation-output.md#answer_match)).
+
 `assertion` is opt-in too (add it to `enabled_evaluators`): it checks each
 answer against the item's assertions, `evaluation.assertion_trials` (default
 3) judge calls per answer, and needs no extra; see
@@ -53,6 +63,10 @@ How each one scores (the `ragas` context caps, `graph_aware` answer and
 retrieved coverage, `retrieval` attribution and file matching,
 `answer_match` phrase matching, the scored answer span and the
 normalization): [Evaluation output: Evaluator details](../reference/evaluation-output.md#evaluator-details).
+`retrieval`'s citation metrics (`citation_precision`, `citation_recall`)
+judge a citation by its file: one that names a reference file counts whether
+or not the passage cited supports the claim it is attached to, so they
+measure relevance, not support.
 
 ## Eval data format
 
@@ -406,6 +420,17 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
   records as `citations.strategies`) warns that the answer prompt differs
   too: `global` and `drift` do not cite by default, so they warn against
   the other strategies unless the map sets them alike.
+- Likewise, a comparison whose runs answered with different answer prompts
+  (`search.answer_prompt_style`, resolved for each run's strategy, which the
+  manifest records as `answer_prompt_style`) warns that its deltas measure
+  the prompt as well as the strategies: a comprehensive answer is a
+  multi-paragraph markdown answer, a concise one a direct sentence.
+  `global` is comprehensive by default, so it warns against the other
+  strategies unless the map sets them alike. A run saved before the style
+  was recorded is unknown, named in one warning. The scores are unchanged.
+  Both warnings read an `auto` run, whose routes may differ, by its whole
+  map: two `auto` runs warn unless their maps are equal, and the warning
+  names each map (`per strategy (global comprehensive, else concise)`).
 - An arm retrieves on the base runs' query extractions (the translation,
   entities and keywords, one call each per question) when its overlay
   leaves them alone; one

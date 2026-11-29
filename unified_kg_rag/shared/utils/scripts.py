@@ -37,6 +37,7 @@ from functools import cache
 __all__ = [
     "APOSTROPHE_STAND_INS",
     "INVISIBLE_FORMAT_CHARS",
+    "OTHER_DEFAULT_IGNORABLE_CODES",
     "OTHER_LETTERS",
     "DENSE_SCRIPT_LETTERS",
     "DENSE_SCRIPT_TOKEN_RANGES",
@@ -49,6 +50,7 @@ __all__ = [
     "Spacing",
     "WORD_DASHES",
     "count_letters",
+    "count_graphemes",
     "drop_optional_marks",
     "drop_dense_script_spaces",
     "fold_letter_variants",
@@ -591,6 +593,32 @@ INVISIBLE_FORMAT_CHARS = (
 )
 
 
+# Unicode's Default_Ignorable_Code_Point (UAX #44, DerivedCoreProperties.txt)
+# is the format characters (Cf), the variation selectors (Mn) and
+# Other_Default_Ignorable_Code_Point: characters a renderer shows as nothing
+# when it cannot draw them, assigned or not. Python's character data has the
+# categories but not that property: these are its PropList.txt ranges (the
+# same in every Unicode version since 6.0), Hangul fillers and the reserved
+# code points among them. UTS #39 lists every Default_Ignorable_Code_Point as
+# restricted in identifiers for this reason.
+_OTHER_DEFAULT_IGNORABLE = (
+    (0x034F, 0x034F),  # COMBINING GRAPHEME JOINER
+    (0x115F, 0x1160),  # HANGUL CHOSEONG FILLER, HANGUL JUNGSEONG FILLER
+    (0x17B4, 0x17B5),  # KHMER VOWEL INHERENT AQ, AA
+    (0x2065, 0x2065),  # reserved
+    (0x3164, 0x3164),  # HANGUL FILLER
+    (0xFFA0, 0xFFA0),  # HALFWIDTH HANGUL FILLER
+    (0xFFF0, 0xFFF8),  # reserved
+    (0xE0000, 0xE0000),  # reserved
+    (0xE0002, 0xE001F),  # reserved
+    (0xE0080, 0xE00FF),  # reserved
+    (0xE01F0, 0xE0FFF),  # reserved
+)
+OTHER_DEFAULT_IGNORABLE_CODES = frozenset(
+    code for low, high in _OTHER_DEFAULT_IGNORABLE for code in range(low, high + 1)
+)
+
+
 # One compiled class: the per-character range scan these tests replaced held
 # the GIL for about a third of a local search's CPU (MMR's redundancy terms
 # test every word of every candidate), which concurrent queries in one
@@ -660,6 +688,25 @@ def drop_dense_script_spaces(text: str, *, spaceless: bool = False) -> str:
 
 def _is_mark(ch: str) -> bool:
     return unicodedata.category(ch)[0] == "M"
+
+
+# SARA AM (Thai U+0E33, Lao U+0EB3): a letter by its category, but a
+# spacing mark of the letter before it in an extended grapheme cluster
+# (UAX #29 names these two as SpacingMark), so ดำ and น้ำ are one letter.
+# NFKC writes each as NIKHAHIT (Mn) and SARA AA (Lo).
+_SARA_AM = ("\u0e33", "\u0eb3")
+_SARA_AM_SPLIT = {unicodedata.normalize("NFKC", am): am for am in _SARA_AM}
+
+
+def count_graphemes(text: str) -> int:
+    """How many letters ``text`` writes, as an extended grapheme cluster
+    groups them: its characters other than the combining marks (Unicode
+    category M), which belong to the letter before them (a Thai tone mark,
+    a Devanagari vowel sign), and other than SARA AM, written whole or as
+    NFKC splits it (Thai ก็ and ดำ are one letter each, ไม่ two)."""
+    for split, am in _SARA_AM_SPLIT.items():
+        text = text.replace(split, am)
+    return sum(not _is_mark(c) and c not in _SARA_AM for c in text)
 
 
 # A run of letters and numbers (Unicode L and N: "[^\W_]" is exactly them).

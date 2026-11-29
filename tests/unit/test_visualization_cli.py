@@ -182,8 +182,10 @@ class TestRunVisualization:
 
     def test_exported_edges_do_not_repeat_their_relationships(self) -> None:
         # Regression: every edge carried a copy of each relationship it merges
-        # under attributes.relationships, about half of the edge bytes, though
-        # no renderer reads it.
+        # under attributes.relationships, about half of the edge bytes. An
+        # edge of one relationship carries none; an edge of several lists
+        # them (E-3: the renderers show each), with only the fields a
+        # renderer reads.
         from unified_kg_rag.domain.ingestion.graph_builder import GraphBuilder
         from unified_kg_rag.domain.ingestion.visualization_data import graph_data
         from unified_kg_rag.domain.models import Entity, Relationship
@@ -191,18 +193,43 @@ class TestRunVisualization:
         entities = [
             Entity(id="e1", name="Vendor", embedding=[0.1]),
             Entity(id="e2", name="Buyer"),
+            Entity(id="e3", name="Depot"),
         ]
         relationships = [
-            Relationship(id=f"r{i}", source_id="e1", target_id="e2", type="SUPPLIES")
+            Relationship(
+                id=f"r{i}",
+                source_id="e1",
+                target_id="e2",
+                type="SUPPLIES",
+                description_embedding=[0.2],
+                rank=3,
+            )
             for i in range(2)
         ]
+        relationships.append(
+            Relationship(id="r9", source_id="e1", target_id="e3", type="USES")
+        )
         graph = GraphBuilder(entities, relationships).build()
         assert len(graph.edges["e1", "e2"]["relationships"]) == 2  # live graph
         data = graph_data(graph, {"hierarchy": []})
-        (edge,) = data["edges"]
-        assert "relationships" not in edge["attributes"]
-        assert edge["attributes"]["type"] == "SUPPLIES"
-        assert edge["attributes"]["weight"] == 2.0
+        edges = {
+            e["target"] if e["source"] == "e1" else e["source"]: e
+            for e in data["edges"]
+        }
+        merged = edges["e2"]["attributes"]
+        assert merged["type"] == "SUPPLIES"
+        assert merged["weight"] == 2.0
+        assert merged["relationships"] == [
+            {
+                "id": f"r{i}",
+                "source_id": "e1",
+                "target_id": "e2",
+                "type": "SUPPLIES",
+                "weight": 1.0,
+            }
+            for i in range(2)
+        ]
+        assert "relationships" not in edges["e3"]["attributes"]
         assert "embedding" not in data["nodes"][0]["attributes"]
 
     def test_data_only_export_lays_out_only_the_drawn_nodes(
@@ -402,6 +429,138 @@ class TestBuiltinAdaptersReportOnlyWrittenFiles:
         monkeypatch.setattr(sys, "argv", argv)
         monkeypatch.setattr(cli_module, "load_cli_config", lambda _args: Config())
         assert cli_module.main() == 1
+
+
+def _namespace_export(tmp_path: Path, namespace: str, *, communities: bool) -> Path:
+    """A one-edge export naming ``namespace`` (its first bytes, as ingestion
+    writes them), with or without a community."""
+    data: dict[str, object] = {
+        "namespace": namespace,
+        "nodes": [{"id": "e1"}, {"id": "e2"}],
+        "edges": [{"source": "e1", "target": "e2"}],
+        "layout": {"e1": [0.0, 0.0], "e2": [1.0, 1.0]},
+        "centrality": {"e1": {"node_id": "e1", "node_name": "A", "degree": 1.0}},
+    }
+    if communities:
+        data["communities"] = {
+            "hierarchy": [
+                {"community_id": "c0", "level": 0, "nodes": ["e1", "e2"], "size": 2}
+            ]
+        }
+    path = tmp_path / f"{namespace}-{communities}.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _render_main(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *flags: str,
+) -> dict[str, object]:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run-visualization",
+            *flags,
+            "--renderers",
+            "static",
+            "--output-format",
+            "json",
+        ],
+    )
+    monkeypatch.setattr(cli_module, "load_cli_config", lambda _args: Config())
+    capsys.readouterr()
+    assert cli_module.main() == 0
+    return dict(json.loads(capsys.readouterr().out))
+
+
+class TestRenderDirectory:
+    def test_each_namespace_renders_into_its_own_directory(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # Final review D-6: two namespaces rendered without
+        # --output-directory wrote the same pages into visualization_outputs/,
+        # the second replacing the first's with no warning.
+        monkeypatch.chdir(tmp_path)
+        first = _render_main(
+            monkeypatch,
+            capsys,
+            "--data-path",
+            str(_namespace_export(tmp_path, "default", communities=True)),
+        )
+        second = _render_main(
+            monkeypatch,
+            capsys,
+            "--data-path",
+            str(_namespace_export(tmp_path, "third", communities=True)),
+        )
+        assert first["output_directory"] == str(Path("visualization_outputs/default"))
+        assert second["output_directory"] == str(Path("visualization_outputs/third"))
+        for out in (first, second):
+            files = [Path(str(f)) for f in out["files"]]  # type: ignore[attr-defined]
+            assert files and all(
+                f.parent == Path(str(out["output_directory"])) for f in files
+            )
+        # An export that names no namespace: --namespace's.
+        unnamed = tmp_path / "unnamed.json"
+        unnamed.write_text(
+            json.dumps({"nodes": [{"id": "a"}], "edges": []}), encoding="utf-8"
+        )
+        third = _render_main(
+            monkeypatch, capsys, "--data-path", str(unnamed), "--namespace", "fourth"
+        )
+        assert third["output_directory"] == str(Path("visualization_outputs/fourth"))
+
+    def test_a_namespace_that_is_no_safe_name_is_not_a_path(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # An export's first bytes are not trusted as a path part.
+        monkeypatch.chdir(tmp_path)
+        out = _render_main(
+            monkeypatch,
+            capsys,
+            "--data-path",
+            str(_namespace_export(tmp_path, "../up", communities=False)),
+        )
+        assert out["output_directory"] == str(Path("visualization_outputs/default"))
+
+    def test_a_render_leaves_no_page_of_an_earlier_one(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # Final review D-6: a page the new data draws none of (no communities)
+        # was left from the earlier render, beside the new pages.
+        monkeypatch.chdir(tmp_path)
+        flags = ("--output-directory", str(tmp_path / "out"))
+        _render_main(
+            monkeypatch,
+            capsys,
+            "--data-path",
+            str(_namespace_export(tmp_path, "default", communities=True)),
+            *flags,
+        )
+        page = tmp_path / "out" / "community_size_distribution.html"
+        assert page.is_file()
+        out = _render_main(
+            monkeypatch,
+            capsys,
+            "--data-path",
+            str(_namespace_export(tmp_path, "default", communities=False)),
+            *flags,
+        )
+        assert not page.exists()
+        assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(
+            Path(str(f)).name for f in out["files"]  # type: ignore[attr-defined]
+        )
 
 
 def _without_module(

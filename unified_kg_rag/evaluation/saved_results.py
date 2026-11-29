@@ -35,6 +35,7 @@ from unified_kg_rag.shared import EvaluationException, get_logger
 from unified_kg_rag.shared.utils import first_names
 
 from .answer_match_evaluator import (
+    CONTAINS_READS,
     CONTAINS_READS_KEY,
     SPAN_EFFORT_KEY,
     SPAN_MODEL_KEY,
@@ -361,7 +362,16 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
         else None
     )
     contains = keys is None or CONTAINS_READS_KEY in keys
-    if keys is not None and keys <= {CONTAINS_READS_KEY}:
+    # The first line before "first_line_v2" ("full" and "first_line" runs
+    # read it) is also the span exact_match and token_f1 score under a
+    # first_line or extracted answer_span (its fallback): a run of either
+    # beside a "first_line_v2" one differs on those too.
+    first_line_rules = {
+        sc.get(CONTAINS_READS_KEY) == CONTAINS_READS
+        for sc in scorings
+        if isinstance(sc, dict) and sc.get("answer_span") != "full"
+    }
+    if keys is not None and keys <= {CONTAINS_READS_KEY} and len(first_line_rules) < 2:
         metrics = "answer_contains"
     elif contains:
         metrics = "exact_match, token_f1 and answer_contains"
@@ -377,10 +387,14 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
             "particles of their closed class",
         ]
     if contains:
-        history.append(
+        history += [
             "one that records answer_contains_reads 'full' before "
-            "answer_contains read the answer's first line only"
-        )
+            "answer_contains read the answer's first line only",
+            "one that records 'first_line' before that line read a lead-in "
+            "line (a bold title, 'Answer:') with the line after it and kept "
+            "the line break before a support line opening with a citation "
+            "marker",
+        ]
     return (
         f"the runs scored {metrics} with different answer_scoring settings "
         f"({listed}); they are not comparable. Score one side's saved "
@@ -394,20 +408,43 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
 
 def recorded_citations(citations: dict[str, Any], label: str) -> str:
     """Whether the answers of run ``label`` cited, as its manifest's
-    ``citations`` block records it: ``on``, ``off``, or ``per strategy``
-    for an ``auto`` run whose routes differ. The block's ``strategies``
+    ``citations`` block records it: ``on``, ``off``, or for an ``auto``
+    run whose routes differ the whole map (``per strategy (drift, global
+    off, else on)``, see ``_label_setting``). The block's ``strategies``
     (per strategy, what ``search.citations`` resolved to) decides; a run
     saved before it was recorded followed ``enabled`` everywhere."""
-    strategy = label_strategy(label).removeprefix("baseline:")
     per = citations.get("strategies")
     if isinstance(per, dict) and per:
-        if strategy in per:
-            return "on" if per[strategy] else "off"
-        values = {bool(v) for v in per.values()}
-        if len(values) > 1:
-            return "per strategy"
-        return "on" if values.pop() else "off"
+        return _label_setting(
+            {name: "on" if value else "off" for name, value in per.items()}, label
+        )
     return "on" if citations.get("enabled") else "off"
+
+
+def _label_setting(per: Mapping[str, str], label: str) -> str:
+    """The setting of run ``label``'s strategy in ``per`` (a manifest's
+    per-strategy map), or for a strategy it does not name (``auto``, whose
+    routes it records) the one every strategy has, else the whole map:
+    ``per strategy (global comprehensive, else concise)``, the most common
+    setting after ``else``. Two ``auto`` runs then read alike only when
+    their maps are equal: one label for every mixed map hid a difference."""
+    strategy = label_strategy(label).removeprefix("baseline:")
+    if strategy in per:
+        return per[strategy]
+    by_value: dict[str, list[str]] = {}
+    for name in sorted(per):
+        by_value.setdefault(per[name], []).append(name)
+    if len(by_value) == 1:
+        return next(iter(by_value))
+    # The most common setting (the first in sorted order on a tie) is the
+    # one the others are told apart from.
+    common = min(by_value, key=lambda value: (-len(by_value[value]), value))
+    others = "; ".join(
+        f"{', '.join(names)} {value}"
+        for value, names in sorted(by_value.items())
+        if value != common
+    )
+    return f"per strategy ({others}, else {common})"
 
 
 def citation_warnings(
@@ -460,6 +497,55 @@ def citation_warnings(
             f"differently ({listed}; runs saved before 'file_weighted' "
             "credited a graph citation whole when any of its files matched): "
             "re-score them with run-eval --from-results --rescore."
+        )
+    return warnings
+
+
+def answer_style_warnings(
+    manifests: Sequence[tuple[str, dict[str, Any] | None]],
+) -> list[str]:
+    """Warnings when the compared runs' answers were written with different
+    answer prompts (manifest ``answer_prompt_style``, per strategy:
+    ``search.answer_prompt_style`` resolved for each run's strategy), or
+    when some runs do not record it (saved before it was recorded: their
+    style is unknown, warned about once). Runs without a manifest are left
+    to ``summary_warnings``."""
+    styles: dict[str, list[str]] = {}
+    unknown: list[str] = []
+    for label, manifest in manifests:
+        if manifest is None:
+            continue
+        per = manifest.get("answer_prompt_style")
+        if isinstance(per, dict) and per:
+            style = _label_setting({k: str(v) for k, v in per.items()}, label)
+            styles.setdefault(style, []).append(label)
+        else:
+            unknown.append(label)
+    if len({label for label, manifest in manifests if manifest is not None}) < 2:
+        return []
+    warnings = []
+    if len(styles) > 1:
+        listed = "; ".join(
+            f"{style}: {', '.join(dict.fromkeys(labels))}"
+            for style, labels in styles.items()
+        )
+        warnings.append(
+            "The compared runs answered with different answer prompts "
+            f"(search.answer_prompt_style, per strategy; {listed}): a "
+            "comprehensive answer is a multi-paragraph markdown answer, a "
+            "concise one a direct sentence with brief support, so the deltas "
+            "measure that prompt as well as the strategies (answer_match "
+            "reads the first line of either; the pairwise judge and the "
+            "ragas metrics read the whole answer). To compare the strategies "
+            "alone, set search.answer_prompt_style alike for them (global is "
+            "comprehensive by default)."
+        )
+    if unknown:
+        warnings.append(
+            f"The runs of {', '.join(dict.fromkeys(unknown))} record no "
+            "answer_prompt_style (saved before it was recorded): their answer "
+            "prompt is unknown, so check they answered with the same "
+            "search.answer_prompt_style as the others."
         )
     return warnings
 

@@ -100,7 +100,7 @@ jobs:
         run: uv run isort --check-only unified_kg_rag tests iac scripts console/demo docker/s3_sync.py .github/scripts
 
       - name: mypy (type check)
-        run: uv run mypy unified_kg_rag
+        run: uv run mypy unified_kg_rag scripts
 
       - name: File hygiene hooks
         # The pre-commit hooks not covered by the steps above: end-of-file,
@@ -119,7 +119,9 @@ jobs:
         # code cannot silently regress it; ratchet it up as coverage grows.
         # -n logical: one pytest-xdist worker per vCPU (`auto` counts physical
         # cores, half the runner's); pytest-cov combines the workers' coverage
-        # before the floor is checked.
+        # before the floor is checked, with that of the processes the tests
+        # start (the CLI entry points), which [tool.coverage.run] patch
+        # measures.
         env:
           # Python 3.12's sys.monitoring tracer: line coverage (the suite
           # measures no branches) at a fraction of the C tracer's cost.
@@ -128,7 +130,7 @@ jobs:
           uv run pytest -n logical
           --cov=unified_kg_rag --cov-report=term-missing
           --cov-report=xml:coverage.xml --junitxml=report.xml
-          --cov-fail-under=97.1
+          --cov-fail-under=97.3
 
       - name: Upload coverage + test report
         # Surface coverage.xml / report.xml as artifacts for inspection on each
@@ -403,7 +405,9 @@ jobs:
           uv lock
 
       - name: Sync dependencies
-        run: uv sync --python 3.13 --frozen --extra otel --extra eval --extra viz --extra ontology
+        # The extras the quality job installs, so the mcp, docx and console
+        # tests run on 3.13 too instead of skipping or failing.
+        run: uv sync --python 3.13 --frozen --extra otel --extra eval --extra viz --extra ontology --extra mcp --extra docx --extra console
 
       - name: pytest
         run: uv run --python 3.13 --frozen pytest -q -n logical

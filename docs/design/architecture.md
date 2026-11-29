@@ -257,8 +257,9 @@ states each filter's answer once and runs it on all four store families.
 - **Seed sources**: `@register_seed_source("kind")`
   (`adapters/seed_sources/registry.py`): the loader each
   `processing.seed_graphs[].kind` selects (§4.5).
-- **Evaluators**: one lazy-import branch per `EvaluatorType` in
-  `EvaluationManager._resolve_evaluator_class`.
+- **Evaluators**: one branch per `EvaluatorType` in
+  `EvaluationManager._resolve_evaluator_class` (only `ragas`, which needs the
+  `eval` extra, is imported in its branch).
 
 ### 2.5 Dependency Rule Verification and Public API
 
@@ -284,21 +285,32 @@ a backend on): importing any module of the application (the CLIs and the
 composition root aside), evaluation, the search strategies, the retrieval
 kernel or the ingestion adapters loads no vendor binding, port
 implementation, gremlin-python or opensearch-py.
-`tests/unit/test_domain_purity.py` checks the third-party side: no module
-of the domain, the ports or the shared kernel loads an infrastructure
-package, even transitively.
+The backends are the vendor and store packages plus every module that
+implements an indexer port, found in the source, so a new indexer is
+covered without a list entry. On the third-party side, every layer but the
+adapters and the composition roots imports only the third-party packages
+listed for it (any import, lazy ones too), so a store, model or server SDK
+above the adapters fails the test, and `tests/unit/test_domain_purity.py`
+checks that no module of the domain, the ports or the shared kernel loads an
+infrastructure package, even transitively.
 
 **Public API.** Callers outside the package import from `unified_kg_rag`,
 whose `__all__` is the supported surface: the names for using the framework
 (`Config`, `get_config`, `DataIngestionPipeline`, `GraphRAGChain`, `RAGInput`
 / `RAGOutput` / `SearchOutput`, `EvaluationManager`, ...) and for extending it
 (the ports, `Providers` / `build_providers`, the registries, and every type
-their signatures name, so a plugin needs no internal path). Other module
-paths are internal; only a change to the exported names, configuration keys,
+their signatures name, so a plugin needs no internal path; the one
+exception is the usage handler an LLM factory attaches to its models,
+`UsageCallbackHandler` and `with_callback`, which a plugin imports from their
+module paths: [Extension Guide](../guides/extend.md#usage-handler-import)).
+Other module paths are internal; only a change to the exported names, configuration keys,
 CLI flags and exit codes, or stored formats is breaking. Names resolve on
 first access (`import unified_kg_rag` loads nothing), and
 `tests/unit/test_public_api.py` pins the list and checks that closure (a
-`@final` helper's return type aside).
+`@final` helper's return type aside). `__all__` is written out as a literal
+list beside the lazy-import table, which the test keeps equal to it: strict
+type checkers (`mypy --strict`, pyright) count a name as exported only when a
+literal `__all__` lists it.
 
 ---
 

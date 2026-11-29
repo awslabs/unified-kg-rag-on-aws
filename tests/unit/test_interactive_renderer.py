@@ -20,6 +20,7 @@ import pytest
 pytest.importorskip("pyvis", reason="needs the viz extra")
 
 from unified_kg_rag.adapters.renderers.interactive import InteractiveRenderer
+from unified_kg_rag.domain.ingestion.visualization_data import displayed_graph
 from unified_kg_rag.domain.models import HierarchicalCommunity
 
 pytestmark = pytest.mark.unit
@@ -35,6 +36,41 @@ def _graph() -> nx.Graph:
     )
     g.add_edge("e2", "e3", weight=0.5, type="located_in")
     return g
+
+
+def test_an_edge_title_names_every_relationship_it_merges(mocker) -> None:
+    """E-3: an exported edge of two or more relationships of one pair lists
+    them; the edge's tooltip names each, by type and description (its
+    scalar lines are the first one's only)."""
+    g = _graph()
+    g.edges["e1", "e2"]["relationships"] = [
+        {"id": "r1", "type": "works_at", "description": "Alice works at Acme."},
+        {"id": "r2", "type": "owns", "description": "Alice owns Acme."},
+    ]
+    net = mocker.MagicMock()
+    InteractiveRenderer({})._add_edges(net, g)
+    titles = [call.kwargs["title"] for call in net.add_edge.call_args_list]
+    merged = next(t for t in titles if "Alice" in t)
+    assert "Relationships: 2" in merged
+    assert "- works_at: Alice works at Acme." in merged
+    assert "- owns: Alice owns Acme." in merged
+    assert not any("Relationships:" in t for t in titles if t != merged)
+
+
+def test_an_edge_drawn_with_part_of_its_relationships_says_so(mocker) -> None:
+    # r9diff-8: max_edges draws a pair merging more than fits with the
+    # heaviest of them; its tooltip says how many it merges, also when one
+    # is drawn.
+    g = _graph()
+    g.edges["e1", "e2"]["relationships"] = [
+        {"id": f"r{i}", "type": "works_at", "weight": 1.0} for i in range(5)
+    ]
+    g.edges["e1", "e2"]["relationships"][3]["weight"] = 3.0
+    drawn = displayed_graph(g, None, 2)
+    net = mocker.MagicMock()
+    InteractiveRenderer({})._add_edges(net, drawn)
+    titles = [call.kwargs["title"] for call in net.add_edge.call_args_list]
+    assert any("Relationships: 1 of 5 drawn" in t for t in titles), titles
 
 
 class TestScaledPositions:
@@ -138,6 +174,23 @@ class TestNetworkVisualization:
         assert page.index("<body>") < notice.start() < page.index('id="mynetwork"')
         (warned,) = [r for r in caplog.records if r.levelname == "WARNING"]
         assert text in warned.getMessage()
+
+    def test_the_notice_counts_the_relationships_a_link_merges(
+        self, tmp_path: Path
+    ) -> None:
+        # r8diff-5: max_edges counts relationships; the notice counts the
+        # same (a link of 3 relationships is 3), not the drawn lines.
+        graph = nx.complete_graph(4)
+        graph.edges[0, 1]["relationships"] = [{"id": f"r{i}"} for i in range(3)]
+        out = tmp_path / "g.html"
+        InteractiveRenderer({"max_edges": 5}).create_network_visualization(
+            graph, {}, str(out)
+        )
+        page = out.read_text(encoding="utf-8")
+        notice = re.search(r'<p class="kg-rag-cap-notice"[^>]*>([^<]*)</p>', page)
+        assert notice is not None
+        text = html.unescape(notice.group(1))
+        assert "Of the 8 relationships between the drawn entities, the 5" in text
 
     def test_a_whole_graph_page_has_no_notice(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

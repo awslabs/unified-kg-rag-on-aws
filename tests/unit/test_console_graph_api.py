@@ -5,6 +5,7 @@ exported ``visualization_data.json`` (no app, no stores)."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,93 @@ def test_the_page_gets_the_drawn_entities_in_full_and_the_rest_by_name(
     # The analysis is of the whole graph.
     assert data["stats"]["nodes"] == total
     assert data["stats"]["edges"] > len(data["edges"])
+
+
+def test_each_relationship_of_a_pair_is_an_edge_of_the_page(tmp_path: Path) -> None:
+    """E-3: an exported edge that merges several relationships lists them;
+    the page and the Entity panel get one edge each (its own type,
+    description and direction) and the counts see every one, while the
+    pair is drawn once at the edge's weight."""
+    path = write_export(tmp_path / "v.json", 3)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["edges"][0]["attributes"] = {
+        "id": "r1",
+        "type": "SUPPLIES",
+        "weight": 3.0,
+        "relationships": [
+            {"id": "r1", "source_id": "n0", "target_id": "n1", "type": "SUPPLIES"},
+            {"id": "r2", "source_id": "n1", "target_id": "n0", "type": "PAYS"},
+        ],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    page = graph_api.cached_graph(path, _CAP).page
+    pair = [e for e in page["edges"] if {e["source"], e["target"]} == {"n0", "n1"}]
+    assert [(e["id"], e["type"], e["source"]) for e in pair] == [
+        ("r1", "SUPPLIES", "n0"),
+        ("r2", "PAYS", "n1"),
+    ]
+    assert page["stats"]["edges"] == len(data["edges"]) + 1
+    assert page["linked"] == len(page["edges"])
+    assert dict(page["stats"]["relation_types"])["PAYS"] == 1
+    found = graph_api.entity(path, "n1", _CAP)
+    assert found is not None
+    assert {e["id"] for e in found["edges"]} >= {"r1", "r2"}
+
+
+def test_the_link_cap_counts_each_relationship_of_a_pair(tmp_path: Path) -> None:
+    """r8diff-5: since E-3 the page sends one edge per relationship, but
+    max_edges capped the pairs: one pair of 200 relationships at
+    max_edges 1 sent 200 edges (135 KB), past the documented bound."""
+    path = write_export(tmp_path / "v.json", 4)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["edges"][0]["attributes"] = {
+        "id": "r0",
+        "weight": 9.0,
+        "relationships": [
+            {"id": f"r{i}", "source_id": "n0", "target_id": "n1", "type": "SUPPLIES"}
+            for i in range(200)
+        ],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    pairs = len(data["edges"])
+    for cap in (1, 5, pairs + 10, 300):
+        page = graph_api.cached_graph(path, _CAP, max_edges=cap).page
+        assert len(page["edges"]) <= cap, cap
+        # The relationships between the drawn entities, drawn or not.
+        assert page["linked"] == 200 + pairs - 1
+    # A pair that fits keeps every relationship (E-3). r9diff-8: one that
+    # no longer fits whole was passed over, though the heaviest; it is
+    # drawn with its heaviest relationships that fit (in their order on
+    # ties), one held back for each other node's strongest link.
+    few = graph_api.cached_graph(path, _CAP, max_edges=pairs).page
+    heavy = [e for e in few["edges"] if {e["source"], e["target"]} == {"n0", "n1"}]
+    assert len(few["edges"]) == pairs
+    assert [e["id"] for e in heavy] == [f"r{i}" for i in range(len(heavy))]
+    assert 1 <= len(heavy) < 200
+    drawn = {frozenset((e["source"], e["target"])) for e in few["edges"]}
+    assert all(any(n in pair for pair in drawn) for n in few["layout"])
+    one = graph_api.cached_graph(path, _CAP, max_edges=1).page
+    assert [e["id"] for e in one["edges"]] == ["r0"]
+    every = graph_api.cached_graph(path, _CAP, max_edges=300).page
+    assert len(every["edges"]) == 200 + pairs - 1
+
+
+def test_a_pair_s_heavier_second_link_sets_its_weight(tmp_path: Path) -> None:
+    """r9base-1: two exported links of one pair (n0-n1 at weight 1, then
+    5) draw the pair at the heavier one's weight, which the link cap ranks
+    by: n0-n1 is then n0's and n1's strongest link and is drawn at
+    max_edges 2; at the first link's weight n0-n2 and n1-n3 are."""
+    path = write_export(tmp_path / "v.json", 4)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    links = [("n0", "n1", 1.0), ("n0", "n1", 5.0), ("n0", "n2", 3.0)]
+    links += [("n1", "n3", 2.0), ("n2", "n3", 1.0)]
+    data["edges"] = [
+        {"source": a, "target": b, "attributes": {"id": f"r{i}", "weight": w}}
+        for i, (a, b, w) in enumerate(links)
+    ]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    page = graph_api.cached_graph(path, _CAP, max_edges=2).page
+    assert sorted(e["id"] for e in page["edges"]) == ["r1", "r2"]
 
 
 def test_an_undrawn_entity_is_read_with_every_edge_that_touches_it(

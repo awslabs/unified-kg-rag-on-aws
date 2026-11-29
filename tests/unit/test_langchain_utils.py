@@ -14,7 +14,10 @@ decorator, the async ``aexecute_with_fallback`` path, and the multi-stage
 
 from __future__ import annotations
 
+import asyncio
+import gc
 import threading
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -352,6 +355,41 @@ class TestAExecuteWithFallback:
             show_progress=False,
         )
         assert out == []
+
+    def test_a_non_exception_ending_leaves_no_unretrieved_task(self) -> None:
+        # An item ending on a BaseException that is not an Exception (a
+        # simulated death, a closed generator) ends the batch with it. Every
+        # task the batch made must have its ending retrieved: tqdm's gather
+        # wrapped each item in a task of its own that cancel_on_exit never
+        # saw, and those left "Task exception was never retrieved" at ERROR
+        # for the garbage collector to report during a later test.
+        class _Stop(BaseException):
+            pass
+
+        async def sequential(item):  # noqa: ANN001
+            await asyncio.sleep(0)
+            raise _Stop(item["v"])
+
+        reports: list[dict[str, Any]] = []
+        bp = BatchProcessor(max_concurrency=4, **_NO_BACKOFF)
+        with pytest.raises(_Stop):
+            with asyncio.Runner() as runner:
+                runner.get_loop().set_exception_handler(
+                    lambda _loop, context: reports.append(context)
+                )
+                runner.run(
+                    bp.aexecute_with_fallback(
+                        items_to_process=list(range(4)),
+                        prepare_inputs_func=lambda items: [{"v": i} for i in items],
+                        sequential_func=sequential,
+                        task_name="t",
+                        show_progress=False,
+                    )
+                )
+        # Collected once pytest.raises has dropped the traceback that kept
+        # the tasks alive.
+        gc.collect()
+        assert reports == []
 
 
 # --------------------------------------------------------------------------- #
@@ -752,6 +790,96 @@ class TestRobustXMLOutputParser:
 
     def test_extract_tags_fallback_none_when_empty(self) -> None:
         assert RobustXMLOutputParser._extract_tags_fallback("no tags") is None
+
+    def test_extract_tags_fallback_reads_whole_tag_names_and_attributes(self) -> None:
+        # The regex let a name end early (<ab> read as <a> with text "b")
+        # and an opening tag run across other tags to a later ">".
+        assert RobustXMLOutputParser._extract_tags_fallback("<ab>x</a>") is None
+        out = RobustXMLOutputParser._extract_tags_fallback(
+            '<title lang="en">Hi</title><ab>\n<a>y</a>'
+        )
+        assert out == {"title": "Hi", "a": "y"}
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Many unclosed opening tags and a missing later section: lxml
+            # loses a section, so every fallback runs on the whole output.
+            # The regex fallbacks took ~30 s (n=1,600) and ~110 s for the
+            # second shape (n=800); n=3,200 is ~8x that again.
+            "<entities>" + "<e>" * 3200 + "\n<relationships>",
+            "<entities>\n" + "<entity>Vendor\n" * 3200 + "<relationships>",
+        ],
+        ids=["bare-openings", "unclosed-entities"],
+    )
+    def test_the_fallbacks_take_linear_time_on_many_unclosed_tags(self, text) -> None:
+        parser = RobustXMLOutputParser(tags=["entities", "relationships"])
+        began = time.perf_counter()
+        with pytest.raises(OutputParserException):
+            parser.parse(text)
+        # A linear scan takes well under 0.1 s here; the bound only has to
+        # sit far below the regex's minutes, not near the scan's time.
+        assert time.perf_counter() - began < 10
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "".join(f"<t{i}>" for i in range(8000))
+            + "x"
+            + "".join(f"</t{i}>" for i in reversed(range(8000))),
+            "".join(f"<t{i}>   " for i in range(8000))
+            + "".join(f"</t{i}>" for i in reversed(range(8000))),
+            "<a>" * 8000 + "</b>" * 8000,
+            "".join(f"<w{i}><c{i}></c{i}>" for i in range(8000))
+            + "<entities></entities>"
+            + "".join(f"</w{i}>" for i in reversed(range(8000))),
+            "<relationships/>\n" * 8000
+            + "<entities></entities>"
+            + " the <entities>" * 8000,
+        ],
+        ids=[
+            "distinct-nested",
+            "nested-whitespace",
+            "unclosed-then-stray",
+            "wrappers",
+            "prose-after-sections",
+        ],
+    )
+    def test_the_primary_parse_takes_linear_time_on_deep_nesting(self, text) -> None:
+        # 8,000 tags is about what fits in a 16k-token output cap. Reading
+        # the open elements (or the sections before) again for each tag took
+        # 2.3-11 s per shape here, with the GIL held; one pass takes
+        # ~0.05-0.4 s.
+        parser = RobustXMLOutputParser(tags=["entities", "relationships"])
+        began = time.perf_counter()
+        parser.parse(text)
+        assert time.perf_counter() - began < 2
+
+    def test_the_fallbacks_read_the_tags_once_however_deep_they_nest(
+        self, monkeypatch
+    ) -> None:
+        scans: list[int] = []
+        real = langchain_module._ElementScan.__init__
+
+        def counted(self, text: str, **kwargs: Any) -> None:
+            scans.append(len(text))
+            real(self, text, **kwargs)
+
+        monkeypatch.setattr(langchain_module._ElementScan, "__init__", counted)
+        depth = 300
+        inner = "".join(f"<t{i}>" for i in range(depth)) + "x"
+        inner += "".join(f"</t{i}>" for i in reversed(range(depth)))
+        out = RobustXMLOutputParser._extract_xml_fallback(
+            f"<entities>{inner}</entities>"
+        )
+        node = out["entities"]
+        for i in range(depth):
+            node = node[f"t{i}"]
+        assert node == "x"
+        # One scan of the response, not one per nesting level.
+        assert scans == [len(inner) + len("<entities></entities>")]
 
     def test_a_bulleted_answer_does_not_parse(self) -> None:
         # It parsed as {"items": [...]}, which no caller reads, so the fixer

@@ -91,14 +91,15 @@ stop ends a query in flight:
 | Reader stop | An MCP client leaves a `kg_search` or `kg_answer` call before the call's deadline (a cancel notification, a disconnect, its stdin closed); the console's Stop, or its page closed; the reader of `GraphRAGChain.aquery_events` stops reading | No error status, `kg_rag.stopped: true` | `stopped` |
 | Interactive question stop | `Ctrl-C` on one question of `run-rag --interactive`; the session goes on | No error status, `kg_rag.stopped: true` | `stopped` |
 | Process signal | `Ctrl-C` or `SIGTERM` ending a CLI: `run-rag` (`--interactive` too: a `SIGTERM`), `run-eval`, `run-mcp-server` over stdio; a host cancelling `ainvoke` itself | `ERROR`, `error.type: CancelledError` | `stopped` |
-| Server shutdown | `Ctrl-C` or `SIGTERM` to `run-console` or to `run-mcp-server --transport streamable-http`: the server stops taking requests and lets those in flight finish | A query that finishes ends as it ends (answered); one the shutdown cancels (`run-console` past its 60 s graceful shutdown; either at a second `Ctrl-C`) `ERROR`, `error.type: CancelledError` | the query's own; `stopped` when cancelled |
+| Server shutdown | `Ctrl-C` or `SIGTERM` to `run-console` or to `run-mcp-server --transport streamable-http`: the server stops taking requests and lets those in flight finish | A query that finishes ends as it ends (answered); one the shutdown cancels (past the servers' 60 s graceful shutdown, or at a second `Ctrl-C`) `ERROR`, `error.type: CancelledError` | the query's own; `stopped` when cancelled |
 | Timeout | The query's deadline (`search.query_timeout_seconds`) or its answer stream's first-chunk window; an MCP client that leaves past the call's deadline | `ERROR`, `error.type: QueryTimeoutError` (`CancelledError` on a span the deadline cut off) | `failed`, `error_class` `timeout` |
 
 Once a signal stops the process, a reader that leaves during the stop (an
 MCP client, a console page) ends its query as the process stop does.
-`run-mcp-server` over streamable HTTP sets no limit to its graceful
-shutdown: a platform that stops it (ECS `stopTimeout`, 30 s by default)
-kills a longer call with no span and no audit record.
+A platform that kills a server inside its 60 s graceful shutdown (ECS
+`stopTimeout`, 30 s by default) kills a call still running with no span and
+no audit record: give it 120 s
+([MCP server: HTTP and remote deployment](../guides/mcp.md#http-and-remote-deployment)).
 
 ## Audit record
 
@@ -146,7 +147,7 @@ an opaque id.
 | `question`, `answer` | `{length, sha256}` of the question asked and the answer returned (`null`: none) |
 | `evidence` | `sources` (how many the answer model was given, or a search returned) and their `source_ids`, then the context sections the answer cites (`[n]`) as `cited_source_ids`, `cited_text_unit_ids` and `cited_document_ids`; at most 50 ids each, `truncated` when one was cut; empty cited lists for a strategy whose citations are off (`search.citations.strategies`) |
 | `models`, `usage` | The model ids it sent requests to, and its usage (the `metadata["usage"]` counts below) |
-| `cost_usd`, `unpriced_models` | Its USD cost by `models.prices` and the models it could not price: `null` with a language model or reranker that has no price there; an embedding model without `embedding_per_million_tokens` is left out of the cost, which stays a number. Both are named in `unpriced_models` |
+| `cost_usd`, `unpriced_models` | Its USD cost by `models.prices` and the models it could not price: `null` with a language model or reranker that has no price there; an embedding model without `embedding_per_million_tokens` is left out of the cost, which stays a number. Both are named in `unpriced_models`. A query that sent no model call (refused, or ended before it ran: an MCP call that timed out or left waiting for a call slot) costs `0.0`, its `usage` all 0 |
 
 Nothing is built while the logger is off for INFO: a CLI writes the records
 at the default `logging.level` (`INFO`), `logging.library_levels:

@@ -138,6 +138,31 @@ _EDGES = [
 ]
 
 
+def _vertex(
+    community: str, units: list[str], level: int, children: list[str] = ()
+) -> Community:
+    """The graph store's vertex of ``community``, as the full build wrote it."""
+    label = community_label(level, community)
+    return Community(
+        id=community,
+        short_id=label,
+        name=community_name(level, label),
+        level=str(level),
+        parent="p" if level == 0 else "",
+        children=list(children),
+        text_unit_ids=units,
+    )
+
+
+# The vertices of c1, c2 and p, as the full build before the removal wrote
+# them: a community is stored whatever its report.
+_VERTICES = [
+    _vertex("c1", ["t1", "t2"], 0),
+    _vertex("c2", ["t2", "t3"], 0),
+    _vertex("p", ["t1", "t2", "t3"], 1, ["c1", "c2"]),
+]
+
+
 def _stores(
     config: Config,
     *,
@@ -148,6 +173,7 @@ def _stores(
     vector = vector_class(opensearch_config=config.indexing.opensearch)
     graph.upsert_entities([e.model_copy(deep=True) for e in _ENTITIES])
     graph.upsert_relationships([r.model_copy(deep=True) for r in _EDGES])
+    graph.upsert_communities([c.model_copy(deep=True) for c in _VERTICES])
     vector.upsert_text_units(
         [
             TextUnit(id=u, text=u, attributes={"document_id": f"doc-{u}"})
@@ -216,7 +242,10 @@ def test_outdated_reports_are_written_again_from_what_remains() -> None:
     assert p.text_unit_ids == ["t2", "t3"]
     assert p.attributes["entity_names"] == ["Acme", "Carrier", "Depot"]
     assert p.attributes["num_relationships"] == 2
-    assert ("default", "c2") not in vertices
+    assert p.children == ["c1", "c2"]
+    # c2 was not outdated: its vertex is as the full build wrote it.
+    assert vertices[("default", "c2")].text_unit_ids == ["t2", "t3"]
+    assert vertices[("default", "c2")].attributes is None
 
 
 def test_a_written_report_reads_what_a_full_build_would() -> None:
@@ -298,15 +327,158 @@ def test_a_member_stripped_of_the_reports_units_is_found_through_the_removal() -
     assert found.written == {report}
 
 
-def test_a_report_whose_hierarchy_is_unreadable_stays_outdated() -> None:
+def _full_build_inputs(
+    config: Config, communities: list[Community], sub_reports: dict[str, Any]
+) -> list[str]:
+    """The report inputs a full build's detector packs for ``communities``
+    over the surviving graph (``_ENTITIES``, ``_EDGES``)."""
+    full = _Reports()
+    providers = Providers(
+        config, boto_session=MagicMock(), llm_factory=ScriptedLLMFactory(full)
+    )
+    detector = CommunityDetector(config, show_progress=False, providers=providers)
+    detector.report_on(GraphBuilder(list(_ENTITIES), list(_EDGES)).build())
+    detector.generate_reports(communities, sub_reports=sub_reports)
+    return full.inputs
+
+
+def _parent(children: list[str]) -> Community:
+    label = community_label(1, "p")
+    return Community(
+        id="p",
+        short_id=label,
+        name=community_name(1, label),
+        level="1",
+        parent="",
+        children=children,
+        entity_ids=["acme", "carrier", "depot"],
+        relationship_ids=["acme-carrier", "carrier-depot"],
+        size=3,
+    )
+
+
+def test_a_child_stored_without_a_report_counts_through_its_members() -> None:
+    # B-1: c2 is stored without a report (a full build stores a seed-only
+    # community, or one whose report failed, so); p lists it, as
+    # attach_report_hierarchy lists every child. p was kept outdated for
+    # good ("a community below them without a stored report"). A full
+    # build packs p from all its members, a child without a report
+    # substituting nothing: so does the refresh.
     config = _config()
     graph, vector = _stores(config, child_report=False)
     model = _Reports()
     done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
-    # c2 has no stored report: p's members cannot be told, so p is kept.
+    assert done.written == _OUTDATED and not done.kept
+    reports = {r.community_id: r for r in vector.read_community_reports(_OUTDATED)}
+    assert reports["p"].summary == "Members: Acme, Carrier, Depot."
+    # c2 is still stored: p still lists it.
+    assert reports["p"].child_community_ids == ["c1", "c2"]
+    parent_input = model.inputs[-1]
+    assert parent_input in _full_build_inputs(config, [_parent(["c1", "c2"])], {})
+
+
+def test_a_reportless_child_reads_its_level0_communities_through_its_vertex() -> None:
+    # A child without a report that is not a level-0 community (a seed-only
+    # one over level-0 seed-only ones): its members name the communities
+    # below it, which only its graph vertex lists.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.upsert_communities([_vertex("m", ["t2", "t3"], 1, ["c2"])])
+    vector.upsert_community_reports(
+        [_report("p", ["t1", "t2", "t3"], 2, children=["c1", "m"])]
+    )
+    done = _refresh(config, graph, vector, _Reports())("default", _OUTDATED, {"acme"})
+    assert done.written == _OUTDATED
+    (parent,) = vector.read_community_reports([community_report_id("p")])
+    assert parent.summary == "Members: Acme, Carrier, Depot."
+    assert parent.child_community_ids == ["c1", "m"]
+
+
+@pytest.mark.parametrize("unread", ["read_community_children", "read_communities"])
+def test_a_child_the_graph_store_cannot_read_keeps_its_parent(
+    caplog, unread: str
+) -> None:
+    # A backend that cannot tell a community's children (the port's
+    # default; the fake's read_community_children, as the port's, reads
+    # through read_communities, so a backend without either cannot walk):
+    # p's members cannot be told, so p is kept, and the warning names the
+    # remedy that writes it.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    setattr(graph, unread, lambda ids, suffix=None: None)
+    model = _Reports()
+    done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
     assert done.written == {community_report_id("c1")}
     assert done.kept == {community_report_id("p")}
+    # Only a reset writes it (r8diff-2: the build record says so).
+    assert done.reset_only == {community_report_id("p")}
     assert len(model.inputs) == 1
+    (warning,) = [
+        r.getMessage() for r in caplog.records if "cannot read" in r.getMessage()
+    ]
+    assert "indexing.reset: true" in warning
+
+
+def test_a_child_the_removal_deleted_leaves_its_parent_written() -> None:
+    # B-1 (arch/final-B b7_stuck): a removal deleted c2 (none of its text
+    # units left: its report, its vertex, and its id from its members'
+    # community_ids). p, outdated, still listed it and was kept for good.
+    # c2 holds no member: p is written from c1's, and no longer lists it.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.delete_by_id(["c2", "carrier", "depot", "carrier-depot", "acme-carrier"])
+    model = _Reports()
+    done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
+    assert done.written == _OUTDATED and not done.kept
+    reports = {r.community_id: r for r in vector.read_community_reports(_OUTDATED)}
+    assert reports["p"].summary == "Members: Acme."
+    assert reports["p"].text_unit_ids == ["t2"]
+    assert reports["p"].child_community_ids == ["c1"]
+    vertex = graph.data["communities"][("default", "p")]
+    assert (vertex.children, vertex.text_unit_ids) == (["c1"], ["t2"])
+    # A later refresh of p reads no deleted child.
+    vector.mark_reports_outdated([community_report_id("p")], "default")
+    again = _refresh(config, graph, vector, _Reports())(
+        "default", {community_report_id("p")}
+    )
+    assert again.written == {community_report_id("p")}
+
+
+def test_a_seed_only_child_is_emptied_and_its_parent_written_again() -> None:
+    # G-2: c2's members are stated by a seed graph only. A full build has
+    # no report for such a community: its report is deleted (M27, the
+    # seed_only check at the emptying, survived every test). Its community
+    # stays, so a later refresh of p reads its members through its vertex,
+    # and writes p as a full build packs it (B-1's second producer).
+    config = _config()
+    graph, vector = _stores(config)
+    seed = "sg-1"
+    graph.upsert_entities(
+        [_entity("Carrier", [seed], ["c2"]), _entity("Depot", [seed], ["c2"])]
+    )
+    graph.upsert_relationships(
+        [_edge("carrier", "depot", [seed]), _edge("acme", "carrier", ["t2"])]
+    )
+    vector.upsert_text_units([TextUnit(id=seed, text="s", attributes={})])
+    c2 = community_report_id("c2")
+    model = _Reports()
+    outdated = {*_OUTDATED, c2}
+    first = _refresh(config, graph, vector, model)(
+        "default", outdated, {"acme", "carrier", "depot"}
+    )
+    assert first.deleted == {c2}
+    assert first.written == _OUTDATED
+    assert c2 not in vector.ids("community_reports")
+    # Its vertex is written again from its members, as a refreshed one.
+    vertex = graph.data["communities"][("default", "c2")]
+    assert (vertex.text_unit_ids, vertex.size) == ([seed], 2)
+    (parent,) = vector.read_community_reports([community_report_id("p")])
+    assert parent.summary == "Members: Acme, Carrier, Depot."
+    assert parent.child_community_ids == ["c1", "c2"]
+
+    p = community_report_id("p")
+    second = _refresh(config, graph, vector, _Reports())("default", {p}, {"acme"})
+    assert second.written == {p} and not second.kept
 
 
 def test_a_failed_answer_leaves_the_report_outdated() -> None:
@@ -449,6 +621,8 @@ def test_a_refresh_that_raises_keeps_every_report(caplog) -> None:
 
     _assert_kept_as_they_were(done, vector, model)
     assert any("stay flagged outdated" in r.getMessage() for r in caplog.records)
+    # A failure the next run may not meet: it tries again.
+    assert not done.reset_only
 
 
 def test_a_lost_lease_is_raised_not_kept() -> None:
@@ -470,7 +644,7 @@ def test_nothing_to_refresh_reads_nothing() -> None:
     graph, vector = _stores(config)
     vector.read_community_reports = MagicMock()
     done = _refresh(config, graph, vector, _Reports())("default", set())
-    assert done == ({*()}, {*()}, {*()}, {})
+    assert done == ({*()}, {*()}, {*()}, {}, {*()})
     vector.read_community_reports.assert_not_called()
 
 
@@ -487,6 +661,8 @@ def test_a_store_that_cannot_read_reports_by_id_keeps_them(caplog) -> None:
     assert any(
         "cannot read community reports" in r.getMessage() for r in caplog.records
     )
+    # The backend cannot: no incremental run writes them (r8diff-2).
+    assert done.reset_only == _OUTDATED
 
 
 def test_a_graph_that_cannot_find_what_units_state_keeps_them(caplog) -> None:
@@ -497,16 +673,13 @@ def test_a_graph_that_cannot_find_what_units_state_keeps_them(caplog) -> None:
     done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
 
     _assert_kept_as_they_were(done, vector, model)
-    assert any("cannot find what text units" in r.getMessage() for r in caplog.records)
-
-
-def test_a_report_missing_below_keeps_its_ancestors(caplog) -> None:
-    config = _config()
-    graph, vector = _stores(config, child_report=False)
-    model = _Reports()
-    done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
-    assert done.kept == {community_report_id("p")}
-    assert any("without a stored report" in r.getMessage() for r in caplog.records)
+    (warning,) = [
+        r.getMessage()
+        for r in caplog.records
+        if "cannot find what text units" in r.getMessage()
+    ]
+    assert "until indexing.reset: true" in warning
+    assert done.reset_only == _OUTDATED
 
 
 def test_a_store_that_rejects_the_rewrite_keeps_the_reports() -> None:
@@ -539,6 +712,7 @@ def test_a_store_that_rejects_the_rewrite_keeps_the_reports() -> None:
     done = _refresh(config, graph, vector, _Reports())("default", _OUTDATED, {"acme"})
     assert done.written == {community_report_id("c1")}
     assert done.kept == {community_report_id("p")}
+    assert not done.reset_only
 
 
 def test_an_emptied_report_whose_delete_failed_stays_kept() -> None:
@@ -619,7 +793,7 @@ def test_only_a_note_the_run_read_or_wrote_is_cleared(mocker) -> None:
     delete.assert_not_called()
 
     vector.write_extraction_records({OUTDATED_REPORTS: {"report_ids": ["r1"]}})
-    assert manager.read_outdated_note("default") == ({"r1"}, set())
+    assert manager.read_outdated_note("default") == ({"r1"}, set(), set())
     manager.clear_outdated_note("default")
     assert OUTDATED_REPORTS not in vector.read_extraction_records([OUTDATED_REPORTS])
     # A run starts knowing of none.
@@ -724,6 +898,13 @@ def test_a_store_that_cannot_read_unit_attributes_keeps_the_reports_lineage(
     manager.remove_text_units("default", ["t1"])
 
     assert _lineage(vector) == _STORED_LINEAGE
+    # R5A-1: the text units are narrowed all the same (that needs no unit
+    # attributes), so a report the refresh does not write again cites no
+    # removed one.
+    assert {
+        r.community_id: r.text_unit_ids
+        for r in vector.read_community_reports(sorted(_OUTDATED))
+    } == {"c1": ["t2"], "p": ["t2", "t3"]}
     assert manager.outdated_reports["default"] == _OUTDATED
     assert any(
         "_CannotReadUnits leaves VectorIndexer.read_text_unit_attributes" in m
@@ -751,3 +932,154 @@ def test_a_refresh_on_a_store_that_cannot_read_unit_attributes_keeps_the_lineage
     # filters those stored with the report (the store cannot say less).
     assert reports["p"].text_unit_ids == ["t2", "t3"]
     assert _lineage(vector) == _STORED_LINEAGE
+
+
+def test_a_community_without_a_report_has_its_vertex_written_from_its_members() -> None:
+    # r8diff-6: c2 is stored without a report (seed-only, or its report
+    # failed) and its vertex cites t1, which a removal took: the refresh
+    # writes its vertex from its members (no model call), and deletes the
+    # vertex of one with no member left.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.upsert_communities(
+        [_vertex("c2", ["t1", "t2", "t3"], 0), _vertex("c8", ["t1"], 0)]
+    )
+    model = _Reports()
+    done = _refresh(config, graph, vector, model)("default", (), (), {"c2", "c8"})
+    assert not (done.written | done.deleted | done.kept)
+    assert not model.inputs
+    vertex = graph.data["communities"][("default", "c2")]
+    assert vertex.text_unit_ids == ["t2", "t3"]
+    assert (vertex.size, vertex.level, vertex.parent) == (2, "0", "p")
+    assert vertex.attributes["entity_names"] == ["Carrier", "Depot"]
+    assert ("default", "c8") not in graph.data["communities"]
+
+
+def test_a_parent_written_again_no_longer_lists_a_child_deleted_beside_it() -> None:
+    # r9diff-2: c8, stored without a report, keeps t9 but no member: the
+    # refresh deletes its vertex. p, refreshed in the same run, read its
+    # place before the deletion was known and still listed c8 in its
+    # report's child_community_ids and its vertex's children.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.upsert_communities(
+        [
+            _vertex("c8", ["t1", "t9"], 0),
+            _vertex("p", ["t1", "t2", "t3", "t9"], 1, ["c1", "c2", "c8"]),
+        ]
+    )
+    vector.upsert_community_reports(
+        [_report("p", ["t1", "t2", "t3", "t9"], 1, children=["c1", "c2", "c8"])]
+    )
+    done = _refresh(config, graph, vector, _Reports())(
+        "default", _OUTDATED, {"acme"}, {"c2", "c8"}
+    )
+    assert done.written == _OUTDATED and not done.kept
+    assert ("default", "c8") not in graph.data["communities"]
+    assert graph.data["communities"][("default", "p")].children == ["c1", "c2"]
+    (report,) = vector.read_community_reports([community_report_id("p")])
+    assert report.child_community_ids == ["c1", "c2"]
+
+
+def test_a_graph_that_cannot_read_vertices_keeps_them(caplog) -> None:
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.upsert_communities([_vertex("c2", ["t1", "t2", "t3"], 0)])
+    graph.read_communities = lambda ids, suffix=None: None
+    done = _refresh(config, graph, vector, _Reports())("default", (), (), {"c2"})
+    assert not (done.written | done.deleted | done.kept)
+    assert graph.data["communities"][("default", "c2")].text_unit_ids == [
+        "t1",
+        "t2",
+        "t3",
+    ]
+    (warning,) = [
+        r.getMessage()
+        for r in caplog.records
+        if "cannot read community vertices" in r.getMessage()
+    ]
+    assert "indexing.reset: true" in warning
+
+
+def test_a_removal_lists_the_communities_it_leaves_without_an_outdated_report(
+    mocker,
+) -> None:
+    from unified_kg_rag.application.storage.stored_items import OUTDATED_REPORTS
+
+    _, manager, vector = _removal_stores()
+    graph = manager.graph_indexer
+    # s cites t1 and a unit left, and has no report; g cites only t1.
+    graph.upsert_communities([_vertex("s", ["t1", "t2"], 0), _vertex("g", ["t1"], 0)])
+    manager.remove_text_units("default", ["t1"])
+    # c1 and p have outdated reports (written again with their vertices).
+    assert manager.stale_communities == {"default": {"s"}}
+    note = vector.read_extraction_records([OUTDATED_REPORTS])[OUTDATED_REPORTS]
+    assert note["community_ids"] == ["s"]
+    # A successor of a run killed before its commit refreshes them too.
+    manager.reset_run_state()
+    assert not manager.stale_communities
+    manager.merge_outdated_note("default")
+    assert manager.stale_communities == {"default": {"s"}}
+
+
+def test_a_suffix_with_only_stale_communities_merges_its_note_and_refreshes() -> None:
+    # r9diff-3: a removal can leave communities without an outdated report
+    # citing removed text and flag no report (a seed-only cluster with no
+    # document entity): its suffix's note (here an earlier killed run's,
+    # naming only communities) is merged, and the refresh runs for those
+    # communities alone. Both paths were left to no test.
+    from tests.fixtures.fakes.doc_status import FakeDocStatusStore
+    from unified_kg_rag.application.ingestion.incremental import IncrementalIndexer
+    from unified_kg_rag.application.ingestion.report_refresh import RefreshedReports
+    from unified_kg_rag.application.storage.stored_items import OUTDATED_REPORTS
+
+    _, manager, vector = _removal_stores()
+    vector.write_extraction_records(
+        {OUTDATED_REPORTS: {"community_ids": ["s1"], "candidates": ["e1"]}},
+        suffix="other",
+    )
+    # This run's own removal in "other" (the run's namespace is "default").
+    manager.stale_communities["other"] = {"s2"}
+    incremental = IncrementalIndexer(FakeDocStatusStore(), manager)
+    candidates = incremental._merge_outdated_notes()
+    assert manager.stale_communities == {"other": {"s1", "s2"}}
+    assert candidates["other"] == {"e1"}
+
+    calls: list[tuple[str, set[str], set[str]]] = []
+
+    def refresh(suffix, ids, members, stale):  # type: ignore[no-untyped-def]
+        calls.append((suffix, set(ids), set(stale)))
+        return RefreshedReports(set(), set(), set(), {}, set())
+
+    left = incremental._refresh_reports(refresh, [], candidates)  # type: ignore[arg-type]
+    assert calls == [("other", set(), {"s1", "s2"})]
+    assert not left
+
+
+def test_a_failed_delete_of_communities_left_empty_warns_and_keeps_them(
+    caplog,
+) -> None:
+    # r9base-1: deleting the vertices of communities with no member left
+    # is best-effort (only a removal's search reads them): a failed delete
+    # warns, records no stats, and the rest of the refresh stands.
+    config = _config()
+    graph, vector = _stores(config, child_report=False)
+    graph.upsert_communities(
+        [_vertex("c2", ["t1", "t2", "t3"], 0), _vertex("c8", ["t1"], 0)]
+    )
+
+    def fail(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("graph store down")
+
+    graph.delete_by_id = fail
+    done = _refresh(config, graph, vector, _Reports())("default", (), (), {"c2", "c8"})
+    assert "graph_emptied_communities_default" not in done.results
+    assert "graph_refreshed_communities_default" in done.results
+    assert ("default", "c8") in graph.data["communities"]
+    assert graph.data["communities"][("default", "c2")].text_unit_ids == ["t2", "t3"]
+    (warning,) = [
+        r.getMessage()
+        for r in caplog.records
+        if "with no member left from the graph store failed" in r.getMessage()
+    ]
+    assert "1 communities of 'default'" in warning

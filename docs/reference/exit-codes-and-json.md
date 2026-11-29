@@ -59,7 +59,7 @@ A query's failure maps to its code by its class (`ErrorClass`, the same for
 | `invalid_argument` | `InvalidArgumentError` (`ToolArgumentError`), `DocumentNotFoundError`, a refused command line | `2` | `400` (a refusal of its own: `403`, `409`, `413`, `415`, `422`) |
 | `not_indexed` | `MethodologyNotIndexedError` | `2` | `404` |
 | `index_not_found` | `IndexNotFoundError` | `2` | `404` |
-| `configuration` | `ConfigurationError` | `2` | `400` |
+| `configuration` | `ConfigurationError` (also a bad `format` or `max_items` of the Python `export_graph`, the one bad argument that is not `invalid_argument`: [Python library](../guides/python-library.md#results-and-errors)) | `2` | `400` |
 | `timeout` | `QueryTimeoutError` | `1` | `504` |
 | `limit_exceeded` | `UsageLimitExceededError` (a model call past `search.query_max_model_calls`, `search.query_max_input_tokens` or `RAGInput.limits`), `RunBudgetExhausted` (an ingestion run stopped at `processing.max_run_model_calls` or `processing.max_run_usd`) | `1` | `422` |
 | `store_unreachable` | `StoreConnectionError` | `1` | `503` |
@@ -81,12 +81,17 @@ going after any of them.
 `run-mcp-server` uses the same codes: `0` once the client closes stdio (or
 the HTTP server stops), `2` for a usage or configuration error (the `mcp`
 extra missing, a non-loopback `--host` without `--allow-remote`), `1`
-for a failure, `130` and `143` for a signal. It has no `--output-format`:
+for a failure, `130` and `143` for a signal. Over streamable HTTP a Ctrl-C
+to a server started in the background, with SIGINT inherited ignored,
+exits `130` too, and a second signal keeps the first one's code; over
+stdio a SIGINT inherited ignored stays ignored. It has no `--output-format`:
 over stdio its stdout carries the MCP messages only
 ([MCP server](../guides/mcp.md)).
 
-`run-console` exits `0` when Ctrl-C stops it (the server finishes running
-requests first, up to 60 s), `143` on SIGTERM, `2` for a usage error (the
+`run-console` exits `130` when Ctrl-C stops it (the server finishes running
+requests first, up to 60 s; a second Ctrl-C cuts them short), `143` on
+SIGTERM, as `run-mcp-server` does (a second signal keeps the first one's
+code: SIGTERM and then Ctrl-C exits `143`), `2` for a usage error (the
 `console` extra missing, a non-loopback `--host` without `--allow-remote`,
 a `--source-directory` that is not a directory) and `1` when it cannot
 listen on the address. A config file that does not load is no error: the
@@ -196,8 +201,12 @@ document, printed while it serves, has no `exit_code`. The document holds:
     `unchanged` and `deleted` documents (an `indexing.reset` run counts every
     document new), or `null` with the registry off. `retried` counts the
     `changed` documents whose content did not change: recorded `FAILED`,
-    they are processed again. The documents a run
-    deletes are named in one INFO line (the first 20).
+    they are processed again. `reused` is `true` for a run that ran no
+    diff: one that resumed its pipeline id (a finished pipeline id run
+    again, a run after a stop, a later `--enabled-stages` window) reports the
+    delta of the run of that id that loaded the documents, and indexes it
+    again; a run under a new pipeline id diffs the corpus. The documents a
+    run deletes are named in one INFO line (the first 20).
 
   `--max-failure-rate RATE` (off by default) exits `1` when more than `RATE`
   of the corpus the run covered failed: `files_failed`, the documents

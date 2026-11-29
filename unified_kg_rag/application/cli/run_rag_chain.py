@@ -97,7 +97,7 @@ from unified_kg_rag.shared.exceptions import (
 )
 from unified_kg_rag.shared.logging import log_error
 from unified_kg_rag.shared.metrics import QUERY_METRICS_NAMESPACE
-from unified_kg_rag.shared.utils import event_loop, first_names
+from unified_kg_rag.shared.utils import clip, event_loop, first_names
 
 if TYPE_CHECKING:
     from unified_kg_rag.application.bootstrap import build_providers
@@ -331,10 +331,7 @@ def _hit_label(view: SourceView) -> str:
 
 def _snippet(text: str) -> str:
     """``text`` on one line, cut to ``_SNIPPET_CHARS`` characters."""
-    line = " ".join(str(text).split())
-    if len(line) > _SNIPPET_CHARS:
-        return line[: _SNIPPET_CHARS - 3] + "..."
-    return line
+    return clip(" ".join(str(text).split()), _SNIPPET_CHARS)
 
 
 def _hit_lines(views: list[SourceView], *, limit: int | None) -> list[tuple[str, bool]]:
@@ -540,6 +537,9 @@ class CommandLineInterface:
         args = self.parser.parse_args()
         if not args.interactive and args.query is None:
             self.parser.error("either --query or --interactive is required")
+        if args.interactive and args.query is not None:
+            # The chat never answered the --query it was given.
+            self.parser.error("give --query or --interactive, not both")
         if args.query is not None:
             # An empty question is refused as the chain refuses it
             # (RAGInput.checked: invalid_argument), before any model call.
@@ -665,14 +665,18 @@ class RAGChainRunner:
                 if not result.get("success", False):
                     sys.exit(EXIT_FAILURE)
         finally:
-            # Release Neptune/OpenSearch sockets when the query/session ends so
-            # a finished process does not leak the retrievers' connection pools.
-            if self.rag_chain is not None:
-                await self.rag_chain.aclose()
-            # A query that timed out leaves its model call running on a worker
-            # thread until the call's read timeout; the process exits without
-            # waiting for it.
-            event_loop.abandon_default_executor(loop, executor)
+            try:
+                # Release Neptune/OpenSearch sockets when the query/session
+                # ends so a finished process does not leak the retrievers'
+                # connection pools.
+                if self.rag_chain is not None:
+                    await self.rag_chain.aclose()
+            finally:
+                # A query that timed out leaves its model call running on a
+                # worker thread until the call's read timeout; the process
+                # exits without waiting for it, also when a stop's cancel
+                # lands in aclose().
+                event_loop.abandon_default_executor(loop, executor)
 
     async def _initialize_chain(self) -> None:
         console.print("[bold]Initializing RAG chain...[/bold]")

@@ -1407,6 +1407,8 @@ async def test_ingestion_json_result_counts_the_failed_documents() -> None:
         "retried": 0,
         "unchanged": 0,
         "deleted": 2,
+        # No document_loading among the stages it ran: a resumed delta.
+        "reused": True,
     }
 
 
@@ -1469,6 +1471,7 @@ def test_ingestion_json_result_counts_failed_files_and_the_delta() -> None:
         "retried": 1,
         "unchanged": 3,
         "deleted": 1,
+        "reused": True,
     }
 
 
@@ -3309,3 +3312,214 @@ def test_every_query_surface_s_metrics_help_names_every_query_metric() -> None:
     assert len(rows) == 3
     for row in rows:
         assert [n for n in names if n not in row] == [], row
+
+
+def test_a_run_starts_with_the_process_stop_mark_cleared() -> None:
+    # R6D-2: a run starts unmarked even when a mark was left set before it
+    # (a server's signal stop outside any CLI run, an earlier run's mark not
+    # cleared): a reader that stops inside it is then a reader's stop (the
+    # query ends UNSET and stopped), not the process stopping (ERROR).
+    from unified_kg_rag.shared.query_stop import (
+        QueryStop,
+        StopCause,
+        mark_process_stopping,
+        process_stopping,
+        stop_as_reader,
+    )
+
+    stop = QueryStop()
+
+    @exits_on_sigterm
+    def main() -> int:
+        stop_as_reader(stop)
+        return 0
+
+    mark_process_stopping()
+    try:
+        assert main() == 0
+    finally:
+        mark_process_stopping(False)
+    assert stop.is_set() and stop.cause is StopCause.READER
+    assert not process_stopping()
+
+
+async def test_stoppable_makes_a_signal_wake_its_loop_and_restores_the_wakeup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # r8base-1: while stoppable runs, the signal's wakeup descriptor is one
+    # the loop reads (so an idle loop wakes, whichever thread took the
+    # signal); before and after, the process's own is left as it was.
+    import socket
+    import threading
+
+    from unified_kg_rag.application.cli import conventions
+
+    assert threading.current_thread() is threading.main_thread()
+    monkeypatch.setitem(conventions._stop, "task", None)
+    loop = asyncio.get_running_loop()
+    seen: dict[str, int] = {}
+
+    async def main() -> int:
+        seen["inside"] = _wakeup_fd()
+        # The loop reads it: a byte written there is drained.
+        os.write(seen["inside"], b"\x0f")
+        await asyncio.sleep(0.05)
+        return 7
+
+    assert signal.set_wakeup_fd(-1) == -1
+    assert await conventions.stoppable(main()) == 7
+    assert seen["inside"] != -1
+    assert signal.set_wakeup_fd(-1) == -1
+    assert not loop.remove_reader(seen["inside"])
+
+    # A wakeup the process already had (a loop's add_signal_handler) stays.
+    theirs, other = socket.socketpair()
+    theirs.setblocking(False)
+    try:
+        signal.set_wakeup_fd(theirs.fileno())
+        try:
+
+            async def keeps() -> int:
+                return _wakeup_fd()
+
+            assert await conventions.stoppable(keeps()) == theirs.fileno()
+            assert signal.set_wakeup_fd(-1) == theirs.fileno()
+
+            # One installed while it ran is kept, not reset.
+            async def replaces() -> int:
+                signal.set_wakeup_fd(theirs.fileno())
+                return 0
+
+            await conventions.stoppable(replaces())
+            assert signal.set_wakeup_fd(-1) == theirs.fileno()
+        finally:
+            signal.set_wakeup_fd(-1)
+
+        # A loop with no readers (Windows' proactor): nothing changes.
+        def no_readers(*args: object) -> None:
+            raise NotImplementedError
+
+        monkeypatch.setattr(loop, "add_reader", no_readers)
+
+        async def plain() -> int:
+            return _wakeup_fd()
+
+        assert await conventions.stoppable(plain()) == -1
+        assert signal.set_wakeup_fd(-1) == -1
+
+        # Off the main thread (no wakeup to set there): it just runs.
+        async def seven() -> int:
+            await asyncio.sleep(0)
+            return 7
+
+        result: list[int] = []
+        thread = threading.Thread(
+            target=lambda: result.append(asyncio.run(conventions.stoppable(seven())))
+        )
+        thread.start()
+        thread.join()
+        assert result == [7]
+    finally:
+        theirs.close()
+        other.close()
+
+
+def _wakeup_fd() -> int:
+    """The process's signal wakeup descriptor (-1: none), left as it is."""
+    fd = signal.set_wakeup_fd(-1)
+    signal.set_wakeup_fd(fd)
+    return fd
+
+
+@pytest.mark.parametrize("cli", ["run-rag", "run-mcp-server"])
+def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
+    monkeypatch: pytest.MonkeyPatch, cli: str
+) -> None:
+    # r9diff-1: the CLIs close the chain, then abandon the loop's default
+    # executor so asyncio.run does not join a model call still running in
+    # one of its threads. A stop's cancel landing in that close (the HTTP
+    # MCP server's second signal does) skipped the abandon, and the
+    # process waited for the call.
+    from unified_kg_rag.shared.utils import event_loop
+
+    abandoned: list[Any] = []
+    monkeypatch.setattr(
+        event_loop,
+        "abandon_default_executor",
+        lambda loop, executor: abandoned.append(executor),
+    )
+    closing = asyncio.Event()
+
+    class Chain:
+        async def aclose(self) -> None:
+            closing.set()
+            await asyncio.sleep(30)
+
+    chain = Chain()
+    if cli == "run-rag":
+        runner = run_rag_chain.RAGChainRunner.__new__(run_rag_chain.RAGChainRunner)
+        runner.config = Config()
+        runner.args = argparse.Namespace(interactive=True, search_strategy="simple")
+        monkeypatch.setattr(
+            run_rag_chain, "missing_extras_error", lambda *_a, **_k: None
+        )
+        monkeypatch.setattr(
+            run_rag_chain, "missing_endpoints_error", lambda *_a, **_k: None
+        )
+        monkeypatch.setattr(run_rag_chain, "display_ascii_art", lambda **_k: None)
+        runner._display_run_info = lambda: None  # type: ignore[method-assign]
+
+        async def initialize() -> None:
+            runner.rag_chain = chain  # type: ignore[assignment]
+
+        async def session() -> None:
+            return None
+
+        runner._initialize_chain = initialize  # type: ignore[method-assign]
+        runner._interactive_mode = session  # type: ignore[method-assign]
+        main = runner.run
+    else:
+        pytest.importorskip("mcp")
+        from unified_kg_rag.application.cli import run_mcp_server
+
+        class Tools:
+            namespace = "default"
+            namespaces = ["default"]
+
+        async def served(*_a: Any) -> int:
+            return 0
+
+        async def no_check(*_a: Any) -> None:
+            return None
+
+        monkeypatch.setattr(
+            run_mcp_server, "build_metrics_sink", lambda *_a, **_k: None
+        )
+        monkeypatch.setattr(run_mcp_server, "build_providers", lambda *_a, **_k: None)
+        monkeypatch.setattr(run_mcp_server, "GraphRAGChain", lambda **_k: chain)
+        monkeypatch.setattr(
+            run_mcp_server, "KnowledgeGraphTools", lambda *_a, **_k: Tools()
+        )
+        monkeypatch.setattr(run_mcp_server, "warn_of_missing_namespaces", no_check)
+        monkeypatch.setattr(run_mcp_server, "serve_http", served)
+        args = argparse.Namespace(
+            metrics_sink=None,
+            namespace=None,
+            transport="streamable-http",
+            host="127.0.0.1",
+            port=0,
+            trusted_identity_header=None,
+        )
+
+        async def main() -> None:
+            await run_mcp_server.serve(args, Config())
+
+    async def run() -> None:
+        task = asyncio.create_task(main())
+        await asyncio.wait_for(closing.wait(), 10)
+        task.cancel()  # the stop, during aclose()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert len(abandoned) == 1

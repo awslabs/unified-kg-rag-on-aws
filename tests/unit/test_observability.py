@@ -20,6 +20,8 @@ import signal
 import subprocess
 import sys
 import textwrap
+import threading
+import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -2557,14 +2559,21 @@ class _Held:
 
     span = {"retrieve": "kg_rag.retrieve", "model": "chat vendor.model-v1"}
 
-    def __init__(self, where: str) -> None:
+    def __init__(self, where: str, *, in_thread: bool = False) -> None:
         self.where = where
+        # Held in a thread of the loop's default executor, as a sync model
+        # call is (ChatBedrockConverse has no native async path), instead
+        # of on the loop.
+        self.in_thread = in_thread
         # Bound to the loop that first waits on it (its test's).
         self.reached = asyncio.Event()
 
     async def hold(self) -> None:
         self.reached.set()
-        await asyncio.sleep(10)
+        if self.in_thread:
+            await asyncio.get_running_loop().run_in_executor(None, time.sleep, 10)
+        else:
+            await asyncio.sleep(10)
 
     async def wait(self) -> None:
         await self.reached.wait()
@@ -2859,7 +2868,7 @@ def test_a_served_signal_marks_the_process_stopping() -> None:
         process_stopping,
     )
 
-    server = signal_stopped_server(uvicorn.Config(lambda *_: None))
+    server = signal_stopped_server(uvicorn.Config(lambda *_: None, log_config=None))
     assert not process_stopping()
     try:
         server.handle_exit(signal.SIGTERM, None)
@@ -2867,6 +2876,637 @@ def test_a_served_signal_marks_the_process_stopping() -> None:
         assert server.should_exit
     finally:
         mark_process_stopping(False)
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+async def _ask_served(surface: str, url: str) -> Any:
+    """Ask the served ``surface`` one question, reading its answer to the
+    end (or until the server cuts it off); the MCP server's response."""
+    import httpx
+
+    async with httpx.AsyncClient(timeout=60) as client:
+        if surface == "mcp":
+            return await client.post(
+                f"{url}/mcp",
+                headers={
+                    "Accept": "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "kg_answer",
+                        "arguments": {"query": "Who ships?", "strategy": "simple"},
+                    },
+                },
+            )
+        async with client.stream(
+            "POST",
+            f"{url}/api/ask",
+            headers={"X-Console-Request": "1"},
+            json={"query": "Who ships?", "search_strategy": "simple"},
+        ) as response:
+            async for _ in response.aiter_bytes():
+                pass
+    return None
+
+
+def _assert_shutdown_answer(response: Any) -> None:
+    """``response`` is the MCP server's answer to a call its shutdown cut
+    (D-7): 503 with a JSON-RPC error naming the shutdown, under the
+    request's id, not a bare 500."""
+    from unified_kg_rag.application.cli.mcp_server import SHUTDOWN_ERROR_CODE
+
+    assert response.status_code == 503, response.text
+    answer = response.json()
+    assert answer["id"] == 1
+    assert answer["error"]["code"] == SHUTDOWN_ERROR_CODE
+    assert "shutting down" in answer["error"]["message"]
+
+
+@pytest.mark.parametrize("surface", ["mcp", "console"])
+def test_a_second_ctrl_c_cancels_a_draining_server_s_request(
+    tracing: Tracing,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    surface: str,
+) -> None:
+    # R6C-1: a second Ctrl-C while run-mcp-server (streamable HTTP) or
+    # run-console drained did not cut the request in flight short: uvicorn's
+    # force exit then waits for every connection to close (CPython 3.12+),
+    # so the query answered and the server exited when it ended. It cancels
+    # the request: its query ends ERROR, recorded stopped, and the server
+    # exits at once.
+    pytest.importorskip("uvicorn")
+    pytest.importorskip("httpx")
+    import uvicorn
+
+    from unified_kg_rag.application.cli.conventions import signal_stopped_server
+    from unified_kg_rag.application.retrieval import query_audit
+    from unified_kg_rag.shared.query_stop import mark_process_stopping
+
+    if surface == "mcp":
+        pytest.importorskip("mcp")
+        from unified_kg_rag.application.cli.mcp_server import build_mcp_app
+        from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+    else:
+        pytest.importorskip("fastapi")
+        from unified_kg_rag.application.cli.console.server import (
+            ConsoleOptions,
+            create_app,
+        )
+
+    records: list[Any] = []
+    monkeypatch.setattr(query_audit, "audit_enabled", lambda: True)
+    monkeypatch.setattr(query_audit, "emit", records.append)
+    exporter = tracing()
+    held = _Held("model")  # held 10 s: past this test's wait for the exit
+    chain = held.chain()
+    if surface == "mcp":
+        app = build_mcp_app(KnowledgeGraphTools(chain))
+    else:
+        options = ConsoleOptions(workspace=tmp_path, cache_directory=tmp_path / "cache")
+        app = create_app(options, chain_factory=lambda _config: chain)
+    port = _free_port()
+    server = signal_stopped_server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, lifespan="on")
+    )
+    exited_after: list[float] = []
+    answers: list[Any] = []
+
+    async def run() -> None:
+        serving = asyncio.create_task(server.serve())
+        for _ in range(200):
+            if server.started:
+                break
+            await asyncio.sleep(0.05)
+        asking = asyncio.create_task(_ask_served(surface, f"http://127.0.0.1:{port}"))
+        try:
+            await asyncio.wait_for(held.wait(), 30)
+            os.kill(os.getpid(), signal.SIGINT)
+            await asyncio.sleep(0.5)  # the server drains, the call held
+            assert server.should_exit and not serving.done()
+            os.kill(os.getpid(), signal.SIGINT)
+            start = asyncio.get_running_loop().time()
+            await asyncio.wait_for(asyncio.shield(serving), 5)
+            exited_after.append(asyncio.get_running_loop().time() - start)
+        finally:
+            server.should_exit = server.force_exit = True
+            await serving
+            answers.extend(await asyncio.gather(asking, return_exceptions=True))
+            await chain.aclose()
+
+    # The SIGINTs uvicorn took are raised again once it served: not into
+    # the suite's KeyboardInterrupt.
+    previous = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        asyncio.run(run())
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        mark_process_stopping(False)
+    assert exited_after[0] < 5
+    spans = exporter.get_finished_spans()
+    errors = {
+        s.name: _attrs(s).get("error.type")
+        for s in spans
+        if s.status.status_code == StatusCode.ERROR
+    }
+    assert errors.get("kg_rag.query") == "CancelledError", errors
+    assert errors.get(_Held.span["model"]) == "CancelledError", errors
+    if surface == "console":
+        assert errors.get("kg_rag.console.ask") == "CancelledError", errors
+    assert not any(_attrs(s).get("kg_rag.stopped") for s in spans)
+    assert [r.outcome.value for r in records] == ["stopped"]
+    if surface == "mcp":
+        _assert_shutdown_answer(answers[0])
+
+
+def test_one_sigterm_cuts_an_http_mcp_call_at_the_graceful_shutdown_limit(
+    tracing: Tracing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # C-3: run-mcp-server over HTTP set no graceful-shutdown limit, so one
+    # SIGTERM (all ECS sends before its kill) drained a call to its end:
+    # one longer than the task's stopTimeout was killed with no span and
+    # no audit record. Past the limit the call is cut: its query ends
+    # ERROR, recorded stopped, and the server exits.
+    pytest.importorskip("uvicorn")
+    pytest.importorskip("httpx")
+    pytest.importorskip("mcp")
+    from unified_kg_rag.application.cli import run_mcp_server
+    from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+    from unified_kg_rag.application.retrieval import query_audit
+    from unified_kg_rag.shared.query_stop import mark_process_stopping
+
+    records: list[Any] = []
+    monkeypatch.setattr(query_audit, "audit_enabled", lambda: True)
+    monkeypatch.setattr(query_audit, "emit", records.append)
+    # The limit, short: the call is held 10 s, past this test's wait.
+    monkeypatch.setattr(run_mcp_server, "SERVER_GRACEFUL_SHUTDOWN_SECONDS", 0.5)
+    exporter = tracing()
+    held = _Held("model")
+    chain = held.chain()
+    port = _free_port()
+    exited_after: list[float] = []
+    answers: list[Any] = []
+
+    async def run() -> None:
+        serving = asyncio.create_task(
+            run_mcp_server.serve_http(KnowledgeGraphTools(chain), "127.0.0.1", port)
+        )
+        asking = asyncio.create_task(_ask_after_start(port))
+        try:
+            await asyncio.wait_for(held.wait(), 30)
+            os.kill(os.getpid(), signal.SIGTERM)
+            start = asyncio.get_running_loop().time()
+            await asyncio.wait_for(asyncio.shield(serving), 5)
+            exited_after.append(asyncio.get_running_loop().time() - start)
+        finally:
+            serving.cancel()
+            answers.extend(
+                await asyncio.gather(serving, asking, return_exceptions=True)
+            )
+            await chain.aclose()
+
+    # The SIGTERM uvicorn took is raised again once it served: not into
+    # the suite's process.
+    previous = signal.signal(signal.SIGTERM, lambda *_: None)
+    try:
+        asyncio.run(run())
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        mark_process_stopping(False)
+    assert exited_after[0] < 5
+    spans = exporter.get_finished_spans()
+    errors = {
+        s.name: _attrs(s).get("error.type")
+        for s in spans
+        if s.status.status_code == StatusCode.ERROR
+    }
+    assert errors.get("kg_rag.query") == "CancelledError", errors
+    assert errors.get(_Held.span["model"]) == "CancelledError", errors
+    assert not any(_attrs(s).get("kg_rag.stopped") for s in spans)
+    assert [r.outcome.value for r in records] == ["stopped"]
+    # serve_http's exit code: the SIGTERM's (served_exit_code).
+    assert answers[0] == 143
+    _assert_shutdown_answer(answers[1])
+
+
+async def _ask_after_start(port: int) -> Any:
+    """Ask the MCP server on ``port`` once it listens; its response."""
+    for _ in range(200):
+        try:
+            _, writer = await asyncio.open_connection("127.0.0.1", port)
+        except OSError:
+            await asyncio.sleep(0.05)
+            continue
+        writer.close()
+        await writer.wait_closed()
+        break
+    return await _ask_served("mcp", f"http://127.0.0.1:{port}")
+
+
+_STDIO_SERVER = textwrap.dedent("""
+    import asyncio, json, os, signal, sys
+    from pathlib import Path
+
+    # Ctrl-C as an interactive shell gives it: a suite started in the
+    # background (nohup, cmd &) hands its children SIGINT ignored, which
+    # the server keeps ignored by design, so the SIGINT cases never ended.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+
+    from tests.unit.test_observability import _Held
+    from unified_kg_rag.application.cli.conventions import (
+        exits_on_sigterm, stoppable,
+    )
+    from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+    from unified_kg_rag.application.cli.run_mcp_server import serve_stdio
+    from unified_kg_rag.adapters.observability.otel import build_backend
+    from unified_kg_rag.application.retrieval import query_audit
+    from unified_kg_rag.domain.models import ObservabilityConfig
+    from unified_kg_rag.shared import observability
+
+    out = Path(sys.argv[1])
+
+    def write(record):
+        with (out / "records.jsonl").open("a") as f:
+            f.write(json.dumps(record) + "\\n")
+
+    class Exporter(SpanExporter):
+        def export(self, spans):
+            for s in spans:
+                write({"span": s.name, "status": s.status.status_code.name,
+                       "error_type": (s.attributes or {}).get("error.type")})
+            return SpanExportResult.SUCCESS
+
+    # The OTLP backend's batching, its exporter replaced: the spans are
+    # exported when its batch is flushed (every 10 minutes, or as the
+    # process ends).
+    observability.install(build_backend(
+        ObservabilityConfig(enabled=True, backend="otlp"),
+        span_exporter=Exporter(),
+    ))
+    query_audit.audit_enabled = lambda: True
+    query_audit.emit = lambda r: write({"audit": r.outcome.value})
+    held = _Held(sys.argv[2])
+    chain = held.chain()
+
+    async def run():
+        async def mark():
+            await held.wait()
+            # The wire is the transport's: fd 0 reads the null device.
+            null = os.stat(os.devnull).st_rdev
+            write({"fd0_null": os.fstat(0).st_rdev == null})
+            (out / "held").touch()
+
+        marking = asyncio.create_task(mark())
+        try:
+            await serve_stdio(KnowledgeGraphTools(chain))
+        finally:
+            marking.cancel()
+            await chain.aclose()
+        return 0
+
+    @exits_on_sigterm
+    def main():
+        return asyncio.run(stoppable(run()))
+
+    main()
+    """)
+
+
+# run-mcp-server --transport streamable-http as main runs it (serve, under
+# exits_on_sigterm and stoppable), its chain the held one; argv: the
+# output directory, whether SIGINT stays as inherited, and where the model
+# call is held (``loop`` or ``thread``, see _Held). It binds port 0 and
+# writes the port it bound to ``port`` once it listens, so the port the
+# test asks is this process's (one picked free beforehand could be taken in
+# between); SIGUSR1 dumps its threads to stderr (_server_state).
+_HTTP_SERVER = textwrap.dedent("""
+    import argparse, asyncio, faulthandler, json, os, signal, sys
+    from pathlib import Path
+
+    import uvicorn
+
+    if sys.argv[2] == "default":
+        # As _STDIO_SERVER: a suite started in the background hands its
+        # children SIGINT ignored.
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
+
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+
+    from tests.unit.test_observability import _Held
+    from unified_kg_rag.application.cli import run_mcp_server
+    from unified_kg_rag.application.cli.conventions import (
+        exits_on_sigterm, stoppable,
+    )
+    from unified_kg_rag.adapters.observability.otel import build_backend
+    from unified_kg_rag.application.retrieval import query_audit
+    from unified_kg_rag.domain.models import Config, ObservabilityConfig
+    from unified_kg_rag.shared import observability
+
+    out = Path(sys.argv[1])
+
+    def write(record):
+        with (out / "records.jsonl").open("a") as f:
+            f.write(json.dumps(record) + "\\n")
+
+    class Exporter(SpanExporter):
+        def export(self, spans):
+            for s in spans:
+                write({"span": s.name, "status": s.status.status_code.name,
+                       "error_type": (s.attributes or {}).get("error.type")})
+            return SpanExportResult.SUCCESS
+
+    observability.install(build_backend(
+        ObservabilityConfig(enabled=True, backend="otlp"),
+        span_exporter=Exporter(),
+    ))
+    query_audit.audit_enabled = lambda: True
+    query_audit.emit = lambda r: write({"audit": r.outcome.value})
+    real_startup = uvicorn.Server.startup
+
+    async def startup(self, sockets=None):
+        await real_startup(self, sockets)
+        if self.started:
+            (port,) = {s.getsockname()[1] for srv in self.servers for s in srv.sockets}
+            (out / "port.tmp").write_text(str(port))
+            os.replace(out / "port.tmp", out / "port")
+
+    uvicorn.Server.startup = startup
+    held = _Held("model", in_thread=sys.argv[3] == "thread")
+    chain = held.chain()
+    run_mcp_server.GraphRAGChain = lambda **_: chain
+    run_mcp_server.build_providers = lambda *_, **__: None
+
+    async def no_check(*_):
+        return None
+
+    run_mcp_server.warn_of_missing_namespaces = no_check
+    args = argparse.Namespace(
+        metrics_sink=None, namespace=None, transport="streamable-http",
+        host="127.0.0.1", port=0, trusted_identity_header=None,
+    )
+
+    async def run():
+        async def mark():
+            await held.wait()
+            (out / "held").touch()
+
+        marking = asyncio.create_task(mark())
+        try:
+            return await run_mcp_server.serve(args, Config())
+        finally:
+            marking.cancel()
+
+    @exits_on_sigterm
+    def main():
+        return asyncio.run(stoppable(run()))
+
+    sys.exit(main())
+    """)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("where", ["idle", "model"])
+def test_a_signal_ends_a_stdio_server_whose_stdin_stays_open(
+    tmp_path: Path, signum: int, where: str
+) -> None:
+    # R6C-2: the SDK's stdin reader waits for its read before a cancel ends
+    # it, so a stdio server stopped by a signal with its host's stdin open
+    # (a kill or a supervisor, not a host closing stdin first) exited only
+    # at the stop's 100 s watchdog, its spans exported at that exit or
+    # (killed first) lost. It exits at once, the call in flight ERROR and
+    # recorded stopped, its spans flushed.
+    pytest.importorskip("mcp")
+    messages = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "0"},
+            },
+        },
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "kg_answer",
+                "arguments": {"query": "Who ships?", "strategy": "simple"},
+            },
+        },
+    ]
+    repository = Path(__file__).resolve().parents[2]
+    process = subprocess.Popen(
+        [sys.executable, "-c", _STDIO_SERVER, str(tmp_path), "model"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=repository,
+        env={
+            **os.environ,
+            "PYTHONPATH": str(repository),
+            "OTEL_BSP_SCHEDULE_DELAY": "600000",
+        },
+    )
+    assert process.stdin is not None and process.stdout is not None
+    try:
+        process.stdin.write(json.dumps(messages[0]) + "\n")
+        process.stdin.flush()
+        assert json.loads(process.stdout.readline())["id"] == 1
+        if where == "model":
+            for message in messages[1:]:
+                process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.flush()
+            for _ in range(600):
+                if (tmp_path / "held").exists():
+                    break
+                time.sleep(0.05)
+            assert (tmp_path / "held").exists()
+        start = time.monotonic()
+        process.send_signal(signum)
+        # stdin stays open.
+        code = process.wait(timeout=60)
+        took = time.monotonic() - start
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.stdin.close()
+        stderr = process.stderr.read() if process.stderr else ""
+    assert code == 128 + signum, stderr[-2000:]
+    assert took < 10, took
+    records = (
+        [
+            json.loads(line)
+            for line in (tmp_path / "records.jsonl").read_text().splitlines()
+        ]
+        if (tmp_path / "records.jsonl").exists()
+        else []
+    )
+    if where == "idle":
+        assert records == []
+        return
+    errors = {r["span"]: r["error_type"] for r in records if r.get("status") == "ERROR"}
+    assert errors.get("kg_rag.query") == "CancelledError", records
+    assert errors.get(_Held.span["model"]) == "CancelledError", records
+    assert [r["audit"] for r in records if "audit" in r] == ["stopped"]
+    assert [r["fd0_null"] for r in records if "fd0_null" in r] == [True]
+
+
+def _start_http_server(
+    tmp_path: Path, *, sigint: str = "default", hold: str = "loop"
+) -> tuple[subprocess.Popen[str], int]:
+    """``_HTTP_SERVER`` started, listening on the port it bound and wrote;
+    ``sigint`` ``ignore``: started with SIGINT ignored, as a background
+    launch; ``hold``: where its model call is held (``loop`` or
+    ``thread``). Skips without the mcp extra, whose SDK the server process
+    imports."""
+    pytest.importorskip("mcp")
+    repository = Path(__file__).resolve().parents[2]
+    process = subprocess.Popen(
+        [sys.executable, "-c", _HTTP_SERVER, str(tmp_path), sigint, hold],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=repository,
+        env={
+            **os.environ,
+            "PYTHONPATH": str(repository),
+            "OTEL_BSP_SCHEDULE_DELAY": "600000",
+        },
+        preexec_fn=(
+            (lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))
+            if sigint == "ignore"
+            else None
+        ),
+    )
+    port_file = tmp_path / "port"
+    for _ in range(600):
+        if port_file.exists():
+            return process, int(port_file.read_text())
+        if process.poll() is not None:
+            break
+        time.sleep(0.05)
+    raise AssertionError(f"the server did not listen: {_server_state(process)}")
+
+
+def _server_state(process: subprocess.Popen[str]) -> str:
+    """What a test that waited on ``process`` in vain reports: its exit
+    status, or, still running, its threads' stacks (SIGUSR1, see
+    _HTTP_SERVER) before it is killed; and the tail of its stderr."""
+    status = process.poll()
+    if status is None:
+        process.send_signal(signal.SIGUSR1)
+        time.sleep(1.0)  # faulthandler writes from its signal handler
+        process.kill()
+    process.wait(timeout=30)
+    stderr = process.stderr.read() if process.stderr else ""
+    shown = "still running (thread dump below)" if status is None else status
+    return f"server exit status: {shown}; stderr tail:\n{stderr[-8000:]}"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("hold", ["loop", "thread"])
+@pytest.mark.parametrize(
+    "signals",
+    [(signal.SIGINT, signal.SIGINT), (signal.SIGTERM, signal.SIGINT)],
+)
+def test_a_second_signal_on_the_http_mcp_server_keeps_the_cut_call_s_trace(
+    tmp_path: Path, signals: tuple[int, int], hold: str
+) -> None:
+    # r8e2e-1: uvicorn raises every signal it took again once it served;
+    # the second read as a second stop and ended the process at once,
+    # before the cut call's audit record and with its spans in the OTLP
+    # backend's unflushed batch (0 spans in 5 of 5 runs, the audit record
+    # in 3). The process stops as the first signal's stop: the call's spans
+    # are exported, its audit record written, and the client gets a
+    # JSON-RPC error naming the shutdown (D-7). r9diff-1: the second
+    # signal's cancel lands in serve()'s chain.aclose() and skipped the
+    # executor's abandon after it, so a model call held in an executor
+    # thread (``hold`` ``thread``: a sync Bedrock call) held the exit
+    # until it returned. It is abandoned: the process exits at once.
+    import httpx
+
+    process, port = _start_http_server(tmp_path, hold=hold)
+    responses: list[Any] = []
+    asking = threading.Thread(
+        target=lambda: responses.append(
+            asyncio.run(_ask_served("mcp", f"http://127.0.0.1:{port}"))
+        )
+    )
+    try:
+        asking.start()
+        for _ in range(600):
+            if (tmp_path / "held").exists():
+                break
+            time.sleep(0.05)
+        # r11base-3: a miss says what the server was doing.
+        assert (tmp_path / "held").exists(), (
+            f"the call was never held (client: {responses}): "
+            f"{_server_state(process)}"
+        )
+        start = time.monotonic()
+        process.send_signal(signals[0])
+        time.sleep(0.5)  # the server drains, the call held
+        process.send_signal(signals[1])
+        code = process.wait(timeout=60)
+        took = time.monotonic() - start
+        asking.join(30)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        stderr = process.stderr.read() if process.stderr else ""
+    assert code == 128 + signals[0], stderr[-2000:]
+    assert took < 5, took  # the call was held 10 s
+    records = [
+        json.loads(line)
+        for line in (tmp_path / "records.jsonl").read_text().splitlines()
+    ]
+    errors = {r["span"]: r["error_type"] for r in records if r.get("status") == "ERROR"}
+    assert errors.get("kg_rag.query") == "CancelledError", records
+    assert errors.get(_Held.span["model"]) == "CancelledError", records
+    assert "kg_rag.mcp.tool" in {r.get("span") for r in records}, records
+    assert [r["audit"] for r in records if "audit" in r] == ["stopped"]
+    (response,) = responses
+    assert isinstance(response, httpx.Response)
+    _assert_shutdown_answer(response)
+
+
+@pytest.mark.slow
+def test_an_http_mcp_server_started_with_sigint_ignored_exits_130_at_one(
+    tmp_path: Path,
+) -> None:
+    # r8docs-4: started in the background (SIGINT inherited ignored),
+    # uvicorn takes the SIGINT and raises it again into SIG_IGN, so the
+    # server exited 0, as if no signal had stopped it. It exits 130, as
+    # run-console does (served_exit_code).
+    process, _ = _start_http_server(tmp_path, sigint="ignore")
+    try:
+        process.send_signal(signal.SIGINT)
+        code = process.wait(timeout=60)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        stderr = process.stderr.read() if process.stderr else ""
+    assert code == 130, stderr[-2000:]
 
 
 async def test_a_reader_stop_sets_no_stop_while_the_process_stops() -> None:
@@ -2890,6 +3530,90 @@ async def test_a_reader_stop_sets_no_stop_while_the_process_stops() -> None:
     assert stop.is_set() and stop.cause is StopCause.READER
 
 
+@pytest.mark.slow
+@pytest.mark.timeout(300)
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="tgkill is Linux")
+@pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGINT])
+def test_an_idle_stdio_server_takes_a_signal_another_thread_received(
+    tmp_path: Path, signum: int
+) -> None:
+    # r8base-1: CPython runs a signal's Python handler on the main thread
+    # when it next runs Python code, so a stop the kernel delivered to
+    # another thread (a kill may land on any of the process's threads)
+    # left an idle stdio server blocked in its selector with the handler
+    # pending: it never exited while its client stayed silent. The loop
+    # now wakes at the signal, whichever thread took it.
+    import ctypes
+
+    pytest.importorskip("mcp")
+    libc = ctypes.CDLL(None, use_errno=True)
+    if not hasattr(libc, "tgkill"):
+        pytest.skip("glibc without tgkill")
+    initialize = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "0"},
+        },
+    }
+    repository = Path(__file__).resolve().parents[2]
+
+    def start(out: Path) -> subprocess.Popen[str]:
+        out.mkdir()
+        process = subprocess.Popen(
+            [sys.executable, "-c", _STDIO_SERVER, str(out), "model"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=repository,
+            env={
+                **os.environ,
+                "PYTHONPATH": str(repository),
+                "OTEL_BSP_SCHEDULE_DELAY": "600000",
+            },
+        )
+        assert process.stdin is not None and process.stdout is not None
+        process.stdin.write(json.dumps(initialize) + "\n")
+        process.stdin.flush()
+        assert json.loads(process.stdout.readline())["id"] == 1
+        return process
+
+    def others(process: subprocess.Popen[str]) -> list[int]:
+        tasks = sorted(int(t) for t in os.listdir(f"/proc/{process.pid}/task"))
+        return [t for t in tasks if t != process.pid]
+
+    # Each thread the idle server runs besides the main one (the stdin
+    # reader, the stop watchdog, the span exporter, ...), one server each.
+    first = start(tmp_path / "count")
+    count = len(others(first))
+    first.kill()
+    first.wait()
+    assert first.stdin is not None
+    first.stdin.close()
+    assert count > 0
+    for index in range(count):
+        process = start(tmp_path / str(index))
+        try:
+            thread = others(process)[index]
+            assert libc.tgkill(process.pid, thread, signum) == 0
+            # stdin stays open; nothing else would wake the server.
+            try:
+                code = process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                code = None
+        finally:
+            if process.poll() is None:
+                process.kill()
+            assert process.stdin is not None
+            process.stdin.close()
+            stderr = process.stderr.read() if process.stderr else ""
+        assert code == 128 + signum, (index, stderr[-2000:])
+
+
 @pytest.mark.parametrize("where", ["retrieve", "model"])
 async def test_a_query_past_its_deadline_keeps_its_error_spans(
     tracing: Tracing, where: str
@@ -2898,11 +3622,25 @@ async def test_a_query_past_its_deadline_keeps_its_error_spans(
     # client (an MCP tool call) too: its query span and the in-flight span
     # are ERROR, none marked stopped.
     from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+    from unified_kg_rag.application.retrieval import rag_chain
+
+    class HeldUntilItsDeadline(_Held):
+        # The deadline passes once the query is held, not a fixed time
+        # after it started: under load (a cold process beside a busy suite)
+        # reaching the hold took longer than any short timeout, and the
+        # query timed out before its in-flight span began (r8base-3).
+        async def hold(self) -> None:
+            scope = rag_chain._DEADLINE_SCOPE.get()
+            assert scope is not None and scope._timeout is not None
+            scope._deadline.at = time.monotonic()
+            scope._reschedule(asyncio.get_running_loop().time())
+            await super().hold()
 
     exporter = tracing()
-    held = _Held(where)
+    held = HeldUntilItsDeadline(where)
     chain = held.chain()
-    chain.config.search.query_timeout_seconds = 0.1
+    # Never reached: the hold passes it.
+    chain.config.search.query_timeout_seconds = 60.0
     try:
         tools = KnowledgeGraphTools(chain)
         (outcome,) = await asyncio.gather(

@@ -55,6 +55,7 @@ from unified_kg_rag.shared.exceptions import (
     QueryTimeoutError,
     StoreConnectionError,
     ToolArgumentError,
+    classify,
 )
 
 pytestmark = pytest.mark.unit
@@ -782,6 +783,26 @@ async def test_answer_returns_the_sources_usage_and_abstention() -> None:
     assert [r.kind for r in result.records] == ["text", "entity", "relationship"]
     assert result.records[0].chunk_id == _UNIT
     assert result.usage == chain.metadata["usage"]
+
+
+@pytest.mark.parametrize(
+    ("cost", "unpriced"), [(0.0123, []), (0.0, []), (None, ["vendor.unpriced-v1"])]
+)
+async def test_search_and_answer_return_the_chain_s_cost(
+    cost: float | None, unpriced: list[str]
+) -> None:
+    # D-5: run-rag, the console and RAGOutput.metadata carry the query's
+    # USD; kg_answer and kg_search returned only its usage. They state the
+    # chain's price as it is: 0.0 a priced call that cost nothing, null one
+    # a model it called has no price for.
+    chain = FakeChain(cost_usd=cost, unpriced_models=unpriced)
+    for result in (
+        await _tools(chain).answer("Who stores widgets?"),
+        await _tools(chain).search("Who stores widgets?"),
+    ):
+        assert (result.cost_usd, result.unpriced_models) == (cost, unpriced)
+        dumped = result.model_dump(mode="json")
+        assert dumped["cost_usd"] == cost and dumped["unpriced_models"] == unpriced
 
 
 async def test_answer_records_carry_their_citation_markers() -> None:
@@ -1629,6 +1650,25 @@ async def test_exact_lookups_read_the_value_in_nfc(
     )
     assert match == "iri"
     assert asked == [{"iri": "urn:example:한빛물류"}]
+
+
+@pytest.mark.parametrize(
+    "given", [{}, {"entity_id": "e1", "name": "Vendor"}, {"iri": "", "name": ""}]
+)
+async def test_a_lookup_not_naming_one_entity_is_an_invalid_argument(
+    monkeypatch: pytest.MonkeyPatch, given: dict[str, str]
+) -> None:
+    class Chain:
+        config = Config()
+
+        async def _arequire_namespace(self, suffix: str | None) -> None:
+            return None
+
+    with pytest.raises(InvalidArgumentError, match="exactly one") as raised:
+        await graph_lookup.find_entities(
+            Chain(), None, limit=1, **given  # type: ignore[arg-type]
+        )
+    assert classify(raised.value) is ErrorClass.INVALID_ARGUMENT
 
 
 @pytest.mark.parametrize("query", ["", "   ", "\u200b", "\ufeff\u200d"])

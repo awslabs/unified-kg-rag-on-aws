@@ -43,6 +43,7 @@ from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import DataProcessingError, ErrorClass, classify
 from unified_kg_rag.shared.logging import log_error
+from unified_kg_rag.shared.utils import clip
 from unified_kg_rag.shared.utils.validation import refused_data_reason
 
 if TYPE_CHECKING:
@@ -295,8 +296,7 @@ def _label(path: Path) -> str:
 def _text(value: Any, limit: int = MAX_DESCRIPTION) -> str | None:
     if value is None:
         return None
-    text = str(value)
-    return text if len(text) <= limit else text[: limit - 1] + "…"
+    return clip(str(value), limit)
 
 
 @dataclass(frozen=True)
@@ -413,43 +413,65 @@ def _read_graph(
             }
         )
     edges: list[dict[str, Any]] = []
+    # The relationship each of ``edges`` is (the link cap picks them).
+    relationships: list[dict[str, Any]] = []
     for raw in raw_edges:
         attrs = raw.get("attributes") or {}
         source, target = str(raw.get("source")), str(raw.get("target"))
         weight = attrs.get("weight")
         weight = float(weight) if isinstance(weight, int | float) else 0.0
         # Two links of one pair: the pair at the heavier one's weight.
-        if not graph.has_edge(source, target) or (
-            graph.edges[source, target]["weight"] < weight
-        ):
-            graph.add_edge(source, target, weight=weight)
-        edges.append(
-            {
-                "id": str(attrs.get("id") or f"{source}->{target}"),
-                "source": source,
-                "target": target,
-                "type": attrs.get("type"),
-                "description": _text(attrs.get("description"), 600),
-                "weight": attrs.get("weight"),
-                "text_unit_ids": [str(t) for t in attrs.get("text_unit_ids") or []],
-                "source_kinds": source_fields.id_list(attrs.get("source_kinds")),
-                "in_schema": attrs.get("in_schema"),
-                "predicate_iri": attrs.get("predicate_iri"),
-            }
-        )
+        if not graph.has_edge(source, target):
+            graph.add_edge(source, target, weight=weight, relationships=[])
+        elif graph.edges[source, target]["weight"] < weight:
+            graph.edges[source, target]["weight"] = weight
+        # An edge that merges several relationships of its pair lists them
+        # (the export's ``relationships``): one entry each, so the panel
+        # and the counts see every one; the pair is drawn once.
+        merged = attrs.get("relationships")
+        for rel in merged if isinstance(merged, list) and merged else [attrs]:
+            if not isinstance(rel, dict):
+                continue
+            ends = (str(rel.get("source_id") or ""), str(rel.get("target_id") or ""))
+            if set(ends) != {source, target}:
+                ends = (source, target)
+            # The pair's relationships, which the link cap counts.
+            graph.edges[source, target]["relationships"].append(rel)
+            relationships.append(rel)
+            edges.append(
+                {
+                    "id": str(rel.get("id") or f"{source}->{target}"),
+                    "source": ends[0],
+                    "target": ends[1],
+                    "type": rel.get("type"),
+                    "description": _text(rel.get("description"), 600),
+                    "weight": rel.get("weight"),
+                    "text_unit_ids": [str(t) for t in rel.get("text_unit_ids") or []],
+                    "source_kinds": source_fields.id_list(rel.get("source_kinds")),
+                    "in_schema": rel.get("in_schema"),
+                    "predicate_iri": rel.get("predicate_iri"),
+                }
+            )
     degrees = dict(graph.degree())
     for node in nodes:
         node["degree"] = degrees.get(node["id"], 0)
-    # The page draws the best-connected max_nodes and at most max_edges of
-    # the links between them, at an exported layout's positions when it has
-    # them (an export may lay out more), else at the layout
-    # run-visualization draws them at.
+    # The page draws the best-connected max_nodes and the links between them
+    # that hold at most max_edges relationships (one page edge each), at an
+    # exported layout's positions when it has them (an export may lay out
+    # more), else at the layout run-visualization draws them at.
     drawn = displayed_graph(graph, max_nodes, max_edges)
+    # The relationships drawn: of a pair drawn with part of its own
+    # (max_edges), those it keeps.
+    shown = {
+        id(rel) for _, _, a in drawn.edges(data=True) for rel in a["relationships"]
+    }
     exported = data.get("layout") or {}
     layout = {k: v for k, v in exported.items() if k in drawn}
     if not layout:
         layout = spring_layout(drawn, None)
-    linked = graph.subgraph(layout).number_of_edges()
+    # Relationships, as the page's edges are: a pair that merges several
+    # counts each.
+    linked = sum(1 for e in edges if e["source"] in layout and e["target"] in layout)
     by_id = {n["id"]: n for n in nodes}
     communities = _communities(data.get("communities"), by_id)
     page = {
@@ -461,10 +483,8 @@ def _read_graph(
         ],
         "edges": [
             e
-            for e in edges
-            if e["source"] in layout
-            and e["target"] in layout
-            and drawn.has_edge(e["source"], e["target"])
+            for e, rel in zip(edges, relationships, strict=True)
+            if e["source"] in layout and e["target"] in layout and id(rel) in shown
         ],
         # The links between the drawn entities, drawn or not (more than the
         # drawn ones' pairs: max_edges cut them).

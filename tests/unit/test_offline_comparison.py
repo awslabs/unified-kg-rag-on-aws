@@ -844,7 +844,7 @@ async def test_a_baseline_is_checked_against_the_dataset_before_any_answer(
         stamp="20260101_090000_aaaaaaaa",
         order=["local"],
         started=_T0,
-        scoring={**_SCORING, "answer_contains_reads": "first_line"},
+        scoring={**_SCORING, "answer_contains_reads": "first_line_v2"},
     )
     data = tmp_path / "eval.json"
     data.write_text(
@@ -1263,6 +1263,7 @@ def test_extracted_span_fallbacks_are_warned_per_strategy() -> None:
     assert comparison["strategies"]["mix"]["answer_span_fallbacks"] == {
         "scored": 4,
         "fallbacks": 4,
+        "empty": 0,
     }
     per_strategy, rates = comparison["warnings"]
     assert per_strategy.startswith("mix: 4/4 extracted answer spans fell back")
@@ -1274,6 +1275,38 @@ def test_extracted_span_fallbacks_are_warned_per_strategy() -> None:
             resamples=2000,
         )["strategies"]["mix"]
     )
+
+
+def test_empty_extracted_spans_are_counted_and_warned_per_strategy() -> None:
+    """E-6: a span the span model gave as none (NO_ANSWER) scores exact
+    match and token F1 0 whatever the answer says; it is counted and warned
+    about like a fallback."""
+
+    def spans(run: Any, empty: int) -> Any:
+        for i, report in enumerate(run[0]):
+            report.metadata["answer_span"] = "extracted"
+            if i < empty:
+                report.metadata["answer_span_empty"] = True
+        return run
+
+    comparison = paired_comparison(
+        {
+            "local": [spans(_run(_BASE, "local"), 0)],
+            "mix": [spans(_run(_BASE, "mix"), 3)],
+        },
+        resamples=2000,
+    )
+    assert comparison["strategies"]["mix"]["answer_span_fallbacks"] == {
+        "scored": 4,
+        "fallbacks": 0,
+        "empty": 3,
+    }
+    warnings = comparison["warnings"]
+    assert any(
+        w.startswith("mix: 3/4 extracted answer spans were empty") for w in warnings
+    )
+    assert any("empty-span rates differ (local 0%, mix 75%)" in w for w in warnings)
+    assert not any("fallback rates differ" in w for w in warnings)
 
 
 def test_a_failed_answer_is_not_filled_on_attributable_fraction() -> None:
@@ -1349,6 +1382,35 @@ def test_from_results_warns_on_pooled_runs_with_other_settings(
     (pooled,) = [w for w in warnings if "pooled as its repeats" in w]
     assert "The 2 saved runs of local" in pooled and "top_k (null, 1)" in pooled
     assert any("different numbers of repeats (local 2, naive 1)" in w for w in warnings)
+
+
+def test_a_comparison_of_answer_prompt_styles_is_warned(tmp_path: Path) -> None:
+    # Through run-eval: the comparison's warnings name the runs whose
+    # answer prompts differ, and the scores are those saved.
+    styles = {"local": "concise", "global": "comprehensive"}
+    saved = tmp_path / "runs"
+    _saved_strategies(
+        saved, {"local": _BASE, "global": _WORSE}, answer_prompt_style=styles
+    )
+    code, out = _cli(
+        ["--from-results", str(saved), "--output-directory", str(tmp_path / "o")]
+    )
+    assert code == 0
+    (warning,) = [
+        w for w in out["comparison"]["warnings"] if "search.answer_prompt_style" in w
+    ]
+    assert "concise: local; comprehensive: global" in warning
+    alike = tmp_path / "alike"
+    _saved_strategies(
+        alike,
+        {"local": _BASE, "global": _WORSE},
+        answer_prompt_style={**styles, "global": "concise"},
+    )
+    code, out = _cli(
+        ["--from-results", str(alike), "--output-directory", str(tmp_path / "p")]
+    )
+    assert code == 0
+    assert not [w for w in out["comparison"]["warnings"] if "answer_prompt_style" in w]
 
 
 def test_saved_runs_without_a_summary_are_warned(tmp_path: Path) -> None:
@@ -1523,6 +1585,44 @@ def test_a_run_whose_contains_read_the_whole_answer_is_not_compared() -> None:
     assert check_answer_scoring(pair, dense_script=False) == []
     pair = [("a", {"answer_scoring": now}), ("b", {"answer_scoring": dict(now)})]
     assert check_answer_scoring(pair, dense_script=False) == []
+
+
+def test_a_run_of_the_earlier_first_line_rule_is_not_compared() -> None:
+    """A run that records answer_contains_reads 'first_line' read a first
+    line that ran on into a support line opening with "[2]" and stopped at
+    a lead-in ("**Title**", "Answer:"): refused beside one of now, naming
+    exact_match and token_f1 too (a first_line span is that line), and
+    only answer_contains under answer_span 'full'."""
+    earlier = {
+        "answer_span": "first_line",
+        "answer_normalization": "official_squad",
+        "token_f1_tokens": "whitespace",
+        "answer_contains_reads": "first_line",
+    }
+    now = {**earlier, "answer_contains_reads": "first_line_v2"}
+    pair = [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})]
+    with pytest.raises(EvaluationException) as refused:
+        check_answer_scoring(pair, dense_script=False)
+    message = str(refused.value)
+    assert message.startswith(
+        "the runs scored exact_match, token_f1 and answer_contains with"
+    )
+    assert "one that records 'first_line' before" in message
+    full = [
+        (label, {"answer_scoring": {**m["answer_scoring"], "answer_span": "full"}})
+        for label, m in pair
+    ]
+    with pytest.raises(EvaluationException) as refused:
+        check_answer_scoring(full, dense_script=False)
+    assert str(refused.value).startswith("the runs scored answer_contains with")
+    # A run saved before answer_contains_reads (the earlier first line for
+    # exact_match and token_f1) beside one of now: all three.
+    unrecorded = {k: v for k, v in earlier.items() if k != "answer_contains_reads"}
+    with pytest.raises(EvaluationException) as refused:
+        check_answer_scoring(
+            [("old", {"answer_scoring": unrecorded}), pair[1]], dense_script=False
+        )
+    assert str(refused.value).startswith("the runs scored exact_match, token_f1")
 
 
 def test_a_run_of_the_earlier_korean_particle_rule_is_not_compared() -> None:
@@ -1808,13 +1908,86 @@ def test_runs_are_compared_by_their_strategys_citations() -> None:
     # Strategies of one run that differ by default are told apart too.
     (mixed,) = citation_warnings([("local", new), ("global", new)])
     assert "global and drift do not cite by default" in mixed
-    # auto routes among strategies that differ.
+    # auto routes among strategies that differ: its whole map is compared.
     (routed,) = citation_warnings([("auto", new), ("baseline:auto", old)])
-    assert "per strategy: auto" in routed
+    assert "per strategy (local, mix on, else off): auto; on: baseline:auto" in routed
+    # r11diff-3: two auto runs whose maps both differ by strategy, but not
+    # alike, are warned; equal maps are not.
+    assert citation_warnings([("auto", new), ("baseline:auto", new)]) == []
+    (maps,) = citation_warnings([("auto", new), ("baseline:auto", on)])
+    assert (
+        "per strategy (local, mix on, else off): auto; "
+        "per strategy (drift off, else on): baseline:auto" in maps
+    )
     # An uncited run scored no citation metric: its scoring is no warning.
     whole = {"citations": {**new["citations"], "scoring": "whole"}}
     (only,) = citation_warnings([("local", new), ("global", whole)])
     assert "--rescore" not in only
+
+
+def test_runs_are_compared_by_their_strategys_answer_prompt_style() -> None:
+    # The manifest records, per strategy, the answer prompt its answers were
+    # written with: runs that differ are warned, runs that match are not,
+    # and runs saved before it was recorded are unknown, warned once.
+    from unified_kg_rag.evaluation.saved_results import answer_style_warnings
+
+    per = {"local": "concise", "mix": "concise", "global": "comprehensive"}
+    new = {"answer_prompt_style": per}
+    assert answer_style_warnings([("baseline:local", new), ("local", new)]) == []
+    (mixed,) = answer_style_warnings([("local", new), ("global", new)])
+    assert "(search.answer_prompt_style, per strategy; concise: local; " in mixed
+    assert "comprehensive: global)" in mixed
+    # Arms: the strategy before the arm separator decides.
+    concise = {"answer_prompt_style": {**per, "global": "concise"}}
+    assert answer_style_warnings([("global@concise", concise), ("local", new)]) == []
+    (arm,) = answer_style_warnings([("global", new), ("global@concise", concise)])
+    assert "comprehensive: global; concise: global@concise" in arm
+    # auto routes among strategies that differ: its whole map is compared.
+    (routed,) = answer_style_warnings([("auto", new), ("baseline:auto", concise)])
+    assert (
+        "per strategy (global comprehensive, else concise): auto; "
+        "concise: baseline:auto" in routed
+    )
+    # r11diff-3: two auto runs whose maps both differ by strategy, but not
+    # alike (the default map is mixed already), are warned; equal maps are
+    # not.
+    assert answer_style_warnings([("auto", new), ("baseline:auto", new)]) == []
+    local = {"answer_prompt_style": {**per, "local": "comprehensive"}}
+    (maps,) = answer_style_warnings([("auto", new), ("baseline:auto", local)])
+    assert (
+        "per strategy (global comprehensive, else concise): auto; "
+        "per strategy (mix concise, else comprehensive): baseline:auto" in maps
+    )
+    # Unrecorded: one warning naming every such run, beside matching ones.
+    old: dict[str, Any] = {"answer_scoring": None}
+    (unknown,) = answer_style_warnings(
+        [("baseline:local", old), ("baseline:mix", old), ("local", new)]
+    )
+    assert "baseline:local, baseline:mix record no answer_prompt_style" in unknown
+    both = answer_style_warnings(
+        [("baseline:global", old), ("local", new), ("global", new)]
+    )
+    assert len(both) == 2
+    assert sum("record no answer_prompt_style" in w for w in both) == 1
+    # One run compares nothing; a run without a summary is not judged here.
+    assert answer_style_warnings([("local", old)]) == []
+    assert answer_style_warnings([("local", None), ("global", new)]) == []
+
+
+def test_a_rescore_keeps_the_answering_runs_answer_prompt_style(
+    tmp_path: Path,
+) -> None:
+    # The style is what wrote the answers, not what scores them: a re-score
+    # keeps the saved run's, and one saved before it was recorded stays
+    # unknown instead of taking the re-scoring config's.
+    from unified_kg_rag.application.cli.run_evaluation import rescored_manifest
+
+    scored = {"answer_prompt_style": {"global": "concise"}, "answer_scoring": {}}
+    saved = {"answer_prompt_style": {"global": "comprehensive"}}
+    kept = rescored_manifest(saved, scored, tmp_path / "r.json", None)
+    assert kept["answer_prompt_style"] == {"global": "comprehensive"}
+    old = rescored_manifest({}, scored, tmp_path / "r.json", None)
+    assert "answer_prompt_style" not in old
 
 
 def test_arms_that_differ_in_citations_are_warned() -> None:
