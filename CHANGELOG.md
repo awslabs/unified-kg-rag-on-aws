@@ -119,9 +119,12 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
    ([Deprecated keys](docs/reference/configuration.md#deprecated-keys) lists where each one goes) and
    `evaluation.prices` to `models.prices`. Python code that reads or sets them, or reads
    `EvaluationResult.enable_thinking`, needs the change now (*Breaking changes*); replace the deprecated Python names
-   (`on_answer_chunk`, `RAGInput.enable_thinking`, `TransientRetryConfig`) before 0.5.0 removes them.
+   (`on_answer_chunk`, `RAGInput.enable_thinking`, `TransientRetryConfig`) before 0.5.0 removes them. The load's
+   WARNINGs come before logging is set up, so they print to stderr as plain lines, also under `logging.log_format:
+   structured`; a pipeline that reads stderr as JSON lines skips them, so read them from a run in a terminal.
 2. A CDK deployment's Korean indices were built with `cjk`, and the stacks now map `ko` to `cjk_script_split` (*Fixed*):
-   an incremental run stops before any write (`'<field>' uses 'cjk' (needs 'cjk_script_split')`) until one run with
+   an incremental run stops before any store write (`'<field>' uses 'cjk' (needs 'cjk_script_split')`; the registry
+   has by then marked the run's new documents pending, so the next run counts them as changed) until one run with
    `indexing.reset: true` rebuilds them ([Re-ingest](docs/operations.md#re-ingest)); deploy with
    `-c opensearch_korean_analyzer=cjk` to keep them until then.
 3. A namespace indexed incrementally keeps the name matches 0.3.0's MinHash index made among the names it holds: a run
