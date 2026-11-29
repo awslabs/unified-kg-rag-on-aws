@@ -274,7 +274,7 @@ domain the 0.2.3 stack created lacks the policy**, and a deploy that adds it
 while changing the engine version can replace the domain with an empty one:
 pin `OPENSEARCH_2_13` for the deploys that upgrade the stack, then put back
 `OPENSEARCH_2_19` and upgrade as above (the CHANGELOG's
-[0.3.0 Upgrading](../CHANGELOG.md#upgrading-1), steps 6-9).
+[0.3.0 Upgrading](../CHANGELOG.md#030---2026-11-14), steps 6-9).
 
 **The Neptune engine version is not pinned.** A new cluster starts on
 Neptune's default engine version at creation; pinning one now would change the
