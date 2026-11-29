@@ -116,6 +116,57 @@ def test_the_web_directory_follows_the_environment(
     assert run_console.web_directory().parts[-3:] == ("console", "web", "dist")
 
 
+def test_the_unbuilt_client_hint_says_where_a_build_comes_from(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # r12base-3: from an installed wheel the hint said to build the client
+    # inside site-packages, which holds no sources, and did not name
+    # UKR_CONSOLE_WEB_DIRECTORY; the page served in its place did.
+    env = run_console.WEB_DIRECTORY_ENV
+    monkeypatch.delenv(env, raising=False)
+    # A source checkout (this one): build it there, or point the variable.
+    checkout = run_console.web_build_hint(run_console.web_directory())
+    assert "cd console/web && npm ci && npm run build" in checkout
+    assert env in checkout
+    # An installed wheel: no client sources beside the package.
+    installed = tmp_path / "site-packages" / "console" / "web"
+    monkeypatch.setattr(run_console, "_checkout_web", lambda: installed)
+    wheel = run_console.web_build_hint(run_console.web_directory())
+    assert "installed package carries none" in wheel
+    assert f"set {env} to its console/web/dist" in wheel
+    assert "site-packages" not in wheel
+    # The variable set, to a directory without a build.
+    monkeypatch.setenv(env, str(tmp_path / "dist"))
+    pointed = run_console.web_build_hint(run_console.web_directory())
+    assert f"{env} points at {(tmp_path / 'dist').resolve()}" in pointed
+
+
+@requires_console
+def test_an_installed_console_without_a_client_prints_the_wheel_hint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import uvicorn
+
+    monkeypatch.delenv(run_console.WEB_DIRECTORY_ENV, raising=False)
+    installed = tmp_path / "site-packages" / "console" / "web"
+    monkeypatch.setattr(run_console, "_checkout_web", lambda: installed)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets: sockets[0].close())
+    code = run_console.main(
+        [
+            "--source-directory",
+            str(tmp_path),
+            "--cache-directory",
+            str(tmp_path / "cache"),
+            "--port",
+            "0",
+        ]
+    )
+    assert code == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "installed package carries none" in out
+    assert run_console.WEB_DIRECTORY_ENV in out
+
+
 @requires_console
 def test_it_binds_then_prints_where_it_serves(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]

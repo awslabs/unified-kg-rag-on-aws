@@ -200,12 +200,42 @@ def missing_extra() -> list[str]:
     ]
 
 
+def _checkout_web() -> Path:
+    """``console/web`` beside this package: the client's sources in a source
+    checkout, absent in an installed wheel (``site-packages/console/web``)."""
+    return Path(__file__).resolve().parents[3] / "console" / "web"
+
+
 def web_directory() -> Path:
     """Where the built client is: ``UKR_CONSOLE_WEB_DIRECTORY``, else
     ``console/web/dist`` of the source checkout this package runs from."""
     if configured := os.environ.get(WEB_DIRECTORY_ENV):
         return Path(configured).resolve()
-    return Path(__file__).resolve().parents[3] / "console" / "web" / "dist"
+    return _checkout_web() / "dist"
+
+
+def web_build_hint(web: Path) -> str:
+    """What to do when ``web`` (:func:`web_directory`) holds no build, as the
+    page served in its place says: build it in the source checkout, or point
+    ``UKR_CONSOLE_WEB_DIRECTORY`` at a built copy. An installed wheel
+    carries neither the client nor its sources, so the build command alone
+    would send the reader into ``site-packages``."""
+    if os.environ.get(WEB_DIRECTORY_ENV):
+        return (
+            f"The web client is not built: {WEB_DIRECTORY_ENV} points at {web}, "
+            "which holds none; point it at a built console/web/dist (cd "
+            "console/web && npm ci && npm run build, in a source checkout)"
+        )
+    if (_checkout_web() / "package.json").is_file():
+        return (
+            f"The web client is not built ({web}): cd console/web && npm ci && "
+            f"npm run build, or set {WEB_DIRECTORY_ENV} to a built copy"
+        )
+    return (
+        "The web client is not built: an installed package carries none. Build "
+        "it in a source checkout (cd console/web && npm ci && npm run build) "
+        f"and set {WEB_DIRECTORY_ENV} to its console/web/dist"
+    )
 
 
 def _sample_questions(workspace: Path) -> list[str]:
@@ -324,9 +354,7 @@ def main(argv: list[str] | None = None) -> int:
             soft_wrap=True,
         )
         if not built:
-            console.print(
-                f"[yellow]The web client is not built ({markup_safe(web)}): cd console/web && npm ci && npm run build[/yellow]"
-            )
+            console.print(f"[yellow]{markup_safe(web_build_hint(web))}[/yellow]")
         if not options.loopback:
             console.print(
                 "[yellow]Listening beyond loopback: anyone who reaches this port can use the console.[/yellow]"
