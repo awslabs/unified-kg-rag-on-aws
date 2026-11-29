@@ -146,7 +146,7 @@ def test_problems_name_each_target_pypi_cannot_resolve(tmp_path: Path) -> None:
 
 def test_html_targets_reads_links_images_and_ids() -> None:
     html = (
-        '<h2><a href="#user-content-a" class="anchor"></a>'
+        '<h2><a href="#user-content-a" class="heading-link"></a>'
         '<span id="user-content-a">A</span></h2>'
         '<p><a href="guide/x.md">x</a> <img src="assets/y.png" alt="y">'
         '<a name="b"></a><script src="z.js"></script></p>'

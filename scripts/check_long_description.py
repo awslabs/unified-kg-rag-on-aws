@@ -10,7 +10,7 @@ absolute at build time; this script renders each given distribution's
 description as twine and PyPI do (``readme_renderer``) and fails when:
 
 - an ``href`` or ``src`` is not an absolute URL, other than an in-page
-  fragment naming an id of the rendered page (the renderer's heading anchors);
+  fragment naming an id of the rendered page (the renderer's heading ids);
 - a link or image into this repository (:data:`BLOB_URL`, :data:`RAW_URL`)
   names no tracked file, or a heading id the file lacks (``check_docs.py``'s
   rules);
