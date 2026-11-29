@@ -61,7 +61,11 @@ guard.
   ([namespace](../concepts/scopes-and-namespaces.md#namespace)),
   `filters`, `conversation_id`, `use_memory`, `history`, `target_language`);
   a plain dict works too. An unknown key is refused (a dict's with
-  `InvalidArgumentError`), not ignored. `RAGInput(...)` raises pydantic's
+  `InvalidArgumentError`), not ignored. The deprecated `suffix` maps to
+  `namespace` when a `RAGInput` is built or validated and when the attribute
+  is read or set, not through `model_copy(update={"suffix": ...})`, which
+  keeps the copy's `namespace` without a warning: update `namespace`.
+  `model_dump()` holds `namespace` only. `RAGInput(...)` raises pydantic's
   `ValidationError` for a value it refuses (an empty query, `top_k` out of
   range), which `classify_error` names `failure`; build a query from a
   caller's arguments with `RAGInput.checked(...)`, which raises

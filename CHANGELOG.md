@@ -556,7 +556,10 @@ Each name below warns and still works, and is removed in 0.5.0
   `run-eval --arm ...,suffix=`, the `suffix=` keyword of `describe_namespace` and `export_graph`, and the console's
   `index_value` and `suffix` (a `DeprecationWarning`, a WARNING for the config key, a stderr line for a flag). Each
   maps to `namespace` in one place (`domain/models/namespace.py`), and an old and a new name given different values
-  are refused.
+  are refused. `RAGInput.suffix` maps when a `RAGInput` is built or validated (`RAGInput(suffix=...)`,
+  `model_validate`) and when the attribute is read or set, not through `model_copy(update={"suffix": ...})`, which
+  pydantic does not validate: the copy keeps its `namespace` and no warning is given (update `namespace`).
+  `model_dump()` and the JSON schema hold `namespace` only.
 
 - `GraphRAGChain.ainvoke(on_answer_chunk=...)` warns (`DeprecationWarning`): read the `AnswerChunk` events of
   `aquery_events()`. Until it is removed it is one more reader of those events, so it now also streams an answer read
