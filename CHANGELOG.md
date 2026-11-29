@@ -26,15 +26,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `kg_get_chunks`, which reads the chunks a record cites (#836).
 - Held-out evaluation splits and retrieval nDCG@k (#818); Korean on a CDK deployment split from the Latin terms beside
   it (`cjk_script_split`, #819).
-- Two later breaking changes: the CLIs log to stderr, stdout holding only a run's output (#833), and a community
-  report's `depth` counts from the first Leiden pass, as MS GraphRAG's `community_level` does (#828).
+- Breaking: the CLIs log to stderr, stdout holding only a run's output (#833); a community report's `depth` counts
+  from the first Leiden pass, as MS GraphRAG's `community_level` does (#828); `run-console` and a background
+  `run-mcp-server --transport streamable-http` exit 130 when Ctrl-C stops them, where they exited 0 (and 143, not
+  130, for SIGTERM followed by Ctrl-C).
+- Upgrading: most namespaces need one run with `indexing.reset: true` (*Upgrading* steps 2-5), which stamps the path
+  filters (`attr_file`, `attr_folder`), writes every community report at its new depth, matches the whole corpus's
+  names again and rebuilds a CDK deployment's Korean indices with `cjk_script_split`.
 
 ### Breaking changes
 
 - `EvaluationResult.enable_thinking` is gone: nothing recorded it (it was always false). A saved result that holds
   it still loads.
 - `EvaluationManager.benchmarks_of(queries)` is gone (#818): `EvaluationManager.labels_of(queries, "benchmark")`
-  counts the queries per benchmark label as it did (*Upgrading* step 23).
+  counts the queries per benchmark label as it did (*Upgrading* step 21).
 - `config.evaluation.prices` is gone from the Python surface: read and set `config.models.prices`
   (`EvaluationConfig(prices=...)` is refused as an unknown field; a config file or `UKR__` variable that sets
   `evaluation.prices` still loads, with a WARNING). `unified_kg_rag.evaluation.comparison.answer_cost_usd` is
@@ -98,14 +103,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `processing.deduplicate` on, an incremental run deletes the near-copies 0.3.0 indexed beside their originals
   and indexes the template documents 0.3.0 dropped as copies (*Fixed*; *Upgrading* step 6).
 - A custom language-model factory whose models cache prompts keeps a prompt-cache checkpoint on its system prompts
-  only if it defines `prompt_cache_marker(llm)` (*Changed*; *Upgrading* step 18).
+  only if it defines `prompt_cache_marker(llm)` (*Changed*; *Upgrading* step 16).
 - `run-visualization` without `--output-directory` writes its pages to `visualization_outputs/<namespace>/`, not
-  `visualization_outputs/` (*Changed*; *Upgrading* step 19).
+  `visualization_outputs/` (*Changed*; *Upgrading* step 17).
 - `run-console` exits 130 when Ctrl-C (SIGINT) stops it, a background launch included, where it exited 0 (*Fixed*;
-  *Upgrading* step 21). A second signal while it drains keeps the first one's code: SIGTERM and then Ctrl-C exits 143,
+  *Upgrading* step 19). A second signal while it drains keeps the first one's code: SIGTERM and then Ctrl-C exits 143,
   where it exited 130.
 - `run-mcp-server --transport streamable-http` started in the background (SIGINT inherited ignored) exits 130 when
-  Ctrl-C (SIGINT) stops it, where it exited 0 (*Fixed*; *Upgrading* step 22). A second signal while it drains keeps
+  Ctrl-C (SIGINT) stops it, where it exited 0 (*Fixed*; *Upgrading* step 20). A second signal while it drains keeps
   the first one's code, as for `run-console`: SIGTERM and then Ctrl-C exits 143, where it exited 130.
 
 ### Upgrading
@@ -167,11 +172,7 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
     `search.search_type`), and code that reads `EvaluationConfig.retrieval_k` gets a list of cutoffs (*Breaking
     changes*): read `config.search.search_type` for the type a query runs, and `retrieval_k[0]` for the cutoff that
     scores `hit_at_k`, `recall_at_k` and `ndcg_at_k`.
-15. From a `main` checkout: a namespace a development build of `main` before #852 wrote holds community reports
-    without `min_cut_depth` too, though its build record names 0.4.0.dev0: `run-describe` names `community_depths` for
-    it (it reads the reports, not the record), and global search steps no cut below depth 0 there. Run with
-    `indexing.reset: true` to write every report at its depth.
-16. A `custom_prompts` block that 0.3.0's `run-prompt-tuning` wrote holds its few-shot examples (corpus text) bare in
+15. A `custom_prompts` block that 0.3.0's `run-prompt-tuning` wrote holds its few-shot examples (corpus text) bare in
     `graph_extraction_system`, and the profile's domain, language and persona as the model answered them
     (*Security*), so a sampled document can still add instructions to every extraction and report. Run
     `run-prompt-tuning` again and copy the prompts it writes
@@ -179,32 +180,36 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
     the examples inside a `<domain_examples>` block the prompt declares as data, each profile answer one short line
     without `<`. A changed `graph_extraction_system` extracts every document again on the next run (model calls); a
     changed `community_report_system` is a rebuild reason (`answer_settings`) until the next full build.
-17. From a `main` checkout: a `run-eval` result a development build of `main` saved with
+16. A custom language-model factory whose model records set `supports_prompt_caching` puts no prompt-cache checkpoint
+    on its system prompts unless it defines `prompt_cache_marker(llm)` (`"cache_point"` or `"cache_control"`): the
+    choice moved from the provider-neutral chain builder into the Bedrock factory. Define it, as
+    `BedrockLanguageModelFactory.prompt_cache_marker` does, to keep the checkpoint.
+17. A script that reads `run-visualization`'s pages from `visualization_outputs/` without passing
+    `--output-directory` finds them under `visualization_outputs/<namespace>/` (*Changed*); pass
+    `--output-directory visualization_outputs` to keep the old place.
+18. A DynamoDB doc-status registry or an S3 stage-cache sync that ran in the environment's region (`AWS_DEFAULT_REGION`
+    or the profile's), not `aws.region_name`, now runs in `aws.region_name` (*Fixed*). If its table or bucket is in
+    the other region, set `aws.region_name` to that region, or move the table; a registry left behind reads every
+    document as new.
+19. A script or supervisor that stops `run-console` with Ctrl-C (SIGINT) and reads its exit code gets 130 now, not 0
+    (*Breaking changes*): read 130 as the stop it asked for, as for `run-mcp-server`
+    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
+20. A script or supervisor that starts `run-mcp-server --transport streamable-http` in the background and stops it
+    with Ctrl-C (SIGINT) gets 130 now, not 0 (*Breaking changes*): read 130 as the stop it asked for
+    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
+21. Python code that calls `EvaluationManager.benchmarks_of(queries)` calls
+    `EvaluationManager.labels_of(queries, "benchmark")` (*Breaking changes*): the same counts per
+    `metadata.benchmark` label, and `labels_of(queries, "split")` counts the held-out halves.
+22. From a `main` checkout: a namespace a development build of `main` before #852 wrote holds community reports
+    without `min_cut_depth` too, though its build record names 0.4.0.dev0: `run-describe` names `community_depths` for
+    it (it reads the reports, not the record), and global search steps no cut below depth 0 there. Run with
+    `indexing.reset: true` to write every report at its depth.
+23. From a `main` checkout: a `run-eval` result a development build of `main` saved with
     `answer_scoring.answer_contains_reads: first_line` cannot be compared with a run of now, which records
     `first_line_v2` (*Fixed*): its first line stopped at a lead-in line and ran on into a support line opening with a
     citation marker, so its `answer_contains`, and its `exact_match` and `token_f1` under a `first_line` or
     `extracted` `answer_span`, read other text. Score its saved answers again:
     `run-eval --from-results <its results> --rescore`.
-18. A custom language-model factory whose model records set `supports_prompt_caching` puts no prompt-cache checkpoint
-    on its system prompts unless it defines `prompt_cache_marker(llm)` (`"cache_point"` or `"cache_control"`): the
-    choice moved from the provider-neutral chain builder into the Bedrock factory. Define it, as
-    `BedrockLanguageModelFactory.prompt_cache_marker` does, to keep the checkpoint.
-19. A script that reads `run-visualization`'s pages from `visualization_outputs/` without passing
-    `--output-directory` finds them under `visualization_outputs/<namespace>/` (*Changed*); pass
-    `--output-directory visualization_outputs` to keep the old place.
-20. A DynamoDB doc-status registry or an S3 stage-cache sync that ran in the environment's region (`AWS_DEFAULT_REGION`
-    or the profile's), not `aws.region_name`, now runs in `aws.region_name` (*Fixed*). If its table or bucket is in
-    the other region, set `aws.region_name` to that region, or move the table; a registry left behind reads every
-    document as new.
-21. A script or supervisor that stops `run-console` with Ctrl-C (SIGINT) and reads its exit code gets 130 now, not 0
-    (*Breaking changes*): read 130 as the stop it asked for, as for `run-mcp-server`
-    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
-22. A script or supervisor that starts `run-mcp-server --transport streamable-http` in the background and stops it
-    with Ctrl-C (SIGINT) gets 130 now, not 0 (*Breaking changes*): read 130 as the stop it asked for
-    ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
-23. Python code that calls `EvaluationManager.benchmarks_of(queries)` calls
-    `EvaluationManager.labels_of(queries, "benchmark")` (*Breaking changes*): the same counts per
-    `metadata.benchmark` label, and `labels_of(queries, "split")` counts the held-out halves.
 
 ### Added
 
@@ -560,7 +565,6 @@ Each name below warns and still works, and is removed in 0.5.0
   `model_validate`) and when the attribute is read or set, not through `model_copy(update={"suffix": ...})`, which
   pydantic does not validate: the copy keeps its `namespace` and no warning is given (update `namespace`).
   `model_dump()` and the JSON schema hold `namespace` only.
-
 - `GraphRAGChain.ainvoke(on_answer_chunk=...)` warns (`DeprecationWarning`): read the `AnswerChunk` events of
   `aquery_events()`. Until it is removed it is one more reader of those events, so it now also streams an answer read
   for `[NO_ANSWER]` (`search.abstention`), the token held back and stripped.
