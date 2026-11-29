@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `EvaluationResult.enable_thinking` is gone: nothing recorded it (it was always false). A saved result that holds
   it still loads.
+- `EvaluationManager.benchmarks_of(queries)` is gone (#818): `EvaluationManager.labels_of(queries, "benchmark")`
+  counts the queries per benchmark label as it did (*Upgrading* step 23).
 - `config.evaluation.prices` is gone from the Python surface: read and set `config.models.prices`
   (`EvaluationConfig(prices=...)` is refused as an unknown field; a config file or `UKR__` variable that sets
   `evaluation.prices` still loads, with a WARNING). `unified_kg_rag.evaluation.comparison.answer_cost_usd` is
@@ -200,6 +202,9 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
 22. A script or supervisor that starts `run-mcp-server --transport streamable-http` in the background and stops it
     with Ctrl-C (SIGINT) gets 130 now, not 0 (*Breaking changes*): read 130 as the stop it asked for
     ([Exit codes](docs/reference/exit-codes-and-json.md#exit-codes)).
+23. Python code that calls `EvaluationManager.benchmarks_of(queries)` calls
+    `EvaluationManager.labels_of(queries, "benchmark")` (*Breaking changes*): the same counts per
+    `metadata.benchmark` label, and `labels_of(queries, "split")` counts the held-out halves.
 
 ### Added
 
