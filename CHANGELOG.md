@@ -1165,6 +1165,11 @@ Bugs present in 0.3.0.
   of a run with another map) did not warn that their answers differ in citing when neither map was the same for every
   strategy: both read as "per strategy". An `auto` run is now compared by its whole map, and the warning names each
   map (`per strategy (drift, global off, else on)`).
+- The package description, the PyPI project page, was `README.md` as written, whose 62 repository-relative links and
+  3 images resolve on GitHub only. The build now makes them absolute (links to the file on GitHub, images to the raw
+  file) while `README.md` keeps its relative ones, and the release workflow fails when the built description holds a
+  relative link or names a file the repository lacks. The package metadata also links the documentation, the
+  changelog and the issue tracker.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
