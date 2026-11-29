@@ -17,8 +17,9 @@ every flag is in the [CLI reference](../reference/cli.md#run-mcp-server).
 The server needs the `mcp` extra (the official MCP Python SDK):
 
 ```bash
-uv sync --inexact --extra mcp    # from a clone
-pip install '<wheel file>[mcp]'  # from the wheel a GitHub release attaches
+uv sync --inexact --extra mcp                # from a clone
+pip install 'unified-kg-rag-on-aws[mcp]'     # from PyPI
+pip install '<wheel file>[mcp]'              # from the wheel a GitHub release attaches
 ```
 
 Without it, `run-mcp-server` exits 2 naming the extra. The server reads the

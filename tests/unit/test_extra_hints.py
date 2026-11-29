@@ -26,15 +26,16 @@ def test_the_hint_fits_a_checkout_and_a_wheel() -> None:
     assert "add `--extra viz` to the `uv sync` you ran" in hint
     assert "uv sync --inexact --extra viz" in hint
     assert not re.search(r"uv sync --extra", hint)
-    # The package is not on PyPI: a wheel install names the wheel file.
-    assert "pip install '<wheel file>[viz]'" in hint
-    assert "unified-kg-rag-on-aws[" not in hint
+    # A pip install (from PyPI or a release wheel) names the distribution:
+    # pip adds the extra's packages to the installed version.
+    assert "pip install 'unified-kg-rag-on-aws[viz]'" in hint
+    assert "<wheel file>" not in hint
 
 
 def test_no_message_writes_its_own_install_command() -> None:
     # Five forms at nine sites: `uv sync --extra X` (exact: it removed the
-    # other extras), `pip install -e '.[X]'` (a checkout only) and the
-    # unpublished `unified-kg-rag-on-aws[X]`.
+    # other extras), `pip install -e '.[X]'` (a checkout only) and
+    # `unified-kg-rag-on-aws[X]` (extra_hint's alone).
     own = re.compile(r"uv sync --extra|pip install -e|unified-kg-rag-on-aws\[")
     offenders = [
         f"{path.relative_to(PACKAGE)}:{n}"

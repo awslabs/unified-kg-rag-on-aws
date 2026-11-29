@@ -16,8 +16,9 @@ API 없이도 인덱스를 검색하고, 질문하고, 그래프를 따라갈 �
 서버에는 `mcp` extra(공식 MCP Python SDK)가 필요합니다.
 
 ```bash
-uv sync --inexact --extra mcp    # from a clone
-pip install '<wheel file>[mcp]'  # from the wheel a GitHub release attaches
+uv sync --inexact --extra mcp                # from a clone
+pip install 'unified-kg-rag-on-aws[mcp]'     # from PyPI
+pip install '<wheel file>[mcp]'              # from the wheel a GitHub release attaches
 ```
 
 extra가 없으면 `run-mcp-server`는 extra 이름을 알려 주고 종료 코드 2로 끝납니다.

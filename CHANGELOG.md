@@ -456,6 +456,11 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   changes ([Evaluation output](docs/reference/evaluation-output.md#run-manifest)). `iterative` answers with its own
   `answer_prompt_style` entry, not its base's as `search.citations.strategies` reads it; the setting's description now
   says so.
+- Published on PyPI as `unified-kg-rag-on-aws`: `pip install unified-kg-rag-on-aws`, with extras as
+  `pip install 'unified-kg-rag-on-aws[mcp]'` (or `uv add`), without a clone. The release workflow uploads each
+  version tag's sdist and wheel through PyPI trusted publishing, after the GitHub release, which still attaches them
+  with their checksums and attestation. A missing extra's message names this install too
+  ([Getting started on AWS](docs/getting-started/aws.md#install)).
 
 ### Changed
 

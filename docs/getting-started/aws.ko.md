@@ -85,8 +85,12 @@ uv sync --no-dev --extra eval --extra viz  # or: pip install -e '.[eval,viz]'
 설치합니다. `uv sync`는 지정한 extra만 설치하고 나머지는 지우므로, 위 명령 뒤에
 `uv sync --extra docx`를 실행하면 `eval`과 `viz`가 제거됩니다. extra를 더하려면 실행했던 명령에
 추가하거나, 설치된 것을 유지하는 `--inexact`를 붙이세요(`uv sync --inexact --extra docx`. 문서와
-오류 메시지가 이 형태로 안내합니다). 저장소를 받는 대신 GitHub 릴리스에 첨부된 wheel로 설치한다면
-`pip install '<wheel 파일>[eval,viz]'`을 씁니다(PyPI에는 아직 없습니다). `uv sync`만 실행하면 수집과 질의만 설치됩니다. 선택 기능은 extra로 추가하며(이 페이지는
+오류 메시지가 이 형태로 안내합니다). 저장소를 받지 않으려면 PyPI에서 패키지를 설치합니다
+(`pip install 'unified-kg-rag-on-aws[eval,viz]'`, uv 프로젝트에서는
+`uv add 'unified-kg-rag-on-aws[eval,viz]'`). GitHub 릴리스마다 wheel과 sdist가 SHA-256 체크섬,
+빌드 출처 증명(build provenance attestation. `gh attestation verify <file> --repo
+awslabs/unified-kg-rag-on-aws`로 검증)과 함께 첨부되며, 이 wheel은
+`pip install '<wheel file>[eval,viz]'`로 설치합니다. `uv sync`만 실행하면 수집과 질의만 설치됩니다. 선택 기능은 extra로 추가하며(이 페이지는
 배포에 쓰는 extra를 다룹니다), 필요한 extra가 없으면 해당 명령이 extra 이름을 알려 주고 종료
 코드 `2`로 종료합니다. 위 명령의 두 extra는 다음과 같습니다.
 

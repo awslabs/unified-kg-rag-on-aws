@@ -40,6 +40,8 @@ cd unified-kg-rag-on-aws
 uv sync --no-dev --extra local
 ```
 
+Or, without a clone, install the package from PyPI: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, `uv add 'unified-kg-rag-on-aws[local]'`), and drop `uv run --no-dev` from the commands below.
+
 **2. Pull the two default models** (about 6 GB):
 
 ```bash
