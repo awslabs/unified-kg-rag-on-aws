@@ -15,7 +15,6 @@ import importlib.util
 import json
 import os
 import secrets
-import socket
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -24,14 +23,14 @@ from typing import Any
 from unified_kg_rag import __version__
 from unified_kg_rag.application.cli.config_args import add_config_arguments
 from unified_kg_rag.application.cli.conventions import (
-    EXIT_FAILURE,
     SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     ArgumentParser,
     add_output_format_argument,
+    cannot_listen,
     exits_on_sigterm,
-    failed,
     is_loopback,
     json_output,
+    listening_socket,
     print_json,
     served_exit_code,
     setup_cli_logging,
@@ -247,15 +246,6 @@ def _sample_questions(workspace: Path) -> list[str]:
     return [str(q) for q in data[:8]] if isinstance(data, list) else []
 
 
-def _bind(host: str, port: int) -> socket.socket:
-    family = socket.AF_INET6 if ":" in host else socket.AF_INET
-    sock = socket.socket(family, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind((host.strip("[]"), port))
-    sock.set_inheritable(False)
-    return sock
-
-
 def _chain_factory(metrics_sink: str) -> Callable[[Config], Any] | None:
     """The questions' chain builder publishing their query metrics to the
     ``--metrics-sink`` sink (None, without one: the console's default)."""
@@ -327,12 +317,9 @@ def main(argv: list[str] | None = None) -> int:
         trusted_identity_header=args.trusted_identity_header,
     )
     try:
-        sock = _bind(args.host, args.port)
+        sock = listening_socket(args.host, args.port)
     except OSError as e:
-        console.print(
-            f"[red]Cannot listen on {markup_safe(args.host)}:{args.port}: {markup_safe(e)}[/red]"
-        )
-        return failed(EXIT_FAILURE, e)
+        return cannot_listen(args.host, args.port, e)
     port = sock.getsockname()[1]
     host = f"[{args.host.strip('[]')}]" if ":" in args.host else args.host
     # The token rides in the address once; the page then keeps it in an

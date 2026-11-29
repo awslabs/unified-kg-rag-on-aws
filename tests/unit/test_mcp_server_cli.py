@@ -80,6 +80,57 @@ def test_run_mcp_server_without_store_endpoints_exits_2(
     assert err.out == ""
 
 
+@requires_mcp
+def test_a_port_in_use_exits_1_naming_it_before_anything_is_built(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # r12base-4: uvicorn bound the port itself and, finding it in use,
+    # exited with its own code 3, which no CLI documents, its reason only
+    # in a digested log line. The server binds first, as run-console does:
+    # exit 1 with a plain message naming the address, no chain built.
+    import socket
+
+    for name in ("UKR__AWS__NEPTUNE__ENDPOINT", "UKR__AWS__OPENSEARCH__ENDPOINT"):
+        monkeypatch.setenv(name, "store.invalid")
+    built: list[object] = []
+    monkeypatch.setattr(run_mcp_server, "GraphRAGChain", lambda **kw: built.append(kw))
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        with pytest.raises(SystemExit) as exited:
+            run_mcp_server.main(
+                [
+                    "--config-path",
+                    _config_file(tmp_path),
+                    "--transport",
+                    "streamable-http",
+                    "--port",
+                    str(port),
+                ]
+            )
+    assert exited.value.code == 1
+    out, err = capsys.readouterr()
+    assert f"Cannot listen on 127.0.0.1:{port}:" in " ".join(err.split())
+    assert out == "" and built == []
+
+
+@requires_mcp
+async def test_serve_http_raises_for_an_address_it_cannot_take() -> None:
+    # Called without the socket serve() binds, it binds the address itself.
+    import socket
+
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        with pytest.raises(OSError):
+            await run_mcp_server.serve_http(
+                object(),  # type: ignore[arg-type]
+                "127.0.0.1",
+                busy.getsockname()[1],
+            )
+
+
 @pytest.mark.parametrize(
     ("host", "loopback"),
     [

@@ -1175,6 +1175,10 @@ Bugs present in 0.3.0.
   name `UKR_CONSOLE_WEB_DIRECTORY`. It now says, as the page it serves in its place does, to build the client in a
   source checkout and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`; in a checkout it names the
   variable beside the build command, and with the variable set it names the directory it points at.
+- `run-mcp-server --transport streamable-http` on an address it cannot listen on (a port in use) exited with
+  uvicorn's code `3`, which no CLI documents, after building the chain, the reason only in a digested log line. It
+  now binds the address first and exits `1` with `Cannot listen on <host>:<port>: <reason>` on stderr, before any
+  store or model call, as `run-console` does.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
