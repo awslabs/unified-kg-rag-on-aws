@@ -43,6 +43,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.fakes.chat_models import fake_model_info
+from tests.fixtures.served import ServedPorts
 from unified_kg_rag.adapters.llm.langchain import BatchProcessor
 from unified_kg_rag.adapters.observability.langchain_callback import (
     GenAITracingCallbackHandler,
@@ -2878,14 +2879,6 @@ def test_a_served_signal_marks_the_process_stopping() -> None:
         mark_process_stopping(False)
 
 
-def _free_port() -> int:
-    import socket
-
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
-
-
 async def _ask_served(surface: str, url: str) -> Any:
     """Ask the served ``surface`` one question, reading its answer to the
     end (or until the server cuts it off); the MCP server's response."""
@@ -2976,19 +2969,16 @@ def test_a_second_ctrl_c_cancels_a_draining_server_s_request(
     else:
         options = ConsoleOptions(workspace=tmp_path, cache_directory=tmp_path / "cache")
         app = create_app(options, chain_factory=lambda _config: chain)
-    port = _free_port()
+    served = ServedPorts(monkeypatch)
     server = signal_stopped_server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, lifespan="on")
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, lifespan="on")
     )
     exited_after: list[float] = []
     answers: list[Any] = []
 
     async def run() -> None:
-        serving = asyncio.create_task(server.serve())
-        for _ in range(200):
-            if server.started:
-                break
-            await asyncio.sleep(0.05)
+        serving = served.serve(server.serve())
+        port = await served.port(serving)
         asking = asyncio.create_task(_ask_served(surface, f"http://127.0.0.1:{port}"))
         try:
             await asyncio.wait_for(held.wait(), 30)
@@ -3054,15 +3044,16 @@ def test_one_sigterm_cuts_an_http_mcp_call_at_the_graceful_shutdown_limit(
     exporter = tracing()
     held = _Held("model")
     chain = held.chain()
-    port = _free_port()
+    served = ServedPorts(monkeypatch)
     exited_after: list[float] = []
     answers: list[Any] = []
 
     async def run() -> None:
-        serving = asyncio.create_task(
-            run_mcp_server.serve_http(KnowledgeGraphTools(chain), "127.0.0.1", port)
+        serving = served.serve(
+            run_mcp_server.serve_http(KnowledgeGraphTools(chain), "127.0.0.1", 0)
         )
-        asking = asyncio.create_task(_ask_after_start(port))
+        port = await served.port(serving)
+        asking = asyncio.create_task(_ask_served("mcp", f"http://127.0.0.1:{port}"))
         try:
             await asyncio.wait_for(held.wait(), 30)
             os.kill(os.getpid(), signal.SIGTERM)
@@ -3098,20 +3089,6 @@ def test_one_sigterm_cuts_an_http_mcp_call_at_the_graceful_shutdown_limit(
     # serve_http's exit code: the SIGTERM's (served_exit_code).
     assert answers[0] == 143
     _assert_shutdown_answer(answers[1])
-
-
-async def _ask_after_start(port: int) -> Any:
-    """Ask the MCP server on ``port`` once it listens; its response."""
-    for _ in range(200):
-        try:
-            _, writer = await asyncio.open_connection("127.0.0.1", port)
-        except OSError:
-            await asyncio.sleep(0.05)
-            continue
-        writer.close()
-        await writer.wait_closed()
-        break
-    return await _ask_served("mcp", f"http://127.0.0.1:{port}")
 
 
 _STDIO_SERVER = textwrap.dedent("""
