@@ -30,8 +30,11 @@ ollama pull bge-m3
 and `uv run` install without it. `uv sync` is exact: a later one removes the
 extras it is not given, so add an extra to this command, or pass `--inexact`
 ([Install](./aws.md#install)). Without a clone, `pip install
-'unified-kg-rag-on-aws[local]'` installs the package from PyPI; then run the
-commands on this page without `uv run --no-dev`.
+'unified-kg-rag-on-aws[local]'` installs the package from PyPI into Python
+3.11.5–3.12 (in a uv project, run `uv python pin 3.12` before `uv add`, which
+does not check a package's upper Python bound); then run the commands on this
+page without `uv run --no-dev`, except [Open the console](#open-the-console),
+whose web-client build needs a clone.
 
 - **Reranking.** The local preset reranks with a cross-encoder, which needs
   the `cross-encoder` extra: `uv sync --no-dev --extra local --extra cross-encoder`.
@@ -169,7 +172,9 @@ uv run --no-dev run-console --backend local --source-directory .
 ```
 
 Open the address it prints. [Console](../guides/console.md) describes
-each page.
+each page. These commands run in a clone. With the package from PyPI
+(`pip install 'unified-kg-rag-on-aws[console]'`), build the client in a clone
+and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`.
 
 ## Next steps
 

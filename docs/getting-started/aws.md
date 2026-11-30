@@ -95,9 +95,11 @@ it is given and removes the others, so `uv sync --extra docx` after the
 command above would uninstall `eval` and `viz`. Add an extra to the command
 you ran, or pass `--inexact` to keep what is installed (`uv sync --inexact
 --extra docx`, the form the pages and error messages give). Without a
-clone, install the package from PyPI: `pip install
-'unified-kg-rag-on-aws[eval,viz]'` (in a uv project, `uv add
-'unified-kg-rag-on-aws[eval,viz]'`). Each GitHub release also attaches the
+clone, install the package from PyPI into Python 3.11.5–3.12: `pip install
+'unified-kg-rag-on-aws[eval,viz]'` (in a uv project, `uv python pin 3.12`
+then `uv add 'unified-kg-rag-on-aws[eval,viz]'`: `uv add` does not check a
+package's upper Python bound, so a project that allows a newer Python
+installs it there, untested). Each GitHub release also attaches the
 wheel and sdist, with their SHA-256 checksums and a build provenance
 attestation (`gh attestation verify <file> --repo
 awslabs/unified-kg-rag-on-aws`); install that wheel with `pip install
