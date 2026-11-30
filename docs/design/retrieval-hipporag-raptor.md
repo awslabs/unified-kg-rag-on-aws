@@ -522,7 +522,12 @@ Unchanged clusters cost no call (`input_key` reuse) and no embedding
    record still holds the old digest, and a deletion marks it `pruned`
    first, so the next run rebuilds, also over the same leaves (a document
    removed and restored unchanged under `refresh: on_reset`); an index
-   a killed build left unswapped is deleted by the next build's reaper. A
+   a killed build left unswapped is deleted by the next build's reaper,
+   and the previous index a build killed between its swap and its cleanup
+   left (its resume finds the tree current and writes none) by the check
+   every incremental run makes of its live indices before its first write
+   (`OpenSearchIndexer.check_index_settings`, for each of the namespace's
+   aliases, matched by their exact names). A
    build that fails (the stage raises) drops the tree from the build
    record: `tree` is refused until a run builds it.
 

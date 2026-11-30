@@ -1208,6 +1208,11 @@ Bugs present in 0.3.0.
   file or a `UKR__` variable sets "is ignored: its provider is not the one selected", then answered through it: it
   judged the config before its provider flags, under the default `aws` backend. It now loads the config as the other
   CLIs do and warns only of what stays unread once the flags apply; so do its pages.
+- An incremental run killed between the summary tree's alias swap and the deletion of the previous tree's index left
+  that index behind: its resume found the tree current and wrote none, so the index (its storage, and its shards on
+  OpenSearch) stayed until a later run wrote the tree again. Every incremental run now deletes, before its first
+  write, the indices of its namespace's aliases that are older than the live one and no longer aliased (only that
+  alias's own, by their exact names), an extraction-records index a killed cleanup left included.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information

@@ -860,7 +860,9 @@ class OpenSearchIndexer(VectorIndexer):
         dynamic templates (``_DYNAMIC_TEMPLATES``) this release maps new
         fields by, before any write. A document filter field an earlier build
         mapped as a number or boolean is logged as a warning: it keeps its
-        type until a reset.
+        type until a reset. The indices an alias swap of ``suffix`` left
+        behind (a run killed before its cleanup) are then deleted
+        (``_reap_left_indices``).
 
         Raises:
             ConfigurationError: An index of ``suffix`` does not match.
@@ -958,6 +960,75 @@ class OpenSearchIndexer(VectorIndexer):
                 named,
                 "; ".join(kept),
             )
+        self._reap_left_indices(suffix)
+
+    def _reap_left_indices(self, suffix: str | None) -> None:
+        """Delete the indices of ``suffix``'s aliases that a run killed
+        between an alias swap and its cleanup left behind: older than the
+        live index and no longer aliased (:meth:`_stale_indices`, by each
+        alias's exact naming, so another namespace's are never matched).
+
+        The run that swapped would have deleted them; a resumed run whose
+        stage finds its index current (the summary tree) writes none, so
+        nothing else would until that index is written again. Under the
+        run's write lease, before its first write; one read for every
+        alias. A failure is logged, not raised (a lost lease is)."""
+        aliases = [
+            self._get_name(prefix, suffix)
+            for prefix in (
+                *self._index_prefixes(),
+                self.opensearch_config.extraction_records_index_prefix,
+            )
+        ]
+        try:
+            candidates = self.opensearch_client.get_aliases_by_index(
+                ",".join(f"{alias}-*" for alias in aliases)
+            )
+            stale = sorted(
+                name
+                for alias in aliases
+                for name in self._stale_indices(alias, candidates)
+            )
+            if stale:
+                check_write_fence()
+                self._delete_indices(stale)
+                logger.info(
+                    "Deleted %s index(es) of '%s' an interrupted alias swap left",
+                    len(stale),
+                    namespace_suffix(suffix),
+                )
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - garbage only costs space
+            log_error(
+                logger,
+                logging.WARNING,
+                "Deleting the indices an interrupted alias swap of '%s' left "
+                "failed; they stay until their alias is written again: %s",
+                namespace_suffix(suffix),
+                error=e,
+            )
+
+    def _stale_indices(
+        self, alias_name: str, candidates: Mapping[str, Collection[str]]
+    ) -> list[str]:
+        """Of ``candidates`` (index name: its aliases), this alias's own
+        timestamped indices older than the one it points at and no longer
+        carrying it; none when it points at none."""
+        own = {
+            name: ts
+            for name, aliases in candidates.items()
+            if (ts := self._index_timestamp(alias_name, name)) is not None
+        }
+        live = [ts for name, ts in own.items() if alias_name in candidates[name]]
+        if not live:
+            return []
+        newest = max(live)
+        return sorted(
+            name
+            for name, ts in own.items()
+            if alias_name not in candidates[name] and ts < newest
+        )
 
     @staticmethod
     def _check_vector_storage(
@@ -2715,7 +2786,9 @@ class OpenSearchIndexer(VectorIndexer):
         return name
 
     def _reap_stale_indices(self, alias_name: str, live_index: str) -> None:
-        """Delete this alias's older timestamped indices after a successful swap.
+        """Delete this alias's older timestamped indices after a successful
+        swap (or, for a swap whose cleanup a killed run never ran, before the
+        next run's writes: ``_reap_left_indices``).
 
         Matches indices by *name* (an alias lookup on ``<alias>-*`` matches
         nothing, which is how stale indices used to leak). Only indices of this

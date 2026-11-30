@@ -515,6 +515,76 @@ def test_a_removal_leaves_no_summary_of_removed_text(
     assert not any(set(n["text_unit_ids"]) & gone for n in tree_nodes(providers))
 
 
+class _Killed(BaseException):
+    """A crash nothing catches (the process was killed)."""
+
+
+def tree_indices(providers: Providers) -> set[str]:
+    """The namespace's physical summary-tree indices."""
+    indexer = providers.build_vector_indexer()
+    try:
+        alias = indexer._get_name(
+            indexer.opensearch_config.summary_nodes_index_prefix, None
+        )
+        return {
+            name
+            for name in indexer.opensearch_client.get_aliases_by_index(f"{alias}-*")
+            if indexer._index_timestamp(alias, name)
+        }
+    finally:
+        indexer.close()
+
+
+def test_a_run_killed_after_the_tree_swap_leaves_no_old_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_aws  # noqa: F811
+) -> None:
+    # r13e2e-2: killed between the summary tree's alias swap and the old
+    # index's deletion, the run's resume found the tree current and wrote
+    # none: the old index stayed, through later runs, until the tree was
+    # written again. The resume deletes it before its writes.
+    from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
+
+    config, providers, _, _ = setup(tmp_path)
+    source = corpus(tmp_path)
+    context = ingest(config, providers, source, tmp_path / "run-1")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    (first,) = tree_indices(providers)
+
+    (source / "mill.txt").unlink()
+    write, reap = (
+        OpenSearchIndexer.write_summary_tree,
+        OpenSearchIndexer._reap_stale_indices,
+    )
+    writing = {"tree": False}
+
+    def written(self: Any, *args: Any, **kwargs: Any) -> Any:
+        writing["tree"] = True
+        try:
+            return write(self, *args, **kwargs)
+        finally:
+            writing["tree"] = False
+
+    def killed(self: Any, alias_name: str, live_index: str) -> None:
+        if writing["tree"]:
+            raise _Killed("killed before the cleanup")
+        reap(self, alias_name, live_index)
+
+    monkeypatch.setattr(OpenSearchIndexer, "write_summary_tree", written)
+    monkeypatch.setattr(OpenSearchIndexer, "_reap_stale_indices", killed)
+    with pytest.raises(_Killed):
+        ingest(config, providers, source, tmp_path / "run-2")
+    monkeypatch.undo()
+    swapped = tree_indices(providers)
+    assert first in swapped and len(swapped) == 2
+
+    context = ingest(config, providers, source, tmp_path / "run-2")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    # Resumed at the tree, which is current: no tree written, the old index
+    # gone all the same.
+    assert "summary_tree" in ran(context)
+    assert tree_indices(providers) == swapped - {first}
+
+
 @pytest.mark.parametrize("refresh", ["every_run", "on_reset"])
 def test_summaries_a_removal_deleted_are_built_again_over_the_same_text(
     tmp_path: Path, no_aws, refresh: str  # noqa: F811 - the fixture
