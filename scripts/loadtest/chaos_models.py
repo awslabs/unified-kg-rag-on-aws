@@ -39,6 +39,7 @@ import random
 import sys
 import threading
 import time
+from collections.abc import Callable
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -66,9 +67,19 @@ STREAM_FAULTS = ("reasoning_drop", "answer_drop")
 
 
 class Chaos:
-    """The knobs, the counters and the seeded draws of one server."""
+    """The knobs, the counters and the seeded draws of one server.
 
-    def __init__(self, seed: int = 7, **knobs: float) -> None:
+    ``clock`` (``time.monotonic`` by default) times the reasoning-drop
+    window; a test passes its own instead of patching the process-wide
+    ``time.monotonic`` every other thread reads."""
+
+    def __init__(
+        self,
+        seed: int = 7,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        **knobs: float,
+    ) -> None:
         unknown = set(knobs) - set(KNOBS)
         if unknown:
             raise ValueError(f"unknown chaos knobs: {sorted(unknown)}")
@@ -90,6 +101,7 @@ class Chaos:
         )
         self.lock = threading.Lock()
         self.rng = random.Random(seed)
+        self.clock = clock
         # When each request body's (its digest's) reasoning was dropped, for
         # the cap. Not reset by a body served in full: concurrent queries
         # can send the same body (a repeated question), and one served would
@@ -155,7 +167,7 @@ class Chaos:
         cap = int(self.knobs["reasoning_drops_per_body"])
         if fault != "reasoning_drop" or not cap:
             return fault
-        now = time.monotonic()
+        now = self.clock()
         window = self.knobs["reasoning_drops_window"]
         key = hashlib.sha256(body).hexdigest()
         drops = [

@@ -1109,14 +1109,18 @@ def test_a_body_s_reasoning_is_dropped_at_most_its_cap(
 
 
 def test_a_body_s_drops_past_the_window_no_longer_count(
-    chaos_models: ModuleType, monkeypatch: pytest.MonkeyPatch
+    chaos_models: ModuleType,
 ) -> None:
     # A repeated question sends the same body later: past the window it is
-    # dropped again, so repeated bodies do not use up the cap for good.
+    # dropped again, so repeated bodies do not use up the cap for good. The
+    # clock is the server's own, not the process-wide time.monotonic (which
+    # every other thread in the worker reads, the timeout thread's too).
     now = [100.0]
-    monkeypatch.setattr(chaos_models.time, "monotonic", lambda: now[0])
     chaos = chaos_models.Chaos(
-        reasoning_drop_rate=1.0, reasoning_drops_per_body=2, reasoning_drops_window=30
+        clock=lambda: now[0],
+        reasoning_drop_rate=1.0,
+        reasoning_drops_per_body=2,
+        reasoning_drops_window=30,
     )
     assert [chaos.stream_fault(b"call") for _ in range(3)] == [
         "reasoning_drop",
