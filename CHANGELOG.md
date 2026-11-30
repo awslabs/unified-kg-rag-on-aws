@@ -1198,6 +1198,11 @@ Bugs present in 0.3.0.
   the server serves waits for it. `run-console` printed that line on stdout in text mode; both now print it on
   stderr in every mode, and the JSON status's `error` is that line, where it read "The call failed with an
   unexpected error (a store or model error)".
+- An incremental run killed while it wrote again the community reports a removal left outdated could leave a
+  community's graph vertex listing the removed members and text units for good, until `indexing.reset: true`: the
+  run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the
+  resumed run, finding the report gone, read it as deleted and did not look at the vertex. The vertex is now written
+  first; a run killed between the two resumes to what the unkilled run leaves.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information

@@ -671,3 +671,118 @@ def test_a_seed_only_community_edited_in_one_shard_keeps_no_removed_unit(
     (vertex,) = _community_vertices(providers, [community]).values()
     assert set(vertex.text_unit_ids or []) <= left
     assert vertex.size == len(seeded)
+
+
+class _Killed(BaseException):
+    """A crash the pipeline does not catch (the process was killed)."""
+
+
+def _seed_tipped_forest(
+    tmp_path: Path, harness: StoreHarness
+) -> tuple[Config, Any, Path, str]:
+    """A's triangle with the seed graph's Sequoia linked to Alder (a seed
+    node too): one community with a report, citing a.txt's unit and the
+    seed's. Deleting a.txt leaves it Alder and Sequoia, seed-only (no
+    report, as a full build has none), its vertex written again from them.
+    The config, providers, corpus and that community's id."""
+    a = _GROUPS["A"]
+    nodes = [
+        {"kind": "node", "id": f"n-{n.lower()}", "name": n, "type": "ORGANIZATION"}
+        for n in (_SEEDED[0], a[0])
+    ]
+    edge = {
+        "kind": "edge",
+        "source": f"n-{_SEEDED[0].lower()}",
+        "target": f"n-{a[0].lower()}",
+        "type": "WORKS_WITH",
+    }
+    files = {"a.txt": _triangle("A"), "b.txt": _triangle("B")}
+    config, providers, source = _forest(tmp_path, harness, files, [*nodes, edge])
+    (report,) = [
+        r for r in _reports(config, providers).values() if "Sequoia" in r["summary"]
+    ]
+    assert "Aspen" in report["summary"]
+    return config, providers, source, report["community_id"]
+
+
+@pytest.mark.timeout(900)
+@pytest.mark.parametrize("killed_after", [None, 0, 1, 2])
+def test_a_run_killed_between_the_refresh_writes_converges(
+    tmp_path: Path,
+    store_harness: StoreHarness,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    killed_after: int | None,
+) -> None:
+    # r13e2e-1: the refresh deleted a report its community no longer has
+    # (seed-only) before it wrote the community's vertex again. A run killed
+    # between the two resumed with the report gone, which it read as
+    # deleted, and the vertex kept the deleted members and text unit for
+    # good. Killed before the refresh's first store write and after each
+    # (it makes two: the vertex and the report; ``None``: not killed), the
+    # resumed run leaves what the unkilled one does.
+    config, providers, source, community = _seed_tipped_forest(tmp_path, store_harness)
+    units = _unit_ids(config, providers)
+    from unified_kg_rag.application.ingestion.report_refresh import ReportRefresh
+
+    graph = providers.build_graph_indexer()
+    vectors = providers.build_vector_indexer()
+    graph_store, vector_store = type(graph), type(vectors)
+    graph.close()
+    vectors.close()
+    writes: list[str] = []
+    refreshing = {"on": False}
+
+    def counted(cls: type, name: str) -> None:
+        method = getattr(cls, name)
+
+        def write(self: Any, *args: Any, **kwargs: Any) -> Any:
+            if refreshing["on"] and killed_after is not None:
+                if len(writes) == killed_after:
+                    raise _Killed(f"killed before {name}")
+            out = method(self, *args, **kwargs)
+            if refreshing["on"]:
+                writes.append(name)
+            return out
+
+        monkeypatch.setattr(cls, name, write)
+
+    for name in ("upsert_communities", "delete_by_id"):
+        counted(graph_store, name)
+    for name in ("delete_by_id", "upsert_community_reports"):
+        counted(vector_store, name)
+    refresh = ReportRefresh._refresh
+
+    def refreshed(self: Any, *args: Any, **kwargs: Any) -> Any:
+        refreshing["on"] = True
+        try:
+            done = refresh(self, *args, **kwargs)
+        finally:
+            refreshing["on"] = False
+        if killed_after is not None and len(writes) == killed_after:
+            raise _Killed("killed after the refresh")
+        return done
+
+    monkeypatch.setattr(ReportRefresh, "_refresh", refreshed)
+
+    (source / "a.txt").unlink()
+    if killed_after is not None:
+        with pytest.raises(_Killed):
+            e2e._ingest(config, providers, source, tmp_path / "run2")
+        assert len(writes) == killed_after
+        killed_after = None  # the resume runs to its end
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        second = e2e._ingest(config, providers, source, tmp_path / "run2")
+    assert second.status is PipelineStageStatus.COMPLETED, e2e._errors(second)
+    dead = units - _unit_ids(config, providers)
+    reports = _assert_current(config, providers, caplog, dead)
+    # Seed-only now: no report, as a full build writes none.
+    assert community not in {r["community_id"] for r in reports.values()}
+    assert not any("Sequoia" in r["summary"] for r in reports.values())
+    (vertex,) = _community_vertices(providers, [community]).values()
+    assert set(vertex.text_unit_ids or []) <= units - dead
+    assert sorted(vertex.attributes["entity_names"]) == sorted(
+        (_SEEDED[0], _GROUPS["A"][0])
+    )
+    assert vertex.size == 2
