@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `kg_get_chunks`, which reads the chunks a record cites (#836).
 - Held-out evaluation splits and retrieval nDCG@k (#818); Korean on a CDK deployment split from the Latin terms beside
   it (`cjk_script_split`, #819).
+- The first release published on PyPI: `pip install unified-kg-rag-on-aws` (Python 3.11.5–3.12; with an extra,
+  `pip install 'unified-kg-rag-on-aws[local]'`) (#948).
 - Breaking: the CLIs log to stderr, stdout holding only a run's output (#833); a community report's `depth` counts
   from the first Leiden pass, as MS GraphRAG's `community_level` does (#828); `run-console` and a background
   `run-mcp-server --transport streamable-http` exit 130 when Ctrl-C stops them, where they exited 0 (and 143, not

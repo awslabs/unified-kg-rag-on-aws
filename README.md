@@ -40,7 +40,7 @@ cd unified-kg-rag-on-aws
 uv sync --no-dev --extra local
 ```
 
-Or, without a clone, install the package from PyPI: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, `uv add 'unified-kg-rag-on-aws[local]'`), and drop `uv run --no-dev` from the commands below.
+Or, without a clone, install the package from PyPI into Python 3.11.5–3.12: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, pin the interpreter first, `uv python pin 3.12`, then `uv add 'unified-kg-rag-on-aws[local]'`: `uv add` does not check a package's upper Python bound, so a project that allows a newer Python installs it there, untested), and drop `uv run --no-dev` from the commands below. The console demo and the web-client build further down need a clone.
 
 **2. Pull the two default models** (about 6 GB):
 
@@ -106,7 +106,7 @@ Ingestion is a resumable 13-stage pipeline: parse, chunk, extract entities and r
 
 `structured` (opt-in, not one of the papers' methods) answers counts, rankings, lists and paths from a checked, read-only graph query on any namespace that holds the graph, and falls back to `local` without one ([Structured queries](./docs/guides/structured-queries.md)). `iterative` wraps `mix` or `local` with bounded follow-up rounds on the bridge entities of a multi-hop question. `auto`, the default, lets an LLM router pick one of `search.auto_routable_strategies` per query (default `local`, `mix`, `global`, `iterative`). [Retrieval](./docs/concepts/retrieval.md#search-strategies--when-to-use-which) explains when to use which strategy, and the [Design Doc](./docs/design.md) the layers, algorithms and data model.
 
-To do all of this in a browser on your machine, start the local [console](./docs/guides/console.md) (`run-console`). Build its web client once with Node.js 20.19 or later (`(cd console/web && npm ci && npm run build)`), then `uv run --no-dev --extra console --extra local python console/demo/demo.py --models fake` tries it on a synthetic corpus.
+To do all of this in a browser on your machine, start the local [console](./docs/guides/console.md) (`run-console`). Build its web client once with Node.js 20.19 or later (`(cd console/web && npm ci && npm run build)`), then `uv run --no-dev --extra console --extra local python console/demo/demo.py --models fake` tries it on a synthetic corpus. Both run in a clone; with the package from PyPI (`pip install 'unified-kg-rag-on-aws[console]'`), build the client in a clone and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`.
 
 ## Deploy on AWS (optional)
 

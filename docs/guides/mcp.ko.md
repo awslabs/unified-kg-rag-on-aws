@@ -21,7 +21,9 @@ pip install 'unified-kg-rag-on-aws[mcp]'     # from PyPI
 pip install '<wheel file>[mcp]'              # from the wheel a GitHub release attaches
 ```
 
-extra가 없으면 `run-mcp-server`는 extra 이름을 알려 주고 종료 코드 2로 끝납니다.
+패키지는 Python 3.11.5–3.12에 설치합니다(uv 프로젝트에서는 `uv add` 전에 `uv python pin 3.12`로
+고정하세요. `uv add`는 패키지의 Python 상한을 확인하지 않습니다). extra가 없으면
+`run-mcp-server`는 extra 이름을 알려 주고 종료 코드 2로 끝납니다.
 서버는 `run-rag`와 같은 설정을 읽습니다. 저장소, 모델, 인덱스 네임스페이스
 (`--namespace`, 없으면 `processing.document_parsing.namespace`. [질의](./query.ko.md)와
 같음)입니다. 시작할 때 인덱스가 없는 네임스페이스를 서비스하면 경고하며, 그 네임스페이스에
