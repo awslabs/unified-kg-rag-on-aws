@@ -731,7 +731,9 @@ Bugs present in 0.3.0.
   at the limit, also when a model connect timed out with it (it read as `ModelUnreachableError` before).
 - `Ctrl-C` while a sync `stream()` or `query_events()` waited for the answer's next chunk raised `RuntimeError:
   aclose(): asynchronous generator is already running` and left the query running on the chain's loop; it raises
-  `KeyboardInterrupt` at once and cancels the query, as closing the stream does.
+  `KeyboardInterrupt` at once and cancels the query, as closing the stream does. That includes an interrupt that
+  lands before the chain's loop starts the wait (Python 3.13's asyncio then cancels the wait before it runs, so it
+  never reached the stream, and the query kept running).
 - An MCP client that disconnected from the streamable-HTTP server mid-call left its call running to the end, holding
   one of the `mcp.max_concurrent_calls` slots (128 callers that left after 0.3 s kept the next call waiting 8 s);
   the disconnect now cancels the call and frees its slot, logged as cancelled, not failed, and its span marked
