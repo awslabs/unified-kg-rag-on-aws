@@ -40,6 +40,8 @@ cd unified-kg-rag-on-aws
 uv sync --no-dev --extra local
 ```
 
+저장소를 받지 않고 PyPI에서 패키지를 설치해도 됩니다. `pip install 'unified-kg-rag-on-aws[local]'`(uv 프로젝트에서는 `uv add 'unified-kg-rag-on-aws[local]'`)로 설치하고, 아래 명령에서 `uv run --no-dev`를 빼고 실행하세요.
+
 **2. 기본 모델 두 개 내려받기**(약 6 GB):
 
 ```bash

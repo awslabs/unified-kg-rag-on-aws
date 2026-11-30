@@ -94,9 +94,14 @@ and `uv run` install without it. `uv sync` is exact: it installs the extras
 it is given and removes the others, so `uv sync --extra docx` after the
 command above would uninstall `eval` and `viz`. Add an extra to the command
 you ran, or pass `--inexact` to keep what is installed (`uv sync --inexact
---extra docx`, the form the pages and error messages give). From the wheel
-a GitHub release attaches instead of a clone, `pip install '<wheel
-file>[eval,viz]'` (the package is not on PyPI). `uv sync` alone installs ingestion and
+--extra docx`, the form the pages and error messages give). Without a
+clone, install the package from PyPI: `pip install
+'unified-kg-rag-on-aws[eval,viz]'` (in a uv project, `uv add
+'unified-kg-rag-on-aws[eval,viz]'`). Each GitHub release also attaches the
+wheel and sdist, with their SHA-256 checksums and a build provenance
+attestation (`gh attestation verify <file> --repo
+awslabs/unified-kg-rag-on-aws`); install that wheel with `pip install
+'<wheel file>[eval,viz]'`. `uv sync` alone installs ingestion and
 queries; optional features come as
 extras (this page names the ones a deployment uses), and without its extra
 the command that needs it stops with exit `2`, naming it. The two above:

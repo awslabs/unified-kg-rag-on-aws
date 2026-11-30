@@ -590,7 +590,7 @@ by default**.
   | `hypothesis-explore` | weekly, on demand | the property tests from a fresh seed with a larger example budget |
   | `pin-freshness` | weekly, on demand | the pins Dependabot does not move (`scripts/check_pins.py`) and a Trivy scan of the image with the opt-in extras; files or updates an issue |
   | `load-test` | nightly, on demand | load, soak and chaos runs on the embedded stores with the fake model server (`scripts/loadtest/`) |
-  | `release` | version tags, on demand (a dry run) | `build`, `sbom`, `github-release`, `publish-pypi` (once the `PYPI_PUBLISH` variable is set) |
+  | `release` | version tags, on demand (a dry run) | `build`, `sbom`, `github-release`, `publish-pypi` (on: the `PYPI_PUBLISH` variable is set; trusted publishing in the `pypi` environment) |
 - **Dependabot** updates the `uv` locks (root and `iac/`) and the SHA-pinned
   Actions weekly, 7 days after a release at the earliest (security updates
   at once); known-breaking bumps are held back with a recorded reason.

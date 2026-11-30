@@ -29,7 +29,9 @@ ollama pull bge-m3
 `--no-dev` leaves out the contributors' test and lint tools, which `uv sync`
 and `uv run` install without it. `uv sync` is exact: a later one removes the
 extras it is not given, so add an extra to this command, or pass `--inexact`
-([Install](./aws.md#install)).
+([Install](./aws.md#install)). Without a clone, `pip install
+'unified-kg-rag-on-aws[local]'` installs the package from PyPI; then run the
+commands on this page without `uv run --no-dev`.
 
 - **Reranking.** The local preset reranks with a cross-encoder, which needs
   the `cross-encoder` extra: `uv sync --no-dev --extra local --extra cross-encoder`.

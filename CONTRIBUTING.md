@@ -453,8 +453,10 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 A failed release run creates no release; fix the cause on `main` and release a new version rather than moving a pushed
 tag.
 
-Publishing to PyPI is prepared and off. The `publish-pypi` job of `release.yml` runs after the GitHub release, on a
-tag push only, and only when the repository variable `PYPI_PUBLISH` is `true`. It runs in the `pypi` GitHub
+Publishing to PyPI is on: the PyPI pending publisher, the `pypi` environment and the repository variable
+`PYPI_PUBLISH` are set (the one-time setup below), so a version tag's push uploads that release to PyPI as
+`unified-kg-rag-on-aws`. The `publish-pypi` job of `release.yml` runs after the GitHub release, on a tag push only,
+and only when the repository variable `PYPI_PUBLISH` is `true`. It runs in the `pypi` GitHub
 environment with `permissions: id-token: write` only, downloads the build job's artifacts, verifies their checksums
 and uploads the sdist and wheel with the SHA-pinned `pypa/gh-action-pypi-publish` action through PyPI trusted
 publishing (OpenID Connect), so no API token is stored in the repository. A PyPI upload cannot be replaced or
@@ -470,7 +472,7 @@ absolute at build time (the `hatch-fancy-pypi-readme` build hook in `pyproject.t
 `README.md` (a title, an `<a href>`) needs a substitution there. The project page's links follow `main`, so a
 moved or renamed file still breaks them on a published version.
 
-To turn it on, a maintainer does the following once:
+The one-time setup, kept for a re-setup (a new owner account, a renamed workflow or environment):
 
 1. On PyPI, signed in to the account that will own the project (with two-factor authentication on), open "Your
    projects" > "Publishing" and add a pending publisher (GitHub): PyPI project name `unified-kg-rag-on-aws`, owner
@@ -484,7 +486,12 @@ To turn it on, a maintainer does the following once:
 3. In the repository's settings, add the variable `PYPI_PUBLISH` with the value `true` (Settings > Secrets and
    variables > Actions > Variables). Deleting it, or any other value, turns publishing off again.
 
-The next tag push then uploads the release to PyPI.
+The next tag push then uploads the release to PyPI. After the first upload, which creates the project:
+
+1. In the PyPI project's "Collaborators", add `osa-amazon` as an Owner.
+2. Notify the open source program office (OSPO) that the project is published.
+3. Once a second maintainer is available, add required reviewers to the `pypi` environment, so every upload waits for
+   an approval.
 
 ## Finding contributions to work on
 
