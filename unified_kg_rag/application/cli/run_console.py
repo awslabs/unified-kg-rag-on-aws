@@ -21,7 +21,10 @@ from pathlib import Path
 from typing import Any
 
 from unified_kg_rag import __version__
-from unified_kg_rag.application.cli.config_args import add_config_arguments
+from unified_kg_rag.application.cli.config_args import (
+    add_config_arguments,
+    load_cli_config,
+)
 from unified_kg_rag.application.cli.conventions import (
     SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     ArgumentParser,
@@ -46,13 +49,11 @@ from unified_kg_rag.application.cli.metrics_args import (
 )
 from unified_kg_rag.application.cli.provider_args import (
     add_provider_arguments,
-    apply_provider_arguments,
     provider_flags,
 )
 from unified_kg_rag.application.cli.query_args import add_namespace_argument
 from unified_kg_rag.application.cli.trusted_identity import header_name_argument
-from unified_kg_rag.application.config import get_config, load_cli_dotenv
-from unified_kg_rag.application.plugins import load_plugins
+from unified_kg_rag.application.config import load_cli_dotenv
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.extras import extra_hint
@@ -283,10 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     config_path = Path(args.config_path).resolve() if args.config_path else None
     try:
-        load_plugins()
-        config = apply_provider_arguments(
-            get_config(config_path, allow_unknown_keys=args.allow_unknown_keys), args
-        )
+        # As every CLI loads it: the settings nothing reads are judged once
+        # the provider flags are applied (a base_url under --backend local
+        # is read, not ignored).
+        config = load_cli_config(args)
         setup_cli_logging(config, args)
     except (ConfigurationError, FileNotFoundError) as e:
         setup_cli_logging(Config(), args)

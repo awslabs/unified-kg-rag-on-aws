@@ -347,6 +347,64 @@ def test_a_config_that_does_not_load_still_starts(
     assert "does not load" in out and "Console" in out
 
 
+@requires_console
+@pytest.mark.parametrize(
+    ("flags", "ignored"), [(["--backend", "local"], False), ([], True)]
+)
+def test_a_base_url_the_flags_select_is_not_called_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    flags: list[str],
+    ignored: bool,
+) -> None:
+    # r13e2e-4: under --backend local run-console (and its pages' load)
+    # judged the config before the flags (the default aws backend) and
+    # warned that providers.*.base_url "is ignored", then answered through
+    # it. Judged after the flags, as load_cli_config judges every CLI's.
+    import uvicorn
+
+    loaded: list[Any] = []
+
+    def run(self: Any, sockets: list[socket.socket]) -> None:
+        loaded.append(self.config.app.state.console.load_config())
+        sockets[0].close()
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UKR__PROVIDERS__LLM__BASE_URL", "http://127.0.0.1:11533")
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        "logging:\n  log_to_file: false\n"
+        "providers:\n  embedding:\n    base_url: http://127.0.0.1:11533\n",
+        encoding="utf-8",
+    )
+    with caplog.at_level("WARNING"):
+        code = run_console.main(
+            [
+                "--config-path",
+                str(config),
+                "--source-directory",
+                str(tmp_path),
+                "--port",
+                "0",
+                "--output-format",
+                "json",
+                *flags,
+            ]
+        )
+    assert code == 0
+    (pages,) = loaded
+    assert (pages.backend.value == "local") is not ignored
+    warned = {r.getMessage() for r in caplog.records if "is ignored" in r.getMessage()}
+    expected = {
+        f"Config key 'providers.{p}.base_url' is ignored: its provider is not "
+        "the one selected (see providers.*.kind)"
+        for p in ("llm", "embedding")
+    }
+    assert warned == (expected if ignored else set())
+
+
 def test_the_console_server_loads_no_store_or_model_backend() -> None:
     """The server and its services import the application and evaluation
     layers and the public extension registries only: no vendor binding, no
