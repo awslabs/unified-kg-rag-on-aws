@@ -81,7 +81,10 @@ going after any of them.
 `run-mcp-server` uses the same codes: `0` once the client closes stdio (or
 the HTTP server stops), `2` for a usage or configuration error (the `mcp`
 extra missing, a non-loopback `--host` without `--allow-remote`), `1`
-for a failure, `130` and `143` for a signal. Over streamable HTTP a Ctrl-C
+for a failure (over streamable HTTP also an address it cannot listen on,
+such as a port in use, before it builds anything: `Cannot listen on
+<host>:<port>: <reason>` on stderr, as `run-console` prints it), `130` and
+`143` for a signal. Over streamable HTTP a Ctrl-C
 to a server started in the background, with SIGINT inherited ignored,
 exits `130` too, and a second signal keeps the first one's code; over
 stdio a SIGINT inherited ignored stays ignored. It has no `--output-format`:

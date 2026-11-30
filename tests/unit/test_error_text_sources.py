@@ -789,11 +789,18 @@ async def test_the_mcp_http_server_logs_its_address_readable(
 
     from unified_kg_rag.application.cli import run_mcp_server
 
-    async def serve(_self: Any) -> None:
+    async def serve(_self: Any, sockets: Any = None) -> None:
         return None
+
+    class _Bound:
+        # The socket serve_http binds, at the address it was asked (the host
+        # may have no IPv6 loopback to bind).
+        def getsockname(self) -> tuple[str, int, int, int]:
+            return ("::1", 47285, 0, 0)
 
     monkeypatch.setattr(uvicorn.Server, "serve", serve)
     monkeypatch.setattr(run_mcp_server, "build_mcp_app", lambda *_a, **_k: object())
+    monkeypatch.setattr(run_mcp_server, "listening_socket", lambda *_a: _Bound())
     with caplog.at_level(logging.INFO):
         await run_mcp_server.serve_http(object(), "::1", 47285)  # type: ignore[arg-type]
     assert "Serving MCP over streamable HTTP on http://[::1]:47285/mcp" in (

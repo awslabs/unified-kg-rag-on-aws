@@ -1170,6 +1170,15 @@ Bugs present in 0.3.0.
   file) while `README.md` keeps its relative ones, and the release workflow fails when the built description holds a
   relative link or names a file the repository lacks. The package metadata also links the documentation, the
   changelog and the issue tracker.
+- `run-console` started from an installed wheel, which carries no web client, told the reader to build the client
+  inside `site-packages` (`cd console/web && npm ci && npm run build` next to a path that has no sources) and did not
+  name `UKR_CONSOLE_WEB_DIRECTORY`. It now says, as the page it serves in its place does, to build the client in a
+  source checkout and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`; in a checkout it names the
+  variable beside the build command, and with the variable set it names the directory it points at.
+- `run-mcp-server --transport streamable-http` on an address it cannot listen on (a port in use) exited with
+  uvicorn's code `3`, which no CLI documents, after building the chain, the reason only in a digested log line. It
+  now binds the address first and exits `1` with `Cannot listen on <host>:<port>: <reason>` on stderr, before any
+  store or model call, as `run-console` does.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information

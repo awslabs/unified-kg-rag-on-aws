@@ -15,7 +15,6 @@ import importlib.util
 import json
 import os
 import secrets
-import socket
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -24,14 +23,14 @@ from typing import Any
 from unified_kg_rag import __version__
 from unified_kg_rag.application.cli.config_args import add_config_arguments
 from unified_kg_rag.application.cli.conventions import (
-    EXIT_FAILURE,
     SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     ArgumentParser,
     add_output_format_argument,
+    cannot_listen,
     exits_on_sigterm,
-    failed,
     is_loopback,
     json_output,
+    listening_socket,
     print_json,
     served_exit_code,
     setup_cli_logging,
@@ -200,12 +199,42 @@ def missing_extra() -> list[str]:
     ]
 
 
+def _checkout_web() -> Path:
+    """``console/web`` beside this package: the client's sources in a source
+    checkout, absent in an installed wheel (``site-packages/console/web``)."""
+    return Path(__file__).resolve().parents[3] / "console" / "web"
+
+
 def web_directory() -> Path:
     """Where the built client is: ``UKR_CONSOLE_WEB_DIRECTORY``, else
     ``console/web/dist`` of the source checkout this package runs from."""
     if configured := os.environ.get(WEB_DIRECTORY_ENV):
         return Path(configured).resolve()
-    return Path(__file__).resolve().parents[3] / "console" / "web" / "dist"
+    return _checkout_web() / "dist"
+
+
+def web_build_hint(web: Path) -> str:
+    """What to do when ``web`` (:func:`web_directory`) holds no build, as the
+    page served in its place says: build it in the source checkout, or point
+    ``UKR_CONSOLE_WEB_DIRECTORY`` at a built copy. An installed wheel
+    carries neither the client nor its sources, so the build command alone
+    would send the reader into ``site-packages``."""
+    if os.environ.get(WEB_DIRECTORY_ENV):
+        return (
+            f"The web client is not built: {WEB_DIRECTORY_ENV} points at {web}, "
+            "which holds none; point it at a built console/web/dist (cd "
+            "console/web && npm ci && npm run build, in a source checkout)"
+        )
+    if (_checkout_web() / "package.json").is_file():
+        return (
+            f"The web client is not built ({web}): cd console/web && npm ci && "
+            f"npm run build, or set {WEB_DIRECTORY_ENV} to a built copy"
+        )
+    return (
+        "The web client is not built: an installed package carries none. Build "
+        "it in a source checkout (cd console/web && npm ci && npm run build) "
+        f"and set {WEB_DIRECTORY_ENV} to its console/web/dist"
+    )
 
 
 def _sample_questions(workspace: Path) -> list[str]:
@@ -215,15 +244,6 @@ def _sample_questions(workspace: Path) -> list[str]:
     except (OSError, ValueError):
         return []
     return [str(q) for q in data[:8]] if isinstance(data, list) else []
-
-
-def _bind(host: str, port: int) -> socket.socket:
-    family = socket.AF_INET6 if ":" in host else socket.AF_INET
-    sock = socket.socket(family, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind((host.strip("[]"), port))
-    sock.set_inheritable(False)
-    return sock
 
 
 def _chain_factory(metrics_sink: str) -> Callable[[Config], Any] | None:
@@ -297,12 +317,9 @@ def main(argv: list[str] | None = None) -> int:
         trusted_identity_header=args.trusted_identity_header,
     )
     try:
-        sock = _bind(args.host, args.port)
+        sock = listening_socket(args.host, args.port)
     except OSError as e:
-        console.print(
-            f"[red]Cannot listen on {markup_safe(args.host)}:{args.port}: {markup_safe(e)}[/red]"
-        )
-        return failed(EXIT_FAILURE, e)
+        return cannot_listen(args.host, args.port, e)
     port = sock.getsockname()[1]
     host = f"[{args.host.strip('[]')}]" if ":" in args.host else args.host
     # The token rides in the address once; the page then keeps it in an
@@ -324,9 +341,7 @@ def main(argv: list[str] | None = None) -> int:
             soft_wrap=True,
         )
         if not built:
-            console.print(
-                f"[yellow]The web client is not built ({markup_safe(web)}): cd console/web && npm ci && npm run build[/yellow]"
-            )
+            console.print(f"[yellow]{markup_safe(web_build_hint(web))}[/yellow]")
         if not options.loopback:
             console.print(
                 "[yellow]Listening beyond loopback: anyone who reaches this port can use the console.[/yellow]"

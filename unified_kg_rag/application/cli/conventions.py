@@ -55,7 +55,7 @@ from types import FrameType
 from typing import Any, NoReturn, ParamSpec, TypeVar
 
 from unified_kg_rag import __version__
-from unified_kg_rag.application.cli.display import console
+from unified_kg_rag.application.cli.display import console, markup_safe
 from unified_kg_rag.application.cli.launch import wants_json
 from unified_kg_rag.shared import observability, setup_logging
 from unified_kg_rag.shared.exceptions import (
@@ -531,6 +531,36 @@ def exits_on_sigterm(main: Callable[_P, _R]) -> Callable[_P, _R]:
         return result
 
     return wrapper
+
+
+def listening_socket(host: str, port: int) -> socket.socket:
+    """A socket bound to ``host:port`` (an IPv6 address bracketed or not)
+    for a served CLI's uvicorn server (``server.run(sockets=[...])``).
+
+    The CLI binds it before it serves, so an address it cannot take (a port
+    in use) is this ``OSError``, which ``run-console`` and ``run-mcp-server``
+    report as ``Cannot listen on host:port`` and exit 1 (``EXIT_FAILURE``);
+    uvicorn binding it itself would ``sys.exit(3)``, a code no CLI
+    documents. Not inherited by child processes (the console's jobs)."""
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host.strip("[]"), port))
+    except OSError:
+        sock.close()
+        raise
+    sock.set_inheritable(False)
+    return sock
+
+
+def cannot_listen(host: str, port: int, error: OSError) -> int:
+    """Report that a served CLI cannot listen on ``host:port`` (``error``,
+    from :func:`listening_socket`); its exit code, ``EXIT_FAILURE``."""
+    console.print(
+        f"[red]Cannot listen on {markup_safe(host)}:{port}: {markup_safe(error)}[/red]"
+    )
+    return failed(EXIT_FAILURE, error)
 
 
 def signal_stopped_server(config: Any) -> Any:

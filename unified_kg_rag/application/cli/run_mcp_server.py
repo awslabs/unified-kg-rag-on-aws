@@ -21,6 +21,7 @@ import contextlib
 import io
 import logging
 import os
+import socket
 import sys
 from collections.abc import Iterator
 from typing import IO, Any, cast
@@ -38,9 +39,11 @@ from unified_kg_rag.application.cli.conventions import (
     SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     ArgumentParser,
     add_log_level_and_version_arguments,
+    cannot_listen,
     exits_on_sigterm,
     failed,
     is_loopback,
+    listening_socket,
     served_exit_code,
     signal_stopped_server,
     stoppable,
@@ -204,11 +207,16 @@ async def serve_http(
     host: str,
     port: int,
     trusted_identity_header: str | None = None,
+    *,
+    sock: socket.socket | None = None,
 ) -> int:
     """Serve ``tools`` over stateless streamable HTTP on ``host:port``
     (``trusted_identity_header``: ``build_mcp_app``'s); the exit code
     (``served_exit_code``: ``128 + signum`` once a signal stopped it, a
     ``SIGINT`` inherited ignored too, which uvicorn does not raise again).
+    ``sock``: that address, already bound (:func:`listening_socket`, as
+    :func:`serve` binds it before it builds the chain); without it this binds
+    it, an address it cannot take raising ``OSError``.
 
     Stateless: the tools keep no session state (an AgentCore Runtime MCP
     server is stateless too). On a loopback address the ``Host`` and
@@ -222,6 +230,8 @@ async def serve_http(
     """
     import uvicorn
 
+    if sock is None:
+        sock = listening_socket(host, port)
     app = build_mcp_app(
         tools,
         allowed_hosts=loopback_hosts(host) if is_loopback(host) else None,
@@ -229,7 +239,9 @@ async def serve_http(
     )
     shown_host = f"[{host}]" if ":" in host else host
     logger.info(
-        "Serving MCP over streamable HTTP on http://%s:%s/mcp", shown_host, port
+        "Serving MCP over streamable HTTP on http://%s:%s/mcp",
+        shown_host,
+        sock.getsockname()[1],
     )
     config = uvicorn.Config(
         app,
@@ -241,7 +253,7 @@ async def serve_http(
         timeout_graceful_shutdown=SERVER_GRACEFUL_SHUTDOWN_SECONDS,
     )
     server = signal_stopped_server(config)
-    await server.serve()
+    await server.serve(sockets=[sock])
     return served_exit_code(server)
 
 
@@ -359,7 +371,16 @@ async def warn_of_missing_namespaces(
 
 
 async def serve(args: argparse.Namespace, config: Config) -> int:
-    """Build the chain and the server, and serve until the transport ends."""
+    """Build the chain and the server, and serve until the transport ends.
+    Over HTTP the address is bound first: one it cannot take (a port in
+    use) exits 1 with ``Cannot listen on host:port``, before any store or
+    model call, as ``run-console`` does."""
+    sock = None
+    if args.transport != "stdio":
+        try:
+            sock = listening_socket(args.host, args.port)
+        except OSError as e:
+            return cannot_listen(args.host, args.port, e)
     loop = asyncio.get_running_loop()
     executor = event_loop.configure_event_loop(loop, config.processing.io_workers)
     # The query metrics go to stderr: stdout is the stdio protocol's.
@@ -382,7 +403,7 @@ async def serve(args: argparse.Namespace, config: Config) -> int:
             await serve_stdio(tools)
             return 0
         return await serve_http(
-            tools, args.host, args.port, args.trusted_identity_header
+            tools, args.host, args.port, args.trusted_identity_header, sock=sock
         )
     finally:
         try:
