@@ -1125,6 +1125,36 @@ async def test_an_interrupted_call_still_running_is_cancelled_and_awaited() -> N
     assert order == ["call ended", "then"]
 
 
+async def test_an_interrupted_call_already_cancelled_keeps_its_own_cleanup() -> None:
+    # The caller's cancel reached the call, which now awaits in its own
+    # cleanup (a stream ending its query): the interrupt's cleanup waits for
+    # it instead of cancelling it again, which would cut that cleanup short.
+    in_cleanup, release, order = asyncio.Event(), asyncio.Event(), []
+
+    async def query() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            in_cleanup.set()
+            await release.wait()
+            order.append("call cleaned up")
+
+    async def then() -> None:
+        order.append("then")
+
+    call = rag_chain_module._LoopCall(query(), then)
+    task = asyncio.ensure_future(call.run())
+    await asyncio.sleep(0)
+    task.cancel()  # the interrupted caller's cancel
+    await in_cleanup.wait()
+    cleanup = asyncio.ensure_future(call.after_interrupt())
+    await asyncio.sleep(0)  # the cleanup has looked at the call
+    release.set()
+    await cleanup
+    assert task.cancelled()
+    assert order == ["call cleaned up", "then"]
+
+
 async def test_an_interrupted_call_s_failing_cleanup_is_logged_not_raised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
