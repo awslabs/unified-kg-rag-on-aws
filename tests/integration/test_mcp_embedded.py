@@ -25,6 +25,7 @@ import yaml
 
 from tests.fixtures.extras import requires_mcp
 from tests.fixtures.fakes.model_servers import FakeOllama
+from tests.fixtures.served import ServedPorts
 from tests.integration import test_ingestion_stages as stages
 from tests.integration.test_embedded_e2e import (
     DIM,
@@ -1126,6 +1127,10 @@ def test_a_trusted_identity_header_names_the_caller_of_its_queries(
 
 
 def _free_port(host: str) -> int:
+    """A port free now, for a server in another process that takes its
+    port on its command line. A port taken in between fails that test alone
+    (the process exits); an in-process server binds port 0 instead
+    (``ServedPorts``)."""
     import socket
 
     with socket.socket() as probe:
@@ -1243,11 +1248,11 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
     chain = index.chain()
     tools = KnowledgeGraphTools(chain, settings=McpServerConfig(max_concurrent_calls=1))
     host = "127.0.0.1"
-    port = _free_port(host)
+    served = ServedPorts(monkeypatch)
     server = uvicorn.Server(
-        uvicorn.Config(build_mcp_app(tools), host=host, port=port, log_config=None)
+        uvicorn.Config(build_mcp_app(tools), host=host, port=0, log_config=None)
     )
-    serving = asyncio.create_task(server.serve())
+    serving = served.serve(server.serve())
     call = {
         "jsonrpc": "2.0",
         "id": 2,
@@ -1258,11 +1263,7 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
         },
     }
     try:
-        for _ in range(200):
-            if server.started:
-                break
-            await asyncio.sleep(0.05)
-        url = f"http://{host}:{port}/mcp"
+        url = f"http://{host}:{await served.port(serving)}/mcp"
         async with httpx.AsyncClient(headers=_HEADERS, timeout=60) as client:
             # The client leaves once its call holds the slot (inside the
             # chain), not after a guessed time: on a slow host it could
@@ -1329,16 +1330,16 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
     tools = KnowledgeGraphTools(chain, settings=McpServerConfig(max_concurrent_calls=1))
     header = "x-user"
     host = "127.0.0.1"
-    port = _free_port(host)
+    served = ServedPorts(monkeypatch)
     server = uvicorn.Server(
         uvicorn.Config(
             build_mcp_app(tools, trusted_identity_header=header),
             host=host,
-            port=port,
+            port=0,
             log_config=None,
         )
     )
-    serving = asyncio.create_task(server.serve())
+    serving = served.serve(server.serve())
 
     def call(tool: str, **arguments: Any) -> dict[str, Any]:
         return {
@@ -1366,11 +1367,7 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
 
     deadline = {"limits": {"deadline_seconds": 0.3}}
     try:
-        for _ in range(200):
-            if server.started:
-                break
-            await asyncio.sleep(0.05)
-        url = f"http://{host}:{port}/mcp"
+        url = f"http://{host}:{await served.port(serving)}/mcp"
         headers = {**_HEADERS, header: "user-42"}
         async with httpx.AsyncClient(headers=headers, timeout=60) as client:
             holder = asyncio.create_task(
