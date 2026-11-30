@@ -1203,6 +1203,10 @@ Bugs present in 0.3.0.
   run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the
   resumed run, finding the report gone, read it as deleted and did not look at the vertex. The vertex is now written
   first; a run killed between the two resumes to what the unkilled run leaves.
+- `run-console --backend local` warned that a `providers.llm.base_url` or `providers.embedding.base_url` the config
+  file or a `UKR__` variable sets "is ignored: its provider is not the one selected", then answered through it: it
+  judged the config before its provider flags, under the default `aws` backend. It now loads the config as the other
+  CLIs do and warns only of what stays unread once the flags apply; so do its pages.
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information

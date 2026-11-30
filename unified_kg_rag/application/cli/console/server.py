@@ -74,7 +74,10 @@ from unified_kg_rag.application.cli.provider_args import (
     parse_provider_flags,
 )
 from unified_kg_rag.application.cli.trusted_identity import TrustedIdentity
-from unified_kg_rag.application.config import get_config
+from unified_kg_rag.application.config import (
+    ConfigLoader,
+    warn_ineffective_settings,
+)
 from unified_kg_rag.application.plugins import load_plugins
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
 from unified_kg_rag.domain.ingestion.visualization_data import (
@@ -372,12 +375,16 @@ class ConsoleState:
             # a file type or a kind one registers is known to every page
             # (a plugin that cannot be loaded is the config error shown).
             load_plugins()
+            # The settings nothing reads are judged with the flags applied,
+            # as the CLIs judge them (load_cli_config).
             self._config = self._overridden(
-                get_config(
+                ConfigLoader(
                     self.options.config_path,
                     allow_unknown_keys=self.options.allow_unknown_keys,
-                )
+                    warn_ineffective=False,
+                ).load_config()
             )
+            warn_ineffective_settings(self._config)
         return self._config
 
     def _overridden(self, config: Config) -> Config:
