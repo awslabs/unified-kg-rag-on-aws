@@ -20,7 +20,7 @@ an issue with the report when one is behind:
 - the Trivy image the image scans run (``aquasec/trivy:...@sha256:...`` in
   .github/workflows/quality.yml, one pin for every job): the latest release,
   and whether the pinned tag still has the pinned digest;
-- the apt pins of docker/Dockerfile (``libgomp1=...``, ``zlib1g=...``): the
+- the apt pins of docker/Dockerfile (``libgomp1=...``, ``libzstd1=...``): the
   version the base image's Debian repositories now offer (a superseded
   version leaves the repository and the build fails), and whether the base
   image already ships the pinned version (the pin can go).

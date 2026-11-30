@@ -13,7 +13,7 @@
 # fargate_cpu_architecture=arm64) alike: the base and uv digests are
 # multi-arch indexes, the apt pins exist for both architectures, and every
 # locked package has an aarch64 wheel or is pure Python. Keep a new pin so.
-ARG BASE_IMAGE=public.ecr.aws/docker/library/python:3.12-slim@sha256:4840d514c583a4d3d8cad3940e68dee6f0f6f3635c12fcd0a3d74c21a5b93a54
+ARG BASE_IMAGE=public.ecr.aws/docker/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 # checkov:skip=CKV_DOCKER_7: BASE_IMAGE defaults to a tag+digest pin; Checkov cannot resolve ARGs
 FROM ${BASE_IMAGE} AS build
 
@@ -80,16 +80,14 @@ FROM ${BASE_IMAGE} AS runtime
 # the venv), so there is no AWS CLI. Versions are pinned (reproducible builds
 # + satisfies SAST). Bump the pin when the python:3.12-slim base advances and
 # it is dropped from the apt repo (check with `apt-cache policy libgomp1` in
-# the base image). zlib1g is upgraded to the Debian security release that fixes
-# CVE-2026-76844 and CVE-2026-85091 (HIGH), and libzstd1 to the one that fixes
-# CVE-2026-124851 (HIGH): the base image still carries the vulnerable builds,
-# so the image scan would fail; drop each pin once the base digest ships the
-# fixed version.
+# the base image). libzstd1 is upgraded to the Debian security release that
+# fixes CVE-2026-124851 (HIGH): the base image still carries the vulnerable
+# build, so the image scan would fail; drop the pin once the base digest ships
+# the fixed version (as zlib1g's was, once the base shipped its fix).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgomp1=14.2.0-19 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
-        zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # GIT_PYTHON_REFRESH=quiet: GitPython (pulled in transitively by ragas, in an

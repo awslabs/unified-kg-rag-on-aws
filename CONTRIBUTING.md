@@ -205,10 +205,10 @@ hand, together where they must match:
   the locks, the workflows and the image, and its image digest needs a Docker build to verify.
 - The container base image, the `BASE_IMAGE` ARG default in `docker/Dockerfile` (tag and digest; Dependabot does not
   resolve an ARG in `FROM`).
-- The apt pins of the runtime stage's `apt-get install` line in `docker/Dockerfile` (`libgomp1=…`, `zlib1g=…`).
+- The apt pins of the runtime stage's `apt-get install` line in `docker/Dockerfile` (`libgomp1=…`, `libzstd1=…`).
   Debian publishes a security fix to `trixie-security` before a `python:3.12-slim` digest ships it, so a fixable
   finding can fail the image scan while the base digest is current. Pin the fixed version on that line (the
-  `zlib1g` pin is one), with a comment naming the CVEs, and drop the pin once the base digest ships that version
+  `libzstd1` pin is one), with a comment naming the CVEs, and drop the pin once the base digest ships that version
   (the weekly check below says when). Bump a pin when the repository offers a newer version: the superseded one
   leaves the repository and the build fails.
 - The AWS CDK CLI, `npm install -g aws-cdk@…` in the `iac` job of `quality.yml`, and that job's `node-version`.
