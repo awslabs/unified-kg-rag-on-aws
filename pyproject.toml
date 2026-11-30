@@ -227,10 +227,13 @@ Repository = "https://github.com/awslabs/unified-kg-rag-on-aws"
 # they would be dead. README.md itself keeps its relative links (GitHub
 # resolves them). Links go to the file on GitHub, images to the raw file (a
 # GitHub page is not an image), and an in-page fragment to the README on
-# GitHub (PyPI renders no heading ids). The substitutions run in order, each
-# over the whole text; tests/unit/test_long_description.py checks the result
-# leaves no relative link and that every target exists, and release.yml checks
-# the built metadata.
+# GitHub (PyPI renders no heading ids), each in the tree of the release tag
+# (v$HFPR_VERSION, the package version, which the hook writes in after the
+# substitutions): a published description cannot change, so it names the
+# files as released, not as main holds them later. The substitutions run in
+# order, each over the whole text; tests/unit/test_long_description.py checks
+# the result leaves no relative link and that every target exists, and
+# release.yml checks the built metadata.
 [tool.hatch.metadata.hooks.fancy-pypi-readme]
 content-type = "text/markdown"
 
@@ -240,22 +243,22 @@ path = "README.md"
 # <img src="./assets/x.png">
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(<img\s[^>]*?\bsrc=")(?:\./)?(?![a-zA-Z][a-zA-Z0-9+.-]*:|#|/)([^"]+)"'
-replacement = '\g<1>https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/main/\g<2>"'
+replacement = '\g<1>https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/v$HFPR_VERSION/\g<2>"'
 
 # ![alt](./assets/x.png)
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(!\[[^\]]*\]\()(?:\./)?(?![a-zA-Z][a-zA-Z0-9+.-]*:|#|/)([^)\s]+)\)'
-replacement = '\g<1>https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/main/\g<2>)'
+replacement = '\g<1>https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/v$HFPR_VERSION/\g<2>)'
 
 # [text](./CONTRIBUTING.md#heading), [text](LICENSE); the images are absolute by now.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(\]\()(?:\./)?(?![a-zA-Z][a-zA-Z0-9+.-]*:|#|/)([^)\s]+)\)'
-replacement = '\g<1>https://github.com/awslabs/unified-kg-rag-on-aws/blob/main/\g<2>)'
+replacement = '\g<1>https://github.com/awslabs/unified-kg-rag-on-aws/blob/v$HFPR_VERSION/\g<2>)'
 
 # [text](#heading)
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(\]\()#'
-replacement = '\g<1>https://github.com/awslabs/unified-kg-rag-on-aws/blob/main/README.md#'
+replacement = '\g<1>https://github.com/awslabs/unified-kg-rag-on-aws/blob/v$HFPR_VERSION/README.md#'
 
 [tool.hatch.version]
 path = "unified_kg_rag/__init__.py"
