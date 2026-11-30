@@ -5587,17 +5587,19 @@ class _LoopRunner:
     ) -> _T:
         """Run ``awaitable`` on the loop and block for its result.
 
-        ``on_interrupt``, when given, is run on the loop (not waited for)
-        once the wait is interrupted (``Ctrl-C``) and the call cancelled:
-        the cleanup a call cancelled before it started cannot run itself.
+        When the wait is interrupted (``Ctrl-C``), whenever that lands (the
+        call queued, running or just ended), the interrupt is raised at once
+        and the call is cancelled on the loop (see :class:`_LoopCall`).
+        ``on_interrupt``, when given, is then run on the loop (not waited
+        for) once the call has ended or was closed unrun: the cleanup a call
+        cancelled before it started, or one whose result was dropped, cannot
+        run itself.
 
         Raises:
             StoreConnectionError: :meth:`stop` closed the loop while the call
                 was in flight (the chain was closed under it).
         """
-
-        async def _await() -> _T:
-            return await awaitable
+        call = _LoopCall(awaitable, on_interrupt)
 
         # One lock hold from finding (or starting) the loop to registering the
         # call: stop() cannot land in between, so a call is never submitted
@@ -5609,7 +5611,7 @@ class _LoopRunner:
                     "A synchronous GraphRAGChain method was called from the "
                     "chain's own event loop; await the async variant instead."
                 )
-            future = asyncio.run_coroutine_threadsafe(_await(), loop)
+            future = asyncio.run_coroutine_threadsafe(call.run(), loop)
             self._pending.add(future)
         try:
             return future.result()
@@ -5619,14 +5621,18 @@ class _LoopRunner:
                     "GraphRAGChain was closed while this call was in flight"
                 ) from None
             raise
-        except BaseException:
-            if not future.done():
-                # Interrupted while it waits (Ctrl-C): the interrupt is
-                # raised at once, the call cancelled on the loop (not left
-                # running there), where it ends on its own.
-                future.cancel()
-                if on_interrupt is not None:
-                    self._submit(on_interrupt())
+        except BaseException as e:
+            if not _outcome_of(future, e):
+                # Interrupted (Ctrl-C) while it waits or as it returns: the
+                # interrupt is raised at once, the call cancelled on the loop
+                # (not left running there) and cleaned up there. Not only
+                # while the call is pending: a result it already produced is
+                # dropped all the same. The cleanup is submitted even if a
+                # second interrupt lands in the cancel.
+                try:
+                    future.cancel()
+                finally:
+                    self._submit(call.after_interrupt())
             raise
         finally:
             with self._lock:
@@ -5704,50 +5710,81 @@ async def _cancel_other_tasks() -> None:
         await asyncio.wait(tasks, timeout=_TEARDOWN_TIMEOUT_SECONDS)
 
 
-class _AsyncIteratorStep(Generic[_T]):
-    """One ``__anext__`` of an async iterator, run on a :class:`_LoopRunner`
-    loop by a sync caller, and the iterator's close should that caller be
-    interrupted while it waits.
+def _outcome_of(future: concurrent.futures.Future[Any], error: BaseException) -> bool:
+    """Whether ``error`` is the call's own outcome (it raised it on the
+    loop), not an interrupt of the caller's wait."""
+    return (
+        future.done()
+        and not future.cancelled()
+        and future.exception(timeout=0) is error
+    )
 
-    A step cancelled once it started ends the iterator as it unwinds (the
-    cancellation is raised inside it). A step cancelled before the loop picks
-    it up never reaches the iterator on Python 3.13, whose asyncio then
-    cancels the step's task before its first step (3.11 and 3.12 cancel it
-    after, inside the step). The iterator, suspended at its last item, would
-    keep running what it started (a query) until the loop stops, so
-    :meth:`close_iterator` closes it in both cases.
+
+class _LoopCall(Generic[_T]):
+    """One awaitable run on a :class:`_LoopRunner` loop by a sync caller, and
+    its cleanup should that caller be interrupted.
+
+    A call cancelled once it started unwinds on its own (the cancellation is
+    raised inside it). A call cancelled before the loop picks it up never
+    runs on Python 3.13, whose asyncio then cancels its task before the
+    first step (3.11 and 3.12 cancel it after, inside the call): its
+    awaitable is left unawaited (a "never awaited" warning), and what it
+    would have ended (a stream suspended at its last item, still running its
+    query) is left running until the loop stops. :meth:`after_interrupt`
+    handles both cases and an interrupt that lands once the call has ended.
     """
 
-    def __init__(self, agen: AsyncIterator[_T]) -> None:
-        self._agen = agen
+    def __init__(
+        self,
+        awaitable: Awaitable[_T],
+        then: Callable[[], Coroutine[Any, Any, None]] | None = None,
+    ) -> None:
+        self._awaitable = awaitable
+        self._then = then
         self._task: asyncio.Task[Any] | None = None
-        self._run = self._next()
+        self._run = self._call()
 
     def run(self) -> Coroutine[Any, Any, _T]:
-        """The step, to run once on the loop."""
+        """The call, to run once on the loop."""
         return self._run
 
-    async def _next(self) -> _T:
+    async def _call(self) -> _T:
         self._task = asyncio.current_task()
-        return await self._agen.__anext__()
+        return await self._awaitable
 
-    async def close_iterator(self) -> None:
-        """After an interrupt, on the loop: once the step has ended, or
-        when it never started, close the iterator (a no-op when the step
-        ended it)."""
-        # Submitted after the step was cancelled, so the loop has taken the
-        # step by now: it started (and is unwinding or ended) or never will.
+    async def after_interrupt(self) -> None:
+        """After an interrupt, on the loop: close the call unrun if it never
+        started, else cancel it if it still runs and wait for it to end; then
+        run ``then``. Each part is a no-op once done, so running it again is
+        harmless."""
+        # Submitted after the call, so the loop has taken the call by now
+        # (asyncio runs the first steps of the two in that order): it
+        # started (and runs, is unwinding or ended) or never will.
         if self._task is None:
-            self._run.close()  # never started: closed unrun, not "never awaited"
+            # Closed unrun, not "never awaited".
+            self._run.close()
+            close = getattr(self._awaitable, "close", None)
+            if close is not None:
+                close()
         else:
+            # Cancelled by the caller already, unless an interrupt stopped
+            # it first; not twice (that would interrupt its own cleanup).
+            if not self._task.done() and not self._task.cancelling():
+                self._task.cancel()
             await asyncio.wait([self._task])
-        aclose = getattr(self._agen, "aclose", None)
-        if aclose is None:
+        if self._then is None:
             return
         try:
-            await aclose()
-        except Exception as e:  # noqa: BLE001 - nobody waits for this close
-            logger.debug("Error closing an interrupted stream: %s", e)
+            await self._then()
+        except Exception as e:  # noqa: BLE001 - nobody waits for this cleanup
+            logger.debug("Error cleaning up an interrupted call: %s", e)
+
+
+async def _aclose_iterator(agen: AsyncIterator[Any]) -> None:
+    """Close ``agen`` (a no-op once it ended, or without ``aclose``)."""
+    aclose = getattr(agen, "aclose", None)
+    if aclose is not None:
+        await aclose()
 
 
 def _iterate_async_generator(
@@ -5762,12 +5799,15 @@ def _iterate_async_generator(
     """
     owned = runner is None
     loop_runner = runner if runner is not None else _LoopRunner()
+
+    def close() -> Coroutine[Any, Any, None]:
+        return _aclose_iterator(agen)
+
     stopped = False
     try:
         while True:
-            step = _AsyncIteratorStep(agen)
             try:
-                item = loop_runner.run(step.run(), on_interrupt=step.close_iterator)
+                item = loop_runner.run(agen.__anext__(), on_interrupt=close)
             except StopAsyncIteration:
                 return
             except BaseException:
@@ -5775,17 +5815,18 @@ def _iterate_async_generator(
                 # it was cancelled (the chain closed, an interrupt), which
                 # ends the iterator as the step unwinds; an interrupt also
                 # closes it on the loop once the step has ended, as the step
-                # may have been cancelled before it started. An aclose here
-                # would only restart a stopped loop, or find the step still
-                # running.
+                # may have been cancelled before it started, or have ended
+                # with an item now dropped. An aclose here would only
+                # restart a stopped loop, or find the step still running.
                 stopped = True
                 raise
             yield item
     finally:
         try:
-            aclose = getattr(agen, "aclose", None)
-            if aclose is not None and not stopped:
-                loop_runner.run(aclose())
+            if not stopped:
+                # An interrupted close is closed again on the loop (the
+                # first may have been cancelled before it started).
+                loop_runner.run(close(), on_interrupt=close)
         finally:
             if owned:
                 loop_runner.stop()

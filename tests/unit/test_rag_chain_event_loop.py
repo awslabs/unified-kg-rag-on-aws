@@ -15,11 +15,13 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import gc
+import inspect
 import os
 import subprocess
 import sys
 import threading
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -894,6 +896,180 @@ def test_stream_stopped_by_close_does_not_restart_the_loop() -> None:
     assert not thread.is_alive()
     assert len(outcome) == 1 and isinstance(outcome[0], StoreConnectionError)
     assert runner._loop is None  # the iterator's finally did not restart it
+
+
+class _InterruptedWait:
+    """Stands in for ``rag_chain``'s ``asyncio`` (a module-local patch, so
+    no other thread sees it): the next call the runner submits has its
+    caller interrupted (``KeyboardInterrupt``, as ``Ctrl-C`` raises it) at
+    a chosen point, without a signal's timing.
+
+    ``when``: ``"queued"`` (the loop is held busy until ``busy`` is set, so
+    the call has not started), ``"running"`` (once ``cue`` is set on the
+    loop) or ``"done"`` (once the call has returned its result).
+    ``cancel_interrupted``: a second interrupt lands in the caller's cancel,
+    before it takes effect.
+    """
+
+    def __init__(
+        self,
+        when: str,
+        *,
+        cue: threading.Event | None = None,
+        cancel_interrupted: bool = False,
+    ) -> None:
+        self.when = when
+        self.cue = cue
+        self.cancel_interrupted = cancel_interrupted
+        self.busy = threading.Event()
+        self.armed = True
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(asyncio, name)
+
+    def run_coroutine_threadsafe(
+        self, coro: Any, loop: asyncio.AbstractEventLoop
+    ) -> concurrent.futures.Future[Any]:
+        if not self.armed:
+            return asyncio.run_coroutine_threadsafe(coro, loop)
+        self.armed = False
+        if self.when == "queued":
+            loop.call_soon_threadsafe(self.busy.wait, BACKSTOP)
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+
+        def result(timeout: float | None = None) -> Any:
+            if self.when == "running":
+                assert self.cue is not None and self.cue.wait(BACKSTOP)
+            elif self.when == "done":
+                concurrent.futures.wait([future], BACKSTOP)
+                assert future.done()
+            raise KeyboardInterrupt
+
+        caller, real_cancel = threading.current_thread(), future.cancel
+
+        def cancel() -> bool:
+            if threading.current_thread() is caller:
+                raise KeyboardInterrupt  # before the cancel took effect
+            return real_cancel()  # the loop's, once the task was cancelled
+
+        future.result = result  # type: ignore[method-assign]
+        if self.cancel_interrupted:
+            future.cancel = cancel  # type: ignore[method-assign]
+        return future
+
+
+async def _three_items(closed: threading.Event, waiting: threading.Event) -> Any:
+    try:
+        yield 1
+        yield 2
+        waiting.set()  # the third step runs: it waits for its item
+        await asyncio.Event().wait()
+        yield 3  # pragma: no cover - never reached
+    finally:
+        closed.set()
+
+
+@pytest.mark.parametrize(
+    ("when", "cancel_interrupted"),
+    [("queued", False), ("queued", True), ("running", True), ("done", False)],
+    ids=["queued", "queued-cancel-interrupted", "running-cancel-interrupted", "done"],
+)
+def test_an_interrupted_stream_step_closes_the_stream_whenever_it_lands(
+    monkeypatch: pytest.MonkeyPatch, when: str, cancel_interrupted: bool
+) -> None:
+    # Ctrl-C while the sync iterator waits for a step: the stream is closed
+    # on the loop (the query it runs ends), wherever the interrupt lands.
+    # Before, an interrupt as the step returned its item, or a second one in
+    # the cancel, left it suspended and running until the loop stopped (and,
+    # on Python 3.13, also one for a step the busy loop had not started).
+    runner = _LoopRunner()
+    closed, waiting = threading.Event(), threading.Event()
+    stream = rag_chain_module._iterate_async_generator(
+        _three_items(closed, waiting), runner
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            assert next(stream) == 1
+            if when != "done":
+                assert next(stream) == 2  # the interrupted step waits
+            interrupted = _InterruptedWait(
+                when, cue=waiting, cancel_interrupted=cancel_interrupted
+            )
+            monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+            # Kept, as an interactive session keeps its last traceback: its
+            # frames hold the stream, so collecting it cannot close it.
+            with pytest.raises(KeyboardInterrupt) as raised:
+                next(stream)
+            interrupted.busy.set()
+            assert closed.wait(BACKSTOP), "the stream was left open"
+            assert raised.traceback
+        finally:
+            runner.stop()
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
+
+
+def test_an_interrupted_stream_close_still_closes_the_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Ctrl-C while closing the sync iterator (a break), its close queued on
+    # the busy loop: the stream is still closed there, and nothing is left
+    # unawaited. Before, on Python 3.13, the close was cancelled before it
+    # ran and the stream left running ("aclose ... was never awaited").
+    runner = _LoopRunner()
+    closed, waiting = threading.Event(), threading.Event()
+    stream = rag_chain_module._iterate_async_generator(
+        _three_items(closed, waiting), runner
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            assert next(stream) == 1
+            interrupted = _InterruptedWait("queued")
+            monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+            with pytest.raises(KeyboardInterrupt) as raised:
+                stream.close()
+            interrupted.busy.set()
+            assert closed.wait(BACKSTOP), "the stream was left open"
+            assert raised.traceback
+        finally:
+            runner.stop()
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
+
+
+@pytest.mark.parametrize("method", ["invoke", "search"])
+def test_a_sync_call_interrupted_before_it_started_is_closed_unrun(
+    monkeypatch: pytest.MonkeyPatch, method: str
+) -> None:
+    # Ctrl-C while invoke()/search() waits for a call the busy loop has not
+    # started: the call is cancelled and closed. Before, on Python 3.13, the
+    # cancel ended its task before the call ran, leaving the call's
+    # coroutine unawaited ("coroutine ... was never awaited").
+    chain, _ = _chain()
+    calls: list[Any] = []
+
+    async def query(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.Event().wait()  # pragma: no cover - cancelled
+
+    def record(*args: Any, **kwargs: Any) -> Any:
+        calls.append(query())
+        return calls[-1]
+
+    monkeypatch.setattr(chain, f"a{method}", record)
+    interrupted = _InterruptedWait("queued")
+    try:
+        monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            getattr(chain, method)({"query": "q"})
+        interrupted.busy.set()
+        # A later call runs after the cleanup (both submitted in order).
+        chain._loop_runner.run(asyncio.sleep(0))
+        assert inspect.getcoroutinestate(calls[-1]) == inspect.CORO_CLOSED
+    finally:
+        interrupted.busy.set()
+        chain.close()
 
 
 def test_join_waits_for_a_close_registered_but_not_yet_started(
