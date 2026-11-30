@@ -564,11 +564,24 @@ def listening_socket(host: str, port: int) -> socket.socket:
 
 def cannot_listen(host: str, port: int, error: OSError) -> int:
     """Report that a served CLI cannot listen on ``host:port`` (``error``,
-    from :func:`listening_socket`); its exit code, ``EXIT_FAILURE``."""
-    console.print(
-        f"[red]Cannot listen on {markup_safe(host)}:{port}: {markup_safe(error)}[/red]"
+    from :func:`listening_socket`); its exit code, ``EXIT_FAILURE``.
+
+    The line goes to stderr in every output mode (a text-mode ``run-console``
+    prints its other lines on stdout), and the JSON status's ``error`` names
+    the address and the reason, not a masked store or model failure."""
+    message = f"Cannot listen on {host}:{port}: {error}"
+    previous, console.stderr = console.stderr, True
+    try:
+        console.print(f"[red]{markup_safe(message)}[/red]")
+    finally:
+        console.stderr = previous
+    print_status(
+        EXIT_FAILURE,
+        message,
+        error_type=error_type_of(EXIT_FAILURE, error),
+        error_class=error_class_for(EXIT_FAILURE, error),
     )
-    return failed(EXIT_FAILURE, error)
+    return EXIT_FAILURE
 
 
 def signal_stopped_server(config: Any) -> Any:

@@ -1193,7 +1193,9 @@ Bugs present in 0.3.0.
   store or model call, as `run-console` does. Both listen on the address as they bind it, so a second server
   started on the same port while the first one is still building its chain fails the same way, not after building
   its own (on Linux two bound sockets that are not yet listening can share a port); a client that connects before
-  the server serves waits for it.
+  the server serves waits for it. `run-console` printed that line on stdout in text mode; both now print it on
+  stderr in every mode, and the JSON status's `error` is that line, where it read "The call failed with an
+  unexpected error (a store or model error)".
 
 ### Security
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
