@@ -629,6 +629,9 @@ def test_a_close_still_running_past_the_teardown_timeout_stops_the_wait(
 
 
 def test_runner_rejects_reentrant_sync_call() -> None:
+    # The refused call leaves nothing unawaited behind. Regression (r14diff-1):
+    # its wrapper coroutine was created before the check, so the refusal
+    # also printed "coroutine '_LoopCall._call' was never awaited".
     runner = _LoopRunner()
 
     async def reenter() -> None:
@@ -638,11 +641,15 @@ def test_runner_rejects_reentrant_sync_call() -> None:
         finally:
             pending.close()  # refused, so never awaited
 
-    try:
-        with pytest.raises(RuntimeError, match="own event loop"):
-            runner.run(reenter())
-    finally:
-        runner.stop()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            with pytest.raises(RuntimeError, match="own event loop"):
+                runner.run(reenter())
+        finally:
+            runner.stop()
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
 
 
 def test_runner_stop_is_idempotent() -> None:

@@ -738,7 +738,8 @@ Bugs present in 0.3.0.
   never reached the stream, and the query kept running), one that lands as the step returns its chunk, or a second
   one while the first is handled. `Ctrl-C` while such a stream closes (a `break`) closes it all the same, and one
   while a sync `invoke()` or `search()` waits for a query the loop has not started no longer prints
-  `RuntimeWarning: coroutine ... was never awaited`.
+  `RuntimeWarning: coroutine ... was never awaited`. Nor does a sync call made from the chain's own event loop, which
+  is refused with `RuntimeError`.
 - An MCP client that disconnected from the streamable-HTTP server mid-call left its call running to the end, holding
   one of the `mcp.max_concurrent_calls` slots (128 callers that left after 0.3 s kept the next call waiting 8 s);
   the disconnect now cancels the call and frees its slot, logged as cancelled, not failed, and its span marked
