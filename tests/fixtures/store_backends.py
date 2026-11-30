@@ -517,7 +517,13 @@ class SnapshotWait:
     """The time one teardown may still wait out a snapshot: a deadline
     :data:`SNAPSHOT_WAIT_SECONDS` from its start, shared by its clears (the
     clears' own time counts too). ``clock`` and ``sleep`` (a test's) default
-    to ``time.monotonic`` and ``time.sleep``, looked up at each call."""
+    to the class's ``default_clock`` and ``default_sleep``
+    (``time.monotonic``, ``time.sleep``), looked up at each call: a test
+    replaces those two, never the process-wide ``time`` functions other
+    threads sleep through."""
+
+    default_clock: Callable[[], float] = staticmethod(time.monotonic)
+    default_sleep: Callable[[float], None] = staticmethod(time.sleep)
 
     def __init__(
         self,
@@ -531,13 +537,13 @@ class SnapshotWait:
         self.deadline = self._now() + seconds
 
     def _now(self) -> float:
-        return (self._clock or time.monotonic)()
+        return (self._clock or SnapshotWait.default_clock)()
 
     def remaining(self) -> float:
         return max(0.0, self.deadline - self._now())
 
     def sleep(self, seconds: float) -> None:
-        (self._sleep or time.sleep)(seconds)
+        (self._sleep or SnapshotWait.default_sleep)(seconds)
 
 
 def clear_through_snapshots(
