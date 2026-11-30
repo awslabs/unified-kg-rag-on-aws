@@ -629,6 +629,9 @@ def test_a_close_still_running_past_the_teardown_timeout_stops_the_wait(
 
 
 def test_runner_rejects_reentrant_sync_call() -> None:
+    # The refused call leaves nothing unawaited behind. Regression (r14diff-1):
+    # its wrapper coroutine was created before the check, so the refusal
+    # also printed "coroutine '_LoopCall._call' was never awaited".
     runner = _LoopRunner()
 
     async def reenter() -> None:
@@ -638,11 +641,15 @@ def test_runner_rejects_reentrant_sync_call() -> None:
         finally:
             pending.close()  # refused, so never awaited
 
-    try:
-        with pytest.raises(RuntimeError, match="own event loop"):
-            runner.run(reenter())
-    finally:
-        runner.stop()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            with pytest.raises(RuntimeError, match="own event loop"):
+                runner.run(reenter())
+        finally:
+            runner.stop()
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
 
 
 def test_runner_stop_is_idempotent() -> None:
@@ -1116,6 +1123,36 @@ async def test_an_interrupted_call_still_running_is_cancelled_and_awaited() -> N
     await call.after_interrupt()
     assert task.cancelled()
     assert order == ["call ended", "then"]
+
+
+async def test_an_interrupted_call_already_cancelled_keeps_its_own_cleanup() -> None:
+    # The caller's cancel reached the call, which now awaits in its own
+    # cleanup (a stream ending its query): the interrupt's cleanup waits for
+    # it instead of cancelling it again, which would cut that cleanup short.
+    in_cleanup, release, order = asyncio.Event(), asyncio.Event(), []
+
+    async def query() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            in_cleanup.set()
+            await release.wait()
+            order.append("call cleaned up")
+
+    async def then() -> None:
+        order.append("then")
+
+    call = rag_chain_module._LoopCall(query(), then)
+    task = asyncio.ensure_future(call.run())
+    await asyncio.sleep(0)
+    task.cancel()  # the interrupted caller's cancel
+    await in_cleanup.wait()
+    cleanup = asyncio.ensure_future(call.after_interrupt())
+    await asyncio.sleep(0)  # the cleanup has looked at the call
+    release.set()
+    await cleanup
+    assert task.cancelled()
+    assert order == ["call cleaned up", "then"]
 
 
 async def test_an_interrupted_call_s_failing_cleanup_is_logged_not_raised(

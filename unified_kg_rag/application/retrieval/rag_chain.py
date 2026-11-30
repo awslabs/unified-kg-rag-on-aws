@@ -5599,8 +5599,6 @@ class _LoopRunner:
             StoreConnectionError: :meth:`stop` closed the loop while the call
                 was in flight (the chain was closed under it).
         """
-        call = _LoopCall(awaitable, on_interrupt)
-
         # One lock hold from finding (or starting) the loop to registering the
         # call: stop() cannot land in between, so a call is never submitted
         # to a loop that has been stopped (where it would never finish).
@@ -5611,6 +5609,9 @@ class _LoopRunner:
                     "A synchronous GraphRAGChain method was called from the "
                     "chain's own event loop; await the async variant instead."
                 )
+            # Built only now: its coroutine, left unsubmitted by a raise
+            # above, would be reported "never awaited".
+            call = _LoopCall(awaitable, on_interrupt)
             future = asyncio.run_coroutine_threadsafe(call.run(), loop)
             self._pending.add(future)
         try:
