@@ -296,6 +296,11 @@ class ReportRefresh:
                     )
                 )
         results: dict[str, IndexingStats] = {}
+        # The vertices first: the stored report is what leads a run killed
+        # in between to its community (the outdated-report note names the
+        # report, and a report no longer stored reads as deleted).
+        if vertices or empty:
+            self._rewrite_vertices(suffix, vertices, empty, graph, results)
         if emptied:
             # A full build has no report for such a community.
             results[f"vector_emptied_reports_{suffix}"] = vector.delete_by_id(
@@ -304,8 +309,6 @@ class ReportRefresh:
                 suffix,
             )
             emptied -= set(results[f"vector_emptied_reports_{suffix}"].failed_ids)
-        if vertices or empty:
-            self._rewrite_vertices(suffix, vertices, empty, graph, results)
         written = self._write(suffix, communities, hierarchy, outdated, graph, results)
         return RefreshedReports(
             written,

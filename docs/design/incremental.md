@@ -611,7 +611,10 @@ removal keeps citing a removed text unit with no outdated report (a
 seed-only one, whose seed shard changed, or one whose report failed or was
 emptied: listed in the `outdated-reports` note too, read through
 `GraphIndexer.read_communities`, kept as stored on a backend that leaves it
-at its default); one with no member left is deleted. A report the run cannot write again (the model
+at its default); one with no member left is deleted. The vertices are
+written before a report that loses its community is deleted: the stored
+report is what leads a run killed in between to the community (the note
+names reports, and one no longer stored reads as deleted). A report the run cannot write again (the model
 failed, a read failed, or, with
 `enable_sub_community_rollup`, one below it got no report this run: written
 without that child's roll-up, the parent would never be asked again once
