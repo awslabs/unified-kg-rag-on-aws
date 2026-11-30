@@ -116,6 +116,39 @@ def test_a_port_in_use_exits_1_naming_it_before_anything_is_built(
 
 
 @requires_mcp
+def test_a_second_server_on_the_port_exits_1_while_the_first_builds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # r13diff-3: the early check only bound the port. On Linux two sockets
+    # bound with SO_REUSEADDR but not yet listening share a port, so a
+    # second server started while the first built its chain passed the
+    # check, built everything and failed at uvicorn's listen with an
+    # undocumented message and a traceback. The first server's socket
+    # (bound by the same check, its chain still building) refuses it.
+    for name in ("UKR__AWS__NEPTUNE__ENDPOINT", "UKR__AWS__OPENSEARCH__ENDPOINT"):
+        monkeypatch.setenv(name, "store.invalid")
+    built: list[object] = []
+    monkeypatch.setattr(run_mcp_server, "GraphRAGChain", lambda **kw: built.append(kw))
+    with run_mcp_server.listening_socket("127.0.0.1", 0) as first:
+        port = first.getsockname()[1]
+        with pytest.raises(SystemExit) as exited:
+            run_mcp_server.main(
+                [
+                    "--config-path",
+                    _config_file(tmp_path),
+                    "--transport",
+                    "streamable-http",
+                    "--port",
+                    str(port),
+                ]
+            )
+    assert exited.value.code == 1
+    out, err = capsys.readouterr()
+    assert f"Cannot listen on 127.0.0.1:{port}:" in " ".join(err.split())
+    assert out == "" and built == []
+
+
+@requires_mcp
 async def test_serve_http_raises_for_an_address_it_cannot_take() -> None:
     # Called without the socket serve() binds, it binds the address itself.
     import socket
