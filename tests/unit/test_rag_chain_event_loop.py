@@ -1072,6 +1072,87 @@ def test_a_sync_call_interrupted_before_it_started_is_closed_unrun(
         chain.close()
 
 
+async def test_an_interrupted_call_that_never_started_is_closed_unrun() -> None:
+    # r13base-1: the branch for a call whose task asyncio cancelled before
+    # its first step (Python 3.13's order) is reached directly here, on
+    # every interpreter: the call and its awaitable are closed unrun (no
+    # "never awaited"), then the cleanup it was given runs.
+    async def query() -> None:  # pragma: no cover - never run
+        raise AssertionError
+
+    awaitable = query()
+    cleaned: list[str] = []
+
+    async def then() -> None:
+        cleaned.append("then")
+
+    call = rag_chain_module._LoopCall(awaitable, then)
+    await call.after_interrupt()
+    assert inspect.getcoroutinestate(awaitable) == inspect.CORO_CLOSED
+    assert inspect.getcoroutinestate(call.run()) == inspect.CORO_CLOSED
+    assert cleaned == ["then"]
+    await call.after_interrupt()  # again: harmless
+    assert cleaned == ["then", "then"]
+
+
+async def test_an_interrupted_call_still_running_is_cancelled_and_awaited() -> None:
+    # A call no cancel reached (a second interrupt stopped it): the cleanup
+    # cancels it and waits for it to end before its own step runs.
+    started, order = asyncio.Event(), []
+
+    async def query() -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            order.append("call ended")
+
+    async def then() -> None:
+        order.append("then")
+
+    call = rag_chain_module._LoopCall(query(), then)
+    task = asyncio.ensure_future(call.run())
+    await started.wait()
+    await call.after_interrupt()
+    assert task.cancelled()
+    assert order == ["call ended", "then"]
+
+
+async def test_an_interrupted_call_s_failing_cleanup_is_logged_not_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def then() -> None:
+        raise RuntimeError("boom")
+
+    call = rag_chain_module._LoopCall(asyncio.sleep(0), then)
+    with caplog.at_level("DEBUG", logger=rag_chain_module.logger.name):
+        await call.after_interrupt()
+    assert "Error cleaning up an interrupted call: boom" in caplog.text
+
+
+async def test_closing_an_iterator_without_aclose_does_nothing() -> None:
+    class _Plain:
+        def __aiter__(self) -> Any:
+            return self
+
+        async def __anext__(self) -> int:  # pragma: no cover - not iterated
+            raise StopAsyncIteration
+
+    await rag_chain_module._aclose_iterator(_Plain())
+
+
+def test_a_cleanup_submitted_after_stop_is_closed_unrun() -> None:
+    # The loop stopped (the chain closed) before an interrupt's cleanup was
+    # submitted: it is closed unrun, not left "never awaited".
+    runner = _LoopRunner()
+    runner.run(asyncio.sleep(0))
+    runner.stop()
+    cleanup = asyncio.sleep(0)
+    runner._submit(cleanup)
+    assert inspect.getcoroutinestate(cleanup) == inspect.CORO_CLOSED
+    assert runner._loop is None
+
+
 def test_join_waits_for_a_close_registered_but_not_yet_started(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
