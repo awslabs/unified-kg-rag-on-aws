@@ -267,6 +267,65 @@ def test_a_failed_alias_swap_keeps_the_old_tree(
     assert _index_count(harness) == 1
 
 
+class _Killed(BaseException):
+    """A crash nothing catches (the process was killed)."""
+
+
+def _alias_indices(harness: StoreHarness, prefix: str, suffix: str | None) -> set[str]:
+    indexer = harness.vector_indexer
+    alias = indexer._get_name(prefix, suffix)
+    # The alias's own indices (``<alias>-*`` matches those of a namespace
+    # named "<suffix>-2" too).
+    return {
+        name
+        for name in indexer.opensearch_client.get_aliases_by_index(f"{alias}-*")
+        if indexer._index_timestamp(alias, name)
+    }
+
+
+@pytest.mark.parametrize("harness", backends(INDEX_ADMIN), indirect=True)
+def test_an_index_a_killed_swap_left_goes_before_the_next_writes(
+    harness: StoreHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # r13e2e-2: a run killed between the summary tree's alias swap and the
+    # cleanup left the previous tree's index; the resumed run found the tree
+    # current and wrote none, so the index stayed until the tree was written
+    # again. The check every incremental run makes before its writes
+    # deletes it, and only the namespace's own (another one's, and the
+    # namespace "<suffix>-2" that shares its alias as a prefix, keep theirs).
+    indexer = harness.vector_indexer
+    prefix = indexer.opensearch_config.summary_nodes_index_prefix
+    suffixes = [harness.suffix("tree"), harness.suffix("tree") + "-2"]
+    reap = type(indexer)._reap_stale_indices
+
+    def killed(*_: Any, **__: Any) -> None:
+        raise _Killed("killed before the cleanup")
+
+    for suffix in suffixes:
+        indexer.index_text_units(_units(4, suffix))
+        _tree(harness, [_node("n1", 1, ["u000"], ["u000"])], suffix)
+        monkeypatch.setattr(type(indexer), "_reap_stale_indices", killed)
+        with pytest.raises(_Killed):
+            _tree(harness, [_node("n2", 1, ["u001"], ["u001"])], suffix)
+        monkeypatch.setattr(type(indexer), "_reap_stale_indices", reap)
+        # The new tree serves; the old index is left.
+        assert [n["id"] for n in indexer.read_summary_nodes(suffix, fields=[])] == [
+            "n2"
+        ]
+        assert len(_alias_indices(harness, prefix, suffix)) == 2
+
+    tree, sibling = suffixes
+    live = indexer.opensearch_client.get_index_name_by_alias(
+        indexer._get_name(prefix, tree)
+    )
+    indexer.check_index_settings(tree)
+    assert _alias_indices(harness, prefix, tree) == {live}
+    assert [n["id"] for n in indexer.read_summary_nodes(tree, fields=[])] == ["n2"]
+    assert len(_alias_indices(harness, prefix, sibling)) == 2
+    indexer.check_index_settings(sibling)
+    assert len(_alias_indices(harness, prefix, sibling)) == 1
+
+
 def _citing(indexer: Any) -> Any:
     return indexer.delete_summary_nodes_citing(["u000"], "default")
 
