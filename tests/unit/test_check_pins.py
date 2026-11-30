@@ -64,7 +64,7 @@ def test_the_pins_are_read_from_the_files_that_hold_them() -> None:
     assert [f"{name}={version}" for name, version in pins.apt_pins] == re.findall(
         r"[a-z0-9][a-z0-9.+-]*=\S+", install
     )
-    assert {name for name, _ in pins.apt_pins} >= {"libgomp1", "zlib1g"}
+    assert {name for name, _ in pins.apt_pins} >= {"libgomp1", "libzstd1"}
 
 
 def test_differing_trivy_pins_are_refused(tmp_path: Path) -> None:
@@ -172,8 +172,8 @@ def test_current_pins_report_nothing() -> None:
         ({"trivy": "v9.0.0"}, "Trivy 9.0.0 is released"),
         ({"trivy_digest": "sha256:" + "5" * 64}, "the tag was re-pushed"),
         (
-            {"zlib1g_candidate": "9:9.9-9"},
-            "apt `zlib1g`: the base image's repositories now offer `9:9.9-9`",
+            {"libzstd1_candidate": "9.9.9-9"},
+            "apt `libzstd1`: the base image's repositories now offer `9.9.9-9`",
         ),
         (
             {"libgomp1_candidate": "99-1"},
@@ -191,9 +191,9 @@ def test_each_drift_is_reported(change: dict[str, str], expected: str) -> None:
 
 def test_a_base_image_that_ships_the_pinned_version_drops_the_pin() -> None:
     pins = check_pins.read_pins()
-    zlib = dict(pins.apt_pins)["zlib1g"]
-    (line,) = check_pins.check(pins, _lookups(pins, zlib1g_installed=zlib)).behind
-    assert "base image already ships the pinned" in line and "zlib1g" in line
+    zstd = dict(pins.apt_pins)["libzstd1"]
+    (line,) = check_pins.check(pins, _lookups(pins, libzstd1_installed=zstd)).behind
+    assert "base image already ships the pinned" in line and "libzstd1" in line
 
 
 def test_apt_cache_policy_output_is_read() -> None:

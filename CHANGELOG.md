@@ -1203,6 +1203,9 @@ Bugs present in 0.3.0.
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
   disclosure through uninitialized memory), which the `python:3.12-slim` base still carries; the pin goes once the
   base digest ships it.
+- The image's base moves to the current `python:3.12-slim` digest (Debian 13.8, still Python 3.12.16): glibc
+  `2.41-12+deb13u5` fixes 26 MEDIUM and 2 LOW findings the earlier digest carried, and OpenSSL moves to
+  `3.5.9-1~deb13u1`. The new base ships the fixed `zlib1g`, so that apt pin goes; `libzstd1`'s stays.
 - ragas 0.4.4 fixes the multi-modal SSRF (PYSEC-2026-3046 / GHSA-95ww-475f-pr4f), one of the two advisories 0.3.0
   accepted: the `eval` extra requires it (`ragas>=0.4.4`), and the pip-audit job no longer accepts the advisory
   (`.github/pip-audit-accepted.txt` lists only diskcache PYSEC-2026-2447).
