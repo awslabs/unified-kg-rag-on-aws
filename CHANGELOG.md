@@ -487,9 +487,11 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   them a code change rather than the operator's call.
 - `Ctrl-C` while `run-rag --interactive` answers stops that question and returns to the prompt; it ended the session
   with exit code 130. `Ctrl-C` at the prompt, or a second one while the question stops, ends the session as before.
-- Dependencies: pypdf 7.1.0, langchain-core 1.8.1, langchain-aws 1.9.3, langchain-openai 1.8.0, pydantic 2.14.3, fastapi
-  0.163.1, ragas 0.4.4, boto3 1.44 (also in the CDK lock), aws-cdk-lib 2.277, the `ollama/ollama` 0.40.16 image in
-  `docker/compose.local.yaml`. The `eval` extra requires ragas 0.4.4 (it allowed 0.4.3) and no longer caps
+- Dependencies: pypdf 7.1.1, langchain-core 1.8.4, langchain-aws 1.10.0, langchain-openai 1.8.5, pydantic 2.14.4,
+  fastapi 0.165.0, ragas 0.4.4, rich 15, boto3 1.44 (also in the CDK lock), aws-cdk-lib 2.278, the `ollama/ollama`
+  0.40.17 image in `docker/compose.local.yaml`. The package admits rich 15 (`rich>=14.3.3,<16`; it capped it below 15
+  for Instructor, which the `eval` extra pulls in through ragas and whose 1.18 admits rich 15): 15.0 drops Python 3.8
+  and changes nothing the CLIs print. The `eval` extra requires ragas 0.4.4 (it allowed 0.4.3) and no longer caps
   langchain-community below 0.4 (locked at 0.4.2, dropping dataclasses-json, marshmallow and typing-inspect): ragas
   0.4.4 imports its Vertex AI chat model only when installed; 0.4.3 imported it from a module community 0.4 removed.
   With botocore 1.44, whose default retry mode is `standard`, the clients the package leaves at botocore's defaults
@@ -497,7 +499,7 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
   `aws.bedrock.assumed_role_arn` and credential refresh) make 3 attempts, not 5. Every client in standard or adaptive
   mode now also retries an unmodeled HTTP 429 as throttling. The Bedrock runtime, guardrail, DynamoDB and S3 clients set
   their own attempts (S3: 5 requests, see below). The IaC's Nori package handlers run on Python 3.15, the newest Python
-  Lambda runtime aws-cdk-lib 2.277 knows (cdk-nag AwsSolutions-L1). aws-cdk-lib 2.277 adds nodejs26.x but keeps the
+  Lambda runtime aws-cdk-lib 2.278 knows (cdk-nag AwsSolutions-L1). aws-cdk-lib 2.277 adds nodejs26.x but keeps the
   functions it creates itself (the AwsCustomResource singleton, a custom-resource provider's `framework-*` functions) on
   nodejs24.x, and the stack leaves their runtime to aws-cdk-lib (the one override, the experimental
   `CustomResourceConfig`, reaches the singleton only and would move a deployed runtime untested), so L1 failed the
