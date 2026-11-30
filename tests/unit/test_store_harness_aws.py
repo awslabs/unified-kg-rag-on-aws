@@ -8,6 +8,8 @@ only."""
 
 from __future__ import annotations
 
+import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 
@@ -253,8 +255,10 @@ def _aws_harness(
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
     clock = _Clock()
-    monkeypatch.setattr(store_backends.time, "monotonic", clock)
-    monkeypatch.setattr(store_backends.time, "sleep", clock.sleep)
+    # The harness's own clock, not the process-wide time functions: another
+    # thread's time.sleep must not move (or be recorded by) this clock.
+    monkeypatch.setattr(store_backends.SnapshotWait, "default_clock", clock)
+    monkeypatch.setattr(store_backends.SnapshotWait, "default_sleep", clock.sleep)
     return clock
 
 
@@ -284,3 +288,16 @@ def test_the_aws_teardown_waits_once_for_every_harness(clock: _Clock) -> None:
     assert sum(clock.sleeps) == SNAPSHOT_WAIT_SECONDS
     assert len(derived_client.delete_indices.calls) == 1
     assert root.vector_indexer.closed and derived.vector_indexer.closed
+
+
+def test_another_threads_sleep_does_not_move_the_teardown_clock(clock: _Clock) -> None:
+    # A thread sleeping through the process-wide time.sleep (a library's
+    # worker, an event loop) neither records a wait nor spends the deadline.
+    sleeper = threading.Thread(target=time.sleep, args=(0.01,))
+    sleeper.start()
+    sleeper.join()
+    time.sleep(0)
+    assert clock.sleeps == [] and clock.now == 0.0
+    harness, _ = _aws_harness(refusals=2)
+    harness.teardown()
+    assert clock.sleeps == list(SNAPSHOT_RETRY_DELAYS_SECONDS[:2])
