@@ -94,6 +94,17 @@ jobs:
       - name: Check the distribution metadata
         run: uvx --exclude-newer 2026-11-01T00:00:00Z twine@7.0.0 check --strict dist/*
 
+      - name: Check the package description resolves on PyPI
+        # PyPI resolves no relative URL. The build writes README.md with its
+        # links and images made absolute (pyproject.toml,
+        # [tool.hatch.metadata.hooks.fancy-pypi-readme]); this renders the
+        # description as twine and PyPI do and fails on a relative target or
+        # one naming no tracked file, before anything is published.
+        run: >-
+          uv run --no-project --exclude-newer 2026-11-01T00:00:00Z
+          --with 'readme-renderer[md]==46.0'
+          python scripts/check_long_description.py dist/*.tar.gz dist/*.whl
+
       - name: Check the artifacts' version and contents
         # One sdist and one wheel of the package version; both carry LICENSE
         # and NOTICE (Apache-2.0 section 4), and the wheel holds only the

@@ -435,9 +435,10 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 
    The tag push runs [.github/workflows/release.yml](./.github/workflows/release.yml). It fails unless the tagged commit
    is on `main`, the tag is `v` plus `__version__` and the changelog has a non-empty section for that version; it builds
-   the sdist and wheel, runs `twine check --strict`, checks both carry LICENSE and NOTICE, installs the wheel in a clean
-   environment, writes a CycloneDX SBOM of the locked dependencies with each package's licence (read from an environment
-   synced with every extra, `.github/scripts/sbom_licenses.py`), attests the build provenance of the distributions and
+   the sdist and wheel, runs `twine check --strict`, checks the package description (below) and that both carry
+   LICENSE and NOTICE, installs the wheel in a clean environment, writes a CycloneDX SBOM of the locked dependencies
+   with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
+   attests the build provenance of the distributions and
    the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
    section's notes (`scripts/changelog_section.py`): the section's introduction, *Highlights*, *Breaking changes*,
    *Upgrading*, *Deprecated* and *Security*, then a link to the version's heading in the tagged `CHANGELOG.md` for
@@ -458,6 +459,16 @@ environment with `permissions: id-token: write` only, downloads the build job's 
 and uploads the sdist and wheel with the SHA-pinned `pypa/gh-action-pypi-publish` action through PyPI trusted
 publishing (OpenID Connect), so no API token is stored in the repository. A PyPI upload cannot be replaced or
 re-used under the same version, so a failed upload is fixed by releasing a new version.
+
+The package description, the text of the PyPI project page, is `README.md` with its relative links and images made
+absolute at build time (the `hatch-fancy-pypi-readme` build hook in `pyproject.toml`): links point at
+`https://github.com/awslabs/unified-kg-rag-on-aws/blob/main/` and images at
+`https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/main/`, because PyPI resolves no relative URL.
+`README.md` keeps its relative links for GitHub. The build job renders the built description as PyPI does
+(`scripts/check_long_description.py`) and fails on a relative target or one that names no tracked file, and
+`tests/unit/test_long_description.py` checks `README.md` the same way on every pull request; a new kind of link in
+`README.md` (a title, an `<a href>`) needs a substitution there. The project page's links follow `main`, so a
+moved or renamed file still breaks them on a published version.
 
 To turn it on, a maintainer does the following once:
 
