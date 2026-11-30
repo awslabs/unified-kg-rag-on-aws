@@ -1181,9 +1181,10 @@ Bugs present in 0.3.0.
   map (`per strategy (drift, global off, else on)`).
 - The package description, the PyPI project page, was `README.md` as written, whose 62 repository-relative links and
   3 images resolve on GitHub only. The build now makes them absolute (links to the file on GitHub, images to the raw
-  file) while `README.md` keeps its relative ones, and the release workflow fails when the built description holds a
-  relative link or names a file the repository lacks. The package metadata also links the documentation, the
-  changelog and the issue tracker.
+  file), in the tree of the release's tag (`blob/v<version>/`), since an uploaded description cannot be edited, while
+  `README.md` keeps its relative ones, and the release workflow fails when the built description holds a relative
+  link, one into another tree of the repository (`blob/main/`) or one naming a file the repository lacks. The package
+  metadata also links the documentation, the changelog and the issue tracker.
 - `run-console` started from an installed wheel, which carries no web client, told the reader to build the client
   inside `site-packages` (`cd console/web && npm ci && npm run build` next to a path that has no sources) and did not
   name `UKR_CONSOLE_WEB_DIRECTORY`. It now says, as the page it serves in its place does, to build the client in a

@@ -97,9 +97,10 @@ jobs:
       - name: Check the package description resolves on PyPI
         # PyPI resolves no relative URL. The build writes README.md with its
         # links and images made absolute (pyproject.toml,
-        # [tool.hatch.metadata.hooks.fancy-pypi-readme]); this renders the
-        # description as twine and PyPI do and fails on a relative target or
-        # one naming no tracked file, before anything is published.
+        # [tool.hatch.metadata.hooks.fancy-pypi-readme]), in the tree of the
+        # release tag; this renders the description as twine and PyPI do and
+        # fails on a relative target, one outside the tag's tree or one
+        # naming no file this checkout tracks, before anything is published.
         run: >-
           uv run --no-project --exclude-newer 2026-11-01T00:00:00Z
           --with 'readme-renderer[md]==46.0'

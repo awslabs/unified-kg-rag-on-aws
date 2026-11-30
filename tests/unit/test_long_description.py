@@ -28,6 +28,7 @@ import pytest
 import yaml
 
 from tests.fixtures.docs_check import check_docs, git_tree
+from unified_kg_rag import __version__
 
 pytestmark = pytest.mark.unit
 
@@ -53,8 +54,10 @@ def _pyproject() -> dict:
     return tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
-def built_description() -> str:
-    """README.md as the build hook writes it into the package metadata."""
+def built_description(version: str = __version__) -> str:
+    """README.md as the build hook writes it into the package metadata of
+    ``version``: the substitutions, then ``$HFPR_VERSION`` replaced
+    (hatch-fancy-pypi-readme's ``build_text``)."""
     hook = _pyproject()["tool"]["hatch"]["metadata"]["hooks"]["fancy-pypi-readme"]
     text = "".join(
         (REPO_ROOT / fragment["path"]).read_text(encoding="utf-8")
@@ -63,7 +66,7 @@ def built_description() -> str:
     for sub in hook["substitutions"]:
         flags = re.IGNORECASE if sub.get("ignore-case") else 0
         text = re.compile(sub["pattern"], flags).sub(sub["replacement"], text)
-    return text
+    return text.replace("$HFPR_VERSION", version)
 
 
 def test_the_description_is_built_by_the_pinned_readme_hook() -> None:
@@ -80,11 +83,19 @@ def test_the_description_is_built_by_the_pinned_readme_hook() -> None:
     assert "README.md" in only
 
 
-def test_every_link_and_image_of_the_description_is_absolute_and_exists() -> None:
+@pytest.mark.parametrize("version", [__version__, "0.4.0"])
+def test_every_link_and_image_of_the_description_is_absolute_and_exists(
+    version: str,
+) -> None:
+    # r13e2e-5: the links followed main, so a file moved or changed later
+    # broke or changed a published (immutable) page. They name the release
+    # tag's tree; a development version's tag does not exist yet, and its
+    # targets are checked against the tracked files all the same.
     module = checker()
-    text = built_description()
+    tag = module.release_tag(version)
+    text = built_description(version)
     targets = [(t, image) for _, t, image in check_docs().links(text)]
-    assert module.problems(targets, ids=set()) == []
+    assert module.problems(targets, ids=set(), tree=tag) == []
     # The scan saw the README's links and its three pictures (logo, console
     # recording, architecture diagram), all on the raw host.
     assert len(targets) > 50
@@ -94,7 +105,17 @@ def test_every_link_and_image_of_the_description_is_absolute_and_exists() -> Non
         "console-demo.gif",
         "architecture-overview.drawio.png",
     ):
-        assert f"{module.RAW_URL}assets/{picture}" in images
+        assert f"{module.raw_url(tag)}assets/{picture}" in images
+    repository = [
+        t for t, _ in targets if t.startswith((module.BLOB_ROOT, module.RAW_ROOT))
+    ]
+    assert len(repository) > 50
+    assert all(
+        t.startswith((module.blob_url(tag), module.raw_url(tag))) for t in repository
+    )
+    assert "/main/" not in text and "$HFPR_VERSION" not in text
+    # Checked for another tag, every one of them is out of its tree.
+    assert len(module.problems(targets, ids=set(), tree="main")) == len(repository)
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     # README.md itself stays relative: GitHub resolves its links.
     assert "](./docs/" in readme and "](./docs/" not in text
@@ -110,15 +131,20 @@ def test_the_project_urls_point_at_the_repository() -> None:
         "Repository",
     }
     module = checker()
-    assert module.problems([(u, False) for u in urls.values()], ids=set()) == []
-    assert urls["Documentation"] == module.BLOB_URL + "docs/index.md"
-    assert urls["Changelog"] == module.BLOB_URL + "CHANGELOG.md"
+    # Static metadata (no version substitution): the documentation and the
+    # changelog as main holds them.
+    found = module.problems([(u, False) for u in urls.values()], ids=set(), tree="main")
+    assert found == []
+    assert urls["Documentation"] == module.blob_url("main") + "docs/index.md"
+    assert urls["Changelog"] == module.blob_url("main") + "CHANGELOG.md"
 
 
 def test_problems_name_each_target_pypi_cannot_resolve(tmp_path: Path) -> None:
     module = checker()
     root = git_tree(tmp_path, {"guide/a.md": "# Title\n", "assets/x.png": "png"})
-    blob, raw = module.BLOB_URL, module.RAW_URL
+    blob, raw = module.blob_url("v1.0"), module.raw_url("v1.0")
+    main, raw_main = module.blob_url("main"), module.raw_url("main")
+    later = module.blob_url("v1.0.1")
     targets = [
         ("./guide/a.md", False),
         ("assets/x.png", True),
@@ -127,13 +153,17 @@ def test_problems_name_each_target_pypi_cannot_resolve(tmp_path: Path) -> None:
         (f"{blob}guide/a.md#nope", False),
         ("#user-content-title", False),
         ("#elsewhere", False),
+        (f"{main}guide/a.md", False),
+        (f"{raw_main}assets/x.png", True),
+        (f"{later}guide/a.md", False),
         # These resolve.
         (f"{blob}guide/a.md#title", False),
         (f"{raw}assets/x.png", True),
         ("https://example.com/x", False),
+        ("https://github.com/awslabs/unified-kg-rag-on-aws/issues", False),
         ("mailto:someone@example.com", False),
     ]
-    found = module.problems(targets, ids={"user-content-title"}, root=root)
+    found = module.problems(targets, ids={"user-content-title"}, tree="v1.0", root=root)
     assert found == [
         "relative link: ./guide/a.md",
         "relative image: assets/x.png",
@@ -141,6 +171,9 @@ def test_problems_name_each_target_pypi_cannot_resolve(tmp_path: Path) -> None:
         f"{raw}assets/gone.png: missing target: assets/gone.png",
         f"{blob}guide/a.md#nope: missing fragment #nope in guide/a.md",
         "in-page fragment without its id: #elsewhere",
+        f"not in the tree of v1.0: {main}guide/a.md",
+        f"not in the tree of v1.0: {raw_main}assets/x.png",
+        f"not in the tree of v1.0: {later}guide/a.md",
     ]
 
 
@@ -183,6 +216,7 @@ def test_description_reads_the_wheel_metadata_and_the_sdist_pkg_info(
     module = checker()
     assert module.description(wheel) == ("text/markdown", "# Wheel\n")
     assert module.description(sdist) == ("text/markdown", "# Sdist\n")
+    assert module.version(wheel) == module.version(sdist) == "1.0"
     with pytest.raises(ValueError, match="not a wheel or sdist"):
         module.description(tmp_path / "notes.md")
 

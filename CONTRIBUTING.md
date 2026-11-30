@@ -463,14 +463,18 @@ publishing (OpenID Connect), so no API token is stored in the repository. A PyPI
 re-used under the same version, so a failed upload is fixed by releasing a new version.
 
 The package description, the text of the PyPI project page, is `README.md` with its relative links and images made
-absolute at build time (the `hatch-fancy-pypi-readme` build hook in `pyproject.toml`): links point at
-`https://github.com/awslabs/unified-kg-rag-on-aws/blob/main/` and images at
-`https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/main/`, because PyPI resolves no relative URL.
-`README.md` keeps its relative links for GitHub. The build job renders the built description as PyPI does
-(`scripts/check_long_description.py`) and fails on a relative target or one that names no tracked file, and
-`tests/unit/test_long_description.py` checks `README.md` the same way on every pull request; a new kind of link in
-`README.md` (a title, an `<a href>`) needs a substitution there. The project page's links follow `main`, so a
-moved or renamed file still breaks them on a published version.
+absolute at build time (the `hatch-fancy-pypi-readme` build hook in `pyproject.toml`), because PyPI resolves no
+relative URL: links point at `https://github.com/awslabs/unified-kg-rag-on-aws/blob/v<version>/` and images at
+`https://raw.githubusercontent.com/awslabs/unified-kg-rag-on-aws/v<version>/`, the tree of the release tag (the
+hook's `$HFPR_VERSION` is the package version). A published description cannot be edited, so it names the files as
+released: a file moved or changed on `main` later leaves the page of an earlier version as it was. `README.md` keeps
+its relative links for GitHub. The build job renders the built description as PyPI does
+(`scripts/check_long_description.py`) and fails on a relative target, one outside the tag's tree (`blob/main/`) or
+one that names no tracked file, and `tests/unit/test_long_description.py` checks `README.md` the same way on every
+pull request; a new kind of link in `README.md` (a title, an `<a href>`) needs a substitution there. The check reads
+the tag's tree as the tracked files of the commit it builds, and makes no request: a development version
+(`0.4.0.dev0`, a dry run) links a tag that does not exist yet. The `project.urls` (Documentation, Changelog) are
+static and follow `main`.
 
 The one-time setup, kept for a re-setup (a new owner account, a renamed workflow or environment):
 
