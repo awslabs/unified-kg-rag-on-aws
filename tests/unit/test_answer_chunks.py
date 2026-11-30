@@ -894,3 +894,55 @@ def test_an_interrupt_while_a_sync_stream_waits_cancels_the_query(
     finally:
         signal.signal(signal.SIGINT, previous)
         chain.close()
+
+
+@pytest.mark.parametrize("api", ["stream", "query_events"])
+def test_an_interrupt_before_the_loop_takes_the_step_cancels_the_query(
+    config: Config, api: str
+) -> None:
+    # Ctrl-C while the sync iterator waits for a step the busy loop has not
+    # started yet: since Python 3.13 asyncio cancels that step before it
+    # runs, so it never reaches the stream, and the query is cancelled by
+    # closing the stream on the loop instead (not left running there).
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("signals reach the main thread only")
+    config.search.model_timeout_seconds = 10 * _BACKSTOP
+    chain, _, memory = _make_chain(config, factory=_HeldFactory())
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    busy = threading.Event()
+    try:
+        rag_input = _input(use_memory=True, conversation_id="c-13")
+        stream: Iterator[Any] = getattr(chain, api)(rag_input)
+        while not isinstance(first := next(stream), AnswerChunk | str):
+            pass
+        assert first
+        # The loop is busy until the interrupt has been raised: the step
+        # for the next chunk is cancelled before the loop picks it up.
+        loop = chain._loop_runner._loop
+        assert loop is not None
+        loop.call_soon_threadsafe(busy.wait, _BACKSTOP)
+        interrupt = threading.Thread(target=_interrupt_once_waiting)
+        interrupt.start()
+        # Kept, as an interactive session keeps its last traceback: its
+        # frames hold the stream, so its garbage collection cannot close it.
+        with pytest.raises(KeyboardInterrupt) as interrupted:
+            next(stream)
+        interrupt.join()
+        busy.set()
+
+        async def queries() -> list[asyncio.Task[Any]]:
+            return [
+                t for t in asyncio.all_tasks() if t.get_name() == "kg-rag-query-events"
+            ]
+
+        # The query ends (cancelled): a backstop, not a measure.
+        deadline = time.monotonic() + _BACKSTOP
+        while chain._loop_runner.run(queries()) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert chain._loop_runner.run(queries()) == []
+        assert memory.messages == []
+        assert interrupted.traceback
+    finally:
+        busy.set()
+        signal.signal(signal.SIGINT, previous)
+        chain.close()
