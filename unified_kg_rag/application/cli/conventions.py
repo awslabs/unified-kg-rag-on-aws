@@ -535,18 +535,26 @@ def exits_on_sigterm(main: Callable[_P, _R]) -> Callable[_P, _R]:
 
 def listening_socket(host: str, port: int) -> socket.socket:
     """A socket bound to ``host:port`` (an IPv6 address bracketed or not)
-    for a served CLI's uvicorn server (``server.run(sockets=[...])``).
+    and listening, for a served CLI's uvicorn server
+    (``server.run(sockets=[...])``, which listens on it again with its own
+    backlog).
 
-    The CLI binds it before it serves, so an address it cannot take (a port
+    The CLI takes it before it serves, so an address it cannot take (a port
     in use) is this ``OSError``, which ``run-console`` and ``run-mcp-server``
     report as ``Cannot listen on host:port`` and exit 1 (``EXIT_FAILURE``);
     uvicorn binding it itself would ``sys.exit(3)``, a code no CLI
-    documents. Not inherited by child processes (the console's jobs)."""
+    documents. It listens at once, not only once it serves: with
+    ``SO_REUSEADDR``, Linux lets two sockets that are bound but not
+    listening share a port, so a second server started meanwhile would
+    pass this check and fail later, at uvicorn's listen. A client that
+    connects before the server serves waits in the backlog. Not inherited
+    by child processes (the console's jobs)."""
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     sock = socket.socket(family, socket.SOCK_STREAM)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((host.strip("[]"), port))
+        sock.listen()
     except OSError:
         sock.close()
         raise
@@ -556,11 +564,24 @@ def listening_socket(host: str, port: int) -> socket.socket:
 
 def cannot_listen(host: str, port: int, error: OSError) -> int:
     """Report that a served CLI cannot listen on ``host:port`` (``error``,
-    from :func:`listening_socket`); its exit code, ``EXIT_FAILURE``."""
-    console.print(
-        f"[red]Cannot listen on {markup_safe(host)}:{port}: {markup_safe(error)}[/red]"
+    from :func:`listening_socket`); its exit code, ``EXIT_FAILURE``.
+
+    The line goes to stderr in every output mode (a text-mode ``run-console``
+    prints its other lines on stdout), and the JSON status's ``error`` names
+    the address and the reason, not a masked store or model failure."""
+    message = f"Cannot listen on {host}:{port}: {error}"
+    previous, console.stderr = console.stderr, True
+    try:
+        console.print(f"[red]{markup_safe(message)}[/red]")
+    finally:
+        console.stderr = previous
+    print_status(
+        EXIT_FAILURE,
+        message,
+        error_type=error_type_of(EXIT_FAILURE, error),
+        error_class=error_class_for(EXIT_FAILURE, error),
     )
-    return failed(EXIT_FAILURE, error)
+    return EXIT_FAILURE
 
 
 def signal_stopped_server(config: Any) -> Any:

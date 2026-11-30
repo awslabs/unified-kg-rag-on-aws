@@ -280,7 +280,10 @@ def test_a_port_in_use_fails(
     finally:
         busy.close()
     assert code == 1
-    assert "Cannot listen" in capsys.readouterr().out
+    # On stderr, as run-mcp-server prints it and the exit-code reference
+    # says (r13base-2: text mode printed it on stdout).
+    out, err = capsys.readouterr()
+    assert "Cannot listen" in err and "Cannot listen" not in out
 
 
 @requires_console
@@ -290,6 +293,7 @@ def test_a_port_in_use_fails_with_the_json_failure_schema(
     busy = socket.socket()
     busy.bind(("127.0.0.1", 0))
     busy.listen()
+    port = busy.getsockname()[1]
     try:
         code = run_console.main(
             [
@@ -298,7 +302,7 @@ def test_a_port_in_use_fails_with_the_json_failure_schema(
                 "--cache-directory",
                 str(tmp_path / "c"),
                 "--port",
-                str(busy.getsockname()[1]),
+                str(port),
                 "--output-format",
                 "json",
             ]
@@ -310,6 +314,10 @@ def test_a_port_in_use_fails_with_the_json_failure_schema(
     status = json.loads(out)
     assert status["status"] == "failed" and status["exit_code"] == 1
     assert status["error_type"] == "OSError"
+    # The status names the address and the reason, not "a store or model
+    # error" (r13base-2).
+    assert status["error"].startswith(f"Cannot listen on 127.0.0.1:{port}: ")
+    assert "store or model" not in status["error"]
     assert "Cannot listen" in err
 
 
