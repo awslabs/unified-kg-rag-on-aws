@@ -31,7 +31,7 @@ and `uv run` install without it. `uv sync` is exact: a later one removes the
 extras it is not given, so add an extra to this command, or pass `--inexact`
 ([Install](./aws.md#install)). Without a clone, `pip install
 'unified-kg-rag-on-aws[local]'` installs the package from PyPI into Python
-3.11.5–3.12 (in a uv project, run `uv python pin 3.12` before `uv add`, which
+3.11.5–3.12 (a uv project created with `uv init --python 3.12`, as `uv add`
 does not check a package's upper Python bound); then run the commands on this
 page without `uv run --no-dev`, except [Open the console](#open-the-console),
 whose web-client build needs a clone.

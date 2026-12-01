@@ -96,8 +96,8 @@ command above would uninstall `eval` and `viz`. Add an extra to the command
 you ran, or pass `--inexact` to keep what is installed (`uv sync --inexact
 --extra docx`, the form the pages and error messages give). Without a
 clone, install the package from PyPI into Python 3.11.5–3.12: `pip install
-'unified-kg-rag-on-aws[eval,viz]'` (in a uv project, `uv python pin 3.12`
-then `uv add 'unified-kg-rag-on-aws[eval,viz]'`: `uv add` does not check a
+'unified-kg-rag-on-aws[eval,viz]'` (in a uv project created with `uv init --python 3.12`,
+`uv add 'unified-kg-rag-on-aws[eval,viz]'`: `uv add` does not check a
 package's upper Python bound, so a project that allows a newer Python
 installs it there, untested). Each GitHub release also attaches the
 wheel and sdist, with their SHA-256 checksums and a build provenance

@@ -15,6 +15,8 @@ import pytest
 from packaging.version import Version
 
 import unified_kg_rag
+from tests.fixtures.changelog import released_name
+from tests.fixtures.changelog import section as changelog_section
 from unified_kg_rag import __version__
 from unified_kg_rag.application.retrieval.rag_chain import RAGInput
 from unified_kg_rag.domain.models.config._migration import (
@@ -55,7 +57,7 @@ def _section(text: str, heading: str, level: str) -> str:
 
 def test_the_docs_name_the_release() -> None:
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = _section(changelog, "## [Unreleased]", "## ")
+    unreleased = changelog_section(changelog, released_name(changelog))
     if "### Deprecated" in unreleased:
         deprecated = _section(unreleased, "### Deprecated", "### ")
         assert f"removed in {REMOVED_IN}" in deprecated
@@ -75,7 +77,7 @@ def test_the_deprecated_section_lists_every_deprecated_key_and_name() -> None:
     # The release that removes the names works from this list.
     changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     deprecated = _section(
-        _section(changelog, "## [Unreleased]", "## "), "### Deprecated", "### "
+        changelog_section(changelog, released_name(changelog)), "### Deprecated", "### "
     )
     # The names in its code spans; ``RAGInput.suffix`` lists ``suffix``.
     named = {
