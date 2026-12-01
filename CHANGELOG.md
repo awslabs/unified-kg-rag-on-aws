@@ -1216,6 +1216,8 @@ Bugs present in 0.3.0.
   alias's own, by their exact names), an extraction-records index a killed cleanup left included.
 
 ### Security
+- The console web client's lock moves `cross-spawn` (a dependency of the eslint dev tool) from 7.0.6 to 7.1.2,
+  which fixes GHSA-ghv9-86vm-4v8m (critical); the built client does not include it.
 - The image upgrades `libzstd1` to the Debian security release fixing CVE-2026-124851 (HIGH, an information
   disclosure through uninitialized memory), which the `python:3.12-slim` base still carries; the pin goes once the
   base digest ships it.
