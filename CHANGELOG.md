@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
 ### Highlights
 - Query limits beside the deadline: a query's model calls and input tokens can be bounded, for every query or one
   (`search.query_max_model_calls`, `search.query_max_input_tokens`, `RAGInput.limits`); a fan-out keeps to what fits
@@ -3717,5 +3719,6 @@ Deployment (CDK).
   stream, conversation memory) or claim extraction step logs its error as its type and a digest, its text at DEBUG,
   as the evaluators do (#617).
 
-[Unreleased]: https://github.com/awslabs/unified-kg-rag-on-aws/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/awslabs/unified-kg-rag-on-aws/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/awslabs/unified-kg-rag-on-aws/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/awslabs/unified-kg-rag-on-aws/releases/tag/v0.3.0
