@@ -306,7 +306,7 @@ class ConsoleState:
         self, options: ConsoleOptions, *, chain_factory: ChainFactory | None = None
     ) -> None:
         self.options = options
-        self.settings_file = SettingsFile(options.config_path)
+        self.settings_file = SettingsFile(options.config_path, self._overridden)
         self._config: Config | None = None
         self.config_error: str | None = None
         options.console_directory.mkdir(parents=True, exist_ok=True)

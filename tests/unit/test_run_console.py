@@ -405,6 +405,84 @@ def test_a_base_url_the_flags_select_is_not_called_ignored(
     assert warned == (expected if ignored else set())
 
 
+@requires_console
+@pytest.mark.parametrize(
+    ("flags", "ignored"), [(("--backend", "local"), False), ((), True)]
+)
+def test_the_settings_page_judges_a_base_url_with_the_flags_applied(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    flags: tuple[str, ...],
+    ignored: bool,
+) -> None:
+    # r14e2e-2: the Settings page's view, preview and save loaded the file
+    # without the console's provider flags (under the default aws backend)
+    # and logged, on each, that the providers.*.base_url the console
+    # answers through under --backend local "is ignored". Its validation
+    # judges the settings nothing reads with the flags applied, and the
+    # page logs none of them: it lists its own warnings. The console logs
+    # those of the config it runs with when it loads it (at the start and
+    # once a save reloads it), with the flags applied.
+    from fastapi.testclient import TestClient
+
+    from unified_kg_rag.application.cli.console.server import (
+        ConsoleOptions,
+        create_app,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UKR__PROVIDERS__LLM__BASE_URL", "http://127.0.0.1:11533")
+    config = tmp_path / "config.yaml"
+    text = (
+        "logging:\n  log_to_file: false\n"
+        "providers:\n  embedding:\n    base_url: http://127.0.0.1:11533\n"
+    )
+    config.write_text(text, encoding="utf-8")
+    options = ConsoleOptions(
+        workspace=tmp_path,
+        cache_directory=tmp_path / "cache",
+        config_path=config,
+        web_directory=tmp_path / "dist",
+        provider_flags=flags,
+    )
+    keys = [f"providers.{p}.base_url" for p in ("llm", "embedding")]
+    page = {f"'{k}' is ignored: its provider is not the one selected" for k in keys}
+    logged = {
+        f"Config key '{k}' is ignored: its provider is not the one selected "
+        "(see providers.*.kind)"
+        for k in keys
+    }
+    headers = {"X-Console-Request": "1"}
+
+    def ignored_lines() -> list[str]:
+        lines = [r.getMessage() for r in caplog.records]
+        caplog.clear()
+        return [line for line in lines if "is ignored" in line]
+
+    with TestClient(create_app(options), base_url="http://127.0.0.1") as client:
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            view = client.get("/api/config").json()
+            preview = client.post(
+                "/api/config/preview", json={"text": text}, headers=headers
+            ).json()
+            assert ignored_lines() == []
+            saved = client.post(
+                "/api/config/save",
+                json={"text": text, "base_sha": view["sha"]},
+                headers=headers,
+            )
+            reloaded = ignored_lines()
+    assert view["load_error"] is None
+    assert saved.status_code == 200, saved.text
+    for result in (preview, saved.json()):
+        assert result["valid"]
+        assert page & set(result["warnings"]) == (page if ignored else set())
+    # The console's reload of its own config after the save, once.
+    assert sorted(reloaded) == (sorted(logged) if ignored else [])
+
+
 def test_the_console_server_loads_no_store_or_model_backend() -> None:
     """The server and its services import the application and evaluation
     layers and the public extension registries only: no vendor binding, no

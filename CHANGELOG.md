@@ -1217,7 +1217,9 @@ Bugs present in 0.3.0.
 - `run-console --backend local` warned that a `providers.llm.base_url` or `providers.embedding.base_url` the config
   file or a `UKR__` variable sets "is ignored: its provider is not the one selected", then answered through it: it
   judged the config before its provider flags, under the default `aws` backend. It now loads the config as the other
-  CLIs do and warns only of what stays unread once the flags apply; so do its pages.
+  CLIs do and warns only of what stays unread once the flags apply; so do its pages. The Settings page's validation
+  (shown on preview and save) judges the file with the flags applied too, and the page's own loads of it (on opening,
+  preview and save) log none of these warnings: the page lists them.
 - An incremental run killed between the summary tree's alias swap and the deletion of the previous tree's index left
   that index behind: its resume found the tree current and wrote none, so the index (its storage, and its shards on
   OpenSearch) stayed until a later run wrote the tree again. Every incremental run now deletes, before its first
