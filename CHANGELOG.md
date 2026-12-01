@@ -1200,6 +1200,15 @@ Bugs present in 0.3.0.
   the server serves waits for it. `run-console` printed that line on stdout in text mode; both now print it on
   stderr in every mode, and the JSON status's `error` is that line, where it read "The call failed with an
   unexpected error (a store or model error)".
+- An incremental run that removes documents could leave a kept text unit's `community_ids` naming a community
+  differently from what the unkilled run leaves, until `indexing.reset: true`, which global and local search read to
+  fetch a community's text units. A community whose graph vertex cited only removed text units was deleted and
+  removed from the text units naming it, even when its report still cited a kept one; the run then wrote the
+  community again under its id from its members, so a text unit its vertex cites no longer named it. A run killed
+  between the vertex's delete and that removal resumed with nothing leading to the community, so its text units
+  kept naming it, also when it was gone. Such a community is now kept on its text units and written again by the
+  refresh, the text units stop naming a deleted community before its vertex goes, and the refresh's delete of a
+  community with no member left removes it from its text units too (they named it for good).
 - An incremental run killed while it wrote again the community reports a removal left outdated could leave a
   community's graph vertex listing the removed members and text units for good, until `indexing.reset: true`: the
   run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the

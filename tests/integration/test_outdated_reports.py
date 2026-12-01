@@ -743,7 +743,11 @@ def _resume_a_run_killed_in_the_refresh(
 
     for name in ("upsert_communities", "delete_by_id"):
         counted(graph_store, name)
-    for name in ("delete_by_id", "upsert_community_reports"):
+    for name in (
+        "prune_text_unit_communities",
+        "delete_by_id",
+        "upsert_community_reports",
+    ):
         counted(vector_store, name)
     refresh = ReportRefresh._refresh
 
@@ -806,7 +810,7 @@ def test_a_run_killed_between_the_refresh_writes_converges(
 
 
 @pytest.mark.timeout(900)
-@pytest.mark.parametrize("killed_after", [None, 0, 1, 2])
+@pytest.mark.parametrize("killed_after", [None, 0, 1, 2, 3])
 def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     tmp_path: Path,
     store_harness: StoreHarness,
@@ -821,7 +825,10 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     # idempotent). Report first, a resume found the report gone, read it as
     # deleted, and the vertex stayed for good. No corpus here leaves such a
     # community: the members its seed units would keep are deleted from the
-    # graph store first, so deleting a.txt leaves it none.
+    # graph store first, so deleting a.txt leaves it none. r14e2e-1: the
+    # refresh removes it from the text units naming it (the seed's) first,
+    # as a removal does for the communities it deletes: they named it for
+    # good. Its three writes: those units, the vertex, the report.
     config, providers, source, community = _seed_tipped_forest(tmp_path, store_harness)
     units = _unit_ids(config, providers)
     graph = providers.build_graph_indexer()
@@ -829,6 +836,8 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
         (vertex,) = graph.read_communities([community], suffix="default") or []
         seeded = sorted(u for u in vertex.text_unit_ids or [] if u.startswith("sg-"))
         assert seeded
+        named = _unit_communities(providers)
+        assert all(community in named[u] for u in seeded)
         survivors = graph.find_ids_citing(seeded, suffix="default")
         assert survivors
         graph.delete_by_id(sorted(survivors), suffix="default")
@@ -845,3 +854,118 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     reports = _assert_current(config, providers, caplog, dead)
     assert community not in {r["community_id"] for r in reports.values()}
     assert not _community_vertices(providers, [community])
+    assert not [
+        u for u, named in _unit_communities(providers).items() if community in named
+    ]
+
+
+def _unit_communities(providers: Any) -> dict[str, set[str]]:
+    """Each stored text unit's ``community_ids``, by text unit id."""
+    return {
+        i: set(unit.get("community_ids") or [])
+        for i, unit in _scan(providers, "text_units").items()
+    }
+
+
+@pytest.mark.timeout(900)
+@pytest.mark.parametrize("report_cites_kept", [True, False])
+@pytest.mark.parametrize("killed", [None, "before", "after"])
+def test_a_run_killed_around_a_community_s_vertex_delete_converges(
+    tmp_path: Path,
+    store_harness: StoreHarness,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    report_cites_kept: bool,
+    killed: str | None,
+) -> None:
+    # r14e2e-1: community A's vertex cites a.txt's text unit only, while
+    # b.txt's unit names A too (A cites it in a full build; earlier
+    # incremental runs leave a vertex citing fewer units). Deleting a.txt,
+    # the removal deleted A's vertex, and only then removed A from the text
+    # units naming it. A run killed in between resumed with the vertex
+    # gone, nothing led it to A, and b.txt's unit kept naming A: unlike
+    # the unkilled run's, for good. And with A's report citing b.txt's unit
+    # too (``report_cites_kept``), the refresh writes A again from its
+    # members (Alder and Aspen, b.txt's): the unkilled run had removed it
+    # from b.txt's unit, which A's vertex cites again. Killed before and
+    # after the removal's graph delete, or not (``None``), the resumed run
+    # leaves what the unkilled one does, and b.txt's unit names A exactly
+    # when A's vertex cites it, as a full build's.
+    from unified_kg_rag.application.storage.removal import TextUnitRemoval
+
+    files = {
+        "a.txt": _triangle("A"),
+        "b.txt": "Alder works with Aspen. ",
+        "c.txt": _triangle("B"),
+    }
+    config, providers, source = _forest(tmp_path, store_harness, files)
+    reports = _reports(config, providers)
+    (report,) = [r for r in reports.values() if "Acacia" in r["summary"]]
+    community = report["community_id"]
+    units = _unit_ids(config, providers)
+    graph = providers.build_graph_indexer()
+    vectors = providers.build_vector_indexer()
+    try:
+        (vertex,) = graph.read_communities([community], suffix="default") or []
+        cited = set(vertex.text_unit_ids or [])
+        assert len(cited) == 2
+        naming = _unit_communities(providers)
+        assert all(community in naming[u] for u in cited)
+        texts = _scan(providers, "text_units")
+        (unit_a,) = [u for u in cited if "Acacia" in texts[u]["text"]]
+        (unit_b,) = cited - {unit_a}
+        # A's vertex cites a.txt's unit only; its report both, or a.txt's.
+        vertex.text_unit_ids = [unit_a]
+        assert graph.upsert_communities([vertex]).failed_items == 0
+        if not report_cites_kept:
+            (stored,) = vectors.read_community_reports([report["id"]], "default") or []
+            stored.text_unit_ids = [unit_a]
+            assert vectors.upsert_community_reports([stored]).failed_items == 0
+    finally:
+        graph.close()
+        vectors.close()
+    graph_store = type(providers.build_graph_indexer())
+    state = {"removing": False, "kill": killed}
+    delete = graph_store.delete_by_id
+
+    def deleting(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if state["removing"] and state["kill"] == "before":
+            raise _Killed("killed before the removal's graph delete")
+        out = delete(self, *args, **kwargs)
+        if state["removing"] and state["kill"] == "after":
+            raise _Killed("killed after the removal's graph delete")
+        return out
+
+    remove = TextUnitRemoval.remove_text_units
+
+    def removing(self: Any, *args: Any, **kwargs: Any) -> Any:
+        state["removing"] = True
+        try:
+            return remove(self, *args, **kwargs)
+        finally:
+            state["removing"] = False
+
+    monkeypatch.setattr(graph_store, "delete_by_id", deleting)
+    monkeypatch.setattr(TextUnitRemoval, "remove_text_units", removing)
+    (source / "a.txt").unlink()
+    if killed is not None:
+        with pytest.raises(_Killed):
+            e2e._ingest(config, providers, source, tmp_path / "run2")
+        state["kill"] = None  # the resume runs to its end
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        second = e2e._ingest(config, providers, source, tmp_path / "run2")
+    assert second.status is PipelineStageStatus.COMPLETED, e2e._errors(second)
+    dead = units - _unit_ids(config, providers)
+    assert dead == {unit_a}
+    _assert_current(config, providers, caplog, dead)
+    vertices = _community_vertices(providers, [community])
+    names_a = community in _unit_communities(providers)[unit_b]
+    if report_cites_kept:
+        # Written again from Alder and Aspen, whose unit is b.txt's.
+        assert set(vertices[community].text_unit_ids or []) == {unit_b}
+        assert names_a
+    else:
+        # Deleted with its every unit: no unit names it.
+        assert not vertices
+        assert not names_a

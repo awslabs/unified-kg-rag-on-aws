@@ -514,6 +514,37 @@ class ReportRefresh:
             self._with_attributes(communities, graph)
             self._write_vertices(suffix, communities, results)
         if empty:
+            # No text unit names them any more, as a removal prunes those of
+            # the communities it deletes (the report, deleted last, leads a
+            # run killed before it back here).
+            try:
+                pruned = self._manager.vector_indexer.prune_text_unit_communities(
+                    sorted(empty), suffix
+                )
+            except NamespaceLeaseError:
+                raise
+            except Exception as e:  # noqa: BLE001 - the vertices are kept
+                log_error(
+                    logger,
+                    logging.WARNING,
+                    "Removing %d communities of '%s' with no member left from "
+                    "their text units failed (%s): their vertices are kept",
+                    len(empty),
+                    suffix,
+                    error=e,
+                )
+                return
+            if pruned.total_items or pruned.failed_items:
+                results[f"vector_emptied_text_unit_communities_{suffix}"] = pruned
+            if pruned.failed_items:
+                logger.warning(
+                    "Removing %d communities of '%s' with no member left from "
+                    "%d text units failed: their vertices are kept",
+                    len(empty),
+                    suffix,
+                    pruned.failed_items,
+                )
+                return
             try:
                 stats = self._manager.graph_indexer.delete_by_id(
                     sorted(empty), suffix=suffix

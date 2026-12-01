@@ -228,7 +228,11 @@ unless noted.
    rather than extending it; the note is deleted once a commit's writes
    succeed, so a run that dies between its removal and its commit still
    converges with a full build.
-   A community or report goes once none of its text units is stored. A failed
+   A community or report goes once none of its text units is stored (a
+   community whose report still cites one is flagged with it and written
+   again by the refresh, its vertex too). A deleted community's id goes from
+   the kept text units naming it first (`prune_text_unit_communities`), before
+   its vertex: the vertex is what leads a resumed run to it. A failed
    removal keeps the deleted documents' records for a retry and fails the
    stage before the commit: committed, the delta would overwrite a changed
    document's lineage, and merge into the kept items the failed strip left
@@ -611,7 +615,8 @@ removal keeps citing a removed text unit with no outdated report (a
 seed-only one, whose seed shard changed, or one whose report failed or was
 emptied: listed in the `outdated-reports` note too, read through
 `GraphIndexer.read_communities`, kept as stored on a backend that leaves it
-at its default); one with no member left is deleted. The vertices are
+at its default); one with no member left is deleted, and its id goes from
+the text units naming it before its vertex does. The vertices are
 written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
 names reports, and one no longer stored reads as deleted). A report the run cannot write again (the model
