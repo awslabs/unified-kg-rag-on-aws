@@ -157,10 +157,38 @@ class TextUnitRemoval:
         # it finds none and deletes the summaries, which on_reset never
         # builds again).
         rewritten = self._rewritten_leaves(suffix, text_unit_ids)
-        results = m.delete_documents(
-            {suffix: [i for i in doomed if i not in rewritten]},
-            {suffix: vector_only},
+        # Deleted: a community whose vertex and report cite no text unit
+        # left. One whose vertex does not but whose report does (it cited
+        # fewer units) is flagged with the report and written again under
+        # its id by the refresh, from its members, so its text units keep
+        # naming it, as a full build's name each community citing them.
+        flagged = set(outdated)
+        deleted_communities = sorted(
+            i
+            for i, units in citing.communities.items()
+            if gone(units) and community_report_id(i) not in flagged
         )
+        pruned: dict[str, IndexingStats] = {}
+        if deleted_communities:
+            # A kept text unit may still name one: a later delta wrote the
+            # community anew under its id without that unit. Before the
+            # vertices go: a retry finds the communities through them, so a
+            # run killed after the deletes left their ids on these units for
+            # good. Rejected, nothing is deleted (the next run retries).
+            pruned[f"vector_text_unit_communities_{suffix}"] = (
+                m.vector_indexer.prune_text_unit_communities(
+                    deleted_communities, suffix
+                )
+            )
+            if _rejected(pruned):
+                return pruned
+        results = {
+            **pruned,
+            **m.delete_documents(
+                {suffix: [i for i in doomed if i not in rewritten]},
+                {suffix: vector_only},
+            ),
+        }
         # A summary of the tree paraphrases what it covers: one citing a
         # removed text unit goes, and every summary above it (fail-closed:
         # the next summary_tree build writes the tree again). Not for a unit
@@ -173,7 +201,6 @@ class TextUnitRemoval:
         # The communities kept with no outdated report (a seed-only one, one
         # whose report failed or was emptied): their graph vertices are
         # written again from their current members by the same refresh.
-        flagged = set(outdated)
         stale = sorted(
             i
             for i, units in citing.communities.items()
@@ -225,16 +252,7 @@ class TextUnitRemoval:
             # for a retry's unchanged units, which the commit rewrites and
             # this does not delete: the pending-strip note covers those).
             return results
-        deleted_communities = [i for i, u in citing.communities.items() if gone(u)]
         m.deleted_communities.setdefault(suffix, set()).update(deleted_communities)
-        if deleted_communities:
-            # A kept text unit may still name one: a later delta wrote the
-            # community anew under its id without that unit.
-            results[f"vector_text_unit_communities_{suffix}"] = (
-                m.vector_indexer.prune_text_unit_communities(
-                    deleted_communities, suffix
-                )
-            )
         if shared_entities or shared_relationships or shared_claims:
             results.update(
                 m.remove_text_units_from_shared(
