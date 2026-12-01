@@ -40,7 +40,7 @@ cd unified-kg-rag-on-aws
 uv sync --no-dev --extra local
 ```
 
-Or, without a clone, install the package from PyPI into Python 3.11.5–3.12: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, pin the interpreter first, `uv python pin 3.12`, then `uv add 'unified-kg-rag-on-aws[local]'`: `uv add` does not check a package's upper Python bound, so a project that allows a newer Python installs it there, untested), and drop `uv run --no-dev` from the commands below. The console demo and the web-client build further down need a clone.
+Or, without a clone, install the package from PyPI into Python 3.11.5–3.12: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, create it on Python 3.12, `uv init --python 3.12`, then `uv add 'unified-kg-rag-on-aws[local]'`: `uv add` does not check a package's upper Python bound, so a project that allows a newer Python installs it there, untested, and a project `uv init` created on a newer Python refuses `uv python pin 3.12`), and drop `uv run --no-dev` from the commands below. The console demo and the web-client build further down need a clone.
 
 **2. Pull the two default models** (about 6 GB):
 

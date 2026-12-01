@@ -29,7 +29,7 @@ ollama pull bge-m3
 설치합니다. `uv sync`는 지정하지 않은 extra를 지우므로, extra를 더할 때는 이 명령에 추가하거나
 `--inexact`를 붙이세요([설치](./aws.ko.md#설치)). 저장소를 받지 않으려면
 `pip install 'unified-kg-rag-on-aws[local]'`로 PyPI에서 Python 3.11.5–3.12 환경에 패키지를
-설치하고(uv 프로젝트에서는 `uv add` 전에 `uv python pin 3.12`를 실행하세요. `uv add`는 패키지의
+설치하고(uv 프로젝트는 `uv init --python 3.12`로 만드세요. `uv add`는 패키지의
 Python 상한을 확인하지 않습니다), 이 페이지의 명령을 `uv run --no-dev` 없이 실행하세요. 다만
 [콘솔 열기](#콘솔-열기)의 웹 클라이언트 빌드는 저장소가 있어야 합니다.
 

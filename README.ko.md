@@ -40,7 +40,7 @@ cd unified-kg-rag-on-aws
 uv sync --no-dev --extra local
 ```
 
-저장소를 받지 않고 PyPI에서 Python 3.11.5–3.12 환경에 패키지를 설치해도 됩니다. `pip install 'unified-kg-rag-on-aws[local]'`로 설치하고(uv 프로젝트에서는 먼저 `uv python pin 3.12`로 인터프리터를 고정한 뒤 `uv add 'unified-kg-rag-on-aws[local]'`. `uv add`는 패키지의 Python 상한을 확인하지 않으므로, 더 새 Python을 허용하는 프로젝트에서는 검증되지 않은 그 버전에 설치됩니다), 아래 명령에서 `uv run --no-dev`를 빼고 실행하세요. 아래의 콘솔 데모와 웹 클라이언트 빌드는 저장소가 있어야 합니다.
+저장소를 받지 않고 PyPI에서 Python 3.11.5–3.12 환경에 패키지를 설치해도 됩니다. `pip install 'unified-kg-rag-on-aws[local]'`로 설치하고(uv 프로젝트는 `uv init --python 3.12`로 Python 3.12에서 만든 뒤 `uv add 'unified-kg-rag-on-aws[local]'`. `uv add`는 패키지의 Python 상한을 확인하지 않으므로, 더 새 Python을 허용하는 프로젝트에서는 검증되지 않은 그 버전에 설치됩니다. 더 새 Python으로 `uv init`한 프로젝트는 `uv python pin 3.12`를 거부합니다), 아래 명령에서 `uv run --no-dev`를 빼고 실행하세요. 아래의 콘솔 데모와 웹 클라이언트 빌드는 저장소가 있어야 합니다.
 
 **2. 기본 모델 두 개 내려받기**(약 6 GB):
 
