@@ -326,6 +326,105 @@ def test_an_index_a_killed_swap_left_goes_before_the_next_writes(
     assert len(_alias_indices(harness, prefix, sibling)) == 1
 
 
+def _left_indices(harness: StoreHarness, suffix: str) -> dict[str, str]:
+    """A tree of ``suffix`` and, around its live index, the indices other
+    runs can leave under its alias (by role: name), the live index included.
+
+    ``older-aliased`` still carries the alias (an add without the removal,
+    which ``_update_alias`` without ``remove_pattern`` makes); the others do
+    not. Names of both widths: a 14-digit name of the live index's second
+    sorts before it, one of the next second after it."""
+    indexer = harness.vector_indexer
+    client = indexer.opensearch_client
+    alias = indexer._get_name(
+        indexer.opensearch_config.summary_nodes_index_prefix, suffix
+    )
+    indexer.index_text_units(_units(2, suffix))
+    _tree(harness, [_node("n1", 1, ["u000"], ["u000"])], suffix)
+    live = client.get_index_name_by_alias(alias)
+    assert live is not None
+    ts = indexer._index_timestamp(alias, live)
+    assert ts is not None and len(ts) == 17
+    names = {
+        "live": live,
+        "older-aliased": f"{alias}-{int(ts) - 2000:017d}",
+        "older": f"{alias}-{int(ts) - 1000:017d}",
+        "older-14": f"{alias}-{ts[:14]}",
+        "newer": f"{alias}-{int(ts) + 1000:017d}",
+        "newer-14": f"{alias}-{int(ts[:14]) + 1:014d}",
+    }
+    for role, name in names.items():
+        if role != "live":
+            client.create_index(name, {}, exist_ok=False)
+    client.update_alias(alias, names["older-aliased"])
+    indexer._forget_aliases()
+    assert set(
+        _alias_indices(
+            harness, indexer.opensearch_config.summary_nodes_index_prefix, suffix
+        )
+    ) == set(names.values())
+    return names
+
+
+@pytest.mark.parametrize("harness", backends(INDEX_ADMIN), indirect=True)
+def test_the_left_index_reaper_deletes_only_older_unaliased_indices(
+    harness: StoreHarness,
+) -> None:
+    # r14diff-3: of the indices under a namespace's alias, the check before
+    # an incremental run's writes deletes only those older than the live
+    # index that no longer carry the alias. An older one still aliased
+    # (the alias on two indices) is live data; a newer unaliased one may be
+    # a build in progress. Both are kept, at either name width.
+    prefix = harness.vector_indexer.opensearch_config.summary_nodes_index_prefix
+    suffix = harness.suffix("reap")
+    names = _left_indices(harness, suffix)
+    harness.vector_indexer.check_index_settings(suffix)
+    kept = {"live", "older-aliased", "newer", "newer-14"}
+    assert _alias_indices(harness, prefix, suffix) == {names[r] for r in kept}
+
+
+@pytest.mark.parametrize("harness", backends(INDEX_ADMIN), indirect=True)
+def test_the_left_index_reaper_deletes_nothing_once_the_lease_is_lost(
+    harness: StoreHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # r14diff-3: the reaper checks the run's write lease before it deletes:
+    # a run that lost it leaves every index in place and stops, without
+    # sending the delete (the packaged clients would refuse it too, as they
+    # check the lease before each write request; a custom one may not).
+    from unified_kg_rag.shared.write_fence import (
+        install_write_fence,
+        remove_write_fence,
+    )
+
+    class _Lost:
+        def check(self) -> None:
+            raise NamespaceLeaseError("lease lost")
+
+        def check_held(self) -> None:
+            self.check()
+
+    prefix = harness.vector_indexer.opensearch_config.summary_nodes_index_prefix
+    suffix = harness.suffix("reap")
+    names = _left_indices(harness, suffix)
+    indexer = harness.vector_indexer
+    delete = type(indexer)._delete_indices
+    sent: list[list[str]] = []
+
+    def deleting(self: Any, index_names: list[str]) -> None:
+        sent.append(index_names)
+        delete(self, index_names)
+
+    monkeypatch.setattr(type(indexer), "_delete_indices", deleting)
+    token = install_write_fence(_Lost())
+    try:
+        with pytest.raises(NamespaceLeaseError, match="lease lost"):
+            indexer.check_index_settings(suffix)
+    finally:
+        remove_write_fence(token)
+    assert not sent
+    assert _alias_indices(harness, prefix, suffix) == set(names.values())
+
+
 def _citing(indexer: Any) -> Any:
     return indexer.delete_summary_nodes_citing(["u000"], "default")
 
