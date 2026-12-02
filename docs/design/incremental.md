@@ -637,7 +637,11 @@ written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
 names reports, and one no longer stored reads as deleted). So when either
 of a community's removals (from its text units, of its vertex) fails, its
-report is kept flagged for the next run. A report the run cannot write again (the model
+report is kept flagged for the next run (a WARNING says so). Until a later
+run's removal succeeds, that report stays readable: a query reads it with
+its `outdated` flag, not without it, and its text states the members the
+removed documents held (its lineage and filters no longer match them, see
+above). A report the run cannot write again (the model
 failed, a read failed, or, with
 `enable_sub_community_rollup`, one below it got no report this run: written
 without that child's roll-up, the parent would never be asked again once

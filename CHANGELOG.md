@@ -1216,7 +1216,8 @@ Bugs present in 0.3.0.
   left, a failure to remove the community from its text units or to delete its graph vertex (a store error, or
   failed items) still deleted its report, which was what led a later run back to it: the text units kept naming the
   community, and its vertex kept citing the removed text units, until `indexing.reset: true`. The report now stays
-  flagged outdated (and listed in the build record), and the next run tries again.
+  flagged outdated (and listed in the build record), and the next run tries again; until then a query still reads it,
+  with its `outdated` flag, and its text states the removed documents (the WARNING says so).
 - An incremental run killed after its removal deleted a community (no text unit of its vertex and report left) and
   before it wrote the stripped entities' graph copies could leave those entities' `community_ids` naming the deleted
   community in the graph store, until `indexing.reset: true`: the resumed run no longer found the community (its
