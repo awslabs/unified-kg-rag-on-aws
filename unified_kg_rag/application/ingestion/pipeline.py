@@ -149,6 +149,7 @@ from unified_kg_rag.domain.models.methodology import (
     artifacts_of,
     methodologies_holding,
 )
+from unified_kg_rag.domain.models.provider_config import OPENSEARCH
 from unified_kg_rag.domain.pricing import usage_cost_usd
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports import DocStatusPort, GraphIndexer, VectorIndexer
@@ -564,6 +565,8 @@ class DataIngestionPipeline:
             else None
         )
         self._doc_status = doc_status
+        if doc_status is not None:
+            self._warn_unrefreshed_reads()
         cache_directory = Path(self.pipeline_config.local_directory)
         extra_kwargs: dict[PipelineStageType, dict[str, Any]] = {
             PipelineStageType.DOCUMENT_PARSING: {
@@ -1053,6 +1056,26 @@ class DataIngestionPipeline:
                     self.stages,
                     self.source_directory,
                 ) = saved
+
+    def _warn_unrefreshed_reads(self) -> None:
+        """Warn when an incremental run's OpenSearch writes are not refreshed
+        after each batch: its removal finds what earlier runs stored by
+        search (the items and community reports citing a removed text unit),
+        which sees a write only once its index refreshed."""
+        if (
+            self.config.providers.vector.kind != OPENSEARCH
+            or self.config.indexing.opensearch.refresh_after_batch
+        ):
+            return
+        logger.warning(
+            "Incremental indexing (providers.doc_status.enabled) with "
+            "indexing.opensearch.refresh_after_batch: false: a removal finds "
+            "what earlier runs stored by search, which sees a write only once "
+            "its index refreshed (the index_settings refresh_interval; never "
+            'at "-1"), so it can miss an item or community report a run wrote '
+            "and leave it citing the removed text: set refresh_after_batch: "
+            "true for incremental runs"
+        )
 
     def _check_changes_run(self, source_scope: str) -> None:
         """Refuse a run of document changes this pipeline cannot run (see

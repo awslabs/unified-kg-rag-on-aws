@@ -195,6 +195,15 @@ unless noted.
    A failed document's retry does not delete the text units that are
    unchanged (the commit writes them back), so they never show as gone; the
    pending-strip note finds the edges such a retry re-keyed.
+   On OpenSearch these reads are searches, which see a write only once its
+   index refreshed: incremental indexing needs
+   `indexing.opensearch.refresh_after_batch: true` (the default; a run warns
+   when it is false), or a removal can miss what an earlier run wrote.
+   A strip keeps a community on the entities naming it while the stores
+   hold its vertex or report, or the pending-writes note holds either (a
+   commit's rejected write leaves them for the next commit, which runs
+   after the removal); it drops one none holds (an earlier removal deleted
+   it and was killed before its strip).
    An item citing only removed text units is
    deleted from both stores, the vector copy first (a retry finds what to
    delete through the graph, so an interrupted run leaves a graph copy, not
@@ -628,7 +637,11 @@ written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
 names reports, and one no longer stored reads as deleted). So when either
 of a community's removals (from its text units, of its vertex) fails, its
-report is kept flagged for the next run. A report the run cannot write again (the model
+report is kept flagged for the next run (a WARNING says so). Until a later
+run's removal succeeds, that report stays readable: a query reads it with
+its `outdated` flag, not without it, and its text states the members the
+removed documents held (its lineage and filters no longer match them, see
+above). A report the run cannot write again (the model
 failed, a read failed, or, with
 `enable_sub_community_rollup`, one below it got no report this run: written
 without that child's roll-up, the parent would never be asked again once

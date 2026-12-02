@@ -325,7 +325,12 @@ def _with_note(items: list[Any], units: list[str]) -> tuple[IndexingManager, Any
         "alpha",
         {
             kind: [_dump(i) for i in items if isinstance(i, model)]
-            for kind, model in (("relationships", Relationship), ("entities", Entity))
+            for kind, model in (
+                ("relationships", Relationship),
+                ("entities", Entity),
+                ("communities", Community),
+                ("community_reports", CommunityReport),
+            )
         },
     )
 
@@ -417,3 +422,43 @@ def test_a_noted_item_of_a_raised_kind_stays_as_read() -> None:
     )
 
     assert [r["description"] for r in stored()["relationships"]] == [edge.description]
+
+
+def test_a_removal_holds_the_noted_communities_the_next_commit_writes() -> None:
+    # R16V-1: a removal before the commit keeps the communities the note
+    # holds, as a vertex or as a report's, on the entities it strips: the
+    # commit writes them. Not one citing only the removed units (the commit
+    # drops it), nor any once the commit read the note (stored by then).
+    def community(cid: str, units: list[str]) -> Community:
+        return _in(
+            "alpha",
+            Community(
+                id=cid,
+                name=cid,
+                level="0",
+                parent="-1",
+                children=[],
+                text_unit_ids=units,
+            ),
+        )
+
+    report = _in(
+        "alpha",
+        CommunityReport(
+            id="rep-3",
+            name="r",
+            community_id="com-3",
+            summary="s",
+            text_unit_ids=["ua"],
+        ),
+    )
+    manager, _ = _with_note(
+        [community("com-1", ["ua", "ub"]), community("com-2", ["ub"]), report],
+        ["ua", "ub"],
+    )
+    pending = manager._pending_writes
+
+    assert pending.community_ids("alpha", ["ub"]) == {"com-1", "com-3"}
+    assert pending.community_ids("beta", ["ub"]) == set()
+    manager.read_pending_writes(["alpha"])
+    assert pending.community_ids("alpha", ["ub"]) == set()

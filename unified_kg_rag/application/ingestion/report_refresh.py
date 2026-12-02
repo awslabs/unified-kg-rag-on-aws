@@ -97,6 +97,16 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+# What a failed removal of communities with no member left keeps
+# (``_rewrite_vertices``): their reports lead the next run back to them. A
+# query still reads such a report, flagged, and its text states the removed
+# documents' members, until a later run's removal succeeds.
+_KEPT_EMPTIED = (
+    "their vertices are kept, and their reports stay flagged outdated for "
+    "the next run: until then a query still reads them, with the flag, and "
+    "their text states the removed documents"
+)
+
 
 class RefreshedReports(NamedTuple):
     """What a refresh did with the outdated reports it was given."""
@@ -535,8 +545,7 @@ class ReportRefresh:
                 logger,
                 logging.WARNING,
                 "Removing %d communities of '%s' with no member left from "
-                "their text units failed (%s): their vertices are kept, and "
-                "their reports stay flagged outdated for the next run",
+                "their text units failed (%s): " + _KEPT_EMPTIED,
                 len(empty),
                 suffix,
                 error=e,
@@ -547,11 +556,11 @@ class ReportRefresh:
         if pruned.failed_items:
             logger.warning(
                 "Removing %d communities of '%s' with no member left from "
-                "%d text units failed: their vertices are kept, and their "
-                "reports stay flagged outdated for the next run",
+                "%d text units failed: %s",
                 len(empty),
                 suffix,
                 pruned.failed_items,
+                _KEPT_EMPTIED,
             )
             return set(empty)
         try:
@@ -565,8 +574,7 @@ class ReportRefresh:
                 logger,
                 logging.WARNING,
                 "Deleting %d communities of '%s' with no member left from the "
-                "graph store failed (%s): their vertices are kept, and their "
-                "reports stay flagged outdated for the next run",
+                "graph store failed (%s): " + _KEPT_EMPTIED,
                 len(empty),
                 suffix,
                 error=e,

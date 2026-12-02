@@ -20,6 +20,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from tests.fixtures.extras import requires_eval
 from tests.fixtures.fakes.chat_models import fake_model_info
+from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.adapters.aws import bedrock as bedrock_module
 from unified_kg_rag.adapters.llm.response_cache import CachingLLMFactory
 from unified_kg_rag.adapters.providers import Providers
@@ -193,3 +194,46 @@ def test_evaluation_manager_hands_the_chain_bundle_to_evaluators(
     assert manager.providers is providers
     assert set(manager.evaluators) == set(config.evaluation.enabled_evaluators)
     assert manager.evaluators[EvaluatorType.RAGAS].providers is providers
+
+
+@pytest.mark.parametrize(
+    ("vector", "refresh", "warned"),
+    [
+        ("opensearch", False, True),
+        ("opensearch", True, False),
+        ("sqlite", False, False),
+    ],
+)
+def test_an_incremental_pipeline_warns_of_unrefreshed_opensearch_writes(
+    tmp_path: Path,
+    no_bedrock,
+    caplog: pytest.LogCaptureFixture,
+    vector: str,
+    refresh: bool,
+    warned: bool,
+) -> None:
+    # R16V-2: a removal finds what earlier runs stored by search, which an
+    # OpenSearch write reaches only once its index refreshed.
+    config = Config()
+    config.providers.vector.kind = vector
+    config.indexing.opensearch.refresh_after_batch = refresh
+    providers = Providers(
+        config,
+        boto_session=MagicMock(),
+        llm_factory=_FakeLLMFactory(),
+        embedding_factory=_FakeEmbeddingFactory(),
+        doc_status=FakeDocStatusStore(),
+    )
+
+    with caplog.at_level("WARNING"):
+        DataIngestionPipeline(
+            config=config,
+            pipeline_config=PipelineConfig(local_directory=str(tmp_path)),
+            source_directory=tmp_path,
+            providers=providers,
+        )
+
+    logged = [
+        r for r in caplog.records if "refresh_after_batch: false" in r.getMessage()
+    ]
+    assert bool(logged) is warned

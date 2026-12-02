@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +52,7 @@ from unified_kg_rag.domain.models import (
     SearchStrategy,
 )
 from unified_kg_rag.domain.models.config import SeedGraphConfig
-from unified_kg_rag.ports.indexer import GraphIndexer
+from unified_kg_rag.ports.indexer import GraphIndexer, IndexingStats
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
 
@@ -370,9 +370,12 @@ def _forest(
     harness: StoreHarness,
     files: dict[str, str],
     seed: list[dict[str, str]] | None = None,
+    configure: Callable[[Config], None] | None = None,
 ) -> tuple[Config, Any, Path]:
     config = e2e._config(tmp_path / "stores", tmp_path / "viz")
     point_at_harness_stores(config, harness)
+    if configure is not None:
+        configure(config)
     if seed:
         path = tmp_path / "seed" / "trees.jsonl"
         path.parent.mkdir()
@@ -977,3 +980,116 @@ def test_a_run_killed_around_a_community_s_vertex_delete_converges(
         # refresh to write again. The run clusters nothing new.
         now = _record(providers)["communities"]["communities_now"]
         assert now == communities_before - (0 if report_cites_kept else 1)
+
+
+def _entity_communities(providers: Any) -> dict[str, set[str]]:
+    """Each stored entity's ``community_ids`` on the graph, by name."""
+    graph = providers.build_graph_indexer()
+    try:
+        ids = sorted(i for i, _ in graph.read_entity_names(suffix="default"))
+        return {
+            e.name: set(e.community_ids or [])
+            for e in graph.read_entities(ids, suffix="default")
+        }
+    finally:
+        graph.close()
+
+
+@pytest.mark.timeout(900)
+@pytest.mark.parametrize("reports", ["off", "rejected"])
+def test_a_removal_keeps_a_community_a_rejected_write_left_for_the_next_commit(
+    tmp_path: Path,
+    store_harness: StoreHarness,
+    monkeypatch: pytest.MonkeyPatch,
+    reports: str,
+) -> None:
+    # R16V-1: a commit's store rejects the vertex write of Birch's
+    # community (and its report, or reports are off), under the tolerated
+    # failure rate: the run completes, and the community is in the
+    # pending-writes note, live, for the next commit to write. Alder, a.txt's
+    # and b.txt's, is one of its members. The next run deletes a.txt: its
+    # removal, before that commit, strips Alder, and found the community
+    # neither as a vertex nor as a report, so it dropped it from Alder (as
+    # it does one an earlier killed removal deleted). The commit then wrote
+    # the vertex from the note, with Alder a member no longer naming it.
+    def configure(config: Config) -> None:
+        config.indexing.max_failure_rate = 0.6
+        if reports == "off":
+            config.graph.community_detection.report_generation.enabled = False
+
+    config, providers, source = _forest(
+        tmp_path, store_harness, {"a.txt": _triangle("A")}, configure=configure
+    )
+    graph_store = type(providers.build_graph_indexer())
+    vector_store = type(providers.build_vector_indexer())
+    upsert_communities = graph_store.upsert_communities
+    upsert_reports = vector_store.upsert_community_reports
+    birch = _GROUPS["B"][0]
+    rejected: set[str] = set()
+
+    def rejecting_communities(
+        self: Any, communities: list[Any], *args: Any, **kwargs: Any
+    ) -> IndexingStats:
+        names = {
+            e.id: e.name
+            for e in self.read_entities(
+                sorted({i for c in communities for i in c.entity_ids or []}),
+                suffix="default",
+            )
+        }
+        bad = [c for c in communities if birch in {names.get(i) for i in c.entity_ids}]
+        stats = upsert_communities(
+            self, [c for c in communities if c not in bad], *args, **kwargs
+        )
+        if bad:
+            rejected.update(c.id for c in bad)
+            stats.total_items += len(bad)
+            stats.add_error("rejected", count=len(bad), ids=[c.id for c in bad])
+        return stats
+
+    def rejecting_reports(
+        self: Any, items: list[Any], *args: Any, **kwargs: Any
+    ) -> IndexingStats:
+        # The report of the same community: one naming Birch (_PairModel).
+        bad = [r for r in items if re.search(rf"\b{birch}\b", r.summary or "")]
+        stats = upsert_reports(
+            self, [r for r in items if r not in bad], *args, **kwargs
+        )
+        if bad:
+            stats.total_items += len(bad)
+            stats.add_error("rejected", count=len(bad), ids=[r.id for r in bad])
+        return stats
+
+    (source / "b.txt").write_text(
+        f"{_GROUPS['A'][0]} works with {birch}. " + _triangle("B"), encoding="utf-8"
+    )
+    (source / "c.txt").write_text(_triangle("C"), encoding="utf-8")
+    with monkeypatch.context() as m:
+        m.setattr(graph_store, "upsert_communities", rejecting_communities)
+        if reports == "rejected":
+            m.setattr(vector_store, "upsert_community_reports", rejecting_reports)
+        first = e2e._ingest(config, providers, source, tmp_path / "run2")
+    assert first.status is PipelineStageStatus.COMPLETED, e2e._errors(first)
+    (community,) = rejected
+    assert not _community_vertices(providers, [community])
+    if reports == "rejected":
+        assert not [
+            r
+            for r in _reports(config, providers).values()
+            if r["community_id"] == community
+        ]
+    alder = _GROUPS["A"][0]
+    members = {
+        n for n, ids in _entity_communities(providers).items() if community in ids
+    }
+    assert alder in members
+
+    (source / "a.txt").unlink()
+    second = e2e._ingest(config, providers, source, tmp_path / "run3")
+    assert second.status is PipelineStageStatus.COMPLETED, e2e._errors(second)
+    # The commit wrote the noted vertex, and its members still name it,
+    # Alder too (b.txt states it).
+    assert _community_vertices(providers, [community])
+    assert {
+        n for n, ids in _entity_communities(providers).items() if community in ids
+    } == members

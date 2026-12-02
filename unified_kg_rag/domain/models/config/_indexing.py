@@ -322,7 +322,14 @@ class OpenSearchIndexingConfig(ConfigSection):
     )
     refresh_after_batch: bool = Field(
         default=True,
-        description="Whether to refresh OpenSearch indices after each batch operation for immediate visibility",
+        description=(
+            "Whether to refresh OpenSearch indices after each batch operation "
+            "for immediate visibility. Keep it true for incremental indexing "
+            "(providers.doc_status.enabled): a removal finds what earlier runs "
+            "stored by search, which sees a write only once its index "
+            'refreshed (never with refresh_interval "-1"); an ingestion run '
+            "warns when it is false"
+        ),
     )
     max_query_size: int = Field(
         default=100,

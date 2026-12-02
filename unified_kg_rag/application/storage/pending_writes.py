@@ -320,6 +320,22 @@ class PendingWrites:
             if compact_name_key(e.name) in keys
         ]
 
+    def community_ids(self, suffix: str, removed_units: Collection[str]) -> set[str]:
+        """The communities the note of ``suffix`` holds (as a community or as
+        a report's) that its next commit writes, with the ``removed_units``
+        gone too (see :meth:`read`): live, though no store has them yet. A
+        removal before that commit keeps them on the entities it strips
+        (``TextUnitRemoval._unstored_communities``): dropped there, the
+        commit wrote the community without its member naming it. Empty once
+        the commit read the note: the stores hold what it wrote then. A
+        failed read raises."""
+        if suffix in self._read:
+            return set()
+        items = self._noted(suffix, removed_units) or {}
+        return {c.id for c in items.get("communities", [])} | {
+            r.community_id for r in items.get("community_reports", [])
+        }
+
     def _noted(
         self, suffix: str, delta_units: Collection[str]
     ) -> dict[str, list[Any]] | None:

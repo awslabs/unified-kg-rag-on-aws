@@ -466,6 +466,9 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
 
 ### Changed
 
+- An incremental ingestion run (`providers.doc_status.enabled`) on OpenSearch warns when
+  `indexing.opensearch.refresh_after_batch` is false: its removal finds what earlier runs stored by search, which sees
+  a write only once its index refreshed (never with `refresh_interval: "-1"`), so it could miss what a run wrote.
 - The console's question history records a question its page stopped as `stopped`, as its audit record does (it was
   `cancelled`), with the strategy the record names (it had none); the Dashboard counts rows of either word in its
   Cancelled figures.
@@ -1213,12 +1216,15 @@ Bugs present in 0.3.0.
   left, a failure to remove the community from its text units or to delete its graph vertex (a store error, or
   failed items) still deleted its report, which was what led a later run back to it: the text units kept naming the
   community, and its vertex kept citing the removed text units, until `indexing.reset: true`. The report now stays
-  flagged outdated (and listed in the build record), and the next run tries again.
+  flagged outdated (and listed in the build record), and the next run tries again; until then a query still reads it,
+  with its `outdated` flag, and its text states the removed documents (the WARNING says so).
 - An incremental run killed after its removal deleted a community (no text unit of its vertex and report left) and
   before it wrote the stripped entities' graph copies could leave those entities' `community_ids` naming the deleted
   community in the graph store, until `indexing.reset: true`: the resumed run no longer found the community (its
   vertex was gone), so its strip kept the id the unkilled run drops. The strip now also drops a community the
-  entities name that the stores hold neither as a graph vertex nor as a report.
+  entities name that the stores hold neither as a graph vertex nor as a report, nor the pending-writes note: a
+  community whose vertex write a commit's store rejected (within `indexing.max_failure_rate`) is written by the next
+  commit, after its removal, and its members keep naming it.
 - An incremental run killed while it wrote again the community reports a removal left outdated could leave a
   community's graph vertex listing the removed members and text units for good, until `indexing.reset: true`: the
   run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the

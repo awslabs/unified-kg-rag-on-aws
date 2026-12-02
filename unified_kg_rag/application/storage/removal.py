@@ -656,7 +656,9 @@ class TextUnitRemoval:
             )
             community_ids = {
                 *community_ids,
-                *self._unstored_communities(suffix, entities, community_ids),
+                *self._unstored_communities(
+                    suffix, entities, community_ids, text_unit_ids
+                ),
             }
             derived, new_entities, new_relationships, made, emptied = (
                 self._derive_stripped(
@@ -787,14 +789,18 @@ class TextUnitRemoval:
         suffix: str,
         entities: Sequence[Entity],
         deleted: Collection[str],
+        text_unit_ids: Collection[str],
     ) -> set[str]:
         """The communities ``entities`` name, other than the ``deleted`` ones,
-        that the stores hold neither as a graph vertex nor as a report: an
-        earlier removal of these text units deleted them and was killed
+        that the stores hold neither as a graph vertex nor as a report and
+        the pending-writes note does not hold either: an earlier removal of
+        these text units (``text_unit_ids``) deleted them and was killed
         before its strip, which drops them from the entities it writes (the
-        retry does not find them: they no longer cite a removed unit). None
-        when a store cannot read them (the entities keep them). A read that
-        fails raises."""
+        retry does not find them: they no longer cite a removed unit). A
+        noted one is live: a commit's rejected write left it for the next
+        commit, which writes it after this removal
+        (``PendingWrites.community_ids``). None when a store cannot read
+        them (the entities keep them). A read that fails raises."""
         m = self._m
         named = sorted(
             {c for e in entities for c in e.community_ids or ()} - set(deleted)
@@ -805,6 +811,9 @@ class TextUnitRemoval:
         if vertices is None:
             return set()
         missing = sorted(set(named) - {c.id for c in vertices})
+        if missing:
+            noted = m._pending_writes.community_ids(suffix, text_unit_ids)
+            missing = [c for c in missing if c not in noted]
         if not missing:
             return set()
         reports = m.vector_indexer.read_community_reports(
