@@ -466,6 +466,9 @@ From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-t
 
 ### Changed
 
+- An incremental ingestion run (`providers.doc_status.enabled`) on OpenSearch warns when
+  `indexing.opensearch.refresh_after_batch` is false: its removal finds what earlier runs stored by search, which sees
+  a write only once its index refreshed (never with `refresh_interval: "-1"`), so it could miss what a run wrote.
 - The console's question history records a question its page stopped as `stopped`, as its audit record does (it was
   `cancelled`), with the strategy the record names (it had none); the Dashboard counts rows of either word in its
   Cancelled figures.

@@ -195,6 +195,10 @@ unless noted.
    A failed document's retry does not delete the text units that are
    unchanged (the commit writes them back), so they never show as gone; the
    pending-strip note finds the edges such a retry re-keyed.
+   On OpenSearch these reads are searches, which see a write only once its
+   index refreshed: incremental indexing needs
+   `indexing.opensearch.refresh_after_batch: true` (the default; a run warns
+   when it is false), or a removal can miss what an earlier run wrote.
    A strip keeps a community on the entities naming it while the stores
    hold its vertex or report, or the pending-writes note holds either (a
    commit's rejected write leaves them for the next commit, which runs
