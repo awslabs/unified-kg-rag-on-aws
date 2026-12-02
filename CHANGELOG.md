@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs: the WARNING of an incremental run with `indexing.opensearch.refresh_after_batch: false`, and the field's
   description, say a run started before the last run's writes refreshed stops and asks for a reset it does not need
   (they read "stops asking for a reset").
+- The release SBOM step tells a component that is not installed in the synced environment (another platform's
+  marker) from one installed without licence metadata, and names the licence review `check_licenses.py` gives the
+  latter (`cuda-toolkit`), or says it has none (it called both "not in the synced environment").
 
 ## [0.4.0] - 2026-12-02
 

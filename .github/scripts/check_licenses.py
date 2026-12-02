@@ -47,11 +47,17 @@ ALLOWED = {
 }
 
 
-def _allowed(name: str) -> bool:
+def review_reason(name: str) -> str | None:
+    """The reason ALLOWED gives for ``name`` (its name or a prefix), or None."""
     name = name.lower()
-    return any(
-        name.startswith(key) if key.endswith("-") else name == key for key in ALLOWED
-    )
+    for key, reason in ALLOWED.items():
+        if name.startswith(key) if key.endswith("-") else name == key:
+            return reason
+    return None
+
+
+def _allowed(name: str) -> bool:
+    return review_reason(name) is not None
 
 
 def npm_packages(lock: dict[str, object]) -> list[dict[str, str]]:
