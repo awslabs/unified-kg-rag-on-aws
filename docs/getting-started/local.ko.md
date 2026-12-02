@@ -30,7 +30,7 @@ ollama pull bge-m3
 `--inexact`를 붙이세요([설치](./aws.ko.md#설치)). 저장소를 받지 않으려면
 `pip install 'unified-kg-rag-on-aws[local]'`로 PyPI에서 Python 3.11.5–3.12 환경에 패키지를
 설치하고(uv 프로젝트는 `uv init --python 3.12`로 만드세요. `uv add`는 패키지의
-Python 상한을 확인하지 않습니다), 이 페이지의 명령을 `uv run --no-dev` 없이 실행하세요. 다만
+Python 상한을 확인하지 않습니다), 이 페이지의 명령을 그 환경에서 실행하세요(`pip`이면 가상 환경을 활성화하고 `uv run --no-dev`를 빼고, uv 프로젝트면 그대로 실행하세요). 다만
 [콘솔 열기](#콘솔-열기)의 웹 클라이언트 빌드는 저장소가 있어야 합니다.
 
 - **재순위화.** 로컬 프리셋은 크로스 인코더로 재순위화하며, 여기에는 `cross-encoder` extra가
