@@ -30,17 +30,16 @@ Unified Knowledge Graph RAG on AWS는 대규모 다국어 문서를 Amazon Neptu
 
 ## 빠른 시작(AWS 불필요)
 
-한 대의 컴퓨터에서 내장 SQLite 저장소와 [Ollama](https://ollama.com) 모델로 모든 과정을 실행합니다. Python 3.11.5–3.12, [uv](https://docs.astral.sh/uv/), Ollama가 필요합니다.
+한 대의 컴퓨터에서 내장 SQLite 저장소와 [Ollama](https://ollama.com) 모델로 모든 과정을 실행합니다. Python 3.11.5–3.12와 Ollama가 필요합니다.
 
-**1. 설치**(`local` extra는 Ollama와 OpenAI 호환 클라이언트를 더하며 PyTorch는 설치하지 않습니다. 크로스 인코더 재순위화 모델은 `cross-encoder` extra입니다. [로컬에서 시작하기](./docs/getting-started/local.ko.md#설치) 참고. `--no-dev`는 기여자용 테스트·린트 도구를 빼며, 이 옵션 없이 `uv run`을 실행하면 그 도구가 설치됩니다):
+**1. 설치**: 가상 환경에 PyPI 패키지를 설치합니다(`local` extra는 Ollama와 OpenAI 호환 클라이언트를 더하며 PyTorch는 설치하지 않습니다. 크로스 인코더 재순위화 모델은 `cross-encoder` extra입니다. [로컬에서 시작하기](./docs/getting-started/local.ko.md#설치) 참고).
 
 ```bash
-git clone https://github.com/awslabs/unified-kg-rag-on-aws.git
-cd unified-kg-rag-on-aws
-uv sync --no-dev --extra local
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install 'unified-kg-rag-on-aws[local]'
 ```
 
-저장소를 받지 않고 PyPI에서 Python 3.11.5–3.12 환경에 패키지를 설치해도 됩니다. `pip install 'unified-kg-rag-on-aws[local]'`로 설치하고(uv 프로젝트는 `uv init --python 3.12`로 Python 3.12에서 만든 뒤 `uv add 'unified-kg-rag-on-aws[local]'`. `uv add`는 패키지의 Python 상한을 확인하지 않으므로, 더 새 Python을 허용하는 프로젝트에서는 검증되지 않은 그 버전에 설치됩니다. 더 새 Python으로 `uv init`한 프로젝트는 `uv python pin 3.12`를 거부합니다), 아래 명령을 그 환경에서 실행하세요. `pip`으로 설치했다면 가상 환경을 활성화하고 `uv run --no-dev`를 빼고, uv 프로젝트라면 그대로 실행하세요. 아래의 콘솔 데모와 웹 클라이언트 빌드는 저장소가 있어야 합니다.
+[uv](https://docs.astral.sh/uv/)를 쓴다면 Python 3.12로 프로젝트를 만들고(`uv init --python 3.12`. `uv add`는 패키지의 Python 상한을 확인하지 않습니다) `uv add 'unified-kg-rag-on-aws[local]'`로 설치한 뒤, 아래 명령 앞에 `uv run`을 붙이세요. 저장소에서 실행하려면 `git clone https://github.com/awslabs/unified-kg-rag-on-aws.git` 후 그 안에서 `uv sync --no-dev --extra local`을 실행하고, 명령 앞에 `uv run --no-dev`를 붙이세요(`--no-dev`는 기여자용 테스트·린트 도구를 뺍니다). 아래의 콘솔 데모와 웹 클라이언트 빌드, CDK 스택, 기여에는 저장소가 필요합니다.
 
 **2. 기본 모델 두 개 내려받기**(약 6 GB):
 
@@ -69,13 +68,13 @@ EOF
 **4. 지식 그래프 만들기**(느린 CPU 전용 컴퓨터에서는 모델 호출이 로컬 프리셋의 300초 제한을 넘어 늦게 끝나는 대신 실패할 수 있습니다. `UKR__PROVIDERS__LLM__TIMEOUT_SECONDS`를 올리거나 `UKR__PROCESSING__MAX_CONCURRENCY`를 Ollama가 한 번에 처리하는 요청 수로 낮추세요. [Local mode](./docs/guides/local-mode.md#differences-from-aws-mode)(영문)):
 
 ```bash
-UKR__LOGGING__LEVEL=WARNING uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
+UKR__LOGGING__LEVEL=WARNING run-ingestion --backend local --source-directory ./sample-corpus
 ```
 
 **5. 질문하기**(답변은 근거를 `[n]`으로 인용하고, `--verbose`는 모든 근거를 점수와 함께 보여 줍니다. `cross-encoder` extra가 없으면 재순위화 없이 실행하고 로그에 한 번 남깁니다):
 
 ```bash
-UKR__LOGGING__LEVEL=WARNING uv run --no-dev run-rag --backend local --search-strategy mix --verbose \
+UKR__LOGGING__LEVEL=WARNING run-rag --backend local --search-strategy mix --verbose \
   --query "How are Acme Robotics and Globex Sensors related?"
 ```
 

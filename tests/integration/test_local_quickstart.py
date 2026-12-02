@@ -5,12 +5,14 @@ the README's five-minute quickstart, and their Korean editions.
 
 Every ``bash`` block of the page is read and run in order in an empty
 working directory: the shell commands that write the sample files run in
-``bash``, and every ``uv run [--no-dev] <console script>`` runs that script's entry
+``bash``, and every ``uv run [--no-dev] <console script>`` (or a bare
+``<console script>``, after a ``pip`` install) runs that script's entry
 point in-process with the block's arguments and environment variables. The
-installs (``uv sync``, ``uv pip``, ``ollama pull``) and the checkout
-(``git clone``, ``cd``) are skipped. The models are the local adapters
+installs (``uv sync``, ``uv pip``, ``pip install``, a ``python -m venv`` and
+its activation, ``ollama pull``) and the checkout (``git clone``, ``cd``)
+are skipped. The models are the local adapters
 against a fake Ollama (``FakeOllama``, no network). The reranker is a fake
-cross-encoder (no download) only when the page's ``uv sync`` installs the
+cross-encoder (no download) only when the page's install installs the
 ``cross-encoder`` extra; otherwise loading it fails as without the extra, and
 the queries must still succeed with reranking off.
 
@@ -63,7 +65,16 @@ NAMES = ("Acme Robotics", "Alice Chen", "Globex Sensors", "Bob Martin")
 ANSWER = "Alice Chen is the chief engineer at Acme Robotics."
 # The default local embedding model's dimension (bge-m3).
 DIMENSION = 1024
-_INSTALLS = (("uv", "sync"), ("uv", "pip"), ("ollama", "pull"), ("git", "clone"))
+_INSTALLS = (
+    ("uv", "sync"),
+    ("uv", "pip"),
+    ("pip", "install"),
+    ("ollama", "pull"),
+    ("git", "clone"),
+)
+# A virtual environment made and activated (``python3.12 -m venv .venv &&
+# source .venv/bin/activate``): the test already runs in one.
+_VENV = re.compile(r"python[0-9.]* -m venv\b")
 _UV_RUN_FLAGS = frozenset({"--no-dev"})
 
 
@@ -155,7 +166,7 @@ def fake_models(monkeypatch: pytest.MonkeyPatch) -> FakeOllama:
 
 def _installs_cross_encoder(commands: list[str]) -> bool:
     return any(
-        command.startswith("uv sync") and "cross-encoder" in command
+        command.startswith(("uv sync", "pip install")) and "cross-encoder" in command
         for command in commands
     )
 
@@ -209,8 +220,11 @@ def test_the_local_quickstart_runs_as_written(
         while words and re.fullmatch(r"[A-Z_][A-Z0-9_]*=.*", words[0]):
             name, _, value = words.pop(0).partition("=")
             env[name] = value
-        if tuple(words[:2]) in _INSTALLS or words[:1] == ["cd"]:
+        if tuple(words[:2]) in _INSTALLS or words[:1] == ["cd"] or _VENV.match(command):
             continue
+        if words[:1] and words[0] in scripts:
+            # A console script run bare, in the activated environment.
+            words = ["uv", "run", *words]
         if words[:2] != ["uv", "run"]:
             # Writes the sample files: plain shell, in the working directory.
             subprocess.run(  # nosec B603 B607 - the page's own commands

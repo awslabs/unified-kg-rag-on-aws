@@ -30,17 +30,16 @@ How this compares with the papers and with Amazon Bedrock Knowledge Bases GraphR
 
 ## Quickstart (no AWS)
 
-This runs everything on one machine: embedded SQLite stores and [Ollama](https://ollama.com) models. You need Python 3.11.5–3.12, [uv](https://docs.astral.sh/uv/) and Ollama.
+This runs everything on one machine: embedded SQLite stores and [Ollama](https://ollama.com) models. You need Python 3.11.5–3.12 and Ollama.
 
-**1. Install** (the `local` extra adds the Ollama and OpenAI-compatible clients, no PyTorch; the cross-encoder reranker is the `cross-encoder` extra: [Getting started locally](./docs/getting-started/local.md#install); `--no-dev` leaves out the contributors' test and lint tools, which `uv run` without it would install):
+**1. Install** from PyPI into a virtual environment (the `local` extra adds the Ollama and OpenAI-compatible clients, no PyTorch; the cross-encoder reranker is the `cross-encoder` extra: [Getting started locally](./docs/getting-started/local.md#install)):
 
 ```bash
-git clone https://github.com/awslabs/unified-kg-rag-on-aws.git
-cd unified-kg-rag-on-aws
-uv sync --no-dev --extra local
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install 'unified-kg-rag-on-aws[local]'
 ```
 
-Or, without a clone, install the package from PyPI into Python 3.11.5–3.12: `pip install 'unified-kg-rag-on-aws[local]'` (in a uv project, create it on Python 3.12, `uv init --python 3.12`, then `uv add 'unified-kg-rag-on-aws[local]'`: `uv add` does not check a package's upper Python bound, so a project that allows a newer Python installs it there, untested, and a project `uv init` created on a newer Python refuses `uv python pin 3.12`), and run the commands below in that environment: with `pip`, activate its virtual environment and drop `uv run --no-dev`; in a uv project, run them as they are. The console demo and the web-client build further down need a clone.
+With [uv](https://docs.astral.sh/uv/), create the project on Python 3.12 (`uv init --python 3.12`; `uv add` does not check a package's upper Python bound), run `uv add 'unified-kg-rag-on-aws[local]'` and prefix the commands below with `uv run`. To run from a clone instead, which the console demo and its web-client build below, the CDK stack and contributing need: `git clone https://github.com/awslabs/unified-kg-rag-on-aws.git`, then `uv sync --no-dev --extra local` in it, and prefix the commands with `uv run --no-dev` (`--no-dev` leaves out the contributors' test and lint tools).
 
 **2. Pull the two default models** (about 6 GB):
 
@@ -69,13 +68,13 @@ EOF
 **4. Build the knowledge graph** (on a slow CPU-only machine a model call can pass the local preset's 300 s limit and fail instead of finishing late: raise `UKR__PROVIDERS__LLM__TIMEOUT_SECONDS`, or lower `UKR__PROCESSING__MAX_CONCURRENCY` to the requests Ollama serves at once, [Local mode](./docs/guides/local-mode.md#differences-from-aws-mode)):
 
 ```bash
-UKR__LOGGING__LEVEL=WARNING uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
+UKR__LOGGING__LEVEL=WARNING run-ingestion --backend local --source-directory ./sample-corpus
 ```
 
 **5. Ask a question** (the answer cites its sources as `[n]`, and `--verbose` lists every source with its score; without the `cross-encoder` extra the query runs with reranking off, logged once):
 
 ```bash
-UKR__LOGGING__LEVEL=WARNING uv run --no-dev run-rag --backend local --search-strategy mix --verbose \
+UKR__LOGGING__LEVEL=WARNING run-rag --backend local --search-strategy mix --verbose \
   --query "How are Acme Robotics and Globex Sensors related?"
 ```
 
