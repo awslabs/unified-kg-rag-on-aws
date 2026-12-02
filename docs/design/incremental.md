@@ -113,7 +113,9 @@ unless noted.
    fails, retried by the next run). What it did not write keeps its stored
    copy, which cites the removed text units or is in the `pending-strip`
    note, so the retry derives it again, as after a run killed between two
-   phases. Writing on past a rejection lost kept documents' items: a split's
+   phases (`tests/integration/test_removal_kill_points.py` kills a removal
+   before each of its run's store writes, on each backend, and checks the
+   resumed run leaves what the unkilled one does). Writing on past a rejection lost kept documents' items: a split's
    origin, or the claim a claim was split off, was overwritten while it held
    the rejected new item's lines, and a copy written stripped no longer led
    the retry to what the rejected write left. While a store keeps rejecting
@@ -653,7 +655,9 @@ Across runs, the suffix's build record carries community counters
 communities it wrote, and `IndexBuildRecord.over` adds each delta commit's
 appended communities minus those its removals deleted, keyed by a commit
 identity (pipeline id and delta, `community_drift.commit_identity`) so a
-resumed commit is counted once. `indexing.community_compaction` recommends a
+resumed commit is counted once (a run killed after its removal deleted a
+community resumes without finding it, and does not subtract it: the count
+stays an upper bound). `indexing.community_compaction` recommends a
 rebuild from them (`community_drift.reset_reasons`); it never resets on its
 own. The reports and description summaries are the other corpus-wide
 answers a delta writes for itself alone: a full build records the settings
