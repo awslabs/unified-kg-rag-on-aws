@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A sync `invoke()`, `search()` or stream step called from the chain's own event loop, refused with `RuntimeError`,
   no longer prints `RuntimeWarning: coroutine 'GraphRAGChain.ainvoke' was never awaited` (or `asearch`, or the
   stream step on Python 3.13): the refusal closes the call it will not run.
+- Docs: the WARNING of an incremental run with `indexing.opensearch.refresh_after_batch: false`, and the field's
+  description, say a run started before the last run's writes refreshed stops and asks for a reset it does not need
+  (they read "stops asking for a reset").
 
 ## [0.4.0] - 2026-12-02
 

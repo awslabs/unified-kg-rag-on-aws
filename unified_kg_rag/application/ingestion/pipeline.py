@@ -1074,8 +1074,8 @@ class DataIngestionPipeline:
             "its index refreshed (the index_settings refresh_interval; never "
             'at "-1"), so it can miss an item or community report a run wrote '
             "and leave it citing the removed text, and a run started before "
-            "the last run's writes refreshed finds none of them and stops "
-            "asking for a reset it does not need: set refresh_after_batch: "
+            "the last run's writes refreshed finds none of them, stops and "
+            "asks for a reset it does not need: set refresh_after_batch: "
             "true for incremental runs"
         )
 
