@@ -17,7 +17,15 @@ import pytest
 
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from unified_kg_rag.application.storage.indexing_manager import IndexingManager
-from unified_kg_rag.domain.models import Config, Constants, Entity, Relationship
+from unified_kg_rag.domain.models import (
+    Community,
+    Config,
+    Constants,
+    Entity,
+    Relationship,
+    TextUnit,
+)
+from unified_kg_rag.ports.indexer import IndexingStats
 
 pytestmark = pytest.mark.unit
 
@@ -126,3 +134,56 @@ def test_a_failed_incident_edge_read_fails_only_its_suffix() -> None:
     assert vectors.delete_calls
     assert all(suffix == "tenant-b" for _, suffix in vectors.delete_calls)
     assert results["graph_delete_tenant-b"].failed_items == 0
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+def test_a_rejected_community_prune_deletes_nothing(rejected: bool) -> None:
+    # r15v-2 (M5): a removal removes the communities it deletes from the
+    # text units naming them before it deletes their vertices (a retry
+    # finds them through the vertices). That write rejected, nothing is
+    # deleted and the removal fails: the next run retries it with the
+    # vertices to lead it back. Not rejected (the baseline), the community
+    # goes with the removed text unit.
+    manager, graph, vectors = _manager(DEFAULT)
+    graph.upsert_communities(
+        [
+            _scoped(
+                Community(
+                    id="c-gone",
+                    name="c-gone",
+                    level="0",
+                    parent="",
+                    children=[],
+                    text_unit_ids=["t1"],
+                ),
+                DEFAULT,
+            )
+        ]
+    )
+    vectors.upsert_text_units(
+        [
+            _scoped(TextUnit(id=u, text=u, community_ids=["c-gone"]), DEFAULT)
+            for u in ("t1", "t2")
+        ]
+    )
+    if rejected:
+        vectors.prune_text_unit_communities = (  # type: ignore[method-assign]
+            lambda ids, suffix=None: IndexingStats(
+                total_items=1, failed_items=1, failed_ids=["t2"]
+            )
+        )
+    before = _snapshot(graph, vectors)
+
+    results = manager.remove_text_units(DEFAULT, ["t1"])
+
+    key = f"vector_text_unit_communities_{DEFAULT}"
+    if rejected:
+        assert set(results) == {key} and results[key].failed_items == 1
+        assert _snapshot(graph, vectors) == before
+        assert not manager.deleted_communities
+        return
+    assert all(not stats.failed_items for stats in results.values())
+    assert (DEFAULT, "c-gone") not in graph.data["communities"]
+    assert "t1" not in vectors.ids("text_units")
+    assert vectors.data["text_units"]["t2"].community_ids == []
+    assert manager.deleted_communities == {DEFAULT: {"c-gone"}}

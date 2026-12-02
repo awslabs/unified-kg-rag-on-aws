@@ -20,6 +20,7 @@ from unified_kg_rag.adapters.ingestion.description_summarizer import (
 )
 from unified_kg_rag.application.storage.indexing_manager import IndexingManager
 from unified_kg_rag.domain.ingestion.base_processor import BaseProcessor
+from unified_kg_rag.domain.ingestion.community_hierarchy import community_report_id
 from unified_kg_rag.domain.ingestion.delta_detector import (
     assign_document_identity,
     assign_registry_source,
@@ -731,6 +732,58 @@ def test_only_a_deleted_communitys_id_leaves_a_stripped_entity() -> None:
 
     (entity,) = graph.read_entities(["e"])
     assert entity.community_ids == ["c-both"]
+
+
+def test_a_retried_strip_drops_a_community_stored_nowhere() -> None:
+    # An earlier removal of t1 deleted "c-gone" (vertex and report) and was
+    # killed before its strip: the retry finds no community citing t1, yet
+    # the stripped entity drops the id, as the unkilled strip did. It keeps
+    # "c-flagged" (its report is kept, for the refresh to write the
+    # community again) and "c-kept" (its vertex is stored).
+    manager, graph, vector = _manager()
+    vector.upsert_text_units([TextUnit(id="t2", text="...", document_ids=["d"])])
+    graph.upsert_communities(
+        [
+            Community(
+                id="c-kept",
+                name="c-kept",
+                level="0",
+                parent="",
+                children=[],
+                text_unit_ids=["t2"],
+            )
+        ]
+    )
+    vector.upsert_community_reports(
+        [
+            CommunityReport(
+                id=community_report_id("c-flagged"),
+                community_id="c-flagged",
+                name="c-flagged",
+                summary="s",
+                full_content="s",
+                rating=1.0,
+                text_unit_ids=["t2"],
+                level=0,
+            )
+        ]
+    )
+    graph.upsert_entities(
+        [
+            Entity(
+                id="e",
+                name="E",
+                text_unit_ids=["t1", "t2"],
+                community_ids=["c-gone", "c-flagged", "c-kept"],
+            )
+        ]
+    )
+
+    manager.remove_text_units("default", ["t1"])
+
+    (entity,) = graph.read_entities(["e"])
+    assert entity.text_unit_ids == ["t2"]
+    assert entity.community_ids == ["c-flagged", "c-kept"]
 
 
 def test_a_claim_the_derivation_drops_is_retired(mocker) -> None:

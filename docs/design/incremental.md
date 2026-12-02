@@ -113,7 +113,9 @@ unless noted.
    fails, retried by the next run). What it did not write keeps its stored
    copy, which cites the removed text units or is in the `pending-strip`
    note, so the retry derives it again, as after a run killed between two
-   phases. Writing on past a rejection lost kept documents' items: a split's
+   phases (`tests/integration/test_removal_kill_points.py` kills a removal
+   before each of its run's store writes, on each backend, and checks the
+   resumed run leaves what the unkilled one does). Writing on past a rejection lost kept documents' items: a split's
    origin, or the claim a claim was split off, was overwritten while it held
    the rejected new item's lines, and a copy written stripped no longer led
    the retry to what the rejected write left. While a store keeps rejecting
@@ -232,7 +234,12 @@ unless noted.
    community whose report still cites one is flagged with it and written
    again by the refresh, its vertex too). A deleted community's id goes from
    the kept text units naming it first (`prune_text_unit_communities`), before
-   its vertex: the vertex is what leads a resumed run to it. A failed
+   its vertex: the vertex is what leads a resumed run to it. The strip
+   drops it from the stripped entities' `community_ids`, and with it any
+   community they name that the stores hold neither as a vertex nor as a
+   report: a run killed between the vertex delete and the strip's graph
+   writes leaves the entities naming one the resumed run does not find
+   (its vertex is gone). A failed
    removal keeps the deleted documents' records for a retry and fails the
    stage before the commit: committed, the delta would overwrite a changed
    document's lineage, and merge into the kept items the failed strip left
@@ -619,7 +626,9 @@ at its default); one with no member left is deleted, and its id goes from
 the text units naming it before its vertex does. The vertices are
 written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
-names reports, and one no longer stored reads as deleted). A report the run cannot write again (the model
+names reports, and one no longer stored reads as deleted). So when either
+of a community's removals (from its text units, of its vertex) fails, its
+report is kept flagged for the next run. A report the run cannot write again (the model
 failed, a read failed, or, with
 `enable_sub_community_rollup`, one below it got no report this run: written
 without that child's roll-up, the parent would never be asked again once
@@ -651,7 +660,9 @@ Across runs, the suffix's build record carries community counters
 communities it wrote, and `IndexBuildRecord.over` adds each delta commit's
 appended communities minus those its removals deleted, keyed by a commit
 identity (pipeline id and delta, `community_drift.commit_identity`) so a
-resumed commit is counted once. `indexing.community_compaction` recommends a
+resumed commit is counted once (a run killed after its removal deleted a
+community resumes without finding it, and does not subtract it: the count
+stays an upper bound). `indexing.community_compaction` recommends a
 rebuild from them (`community_drift.reset_reasons`); it never resets on its
 own. The reports and description summaries are the other corpus-wide
 answers a delta writes for itself alone: a full build records the settings
