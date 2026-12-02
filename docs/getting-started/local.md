@@ -33,7 +33,8 @@ extras it is not given, so add an extra to this command, or pass `--inexact`
 'unified-kg-rag-on-aws[local]'` installs the package from PyPI into Python
 3.11.5–3.12 (a uv project created with `uv init --python 3.12`, as `uv add`
 does not check a package's upper Python bound); then run the commands on this
-page without `uv run --no-dev`, except [Open the console](#open-the-console),
+page in that environment (with `pip`, activate it and drop `uv run --no-dev`; in a
+uv project, run them as they are), except [Open the console](#open-the-console),
 whose web-client build needs a clone.
 
 - **Reranking.** The local preset reranks with a cross-encoder, which needs
