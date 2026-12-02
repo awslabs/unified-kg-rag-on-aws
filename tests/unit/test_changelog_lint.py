@@ -356,16 +356,13 @@ def _long_lines(section: str) -> list[tuple[int, int]]:
 # The last release, its commit and its config keys (dotted, every nested
 # field), read from that commit's config models by
 # ``config_keys_at`` (the CI checkout is shallow, so the list is kept).
-RELEASE = "0.3.0"
-RELEASE_COMMIT = "f84401bc2"
-RELEASE_KEYS = REPO_ROOT / "tests/fixtures/config_keys_0_3_0.txt"
-# Keys a Fixed or Changed entry may name although 0.3.0 had none: the knob
-# the change itself added to tune or undo it, or the new name of a 0.3.0 key
+RELEASE = "0.4.0"
+RELEASE_COMMIT = "7aa82d9f3"
+RELEASE_KEYS = REPO_ROOT / "tests/fixtures/config_keys_0_4_0.txt"
+# Keys a Fixed or Changed entry may name although RELEASE had none: the knob
+# the change itself added to tune or undo it, or the new name of a RELEASE key
 # (*Breaking changes* lists the renames). Each must still be named.
-NEW_KEYS_IN_CHANGES: dict[str, str] = {
-    "retry.ingestion_item": "a profile a deprecated flat retry key loads into",
-    "retry.model": "a profile a deprecated flat retry key loads into",
-}
+NEW_KEYS_IN_CHANGES: dict[str, str] = {}
 # A backticked config key, bare, set (``search.top_k=20``, ``search.top_k:
 # 20``) or a family (``custom_prompts.text_chunking_*``); a call
 # (``export_data()``) or a file is none.
