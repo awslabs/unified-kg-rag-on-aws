@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A sync `invoke()`, `search()` or stream step called from the chain's own event loop, refused with `RuntimeError`,
+  no longer prints `RuntimeWarning: coroutine 'GraphRAGChain.ainvoke' was never awaited` (or `asearch`, or the
+  stream step on Python 3.13): the refusal closes the call it will not run.
+
 ## [0.4.0] - 2026-12-02
 
 ### Highlights
