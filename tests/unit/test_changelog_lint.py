@@ -354,8 +354,9 @@ def _long_lines(section: str) -> list[tuple[int, int]]:
 
 
 # The last release, its commit and its config keys (dotted, every nested
-# field), read from that commit's config models by
-# ``config_keys_at`` (the CI checkout is shallow, so the list is kept).
+# field, and the deprecated and removed keys it still loads), read from that
+# commit's config models by ``config_keys_at`` (the CI checkout is shallow,
+# so the list is kept).
 RELEASE = "0.4.0"
 RELEASE_COMMIT = "7aa82d9f3"
 RELEASE_KEYS = REPO_ROOT / "tests/fixtures/config_keys_0_4_0.txt"
@@ -372,7 +373,9 @@ PACKAGE = REPO_ROOT / "unified_kg_rag"
 
 
 # Run in a fresh interpreter on the commit's own package: every dotted key
-# of its ``Config``, one per line.
+# of its ``Config``, and each key it loads with a WARNING (``DEPRECATED_KEYS``,
+# which the next minor release's *Removed* entry names) or ignores
+# (``REMOVED_KEYS``), one per line.
 _WALK_CONFIG = """
 import sys, typing
 from pathlib import Path
@@ -383,6 +386,7 @@ sys.path.insert(0, str(root))
 import unified_kg_rag
 assert Path(unified_kg_rag.__file__).is_relative_to(root), unified_kg_rag.__file__
 from unified_kg_rag.domain.models.config import Config
+from unified_kg_rag.domain.models.config._migration import DEPRECATED_KEYS, REMOVED_KEYS
 
 
 def models(annotation):
@@ -402,13 +406,15 @@ def walk(model, prefix):
 
 
 walk(Config, "")
+keys |= set(DEPRECATED_KEYS) | set(REMOVED_KEYS)
 print("\\n".join(sorted(keys)))
 """
 
 
 def config_keys_at(commit: str, root: Path) -> set[str]:
     """Every dotted config key of ``commit``'s ``Config``
-    (``domain/models/config``, a module or a package): the commit's package
+    (``domain/models/config``, a module or a package) and the deprecated and
+    removed keys it still loads (``_migration``): the commit's package
     (``git archive``, its facade emptied so only the domain loads) imported
     in an interpreter of its own, so no module of the working tree mixes
     in."""
@@ -447,8 +453,10 @@ def _new_config_keys(section: str, known: set[str], top: set[str]) -> list[str]:
     Deprecated or Removed entry names that is not in ``known``: a
     backticked dotted name, bare or set to a value, under a top-level
     section of ``top`` or of ``known`` (a section the release had and the
-    code since removed), that names no module or file."""
-    sections = top | {key for key in known if "." not in key}
+    code since removed: one holding a key), that names no module or file. A
+    removed key the release ignored (``fixing``) holds none: what it names
+    under it loaded, ignored, too."""
+    sections = top | {key.partition(".")[0] for key in known if "." in key}
     found = []
     for title in ("Changed", "Fixed", "Deprecated", "Removed"):
         for span in re.findall(r"`([^`]+)`", _subsection(section, title)):
@@ -623,18 +631,43 @@ def test_the_new_key_scan() -> None:
         "`graph.visualization.export_data()` changed.\n"
         # A section the release had and the code removed is still one.
         "### Removed\n- `fixing.model_new` is gone.\n"
+        # A key the release loaded deprecated is known; a removed key it
+        # ignored is no section (what it names under it was ignored too).
+        "- `search.old_flat` and `gone.thing` are gone; `search.brand_new` "
+        "never was.\n"
         "### Security\n- `search.x`\n"
     )
-    known = {"search", "search.top_k", "indexing", "indexing.old", "fixing"}
+    known = {
+        *("search", "search.top_k", "search.old_flat", "indexing", "indexing.old"),
+        *("fixing", "fixing.model_id", "gone"),
+    }
     top = {"search", "indexing", "evaluation", "graph"}
     assert _new_config_keys(section, known, top) == [
         "Changed: search.new_knob",
         "Fixed: indexing.old.thing",
         "Fixed: search.other",
         "Removed: fixing.model_new",
+        "Removed: search.brand_new",
     ]
     # Just after a release cut the section may hold no Changed heading.
     assert _new_config_keys("\n### Added\n- `search.n`\n", known, top) == []
+
+
+def test_the_release_keys_hold_the_deprecated_keys_it_loads() -> None:
+    # The minor release after RELEASE removes them: its *Removed* entry
+    # names them as keys RELEASE had, not as keys to move to Added.
+    from unified_kg_rag.domain.models import Config
+    from unified_kg_rag.domain.models.config._migration import DEPRECATED_KEYS
+
+    known = set(RELEASE_KEYS.read_text(encoding="utf-8").split())
+    keys = ", ".join(f"`{key}`" for key in DEPRECATED_KEYS)
+    removed = f"\n### Removed\n- The deprecated keys are gone: {keys}.\n"
+    assert _new_config_keys(removed, known, set(Config.model_fields)) == []
+    new = "\n### Removed\n- `retry.flat_knob` and `evaluation.new_knob` are gone.\n"
+    assert _new_config_keys(new, known, set(Config.model_fields)) == [
+        "Removed: retry.flat_knob",
+        "Removed: evaluation.new_knob",
+    ]
 
 
 @pytest.mark.parametrize(
