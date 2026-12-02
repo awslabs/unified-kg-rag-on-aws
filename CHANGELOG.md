@@ -1218,7 +1218,9 @@ Bugs present in 0.3.0.
   before it wrote the stripped entities' graph copies could leave those entities' `community_ids` naming the deleted
   community in the graph store, until `indexing.reset: true`: the resumed run no longer found the community (its
   vertex was gone), so its strip kept the id the unkilled run drops. The strip now also drops a community the
-  entities name that the stores hold neither as a graph vertex nor as a report.
+  entities name that the stores hold neither as a graph vertex nor as a report, nor the pending-writes note: a
+  community whose vertex write a commit's store rejected (within `indexing.max_failure_rate`) is written by the next
+  commit, after its removal, and its members keep naming it.
 - An incremental run killed while it wrote again the community reports a removal left outdated could leave a
   community's graph vertex listing the removed members and text units for good, until `indexing.reset: true`: the
   run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the

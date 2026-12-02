@@ -195,6 +195,11 @@ unless noted.
    A failed document's retry does not delete the text units that are
    unchanged (the commit writes them back), so they never show as gone; the
    pending-strip note finds the edges such a retry re-keyed.
+   A strip keeps a community on the entities naming it while the stores
+   hold its vertex or report, or the pending-writes note holds either (a
+   commit's rejected write leaves them for the next commit, which runs
+   after the removal); it drops one none holds (an earlier removal deleted
+   it and was killed before its strip).
    An item citing only removed text units is
    deleted from both stores, the vector copy first (a retry finds what to
    delete through the graph, so an interrupted run leaves a graph copy, not
