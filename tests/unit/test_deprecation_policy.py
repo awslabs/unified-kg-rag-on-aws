@@ -73,25 +73,92 @@ def test_the_docs_name_the_release() -> None:
 _RENAMED = unified_kg_rag._RENAMED
 
 
-def test_the_deprecated_section_lists_every_deprecated_key_and_name() -> None:
-    # The release that removes the names works from this list.
-    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    deprecated = _section(
-        changelog_section(changelog, released_name(changelog)), "### Deprecated", "### "
+def _removed_lists(changelog: str) -> str:
+    """The *Deprecated* subsections, of ``[Unreleased]`` and every release,
+    that name ``REMOVED_IN`` as the release removing their names: where a
+    name stays listed, in the notes of the release that deprecated it, until
+    that release removes it. A section with no *Deprecated* (most of a
+    cycle's ``[Unreleased]``, a patch release) lists none."""
+    names = re.findall(r"^## \[([^\]]+)\]", changelog, re.M)
+    sections = (changelog_section(changelog, name) for name in names)
+    lists = (
+        _section(text, "### Deprecated", "### ")
+        for text in sections
+        if "### Deprecated" in text
     )
-    # The names in its code spans; ``RAGInput.suffix`` lists ``suffix``.
+    # Not a later release that starts with it (0.5.0.1, 0.5.01).
+    removes = re.compile(rf"removed in {re.escape(REMOVED_IN)}(?!\w|\.\w)")
+    return "\n".join(text for text in lists if removes.search(text))
+
+
+def _unlisted(deprecated: str, names: list[str]) -> list[str]:
+    """The ``names`` no code span of ``deprecated`` lists; ``RAGInput.suffix``
+    lists ``suffix``."""
     named = {
         token
         for span in re.findall(r"`([^`]*)`", deprecated)
         for token in re.split(r"[^\w.\-]+", span)
     }
-    names = [*DEPRECATED_KEYS, *DEPRECATED_NAMESPACE_NAMES, *_RENAMED]
-    missing = [
+    return [
         name
         for name in names
         if not any(t == name or t.endswith(f".{name}") for t in named)
     ]
-    assert not missing, f"CHANGELOG *Deprecated* does not list {missing}"
+
+
+def test_the_deprecated_section_lists_every_deprecated_key_and_name() -> None:
+    # The release that removes the names works from this list.
+    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    names = [*DEPRECATED_KEYS, *DEPRECATED_NAMESPACE_NAMES, *_RENAMED]
+    missing = _unlisted(_removed_lists(changelog), names)
+    assert (
+        not missing
+    ), f"no CHANGELOG *Deprecated* that says removed in {REMOVED_IN} lists {missing}"
+
+
+_RELEASED = f"""## [0.9.0] - 2026-01-01
+
+### Deprecated
+Each name below is removed in {REMOVED_IN}.
+
+- `old.key` and `RAGInput.suffix` warn.
+
+### Fixed
+- `old.key` loads.
+
+## [0.8.0] - 2025-01-01
+
+### Deprecated
+Each name below is removed in 9.9.8.
+
+- `older.key` warns.
+"""
+
+
+@pytest.mark.parametrize(
+    "unreleased",
+    [
+        "",
+        "### Fixed\n- A removal keeps a community (#999).\n",
+        f"### Deprecated\nEach is removed in {REMOVED_IN}.1.\n\n- `new.key` warns.\n",
+    ],
+    ids=["after-the-cut", "a-fix-of-the-cycle", "another-release-s-list"],
+)
+def test_the_lists_are_read_from_the_release_that_deprecated_the_names(
+    unreleased: str,
+) -> None:
+    # Early in a cycle (or in a patch release) the section being released
+    # has no *Deprecated*: the names stay listed where they were deprecated.
+    changelog = f"## [Unreleased]\n\n{unreleased}\n{_RELEASED}"
+    deprecated = _removed_lists(changelog)
+    assert _unlisted(deprecated, ["old.key", "suffix"]) == []
+    # A list naming another release does not count.
+    assert _unlisted(deprecated, ["older.key", "new.key"]) == ["older.key", "new.key"]
+
+
+def test_a_name_no_list_names_is_reported() -> None:
+    changelog = f"## [Unreleased]\n\n### Fixed\n- `gone.key` loads.\n\n{_RELEASED}"
+    assert _unlisted(_removed_lists(changelog), ["gone.key"]) == ["gone.key"]
 
 
 def test_every_deprecation_text_names_the_release() -> None:
