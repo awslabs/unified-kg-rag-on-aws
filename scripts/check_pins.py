@@ -30,16 +30,18 @@ Usage::
     python scripts/check_pins.py [--report report.md]
 
 Exit status 0 when every pin is current, 1 when one is behind (the report
-says which), 2 when a lookup failed. A release past a pin held on purpose
+says which), 2 when a lookup failed: the report names each pin whose lookup
+failed and why (a failed HTTP request names its URL), and still checks and
+reports every other pin. A release past a pin held on purpose
 (``HELD``) is listed in the report as held and does not count as behind; a
 newer release inside the held series (a patch of it) does. Image digests come
 from ``docker buildx imagetools inspect``; release versions from the GitHub
 API (``GITHUB_TOKEN``, if set, raises its rate limit) and the npm registry;
 the apt versions from ``apt-cache policy`` in the pinned base image
 (``docker run``). Each docker command is tried three times, and an ECR
-Public library image (anonymous pulls are rate limited) once more on Docker
-Hub, whose digests ECR Public mirrors; a lookup that still fails prints the
-last command's stderr.
+Public image (anonymous pulls are rate limited) once more on the registry
+:data:`REGISTRY_FALLBACKS` names for it (Docker Hub, with the same digests);
+a lookup that still fails reports the last command's stderr.
 ``tests/unit/test_check_pins.py`` keeps the pin patterns matching the files.
 """
 
@@ -52,9 +54,10 @@ import re
 import subprocess  # nosec B404 - fixed argv, no shell
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -130,10 +133,12 @@ def _newest_in_series(tags: list[str], series: str) -> str | None:
 
 @dataclass(frozen=True)
 class Report:
-    """The pins behind upstream, and the releases past a held pin."""
+    """The pins behind upstream, the releases past a held pin, and the pins
+    whose lookup failed (unchecked this run)."""
 
     behind: list[str]
     held: list[str]
+    failed: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -232,81 +237,86 @@ def _same_images(pins: Pins, lookups: Lookups) -> bool:
     )
 
 
-def check(pins: Pins, lookups: Lookups) -> Report:
-    """One report line per pin that is behind, and per held release."""
-    behind: list[str] = []
-    held: list[str] = []
+def _check_base(pins: Pins, lookups: Lookups) -> list[str]:
     digest = lookups.digest(pins.base_ref)
     if digest != pins.base_digest and not _same_images(pins, lookups):
-        behind.append(
+        return [
             f"- Base image `{pins.base_ref}` now points to `{digest}` "
             f"(pinned: `{pins.base_digest}`) in docker/Dockerfile. Bump the "
             "digest, re-check the apt pins, and build both images."
-        )
+        ]
+    return []
+
+
+def _check_uv(pins: Pins, lookups: Lookups, held: list[str]) -> list[str]:
     latest_uv = lookups.latest_release(UV_RELEASES).lstrip("v")
     uv_hold = HELD.get("uv")
     if _version(latest_uv) <= _version(pins.uv_version):
-        pass
-    elif uv_hold is not None and not _in_series(latest_uv, uv_hold.series):
+        return []
+    if uv_hold is not None and not _in_series(latest_uv, uv_hold.series):
         held.append(
             f"- uv {latest_uv} is released; held at {uv_hold.series} "
             f"(pinned: {pins.uv_version}): {uv_hold.reason}."
         )
         patch = _newest_in_series(lookups.releases(UV_RELEASE_LIST), uv_hold.series)
         if patch is not None and _version(patch) > _version(pins.uv_version):
-            behind.append(
+            return [
                 f"- uv {patch}, the newest {uv_hold.series} release, is released "
                 f"(pinned: {pins.uv_version}, the image in docker/Dockerfile and "
                 "`version:` of setup-uv in the workflows)."
-            )
-    else:
-        behind.append(
-            f"- uv {latest_uv} is released (pinned: {pins.uv_version}, the image "
-            "in docker/Dockerfile and `version:` of setup-uv in the workflows)."
-        )
-    uv_digest = lookups.digest(f"{pins.uv_repo}:{pins.uv_version}")
-    if uv_digest != pins.uv_digest:
-        behind.append(
-            f"- `{pins.uv_repo}:{pins.uv_version}` now has digest `{uv_digest}` "
-            f"(pinned: `{pins.uv_digest}`): the tag was re-pushed; check why "
-            "before taking it."
-        )
+            ]
+        return []
+    return [
+        f"- uv {latest_uv} is released (pinned: {pins.uv_version}, the image "
+        "in docker/Dockerfile and `version:` of setup-uv in the workflows)."
+    ]
+
+
+def _check_digest(ref: str, pinned: str, lookups: Lookups) -> list[str]:
+    """Whether the pinned tag ``ref`` still has the ``pinned`` digest."""
+    digest = lookups.digest(ref)
+    if digest != pinned:
+        return [
+            f"- `{ref}` now has digest `{digest}` (pinned: `{pinned}`): the tag "
+            "was re-pushed; check why before taking it."
+        ]
+    return []
+
+
+def _check_adot(pins: Pins, lookups: Lookups) -> list[str]:
     latest_adot = lookups.latest_release(ADOT_RELEASES)
     if _version(latest_adot) > _version(pins.collector_version):
-        behind.append(
+        return [
             f"- ADOT collector {latest_adot} is released (pinned: "
             f"{pins.collector_version}, iac/stacks/compute_stack.py)."
-        )
-    collector = f"{_COLLECTOR_REPOSITORY}:{pins.collector_version}"
-    collector_digest = lookups.digest(collector)
-    if collector_digest != pins.collector_digest:
-        behind.append(
-            f"- `{collector}` now has digest `{collector_digest}` (pinned: "
-            f"`{pins.collector_digest}`): the tag was re-pushed; check why "
-            "before taking it."
-        )
+        ]
+    return []
+
+
+def _check_cdk(pins: Pins, lookups: Lookups) -> list[str]:
     latest_cdk = lookups.latest_npm(CDK_CLI_LATEST)
     if _version(latest_cdk) > _version(pins.cdk_cli_version):
-        behind.append(
+        return [
             f"- AWS CDK CLI {latest_cdk} is released (pinned: "
             f"{pins.cdk_cli_version}, .github/workflows/quality.yml and "
             "iac/README.md)."
-        )
+        ]
+    return []
+
+
+def _check_trivy(pins: Pins, lookups: Lookups) -> list[str]:
     latest_trivy = lookups.latest_release(TRIVY_RELEASES).lstrip("v")
     if _version(latest_trivy) > _version(pins.trivy_version):
-        behind.append(
+        return [
             f"- Trivy {latest_trivy} is released (pinned: {pins.trivy_version}, "
             "the image scans in .github/workflows/quality.yml and "
             ".github/workflows/pin-freshness.yml reads it from there)."
-        )
-    trivy = f"{pins.trivy_repo}:{pins.trivy_version}"
-    trivy_digest = lookups.digest(trivy)
-    if trivy_digest != pins.trivy_digest:
-        behind.append(
-            f"- `{trivy}` now has digest `{trivy_digest}` (pinned: "
-            f"`{pins.trivy_digest}`): the tag was re-pushed; check why before "
-            "taking it."
-        )
+        ]
+    return []
+
+
+def _check_apt(pins: Pins, lookups: Lookups) -> list[str]:
+    behind: list[str] = []
     base = f"{pins.base_ref}@{pins.base_digest}"
     policy = lookups.apt_policy(base, tuple(name for name, _ in pins.apt_pins))
     for name, pinned in pins.apt_pins:
@@ -324,28 +334,85 @@ def check(pins: Pins, lookups: Lookups) -> Report:
                 f"`{pinned}` (a security upgrade the base digest now "
                 "includes): drop it from docker/Dockerfile's apt-get line."
             )
-    return Report(behind=behind, held=held)
+    return behind
+
+
+def check(pins: Pins, lookups: Lookups) -> Report:
+    """One report line per pin that is behind, per held release, and per pin
+    whose lookup failed: a failed lookup is reported and the other pins are
+    still checked."""
+    behind: list[str] = []
+    held: list[str] = []
+    failed: list[str] = []
+    collector = f"{_COLLECTOR_REPOSITORY}:{pins.collector_version}"
+    trivy = f"{pins.trivy_repo}:{pins.trivy_version}"
+    checks: list[tuple[str, Callable[[], list[str]]]] = [
+        (f"base image `{pins.base_ref}`", lambda: _check_base(pins, lookups)),
+        ("uv release", lambda: _check_uv(pins, lookups, held)),
+        (
+            f"`{pins.uv_repo}:{pins.uv_version}` digest",
+            lambda: _check_digest(
+                f"{pins.uv_repo}:{pins.uv_version}", pins.uv_digest, lookups
+            ),
+        ),
+        ("ADOT collector release", lambda: _check_adot(pins, lookups)),
+        (
+            f"`{collector}` digest",
+            lambda: _check_digest(collector, pins.collector_digest, lookups),
+        ),
+        ("AWS CDK CLI release", lambda: _check_cdk(pins, lookups)),
+        ("Trivy release", lambda: _check_trivy(pins, lookups)),
+        (
+            f"`{trivy}` digest",
+            lambda: _check_digest(trivy, pins.trivy_digest, lookups),
+        ),
+        (
+            "apt pins (" + ", ".join(name for name, _ in pins.apt_pins) + ")",
+            lambda: _check_apt(pins, lookups),
+        ),
+    ]
+    for what, run in checks:
+        try:
+            behind.extend(run())
+        except Exception as e:  # noqa: BLE001 - reported per pin, the rest still run
+            failed.append(f"- {what}: {type(e).__name__}: {e}")
+    return Report(behind=behind, held=held, failed=failed)
 
 
 class LookupFailed(RuntimeError):
-    """A docker lookup that failed on every attempt and every registry."""
+    """A lookup that failed: a docker command on every attempt and every
+    registry, or an HTTP request (the message names the URL)."""
 
 
-# ECR Public's docker/library mirrors Docker Hub's official images, digests
-# included, and limits anonymous pulls (429 toomanyrequests): a lookup there
-# that fails is made again on Docker Hub, as the quality workflow's docker job
-# pulls the base image.
-_ECR_LIBRARY = "public.ecr.aws/docker/library/"
-_HUB_LIBRARY = "docker.io/library/"
+# ECR Public limits anonymous pulls (429 toomanyrequests): a lookup there that
+# fails is made again on Docker Hub, which publishes the same images with the
+# same digests. ECR Public's docker/library mirrors Docker Hub's official
+# images (the quality workflow's docker job pulls the base image the same
+# way), and the ADOT collector is released to both (`docker buildx imagetools
+# inspect` gives one index digest for a tag on each). A key ending in "/" is
+# a namespace, any other one repository.
+REGISTRY_FALLBACKS: dict[str, str] = {
+    "public.ecr.aws/docker/library/": "docker.io/library/",
+    "public.ecr.aws/aws-observability/aws-otel-collector": (
+        "docker.io/amazon/aws-otel-collector"
+    ),
+}
 # The waits (seconds) before each further attempt of a docker command.
 RETRY_DELAYS: tuple[float, ...] = (10.0, 30.0)
 _sleep = time.sleep
 
 
 def _registries(ref: str) -> list[str]:
-    """``ref``, then Docker Hub's same image for an ECR Public library one."""
-    if ref.startswith(_ECR_LIBRARY):
-        return [ref, _HUB_LIBRARY + ref.removeprefix(_ECR_LIBRARY)]
+    """``ref``, then the same image on its fallback registry
+    (:data:`REGISTRY_FALLBACKS`), if it has one."""
+    repository = re.split(r"[:@]", ref, maxsplit=1)[0]
+    for source, target in REGISTRY_FALLBACKS.items():
+        if (
+            repository.startswith(source)
+            if source.endswith("/")
+            else repository == source
+        ):
+            return [ref, target + ref.removeprefix(source)]
     return [ref]
 
 
@@ -488,11 +555,16 @@ def _get_json(url: str) -> Any:
     token = os.environ.get("GITHUB_TOKEN")
     if token and url.startswith("https://api.github.com/"):
         request.add_header("Authorization", f"Bearer {token}")
-    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - only the allowlisted https URLs
-    with urllib.request.urlopen(  # nosec B310 - only the allowlisted https URLs
-        request, timeout=60
-    ) as response:
-        return json.load(response)
+    try:
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - only the allowlisted https URLs
+        with urllib.request.urlopen(  # nosec B310 - only the allowlisted https URLs
+            request, timeout=60
+        ) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as e:
+        raise LookupFailed(f"GET {url}: HTTP {e.code} {e.reason}") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise LookupFailed(f"GET {url}: {e}") from e
 
 
 def _latest_release(url: str) -> str:
@@ -526,25 +598,43 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=Path, help="write the Markdown report here")
     args = parser.parse_args(argv)
     try:
-        result = check(read_pins(), NETWORK)
-    except Exception as e:  # noqa: BLE001 - any failed lookup is exit 2
-        print(f"check_pins: {type(e).__name__}: {e}", file=sys.stderr)
-        return 2
+        pins = read_pins()
+    except Exception as e:  # noqa: BLE001 - pins that cannot be read are exit 2
+        result = Report(
+            behind=[], held=[], failed=[f"- the pins: {type(e).__name__}: {e}"]
+        )
+    else:
+        result = check(pins, NETWORK)
+    for line in result.failed:
+        print(f"check_pins: lookup failed: {line.removeprefix('- ')}", file=sys.stderr)
     report = render(result)
     print(report, end="")
     if args.report:
         args.report.write_text(report, encoding="utf-8")
+    if result.failed:
+        return 2
     return 1 if result.behind else 0
 
 
 def render(result: Report) -> str:
-    """The Markdown report: what is behind, then what is held."""
-    report = (
-        "These pins are behind upstream (weekly check, "
-        "`scripts/check_pins.py`):\n\n" + "\n".join(result.behind) + "\n"
-        if result.behind
-        else "Every pin is current.\n"
-    )
+    """The Markdown report: what is behind, what could not be looked up, then
+    what is held."""
+    if result.behind:
+        report = (
+            "These pins are behind upstream (weekly check, "
+            "`scripts/check_pins.py`):\n\n" + "\n".join(result.behind) + "\n"
+        )
+    elif result.failed:
+        report = "No pin the check could look up is behind.\n"
+    else:
+        report = "Every pin is current.\n"
+    if result.failed:
+        report += (
+            "\nThe check could not look these up, so they are unchecked this "
+            "week (the next run retries; the run's log has the rest):\n\n"
+            + "\n".join(result.failed)
+            + "\n"
+        )
     if result.held:
         report += (
             "\nHeld on purpose (`HELD` in `scripts/check_pins.py`; not counted "

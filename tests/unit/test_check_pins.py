@@ -13,6 +13,8 @@ import importlib.util
 import re
 import subprocess  # nosec B404 - a stand-in for the script's docker calls
 import sys
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -309,6 +311,129 @@ def test_the_workflow_runs_the_script_weekly_and_files_one_issue() -> None:
     assert "aquasec/trivy:0" not in runs
 
 
+def _workflow_steps() -> dict[str, dict[str, Any]]:
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/pin-freshness.yml").read_text(encoding="utf-8")
+    )
+    (job,) = workflow["jobs"].values()
+    return {step["name"]: step for step in job["steps"] if "name" in step}
+
+
+def _stub(bin_dir: Path, name: str, body: str) -> None:
+    bin_dir.mkdir(exist_ok=True)
+    path = bin_dir / name
+    path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _run_step(
+    run: str, tmp_path: Path, env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """``run`` as Actions runs a bash step (``bash -e -o pipefail``), with the
+    stubs in ``tmp_path/bin`` first on PATH."""
+    return subprocess.run(  # nosec B603 B607 - a fixed test script
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run],
+        env={
+            "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            "GITHUB_REPOSITORY": "owner/repo",
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "outputs"),
+    [
+        (0, {"behind": "false", "failed": "false"}),
+        (1, {"behind": "true", "failed": "false"}),
+        (2, {"behind": "false", "failed": "true"}),
+    ],
+)
+def test_the_pins_step_reports_a_failed_lookup_and_lets_the_job_go_on(
+    tmp_path: Path, status: int, outputs: dict[str, str]
+) -> None:
+    # The scan and the issue step run after it either way; the last step
+    # fails the job on a failed lookup.
+    _stub(
+        tmp_path / "bin",
+        "python3",
+        f'[ "$1" = scripts/check_pins.py ] && [ "$2" = --report ] '
+        f'&& echo report > "$3"; exit {status}\n',
+    )
+    step = _workflow_steps()["Compare the pins with upstream"]
+    done = _run_step(step["run"], tmp_path, {})
+    assert done.returncode == 0, done.stderr
+    written = dict(
+        line.split("=", 1)
+        for line in (tmp_path / "output").read_text(encoding="utf-8").splitlines()
+    )
+    assert written == outputs
+    assert (tmp_path / "summary").read_text(encoding="utf-8") == "report\n"
+
+
+@pytest.mark.parametrize(
+    ("outputs", "expected"),
+    [
+        ({"FAILED": "true", "BEHIND": "false", "FINDINGS": "false"}, "create"),
+        ({"FAILED": "true", "BEHIND": "false", "FINDINGS": ""}, "create"),
+        ({"FAILED": "false", "BEHIND": "true", "FINDINGS": "false"}, "create"),
+        ({"FAILED": "false", "BEHIND": "false", "FINDINGS": "true"}, "create"),
+        ({"FAILED": "false", "BEHIND": "false", "FINDINGS": "false"}, None),
+    ],
+)
+def test_a_failed_lookup_opens_the_pins_issue_and_never_closes_it(
+    tmp_path: Path, outputs: dict[str, str], expected: str | None
+) -> None:
+    (tmp_path / "pins.md").write_text("report\n", encoding="utf-8")
+    step = _workflow_steps()["Open, update or close the issues"]
+    env = {k: str(v) for k, v in step["env"].items() if "${{" not in str(v)}
+    for open_issue, verb in (
+        (False, expected),
+        (True, "edit" if expected else "close"),
+    ):
+        log = tmp_path / f"gh-{open_issue}.log"
+        number = "7" if open_issue else ""
+        _stub(
+            tmp_path / "bin",
+            "gh",
+            f'echo "$*" >> "{log}"\n'
+            f'[ "$2" = list ] && [ -n "{number}" ] && echo {number}\nexit 0\n',
+        )
+        done = _run_step(step["run"], tmp_path, {**env, **outputs, "RUN_URL": "url"})
+        assert done.returncode == 0, done.stderr
+        calls = [
+            line
+            for line in log.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("issue list")
+        ]
+        if verb is None:
+            assert calls == []
+        else:
+            (call,) = calls
+            assert call.startswith(f"issue {verb} ")
+            if verb == "create":
+                assert env["PINS_TITLE"] in call
+
+
+def test_the_scan_runs_and_a_failed_lookup_fails_the_job_last() -> None:
+    steps = _workflow_steps()
+    names = list(steps)
+    assert steps["Build and scan the image"]["if"] == "${{ !cancelled() }}"
+    last = steps[names[-1]]
+    assert names[-1] == "Fail on a pin lookup that failed"
+    # Also when the pins step did not run to its outputs (failed is unset).
+    assert last["if"] == "${{ !cancelled() && steps.pins.outputs.failed != 'false' }}"
+    assert "exit 1" in last["run"]
+    assert names.index("Open, update or close the issues") < names.index(names[-1])
+
+
 def test_only_the_pinned_sources_are_fetched() -> None:
     # The network lookups read five fixed URLs; anything else is refused
     # before a request is built, so the fetch cannot be pointed elsewhere.
@@ -375,7 +500,9 @@ def test_the_apt_lookup_falls_back_to_the_same_digest_on_docker_hub(
 
 
 def test_a_lookup_that_keeps_failing_exits_2_with_its_stderr(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     pins = check_pins.read_pins()
     lookups = _lookups(pins)
@@ -393,8 +520,137 @@ def test_a_lookup_that_keeps_failing_exits_2_with_its_stderr(
             apt_policy=lookups.apt_policy,
         ),
     )
-    assert check_pins.main([]) == 2
+    report = tmp_path / "pins.md"
+    assert check_pins.main(["--report", str(report)]) == 2
     err = capsys.readouterr().err
-    assert "LookupFailed" in err
-    # The registry's own answer, on both registries, not a bare exit status.
-    assert err.count("toomanyrequests: Rate exceeded") == 2
+    # One line per pin whose digest lookup failed, each with the registry's
+    # own answer (on both registries where the image has a fallback), not a
+    # bare exit status.
+    failed = err.splitlines()
+    assert len(failed) == 4
+    assert all(line.startswith("check_pins: lookup failed: ") for line in failed)
+    assert all("LookupFailed" in line for line in failed)
+    base, uv, collector, trivy = failed
+    assert pins.base_ref in base and base.count("toomanyrequests") == 2
+    assert pins.uv_repo in uv and uv.count("toomanyrequests") == 1
+    assert "aws-otel-collector" in collector
+    assert collector.count("toomanyrequests") == 2
+    assert pins.trivy_repo in trivy and trivy.count("toomanyrequests") == 1
+    # The report the workflow files says so too.
+    assert "could not look these up" in report.read_text(encoding="utf-8")
+
+
+def _failing(error: Exception) -> Any:
+    def lookup(*_: Any, **__: Any) -> Any:
+        raise error
+
+    return lookup
+
+
+def test_a_failed_lookup_does_not_stop_the_other_pins(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The ADOT release lookup fails; the CDK CLI, checked after it, is behind.
+    pins = check_pins.read_pins()
+    lookups = _lookups(pins, cdk="99.0.0")
+    releases = lookups.latest_release
+
+    def latest_release(url: str) -> str:
+        if url == check_pins.ADOT_RELEASES:
+            raise check_pins.LookupFailed(f"GET {url}: HTTP 403 Forbidden")
+        return releases(url)
+
+    partial = check_pins.Lookups(
+        digest=lookups.digest,
+        platform_digests=lookups.platform_digests,
+        latest_release=latest_release,
+        releases=lookups.releases,
+        latest_npm=lookups.latest_npm,
+        apt_policy=lookups.apt_policy,
+    )
+    report = check_pins.check(pins, partial)
+    (behind,) = report.behind
+    assert "AWS CDK CLI 99.0.0 is released" in behind
+    (failed,) = report.failed
+    assert failed.startswith("- ADOT collector release: LookupFailed: GET ")
+    assert check_pins.ADOT_RELEASES in failed
+    # Every lookup fails: each pin is reported, none behind.
+    broken = check_pins.Lookups(
+        *(_failing(ValueError("down")) for _ in range(6))  # type: ignore[arg-type]
+    )
+    everything = check_pins.check(pins, broken)
+    assert everything.behind == [] and len(everything.failed) == 9
+    rendered = check_pins.render(everything)
+    assert "Every pin is current" not in rendered
+    assert "No pin the check could look up is behind." in rendered
+    # Exit 2 (not 1) when a lookup failed, with the behind pins still in the
+    # report the workflow files.
+    monkeypatch.setattr(check_pins, "NETWORK", partial)
+    path = tmp_path / "pins.md"
+    assert check_pins.main(["--report", str(path)]) == 2
+    written = path.read_text(encoding="utf-8")
+    assert "These pins are behind upstream" in written and "AWS CDK CLI" in written
+    assert "could not look these up" in written and "ADOT collector release" in written
+
+
+def test_pins_that_cannot_be_read_exit_2_with_a_report(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        check_pins, "read_pins", _failing(ValueError("docker/Dockerfile: no pin"))
+    )
+    path = tmp_path / "pins.md"
+    assert check_pins.main(["--report", str(path)]) == 2
+    assert "- the pins: ValueError: docker/Dockerfile: no pin" in path.read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            urllib.error.HTTPError(
+                check_pins.ADOT_RELEASES, 403, "Forbidden", Message(), None
+            ),
+            f"GET {check_pins.ADOT_RELEASES}: HTTP 403 Forbidden",
+        ),
+        (
+            urllib.error.URLError("timed out"),
+            f"GET {check_pins.ADOT_RELEASES}: <urlopen error timed out>",
+        ),
+    ],
+)
+def test_a_failed_request_names_its_url(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, expected: str
+) -> None:
+    monkeypatch.setattr(check_pins.urllib.request, "urlopen", _failing(error))
+    with pytest.raises(check_pins.LookupFailed) as raised:
+        check_pins._get_json(check_pins.ADOT_RELEASES)
+    assert str(raised.value) == expected
+
+
+def test_the_adot_collector_is_asked_of_docker_hub_after_ecr_public(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pins = check_pins.read_pins()
+    collector = f"{check_pins._COLLECTOR_REPOSITORY}:{pins.collector_version}"
+    docker = _Docker(failing=("public.ecr.aws/",), answer='{"digest": "x"}')
+    monkeypatch.setattr(check_pins.subprocess, "run", docker)
+    monkeypatch.setattr(check_pins, "_sleep", lambda _: None)
+    assert check_pins._manifest(collector) == {"digest": "x"}
+    refs = [argv[4] for argv in docker.calls]
+    hub = f"docker.io/amazon/aws-otel-collector:{pins.collector_version}"
+    assert refs == [collector] * 3 + [hub]
+    # The sidecar's repository is the one with the fallback (by tag or by
+    # digest); another ECR Public repository of the same namespace, or an
+    # image of another registry, has none.
+    pinned = f"{check_pins._COLLECTOR_REPOSITORY}@{pins.collector_digest}"
+    assert check_pins._registries(pinned) == [
+        pinned,
+        f"docker.io/amazon/aws-otel-collector@{pins.collector_digest}",
+    ]
+    other = "public.ecr.aws/aws-observability/aws-otel-collector-other:v1"
+    assert check_pins._registries(other) == [other]
+    uv = f"{pins.uv_repo}:{pins.uv_version}"
+    assert check_pins._registries(uv) == [uv]
