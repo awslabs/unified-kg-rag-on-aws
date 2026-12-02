@@ -1073,7 +1073,9 @@ class DataIngestionPipeline:
             "what earlier runs stored by search, which sees a write only once "
             "its index refreshed (the index_settings refresh_interval; never "
             'at "-1"), so it can miss an item or community report a run wrote '
-            "and leave it citing the removed text: set refresh_after_batch: "
+            "and leave it citing the removed text, and a run started before "
+            "the last run's writes refreshed finds none of them and stops "
+            "asking for a reset it does not need: set refresh_after_batch: "
             "true for incremental runs"
         )
 
