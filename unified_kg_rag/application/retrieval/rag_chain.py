@@ -5603,12 +5603,19 @@ class _LoopRunner:
         # call: stop() cannot land in between, so a call is never submitted
         # to a loop that has been stopped (where it would never finish).
         with self._lock:
-            loop = self._ensure_loop_locked()
-            if threading.current_thread() is self._thread:
-                raise RuntimeError(
-                    "A synchronous GraphRAGChain method was called from the "
-                    "chain's own event loop; await the async variant instead."
-                )
+            try:
+                loop = self._ensure_loop_locked()
+                if threading.current_thread() is self._thread:
+                    raise RuntimeError(
+                        "A synchronous GraphRAGChain method was called from the "
+                        "chain's own event loop; await the async variant instead."
+                    )
+            except BaseException:
+                # Refused, or no loop to run it on: closed unrun, not reported
+                # "never awaited" (the caller's ainvoke()/asearch() coroutine
+                # or a stream step).
+                _close_unrun(awaitable)
+                raise
             # Built only now: its coroutine, left unsubmitted by a raise
             # above, would be reported "never awaited".
             call = _LoopCall(awaitable, on_interrupt)
@@ -5721,6 +5728,14 @@ def _outcome_of(future: concurrent.futures.Future[Any], error: BaseException) ->
     )
 
 
+def _close_unrun(awaitable: Awaitable[Any]) -> None:
+    """Close ``awaitable`` that will never run (a coroutine or a stream step;
+    a no-op for one without ``close``, such as a future)."""
+    close = getattr(awaitable, "close", None)
+    if close is not None:
+        close()
+
+
 class _LoopCall(Generic[_T]):
     """One awaitable run on a :class:`_LoopRunner` loop by a sync caller, and
     its cleanup should that caller be interrupted.
@@ -5764,9 +5779,7 @@ class _LoopCall(Generic[_T]):
         if self._task is None:
             # Closed unrun, not "never awaited".
             self._run.close()
-            close = getattr(self._awaitable, "close", None)
-            if close is not None:
-                close()
+            _close_unrun(self._awaitable)
         else:
             # Cancelled by the caller already, unless an interrupt stopped
             # it first; not twice (that would interrupt its own cleanup).

@@ -328,8 +328,8 @@ class OpenSearchIndexingConfig(ConfigSection):
             "(providers.doc_status.enabled): a removal finds what earlier runs "
             "stored by search, which sees a write only once its index "
             'refreshed (never with refresh_interval "-1"), and a run started '
-            "before the last run's writes refreshed finds none of them and "
-            "stops asking for a reset; an ingestion run warns when it is false"
+            "before the last run's writes refreshed finds none of them, stops "
+            "and asks for a reset it does not need; an ingestion run warns when it is false"
         ),
     )
     max_query_size: int = Field(

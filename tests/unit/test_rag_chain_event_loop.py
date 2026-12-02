@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import warnings
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -628,18 +629,34 @@ def test_a_close_still_running_past_the_teardown_timeout_stops_the_wait(
     assert retriever.aclosed == 1
 
 
-def test_runner_rejects_reentrant_sync_call() -> None:
-    # The refused call leaves nothing unawaited behind. Regression (r14diff-1):
-    # its wrapper coroutine was created before the check, so the refusal
-    # also printed "coroutine '_LoopCall._call' was never awaited".
+async def _ainvoke() -> int:
+    return 1
+
+
+async def _stream() -> AsyncIterator[int]:
+    yield 1
+
+
+@pytest.mark.parametrize(
+    "awaitable",
+    [_ainvoke, lambda: _stream().__anext__()],
+    ids=["coroutine", "stream-step"],
+)
+def test_runner_rejects_reentrant_sync_call(
+    awaitable: Callable[[], Awaitable[int]],
+) -> None:
+    # The refused call leaves nothing unawaited behind, the caller's
+    # awaitable included: it is handed over as GraphRAGChain.invoke hands
+    # over ainvoke() (a stream, agen.__anext__()), with nothing left to close
+    # it. Regressions: its wrapper coroutine was created before the check
+    # (r14diff-1, "coroutine '_LoopCall._call' was never awaited"), and the
+    # refusal left the caller's coroutine unclosed (r18diff-3, "coroutine
+    # '_ainvoke' was never awaited"; Python 3.13 reports the stream step's
+    # unawaited 'asend' too).
     runner = _LoopRunner()
 
     async def reenter() -> None:
-        pending = asyncio.sleep(0)
-        try:
-            runner.run(pending)
-        finally:
-            pending.close()  # refused, so never awaited
+        runner.run(awaitable())
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -648,6 +665,25 @@ def test_runner_rejects_reentrant_sync_call() -> None:
                 runner.run(reenter())
         finally:
             runner.stop()
+        gc.collect()
+    assert not [w for w in caught if "never awaited" in str(w.message)]
+
+
+def test_a_call_with_no_loop_to_run_on_is_closed_unrun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The loop cannot start (a thread that will not start): the caller's
+    # coroutine is closed with the error, not reported "never awaited".
+    runner = _LoopRunner()
+
+    def no_loop() -> asyncio.AbstractEventLoop:
+        raise OSError("can't start new thread")
+
+    monkeypatch.setattr(runner, "_ensure_loop_locked", no_loop)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(OSError, match="new thread"):
+            runner.run(_ainvoke())
         gc.collect()
     assert not [w for w in caught if "never awaited" in str(w.message)]
 
