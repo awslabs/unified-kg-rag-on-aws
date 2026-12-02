@@ -447,7 +447,8 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 5. In a follow-up pull request, set `__version__` to the next development version (`X.Y.(Z+1).dev0` or
    `X.(Y+1).0.dev0`), and move the changelog lint's comparison base to the release: in
    `tests/unit/test_changelog_lint.py` set `RELEASE` to `X.Y.Z` and `RELEASE_COMMIT` to the tagged commit, write that
-   commit's config keys (`config_keys_at`, one per line, sorted) to a new file in `tests/fixtures/` that
+   commit's config keys (`config_keys_at`, one per line, sorted; they include the deprecated and removed keys that
+   commit still loads, so the *Removed* entry of a deprecated key passes) to a new file in `tests/fixtures/` that
    `RELEASE_KEYS` names, and empty `NEW_KEYS_IN_CHANGES`: the next *Changed* and *Fixed* entries compare with `X.Y.Z`.
 
 A failed release run creates no release; fix the cause on `main` and release a new version rather than moving a pushed
