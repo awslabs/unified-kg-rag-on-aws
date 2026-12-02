@@ -654,6 +654,10 @@ class TextUnitRemoval:
             entities, relationships, absent = self._read_shared(
                 suffix, entity_ids, relationship_ids
             )
+            community_ids = {
+                *community_ids,
+                *self._unstored_communities(suffix, entities, community_ids),
+            }
             derived, new_entities, new_relationships, made, emptied = (
                 self._derive_stripped(
                     suffix, entities, relationships, text_unit_ids, community_ids
@@ -777,6 +781,38 @@ class TextUnitRemoval:
             suffix,
         )
         return entities, relationships, absent
+
+    def _unstored_communities(
+        self,
+        suffix: str,
+        entities: Sequence[Entity],
+        deleted: Collection[str],
+    ) -> set[str]:
+        """The communities ``entities`` name, other than the ``deleted`` ones,
+        that the stores hold neither as a graph vertex nor as a report: an
+        earlier removal of these text units deleted them and was killed
+        before its strip, which drops them from the entities it writes (the
+        retry does not find them: they no longer cite a removed unit). None
+        when a store cannot read them (the entities keep them). A read that
+        fails raises."""
+        m = self._m
+        named = sorted(
+            {c for e in entities for c in e.community_ids or ()} - set(deleted)
+        )
+        if not named:
+            return set()
+        vertices = m.graph_indexer.read_communities(named, suffix=suffix)
+        if vertices is None:
+            return set()
+        missing = sorted(set(named) - {c.id for c in vertices})
+        if not missing:
+            return set()
+        reports = m.vector_indexer.read_community_reports(
+            [community_report_id(c) for c in missing], suffix
+        )
+        if reports is None:
+            return set()
+        return set(missing) - {r.community_id for r in reports}
 
     def _derive_stripped(
         self,

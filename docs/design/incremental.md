@@ -234,7 +234,12 @@ unless noted.
    community whose report still cites one is flagged with it and written
    again by the refresh, its vertex too). A deleted community's id goes from
    the kept text units naming it first (`prune_text_unit_communities`), before
-   its vertex: the vertex is what leads a resumed run to it. A failed
+   its vertex: the vertex is what leads a resumed run to it. The strip
+   drops it from the stripped entities' `community_ids`, and with it any
+   community they name that the stores hold neither as a vertex nor as a
+   report: a run killed between the vertex delete and the strip's graph
+   writes leaves the entities naming one the resumed run does not find
+   (its vertex is gone). A failed
    removal keeps the deleted documents' records for a retry and fails the
    stage before the commit: committed, the delta would overwrite a changed
    document's lineage, and merge into the kept items the failed strip left

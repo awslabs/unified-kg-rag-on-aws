@@ -258,11 +258,39 @@ def _run(config: Config, providers: Any, source: Path, run: Path) -> None:
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
 
 
+def _drift(config: Config, providers: Any) -> None:
+    """Leave A's community vertex and report citing a.txt's text unit only,
+    as earlier incremental runs can (a delta wrote the community again under
+    its id without b.txt's unit), while b.txt's unit still names it: the
+    removal deletes the community, and removes it from b.txt's unit before
+    its vertex goes (r14e2e-1)."""
+    (report,) = [
+        r for r in reports._reports(config, providers).values() if _A[2] in r["summary"]
+    ]
+    texts = reports._scan(providers, "text_units")
+    graph = providers.build_graph_indexer()
+    vectors = providers.build_vector_indexer()
+    try:
+        (vertex,) = graph.read_communities([report["community_id"]], "default") or []
+        (unit_a,) = [u for u in vertex.text_unit_ids or [] if _A[2] in texts[u]["text"]]
+        assert len(vertex.text_unit_ids or []) == 2
+        vertex.text_unit_ids = [unit_a]
+        assert graph.upsert_communities([vertex]).failed_items == 0
+        (stored,) = vectors.read_community_reports([report["id"]], "default") or []
+        stored.text_unit_ids = [unit_a]
+        assert vectors.upsert_community_reports([stored]).failed_items == 0
+    finally:
+        graph.close()
+        vectors.close()
+
+
 @pytest.mark.timeout(900)
+@pytest.mark.parametrize("drifted", [False, True])
 def test_a_removal_killed_before_any_store_write_converges(
     tmp_path: Path,
     harnesses: Callable[[Path], contextlib.AbstractContextManager[StoreHarness]],
     monkeypatch: pytest.MonkeyPatch,
+    drifted: bool,
 ) -> None:
     # r15v-3: on Gremlin, a run killed right before the strip's last
     # phase (the kept entities' graph copies) was reported to leave them
@@ -270,7 +298,8 @@ def test_a_removal_killed_before_any_store_write_converges(
     # a gryo dump into a graph whose default property cardinality is
     # single, kept one text unit per graph copy, so no copy led the retry
     # to the strip. This states the property on each backend, from a base
-    # the runs build.
+    # the runs build (``drifted``: then left with a community the removal
+    # deletes that a kept text unit still names, see _drift).
     killer: _KillPoints | None = None
     # One namespace for every trial (each harness clears it on teardown):
     # the ids of a document and of what it states are derived from it.
@@ -289,6 +318,8 @@ def test_a_removal_killed_before_any_store_write_converges(
             harness = opened.derive(same_namespace)
             config, providers, source = reports._forest(root, harness, dict(_FILES))
             units = reports._unit_ids(config, providers)
+            if drifted:
+                _drift(config, providers)
             if killer is None:
                 stores = [
                     providers.build_graph_indexer(),
@@ -346,4 +377,4 @@ def test_a_removal_killed_before_any_store_write_converges(
             diverged[f"{k} {writes[k - 1]}"] = sorted(
                 key for key in want if got.get(key) != want[key]
             )
-    assert not diverged, diverged
+    assert not diverged, "\n".join(f"{k}: {v}" for k, v in diverged.items())
