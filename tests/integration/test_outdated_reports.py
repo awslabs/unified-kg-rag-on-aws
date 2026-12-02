@@ -945,6 +945,7 @@ def test_a_run_killed_around_a_community_s_vertex_delete_converges(
         finally:
             state["removing"] = False
 
+    communities_before = _record(providers)["communities"]["communities_now"]
     monkeypatch.setattr(graph_store, "delete_by_id", deleting)
     monkeypatch.setattr(TextUnitRemoval, "remove_text_units", removing)
     (source / "a.txt").unlink()
@@ -969,3 +970,10 @@ def test_a_run_killed_around_a_community_s_vertex_delete_converges(
         # Deleted with its every unit: no unit names it.
         assert not vertices
         assert not names_a
+    if killed is None:
+        # r15v-2 (M8): the commit counts the communities the removal
+        # deleted (CommunityChange.deleted, which the build record's
+        # counters subtract), not one it flagged with its report for the
+        # refresh to write again. The run clusters nothing new.
+        now = _record(providers)["communities"]["communities_now"]
+        assert now == communities_before - (0 if report_cites_kept else 1)

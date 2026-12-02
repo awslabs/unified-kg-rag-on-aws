@@ -1160,3 +1160,21 @@ def test_a_failed_vertex_delete_keeps_only_the_reports_of_the_failed_ids() -> No
     done = _refresh(config, graph, vector, _Reports())("default", ids)
     assert done.kept == {community_report_id("c1")}
     assert done.deleted == {community_report_id("c2")}
+
+
+def test_a_flagged_community_left_empty_without_a_vertex_leaves_its_units() -> None:
+    # r15v-2 (M10): a removal deletes the vertex of a community whose
+    # vertex cites removed text units only and keeps its report (it cites
+    # a kept unit too) flagged, without removing it from its text units:
+    # the refresh writes it again from its members. With none left, the
+    # refresh is the only write that removes it from the units naming it,
+    # though its vertex is already gone.
+    config = _config()
+    graph, vector = _stores(config)
+    graph.delete_by_id(["acme", "c1"])
+    report = community_report_id("c1")
+    vector.upsert_community_reports([_report("c1", ["t1", "t2"], 0, parent="p")])
+    vector.data["text_units"]["t2"].community_ids = ["c1", "c2"]
+    done = _refresh(config, graph, vector, _Reports())("default", {report})
+    assert done.deleted == {report}
+    assert vector.data["text_units"]["t2"].community_ids == ["c2"]
