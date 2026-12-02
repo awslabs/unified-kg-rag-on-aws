@@ -1209,6 +1209,11 @@ Bugs present in 0.3.0.
   kept naming it, also when it was gone. Such a community is now kept on its text units and written again by the
   refresh, the text units stop naming a deleted community before its vertex goes, and the refresh's delete of a
   community with no member left removes it from its text units too (they named it for good).
+- When an incremental run wrote again the community reports a removal left outdated and a community had no member
+  left, a failure to remove the community from its text units or to delete its graph vertex (a store error, or
+  failed items) still deleted its report, which was what led a later run back to it: the text units kept naming the
+  community, and its vertex kept citing the removed text units, until `indexing.reset: true`. The report now stays
+  flagged outdated (and listed in the build record), and the next run tries again.
 - An incremental run killed while it wrote again the community reports a removal left outdated could leave a
   community's graph vertex listing the removed members and text units for good, until `indexing.reset: true`: the
   run deleted the report of a community left seed-only (or with no member) before it wrote the vertex again, and the

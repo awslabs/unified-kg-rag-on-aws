@@ -1083,3 +1083,80 @@ def test_a_failed_delete_of_communities_left_empty_warns_and_keeps_them(
         if "with no member left from the graph store failed" in r.getMessage()
     ]
     assert "1 communities of 'default'" in warning
+
+
+@pytest.mark.parametrize(
+    ("write", "failure"),
+    [
+        ("prune", "raises"),
+        ("prune", "rejects"),
+        ("delete", "raises"),
+        ("delete", "rejects"),
+        ("delete", "rejects unnamed"),
+    ],
+)
+def test_a_failed_removal_of_an_emptied_community_keeps_its_report_flagged(
+    write: str, failure: str
+) -> None:
+    # r15v-1: the refresh removes a community with no member left from its
+    # text units, then deletes its vertex, then its report. When the first
+    # or second write failed, the report was deleted anyway: nothing led a
+    # later run back, and the units kept naming the community (its vertex
+    # citing a dead unit) for good. The report stays flagged, the writes
+    # after the failed one are not made, and the next run converges.
+    config = _config()
+    graph, vector = _stores(config)
+    graph.delete_by_id(["acme"])
+    report = community_report_id("c1")
+    vector.upsert_community_reports([_report("c1", ["t1"], 0, parent="p")])
+    vector.data["text_units"]["t2"].community_ids = ["c1", "c2"]
+    store, name = (vector, "prune_text_unit_communities")
+    if write == "delete":
+        store, name = (graph, "delete_by_id")
+    real = getattr(store, name)
+
+    def failing(ids: list[str], *_a: Any, **_k: Any) -> IndexingStats:
+        if failure == "raises":
+            raise RuntimeError("store down")
+        named = failure == "rejects"
+        return IndexingStats(
+            total_items=len(ids),
+            failed_items=len(ids),
+            failed_ids=list(ids) if named else [],
+        )
+
+    setattr(store, name, failing)
+    first = _refresh(config, graph, vector, _Reports())("default", {report})
+    assert first.kept == {report} and not first.deleted
+    assert report in vector.ids("community_reports")
+    # Not past the failed write: the vertex stays while a unit names it.
+    assert ("default", "c1") in graph.data["communities"]
+
+    setattr(store, name, real)
+    second = _refresh(config, graph, vector, _Reports())("default", first.kept)
+    assert second.deleted == {report} and not second.kept
+    assert report not in vector.ids("community_reports")
+    assert ("default", "c1") not in graph.data["communities"]
+    assert vector.data["text_units"]["t2"].community_ids == ["c2"]
+
+
+def test_a_failed_vertex_delete_keeps_only_the_reports_of_the_failed_ids() -> None:
+    # A vertex delete naming its failed ids keeps those communities' reports
+    # flagged, and deletes the others'.
+    config = _config()
+    graph, vector = _stores(config)
+    graph.delete_by_id(["acme", "carrier", "depot"])
+    reports = [_report("c1", ["t1"], 0, parent="p"), _report("c2", ["t1"], 0)]
+    vector.upsert_community_reports(reports)
+    delete = graph.delete_by_id
+
+    def reject_c1(ids: list[str], *a: Any, **k: Any) -> IndexingStats:
+        stats = delete([i for i in ids if i != "c1"], *a, **k)
+        stats.add_error("rejected", ids=["c1"])
+        return stats
+
+    graph.delete_by_id = reject_c1
+    ids = {r.id for r in reports}
+    done = _refresh(config, graph, vector, _Reports())("default", ids)
+    assert done.kept == {community_report_id("c1")}
+    assert done.deleted == {community_report_id("c2")}

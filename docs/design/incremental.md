@@ -619,7 +619,9 @@ at its default); one with no member left is deleted, and its id goes from
 the text units naming it before its vertex does. The vertices are
 written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
-names reports, and one no longer stored reads as deleted). A report the run cannot write again (the model
+names reports, and one no longer stored reads as deleted). So when either
+of a community's removals (from its text units, of its vertex) fails, its
+report is kept flagged for the next run. A report the run cannot write again (the model
 failed, a read failed, or, with
 `enable_sub_community_rollup`, one below it got no report this run: written
 without that child's roll-up, the parent would never be asked again once

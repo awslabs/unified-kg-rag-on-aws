@@ -298,9 +298,12 @@ class ReportRefresh:
         results: dict[str, IndexingStats] = {}
         # The vertices first: the stored report is what leads a run killed
         # in between to its community (the outdated-report note names the
-        # report, and a report no longer stored reads as deleted).
+        # report, and a report no longer stored reads as deleted). So the
+        # report of a community whose prune or vertex delete failed is kept,
+        # flagged: the next run finds it empty again and retries.
         if vertices or empty:
-            self._rewrite_vertices(suffix, vertices, empty, graph, results)
+            kept = self._rewrite_vertices(suffix, vertices, empty, graph, results)
+            emptied -= {outdated[c].id for c in kept if c in outdated}
         if emptied:
             # A full build has no report for such a community.
             results[f"vector_emptied_reports_{suffix}"] = vector.delete_by_id(
@@ -505,65 +508,75 @@ class ReportRefresh:
         empty: set[str],
         graph: nx.Graph,
         results: dict[str, IndexingStats],
-    ) -> None:
+    ) -> set[str]:
         """Write the graph store's vertices of ``communities``, which get no
         report (seed-only ones, ones stored without a report), again from
         their current members, and delete those of the ``empty`` ones, none
-        of whose members is left (a full build has no such community)."""
+        of whose members is left (a full build has no such community). The
+        ``empty`` ones not removed from their text units and the graph
+        store (a write failed): their vertices are kept, and the caller keeps
+        their reports flagged, which lead the next run back to them."""
         if communities:
             self._with_attributes(communities, graph)
             self._write_vertices(suffix, communities, results)
-        if empty:
-            # No text unit names them any more, as a removal prunes those of
-            # the communities it deletes (the report, deleted last, leads a
-            # run killed before it back here).
-            try:
-                pruned = self._manager.vector_indexer.prune_text_unit_communities(
-                    sorted(empty), suffix
-                )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - the vertices are kept
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Removing %d communities of '%s' with no member left from "
-                    "their text units failed (%s): their vertices are kept",
-                    len(empty),
-                    suffix,
-                    error=e,
-                )
-                return
-            if pruned.total_items or pruned.failed_items:
-                results[f"vector_emptied_text_unit_communities_{suffix}"] = pruned
-            if pruned.failed_items:
-                logger.warning(
-                    "Removing %d communities of '%s' with no member left from "
-                    "%d text units failed: their vertices are kept",
-                    len(empty),
-                    suffix,
-                    pruned.failed_items,
-                )
-                return
-            try:
-                stats = self._manager.graph_indexer.delete_by_id(
-                    sorted(empty), suffix=suffix
-                )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - only a removal's search reads them
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Deleting %d communities of '%s' with no member left from "
-                    "the graph store failed (%s): their vertices keep the "
-                    "removed text units",
-                    len(empty),
-                    suffix,
-                    error=e,
-                )
-                return
-            results[f"graph_emptied_communities_{suffix}"] = stats
+        if not empty:
+            return set()
+        # No text unit names them any more, as a removal prunes those of
+        # the communities it deletes (the report, deleted last, leads a run
+        # killed before it back here).
+        try:
+            pruned = self._manager.vector_indexer.prune_text_unit_communities(
+                sorted(empty), suffix
+            )
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - kept, retried by the next run
+            log_error(
+                logger,
+                logging.WARNING,
+                "Removing %d communities of '%s' with no member left from "
+                "their text units failed (%s): their vertices are kept, and "
+                "their reports stay flagged outdated for the next run",
+                len(empty),
+                suffix,
+                error=e,
+            )
+            return set(empty)
+        if pruned.total_items or pruned.failed_items:
+            results[f"vector_emptied_text_unit_communities_{suffix}"] = pruned
+        if pruned.failed_items:
+            logger.warning(
+                "Removing %d communities of '%s' with no member left from "
+                "%d text units failed: their vertices are kept, and their "
+                "reports stay flagged outdated for the next run",
+                len(empty),
+                suffix,
+                pruned.failed_items,
+            )
+            return set(empty)
+        try:
+            stats = self._manager.graph_indexer.delete_by_id(
+                sorted(empty), suffix=suffix
+            )
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - kept, retried by the next run
+            log_error(
+                logger,
+                logging.WARNING,
+                "Deleting %d communities of '%s' with no member left from the "
+                "graph store failed (%s): their vertices are kept, and their "
+                "reports stay flagged outdated for the next run",
+                len(empty),
+                suffix,
+                error=e,
+            )
+            return set(empty)
+        results[f"graph_emptied_communities_{suffix}"] = stats
+        if stats.unattributed_failures:
+            # A failure naming no vertex keeps them all.
+            return set(empty)
+        return set(stats.failed_ids) & empty
 
     def _with_attributes(self, communities: list[Community], graph: nx.Graph) -> None:
         """Set the detector's attributes of each of ``communities`` (size,
