@@ -67,7 +67,7 @@ import importlib
 import sys
 from typing import TYPE_CHECKING, Any
 
-__version__ = "0.4.0.dev0"
+__version__ = "0.4.0"
 
 # Public name -> the module that defines it.
 _EXPORTS: dict[str, str] = {
