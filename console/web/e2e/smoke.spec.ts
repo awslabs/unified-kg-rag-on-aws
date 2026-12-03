@@ -445,3 +445,44 @@ test("the graph is the namespace's with two namespaces exported", async ({ page,
   await expect(page.locator(".answer-meta").first()).toBeVisible({ timeout: 60_000 });
   await header.selectOption("default");
 });
+
+// Regression (e2e-l4-6, WCAG 2.2 2.4.11 Focus Not Obscured): tabbing to the
+// suggested questions of an empty Ask page left each one under the sticky
+// composer at laptop heights (at 1280x600 all three were covered). A
+// focused suggestion scrolls above the composer.
+for (const viewport of [
+  { width: 1280, height: 600 },
+  { width: 390, height: 844 },
+]) {
+  test(`the composer hides no focused suggestion at ${viewport.width}x${viewport.height}`, async ({ page, baseURL }) => {
+    const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+    const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+    await page.goto(token ? `/ask?token=${encodeURIComponent(token)}` : "/ask");
+    const samples = page.locator(".sample");
+    await expect(samples.first()).toBeVisible();
+    const count = await samples.count();
+    expect(count).toBeGreaterThan(0);
+    await samples.first().focus();
+    for (let index = 0; index < count; index += 1) {
+      if (index > 0) await page.keyboard.press("Tab");
+      await expect(samples.nth(index)).toBeFocused();
+      // What is on top at three points of the focused suggestion.
+      const covered = await page.evaluate(() => {
+        const element = document.activeElement as HTMLElement;
+        const box = element.getBoundingClientRect();
+        const points: [number, number][] = [
+          [box.left + 10, box.top + 5],
+          [box.left + box.width / 2, box.top + box.height / 2],
+          [box.right - 10, box.bottom - 5],
+        ];
+        return points
+          .map(([x, y]) => document.elementFromPoint(x, y))
+          .filter((top) => !top || !element.contains(top))
+          .map((top) => (top ? `${top.tagName}.${top.className}` : "nothing"));
+      });
+      expect(covered, `suggestion ${index + 1} of ${count}`).toEqual([]);
+    }
+  });
+}

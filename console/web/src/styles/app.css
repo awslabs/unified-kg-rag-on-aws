@@ -1191,6 +1191,11 @@ details > summary::marker {
   min-height: calc(100vh - var(--nav-height) - 200px);
   grid-template-rows: 1fr auto;
 }
+/* The Ask page sets --composer-dock-height (the dock's height) while it is
+ * open: what keyboard focus scrolls to stays above the dock. */
+html {
+  scroll-padding-bottom: var(--composer-dock-height, 0px);
+}
 .composer-dock {
   position: sticky;
   bottom: 0;
