@@ -8,10 +8,16 @@ working directory: the shell commands that write the sample files run in
 ``bash``, and every ``uv run [--no-dev] <console script>`` (or a bare
 ``<console script>``, after a ``pip`` install) runs that script's entry
 point in-process with the block's arguments and environment variables. The
-installs (``uv sync``, ``uv pip``, ``pip install``, a ``python -m venv`` and
-its activation, ``ollama pull``) and the checkout (``git clone``, ``cd``)
-are skipped. The models are the local adapters
-against a fake Ollama (``FakeOllama``, no network). The reranker is a fake
+installs (``uv sync``, ``uv add``, ``uv pip``, ``pip install``, a
+``python -m venv`` and its activation, ``ollama pull``) and the checkout
+(``git clone``, ``cd``) are not run, but checked as a reader's shell would
+need them: an install names this distribution (``project.name``) and only
+extras ``pyproject.toml`` defines, and a virtual environment the page makes
+is activated (``&& source <dir>/bin/activate`` or a line of its own) before a
+package is installed or a console script runs bare. Each page leads with
+the PyPI install (``pip install`` in a venv) and runs its console scripts
+bare; the uv project and the clone are alternatives in prose. The models
+are the local adapters against a fake Ollama (``FakeOllama``, no network). The reranker is a fake
 cross-encoder (no download) only when the page's install installs the
 ``cross-encoder`` extra; otherwise loading it fails as without the extra, and
 the queries must still succeed with reranking off.
@@ -65,17 +71,25 @@ NAMES = ("Acme Robotics", "Alice Chen", "Globex Sensors", "Bob Martin")
 ANSWER = "Alice Chen is the chief engineer at Acme Robotics."
 # The default local embedding model's dimension (bge-m3).
 DIMENSION = 1024
+# The setup commands: checked (an install's package and extras, a virtual
+# environment's activation), not run; the test already runs in an
+# environment with the package installed.
 _INSTALLS = (
     ("uv", "sync"),
+    ("uv", "add"),
     ("uv", "pip"),
     ("pip", "install"),
     ("ollama", "pull"),
     ("git", "clone"),
 )
-# A virtual environment made and activated (``python3.12 -m venv .venv &&
-# source .venv/bin/activate``): the test already runs in one.
-_VENV = re.compile(r"python[0-9.]* -m venv\b")
+_VENV = re.compile(r"python[0-9.]*$")
 _UV_RUN_FLAGS = frozenset({"--no-dev"})
+# The install options that take a value (``--index-url <url>``), so the value
+# is not read as a package.
+_VALUE_OPTIONS = frozenset(
+    {"-i", "--index-url", "--extra-index-url", "--torch-backend", "--python"}
+)
+_REQUIREMENT = re.compile(r"(?P<name>[A-Za-z0-9._-]+)(?:\[(?P<extras>[^\]]*)\])?")
 
 
 def _respond(system: str, human: str) -> str:
@@ -118,9 +132,137 @@ def _commands(text: str) -> list[str]:
     return commands
 
 
-def _scripts() -> dict[str, str]:
+def _project() -> dict[str, Any]:
     with (ROOT / "pyproject.toml").open("rb") as file:
-        return tomllib.load(file)["project"]["scripts"]
+        project: dict[str, Any] = tomllib.load(file)["project"]
+    return project
+
+
+def _scripts() -> dict[str, str]:
+    scripts: dict[str, str] = _project()["scripts"]
+    return scripts
+
+
+def _normalized(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The first line of ``command`` as its ``&&``/``;``-joined commands."""
+    segments: list[list[str]] = [[]]
+    for word in shlex.split(command.split("\n", 1)[0]):
+        if word in ("&&", ";"):
+            segments.append([])
+        else:
+            segments[-1].append(word)
+    return [segment for segment in segments if segment]
+
+
+def _activated(words: list[str]) -> str | None:
+    """The virtual environment ``source <dir>/bin/activate`` activates."""
+    if len(words) == 2 and words[0] in ("source", "."):
+        target = Path(words[1])
+        if target.parts[-2:] == ("bin", "activate"):
+            return target.parent.parent.as_posix()
+    return None
+
+
+def _venv(words: list[str]) -> str | None:
+    """The directory ``python3.12 -m venv <dir>`` makes."""
+    if len(words) >= 4 and _VENV.match(words[0]) and words[1:3] == ["-m", "venv"]:
+        (directory,) = [w for w in words[3:] if not w.startswith("-")]
+        return Path(directory).as_posix()
+    return None
+
+
+def _check_install(words: list[str], project: dict[str, Any]) -> None:
+    """An install names this distribution and only extras it defines:
+    ``pip install 'unified-kg-rag-on-aws[local]'``, ``uv add <same>``,
+    ``uv pip install -e '.[local]'`` (the clone) and ``uv sync --extra local``."""
+    extras = set(project.get("optional-dependencies", {}))
+    if words[:2] == ["uv", "sync"]:
+        listed = [
+            w for prev, w in zip(words, words[1:], strict=False) if prev == "--extra"
+        ]
+        listed += [w.split("=", 1)[1] for w in words if w.startswith("--extra=")]
+        assert set(listed) <= extras, f"{words}: extras {set(listed) - extras}"
+        return
+    if words[:2] == ["uv", "pip"]:
+        words = words[1:]
+    if words[:2] not in (["pip", "install"], ["uv", "add"]):
+        return
+    specs: list[str] = []
+    rest = iter(words[2:])
+    for word in rest:
+        if word in _VALUE_OPTIONS:
+            next(rest)
+        elif not word.startswith("-"):
+            specs.append(word)
+    assert specs, f"{words}: installs nothing"
+    for spec in specs:
+        match = _REQUIREMENT.fullmatch(spec)
+        assert match, f"{words}: '{spec}' is not a package spec"
+        name = match.group("name")
+        assert name == "." or _normalized(name) == _normalized(
+            project["name"]
+        ), f"{words}: installs '{name}', not {project['name']}"
+        named = {e.strip() for e in (match.group("extras") or "").split(",")}
+        named.discard("")
+        assert named <= extras, f"{words}: extras {named - extras} are not defined"
+
+
+class _Shell:
+    """The reader's shell state the setup commands leave: the virtual
+    environments made and the one activated."""
+
+    def __init__(self, project: dict[str, Any]) -> None:
+        self.project = project
+        self.made: list[str] = []
+        self.active: str | None = None
+        # Each install's command (``pip install``, ``uv sync``), in order.
+        self.installs: list[str] = []
+
+    def setup(self, command: str) -> bool:
+        """Check ``command`` if it only sets up (installs, a virtual
+        environment and its activation, the checkout); whether it did."""
+        segments = _segments(command)
+        if not segments or not all(self._is_setup(words) for words in segments):
+            return False
+        for words in segments:
+            if (made := _venv(words)) is not None:
+                self.made.append(made)
+            elif (active := _activated(words)) is not None:
+                assert active in self.made, f"{command!r}: no venv '{active}' made"
+                self.active = active
+            elif tuple(words[:2]) in _INSTALLS:
+                if words[0] == "pip":
+                    # A bare pip installs into the environment the page made.
+                    assert self.made, f"{command!r}: no virtual environment made"
+                if words[0] in ("pip", "uv"):
+                    self.installs.append(" ".join(words[:2]))
+                    self._check_active(command)
+                _check_install(words, self.project)
+        return True
+
+    def _check_active(self, command: str) -> None:
+        if self.made:
+            assert self.active == self.made[-1], (
+                f"{command!r} runs before `source {self.made[-1]}/bin/activate`"
+                " (outside the virtual environment the page made)"
+            )
+
+    def bare(self, command: str) -> None:
+        """A console script run bare: the made environment is active."""
+        self._check_active(command)
+
+    @staticmethod
+    def _is_setup(words: list[str]) -> bool:
+        return (
+            tuple(words[:2]) in _INSTALLS
+            or words[0] == "cd"
+            or _venv(words) is not None
+            or _activated(words) is not None
+        )
 
 
 def _run_script(entry: str, argv: list[str]) -> int:
@@ -206,6 +348,7 @@ def test_the_local_quickstart_runs_as_written(
     text = page.read_text(encoding="utf-8")
     commands = _commands(text)
     scripts = _scripts()
+    shell = _Shell(_project())
     cross_encoder = _installs_cross_encoder(commands)
     loaded = _reranker(monkeypatch, installed=cross_encoder)
     monkeypatch.chdir(tmp_path)
@@ -214,16 +357,19 @@ def test_the_local_quickstart_runs_as_written(
     monkeypatch.setenv("UKR__RETRY__MODEL__MAX_ATTEMPTS", "1")
     monkeypatch.setenv("UKR__RETRY__INGESTION_ITEM__MAX_ATTEMPTS", "1")
     ran: list[str] = []
+    bare_runs: list[bool] = []
     for command in commands:
         words = shlex.split(command.split("\n", 1)[0])
         env: dict[str, str] = {}
         while words and re.fullmatch(r"[A-Z_][A-Z0-9_]*=.*", words[0]):
             name, _, value = words.pop(0).partition("=")
             env[name] = value
-        if tuple(words[:2]) in _INSTALLS or words[:1] == ["cd"] or _VENV.match(command):
+        if shell.setup(command):
             continue
-        if words[:1] and words[0] in scripts:
+        bare = bool(words) and words[0] in scripts
+        if bare:
             # A console script run bare, in the activated environment.
+            shell.bare(command)
             words = ["uv", "run", *words]
         if words[:2] != ["uv", "run"]:
             # Writes the sample files: plain shell, in the working directory.
@@ -246,8 +392,14 @@ def test_the_local_quickstart_runs_as_written(
             code = _run_script(scripts[script], [script, *argv])
         assert code == 0, f"{command!r} exited {code}"
         ran.append(script)
+        bare_runs.append(bare)
 
     assert ran == PAGES[page]
+    # Every page leads with the PyPI install, as the README does, so a pip
+    # reader runs its commands as written: bare, in the activated venv (the
+    # uv project and the clone are alternatives the prose gives).
+    assert shell.installs[:1] == ["pip install"], shell.installs
+    assert all(bare_runs), f"not every console script runs bare: {ran}"
     assert fake_models.chat_models and fake_models.embed_models
     # The queries asked for the preset's cross-encoder, which loaded only
     # where the page installs it (else they ran with reranking off).
