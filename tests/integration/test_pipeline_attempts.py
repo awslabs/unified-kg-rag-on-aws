@@ -34,6 +34,7 @@ from unified_kg_rag.application.cli.run_ingestion_pipeline import (
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.domain.models import (
+    Config,
     DocStatus,
     PipelineConfig,
     PipelineContext,
@@ -176,6 +177,7 @@ def test_a_document_that_kills_chunking_is_isolated_across_resumed_runs(
     # The run JSON counts the quarantined and deferred documents, and
     # --max-failure-rate counts the quarantined one as failed.
     runner = IngestionPipelineRunner.__new__(IngestionPipelineRunner)
+    runner.config = Config()
     runner.args = argparse.Namespace(max_failure_rate=0.5)
     runner.pipeline = SimpleNamespace(executed_stages=frozenset())  # type: ignore[assignment]
     results = [runner._json_result(context) for context in completed]

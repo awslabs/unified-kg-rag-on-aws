@@ -1364,6 +1364,7 @@ async def test_ingestion_json_result_counts_the_failed_documents() -> None:
         run_ingestion_pipeline.IngestionPipelineRunner
     )
     runner.pipeline = MagicMock(executed_stages=frozenset())
+    runner.config = Config()
     runner.args = argparse.Namespace(max_failure_rate=None)
     assert runner._json_result(context)["failed_documents"] == 1
     # Each recording adds to the run's; a document recorded twice counts once.
@@ -1417,6 +1418,7 @@ def _ingestion_runner(max_failure_rate: float | None) -> Any:
         run_ingestion_pipeline.IngestionPipelineRunner
     )
     runner.pipeline = MagicMock(executed_stages=frozenset())
+    runner.config = Config()
     runner.args = argparse.Namespace(max_failure_rate=max_failure_rate)
     return runner
 

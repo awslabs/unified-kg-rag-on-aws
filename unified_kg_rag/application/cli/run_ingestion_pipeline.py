@@ -76,7 +76,6 @@ from unified_kg_rag.domain.ingestion.methodologies import (
 )
 from unified_kg_rag.domain.models import (
     Config,
-    LLMUsage,
     PipelineConfig,
     PipelineContext,
     PipelineStageResult,
@@ -85,7 +84,7 @@ from unified_kg_rag.domain.models import (
     RetrieverRole,
     validate_path_segment,
 )
-from unified_kg_rag.domain.pricing import usage_cost_usd
+from unified_kg_rag.domain.pricing import snapshot_cost_usd
 from unified_kg_rag.shared import (
     ConfigurationError,
     ConfirmationDeclinedError,
@@ -1172,8 +1171,11 @@ class IngestionPipelineRunner:
                     ),
                 }
             ),
-            # The model calls and tokens of the stages this run executed.
-            "token_usage": run_token_usage(context, self.pipeline.executed_stages),
+            # The model calls and tokens of the stages this run executed,
+            # and their USD at models.prices.
+            **_usage_fields(
+                self.config, run_token_usage(context, self.pipeline.executed_stages)
+            ),
             "stages": [
                 {
                     **result.model_dump(
@@ -1291,15 +1293,23 @@ def _print_interrupted(runner: IngestionPipelineRunner | None, exit_code: int) -
 
 
 def _usage_fields(config: Config, usage: dict[str, Any]) -> dict[str, Any]:
-    """The JSON ``token_usage`` (``run_token_usage``) of a run stopped at its
-    budget and, when ``models.prices`` prices every model it called, its
-    ``cost_usd``, set against ``processing.max_run_usd``."""
+    """The JSON ``token_usage`` (``run_token_usage``) of a run, completed or
+    stopped at its budget, and what it cost at ``models.prices``, priced as
+    a query's (``snapshot_cost_usd``): ``cost_usd`` when every language
+    model and reranker it called has a price, and ``unpriced_models``
+    naming the models without one, sorted (an embedding model without one
+    is left out of the cost); each only when there is one, and neither
+    without ``models.prices``."""
     fields: dict[str, Any] = {"token_usage": usage}
-    if config.models.prices:
-        spent = LLMUsage.model_validate({"by_model": usage.get("by_model") or {}})
-        usd, _ = usage_cost_usd(spent, config.models.prices)
-        if usd is not None:
-            fields["cost_usd"] = usd
+    if not config.models.prices:
+        return fields
+    usd, unpriced = snapshot_cost_usd(
+        {"by_model": usage.get("by_model") or {}}, config.models.prices
+    )
+    if usd is not None:
+        fields["cost_usd"] = usd
+    if unpriced:
+        fields["unpriced_models"] = unpriced
     return fields
 
 

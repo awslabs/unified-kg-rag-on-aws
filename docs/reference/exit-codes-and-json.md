@@ -182,8 +182,10 @@ document, printed while it serves, has no `exit_code`. The document holds:
   status document below). Otherwise the pipeline id, the status, the model
   calls and tokens of the stages the run executed (`token_usage`; also in
   the status document of a run stopped at its budget, the stage it stopped
-  in included, with their USD at `models.prices`, `cost_usd`, when every
-  model they called has a price), the
+  in included), with `models.prices` set their USD, priced as a query's:
+  `cost_usd` when every language model and reranker they called has a
+  price, else `unpriced_models` naming those without one (an embedding
+  model without one is left out of `cost_usd` and named there too), the
   per-stage results, and these counts:
   - `failed_documents`: the documents the run recorded `FAILED`. A model
     outage that fails every unit records none; one that fails some units

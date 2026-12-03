@@ -168,6 +168,7 @@ def test_a_retry_keeps_the_summaries_of_text_it_writes_back_unchanged(
     assert e2e._registry(providers)["zz.txt"] is DocStatus.PROCESSED
     # The run JSON counts the retry among the changed documents.
     runner = IngestionPipelineRunner.__new__(IngestionPipelineRunner)
+    runner.config = Config()
     runner.args = argparse.Namespace(max_failure_rate=None)
     runner.pipeline = SimpleNamespace(executed_stages=frozenset())  # type: ignore[assignment]
     delta = runner._json_result(context)["delta"]
