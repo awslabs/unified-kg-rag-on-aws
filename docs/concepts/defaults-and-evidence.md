@@ -430,20 +430,45 @@ not measured.
 ## The ppr strategy
 
 The `ppr` strategy answers from HippoRAG 2's PageRank alone: no query
-extraction, one model call (the answer). The first run above measured it
-on the same 200 questions, one repeat, against `local` and against a `mix`
-run on the same index:
+extraction, one model call (the answer). The first run above (2026-11-06,
+`e4cd96e5`) measured it on the same 200 questions, one repeat, against
+`local` and against a `mix` run on the same index. Its `local` baseline
+ranked text units by `support`, the default then: the same day `local`
+gained the PPR ranking (`text_unit_ranking: ppr`, [Local PPR
+ranking](#local-ppr-ranking)), worth +12 to +13 points of supporting
+paragraphs to it, so the `local` row below is not today's `local`:
 
 | Against | Answers | Retrieval | Latency and cost |
 |---|---|---|---|
-| `local` | `answer_contains` -2.0 [-7.5, +3.5], token F1 -2.1 [-7.0, +3.4], EM -3.5: all n.s. | supporting paragraphs in the context +10.3 [+6.6, +14.1], recall@5 +4.4 [+0.7, +8.2] | p50 10.8 s to 5.1 s; $0.0391 to $0.0164 a query (2.4x cheaper) |
+| `local` with `text_unit_ranking: support` | `answer_contains` -2.0 [-7.5, +3.5], token F1 -2.1 [-7.0, +3.4], EM -3.5: all n.s. | supporting paragraphs in the context +10.3 [+6.6, +14.1], recall@5 +4.4 [+0.7, +8.2] | p50 10.8 s to 5.1 s; $0.0391 to $0.0164 a query (2.4x cheaper) |
 | `mix` | `answer_contains` -2.0 [-7.5, +3.0], token F1 -2.9 [-7.1, +1.4]: n.s.; 4-hop questions token F1 -15.7 [-28.5, -5.2] (a subgroup, exploratory: not corrected for the subgroups read) | supporting paragraphs +5.9 [+3.2, +8.6] | p50 6.8 s to 5.1 s; $0.0553 to $0.0164 (3.4x cheaper) |
 
-So `ppr` is the cheap, fast option: answers as good within the noise for
-a third to half of the cost and a lower median latency, weaker on the
-longest chains. `auto` does not route to it by default: select it
-explicitly, or add it to `search.auto_routable_strategies`, which loads
-with a WARNING citing these numbers. A variant closer to HippoRAG 2's
+**Against today's `local`.** Two interleaved `run-eval` invocations on
+2026-12-04 (package at `651bd67e`, the default models, embedded stores)
+compared `ppr` with `local` at its default PPR ranking on another MuSiQue
+index: 1,895 paragraphs, its 70 answerable questions (both halves; nothing
+was tuned on them), two repeats and then four, pooled to six per question
+(`run-eval --from-results --pool-runs`; each repeat answered afresh):
+
+| Measure | `ppr` against `local` (n = 70, 6 repeats) |
+|---|---|
+| Answers | `answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054 (primary: its interval excludes zero, the sign-flip test does not reach 0.05); EM -3.1 [-12.9, +6.0] adjusted and token F1 -3.2 [-12.9, +6.1] adjusted, n.s. The four-repeat run alone: -6.8 [-13.6, -0.4], Holm p 0.075 |
+| Retrieval | supporting paragraphs in the context -5.3 [-9.3, -1.5] 95% (sign-flip p 0.010); recall@5 -3.0 [-7.4, 0.0] adjusted, Holm p 0.21; citation recall -5.8 [-11.6, -0.8] adjusted, Holm p 0.028 |
+| Latency and cost (the four-repeat run: no query extraction was cached) | mean 4.4 s against 5.9 s, p50 4.2 s against 5.4 s; $0.0159 against $0.0329 a query (2.1x cheaper) |
+
+The 2026-11-07 baselines on the 200 questions ([Noise floor and
+baselines](#noise-floor-and-baselines)), measured against the PPR-ranked
+`local`, point the same way, without a paired interval of the
+pair: `answer_contains` 0.745 against 0.808, recall@5 0.722 against 0.741.
+
+So `ppr` is the cheap, fast option: about half the cost of `local` and a
+lower median latency, with retrieval below it since `local` gained the PPR
+ranking, and answers lower by about 7 points of `answer_contains`, short
+of significance at n = 70 (70 questions show effects of about this size,
+not smaller); weaker on the longest chains than `mix`. `auto` does not route
+to it by default: select it explicitly, or add it to
+`search.auto_routable_strategies`, which loads with a WARNING citing these
+numbers. A variant closer to HippoRAG 2's
 release (rerank off, passage-seed weight 0) scored EM +5.5 and token F1
 +5.9 against the default `ppr` with `answer_contains` and the supporting
 paragraphs unchanged and MRR -9.2, which reads as answer phrasing rather

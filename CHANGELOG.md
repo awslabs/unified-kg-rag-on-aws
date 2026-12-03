@@ -137,6 +137,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `providers.llm.max_output_tokens`, not the timeout, bounds what a runaway answer costs (it advised raising the
   timeout instead of lowering it), with measured answer lengths, and that a Bedrock language-model id unknown to
   the catalog is warned of at load, not refused (only the embedding and rerank ids validate against it).
+- Docs: the `ppr` strategy's evidence names its baseline. The published comparison (answers within the noise of
+  `local`, 2.4x cheaper) was measured on 2026-11-06 against `local` with `text_unit_ranking: support`, the default
+  then; against today's `local` (its PPR ranking), on 70 MuSiQue questions and six repeats, `ppr`'s retrieval is lower
+  (supporting paragraphs in the context -5.3 [-9.3, -1.5]) and its answers lower but short of significance
+  (`answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054), at 2.1x lower cost
+  ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)). The WARNING of a
+  `search.auto_routable_strategies` that lists `ppr`, the retrieval concept page, the query guide and the design doc
+  say so.
 
 ## [0.4.0] - 2026-12-02
 
