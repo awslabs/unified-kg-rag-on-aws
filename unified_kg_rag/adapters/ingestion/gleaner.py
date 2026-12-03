@@ -704,16 +704,24 @@ class GraphGleaner(BaseProcessor):
     ) -> None:
         """Add an answer's entities and relationships to the unit's record.
 
-        One the record already has (same identity key or id) keeps its type,
-        confidence and strength and gains the proposed description and
-        document filters: the model re-stating what it was shown is not a
-        second statement of it. A self-loop is dropped.
+        An addition is a MISSING_ENTITY or MISSING_RELATIONSHIP: one the
+        record already has (same identity key or id) is not missing, so it
+        changes nothing, not even the description (the model's stub beside
+        a correction, "Placeholder: already present", is no statement of
+        the text; a change to a listed item is a correction's). Two
+        additions of one new item are one statement: the first keeps its
+        type, confidence and strength and gains the other's description
+        and document filters. A self-loop is dropped.
         """
+        listed = {entity_key(e.name) for e in record.entities}
         by_key = {entity_key(e.name): e for e in record.entities}
         for entity in entities:
-            existing = by_key.get(entity_key(entity.name))
+            key = entity_key(entity.name)
+            if key in listed:
+                continue
+            existing = by_key.get(key)
             if existing is None:
-                by_key[entity_key(entity.name)] = entity
+                by_key[key] = entity
                 record.entities.append(entity)
                 continue
             existing.description = merge_descriptions(
@@ -722,8 +730,9 @@ class GraphGleaner(BaseProcessor):
             existing.attributes = union_document_filters(
                 existing.attributes, entity.attributes
             )
+        stated = {r.id for r in record.relationships}
         record.relationships = _dedupe_relationships(
-            record.relationships + relationships
+            record.relationships + [r for r in relationships if r.id not in stated]
         )
 
     @staticmethod
