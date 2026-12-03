@@ -446,10 +446,69 @@ def _after_proclitics(expected: str, actual: str) -> bool:
     )
 
 
+# A unit symbol written after a number ("5km", "130TW", "8,848.86m"),
+# lowercased as ``normalize_answer`` leaves it: an SI prefix
+# (BIPM, The International System of Units, 9th ed., Table 7; the
+# common ones from pico to tera) before an SI unit or a unit accepted for
+# use with it (Tables 2, 4, 8), with an exponent ("km2", NFKC folds "²"),
+# or the degree sign. Not the percent sign: "3.5%" is not the phrase "3.5"
+# (``normalize_answer`` keeps it as part of the value). A unit symbol that
+# is also an English magnitude or ordinal abbreviation is read only after
+# a prefix: "5k", "5b", "5t" and "3rd", "1st", "4th" keep the "is not a
+# unit" reading ("5kb", "5kt" are units), and so does a bare "s" ("1990s"
+# is a decade). The hour ("h") is not read: "4th" would be tera-hours.
+# Bare "m" is the metre (a million is written "5m" too: the gold "5" then
+# matches "5m"). The symbol reads no value of its own: "130TW" states 130.
+_SI_PREFIXES = "(?:p|n|μ|u|m|c|d|k|g|t)"
+_UNIT_SYMBOL = re.compile(
+    rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|hz|pa|wh|ohm|ω|ha|eV|m|g|l|w|v|j|°c?|°f)"
+    rf"|{_SI_PREFIXES}(?:s|a|b|n|t|bit))[23]?",
+    re.IGNORECASE,
+)
+
+
+def _unit_symbol_end(text: str, start: int) -> int | None:
+    """Where the unit symbol at ``text[start:]`` ends when the Latin letter
+    run (and the degree sign) starting there, with its exponent, is one
+    whole ``_UNIT_SYMBOL``, else ``None``: "5km" and "5km입니다" are, "5kmh"
+    and "3rd" are not."""
+    end = start
+    while end < len(text) and (
+        text[end] == "°"
+        or (text[end].isalpha() and not is_dense_script_char(text[end]))
+    ):
+        end += 1
+    if end < len(text) and text[end] in "23":
+        end += 1
+    if end == start or (end < len(text) and text[end].isdigit()):
+        return None
+    return end if _UNIT_SYMBOL.fullmatch(text, start, end) else None
+
+
 def _number_suffix_keeps_value(suffix: str, *, strict: bool = False) -> bool:
-    """True if Hangul ``suffix`` after a number is a unit and/or a particle."""
+    """True if ``suffix`` after a number is a unit and/or a particle: a
+    Korean unit (``_KOREAN_UNITS``) or, without ``strict``, any run of
+    Hangul syllables that starts with no magnitude numeral ("130테라와트이다"),
+    or a unit symbol (``_UNIT_SYMBOL``, without ``strict``: "5km",
+    "8848.86m입니다"). Without ``strict`` another number may follow
+    a unit: normalization deleted the bracket of "1912년(6월 23일)"."""
     if not suffix or suffix[0] in _KOREAN_MAGNITUDES:
         return False
+    if not strict:
+        end = _unit_symbol_end(suffix, 0)
+        if end is None:
+            run = next(
+                (i for i, ch in enumerate(suffix) if not is_hangul_syllable(ch)),
+                len(suffix),
+            )
+            end = run or None
+        if end is not None:
+            rest = suffix[end:]
+            return (
+                not rest
+                or rest[0].isdigit()
+                or all(is_hangul_syllable(ch) for ch in rest)
+            )
     for unit in _KOREAN_UNITS:
         if suffix.startswith(unit):
             rest = suffix[len(unit) :]
@@ -553,8 +612,10 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     particles), and any token one that puts a run of Hebrew or Arabic
     proclitics before it (``LanguageProfile.proclitics``: "ירושלים" in
     "בירושלים", "بيروت" in "وبيروت"). A bare number also matches it followed by a Korean unit and
-    a particle ("2024" in "2024년에"), but not by a magnitude numeral ("3" is
-    not "3억", which changes the value). A phrase
+    a particle ("2024" in "2024년에", "130" in "130테라와트이다") or by a unit
+    symbol ("5" in "5km", "8848" in "8848m입니다"; ``_UNIT_SYMBOL``), but
+    not by a magnitude numeral ("3" is not "3억", which changes the value),
+    an ordinal or another letter run ("3rd", "5k", "1990s"). A phrase
     containing CJK is also compared with the spaces next to CJK letters
     removed, so "가나다 상사" matches "가나다상사이다" and "3억 원" matches
     "3억원". A phrase that is a single run of a script written without
@@ -1164,8 +1225,9 @@ def _cjk_sums(body: str, pattern: re.Pattern[str]) -> Iterator[re.Match[str]]:
 
 def _stands_alone(text: str, start: int, end: int) -> bool:
     """Whether ``text[start:end]`` is no part of a Latin word or a longer
-    number: a Han, Hangul or Kana letter may touch it ("3곳", "3社"), a
-    Latin letter or digit may not ("Zortal13", "3rd")."""
+    number: a Han, Hangul or Kana letter may touch it ("3곳", "3社"), and
+    so may a unit symbol after it (``_UNIT_SYMBOL``: "5km", "130TW"), but
+    no other Latin letter or digit ("Zortal13", "3rd", "5k")."""
 
     def joins(ch: str) -> bool:
         return ch.isdigit() or (ch.isalpha() and not is_dense_script_char(ch))
@@ -1176,6 +1238,8 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
         joins(before) or (before in ".," and start > 1 and text[start - 2].isdigit())
     ):
         return False
+    if after.isalpha() and _unit_symbol_end(text, end) is not None:
+        return True
     return not (
         after
         and (joins(after) or (after in ".," and text[end + 1 : end + 2].isdigit()))

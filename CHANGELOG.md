@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for none keeps the fixed chunking's bounds. Estimates rise: the extraction's 3-6x, gleaning's USD by 15% to 66% on
   the campaign's corpora. The JSON `output_tokens_per_input_token` is now the estimate's own ratio (its output over
   its input).
+- `answer_match`: a gold number matches the answer that writes it with an attached unit: a unit symbol (`8,848.86m`,
+  `130TW`, `5km`, `64GB`: an SI prefix before an SI unit or one accepted for use with it), any Korean unit word
+  (`130테라와트이다`, `6,591세제곱킬로미터입니다`; `answer_contains` had a closed list of counters), or a bracket after a unit
+  (`1912년(6월 23일)`). Magnitudes, ordinals and other letter runs still change the value (`3억`, `5천만`, `5k`, `5bn`,
+  `3rd`, `1990s`), the percent sign stays part of the value (`3.5` is not `3.5%`), and token F1 is unchanged.
+  Published `answer_contains` and number scores of answers that attach units (Korean ones most) can rise.
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's

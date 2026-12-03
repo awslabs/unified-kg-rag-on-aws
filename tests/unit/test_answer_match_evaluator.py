@@ -238,6 +238,57 @@ class TestNormalization:
         assert answer_contains("계약은 2024년에 체결되었다", "2024") == 1.0
         assert answer_contains("계약 금액은 3억 원이다", "3") == 0.0
 
+    @pytest.mark.parametrize(
+        ("prediction", "reference", "language"),
+        [
+            ("에베레스트산의 높이는 8,848.86m입니다.", "8,848.86", "ko"),
+            ("높이는 8848m", "8848", "ko"),
+            ("약 130테라와트이다.", "130", "ko"),
+            ("6,591세제곱킬로미터입니다", "6,591", "ko"),
+            ("1912년(6월 23일)에 태어났다", "1912", "ko"),
+            ("It is 130TW.", "130", None),
+            ("It is 5km long.", "5", None),
+            ("The area is 12 km² in all.", "12", None),
+            ("A 64GB card.", "64", None),
+        ],
+    )
+    def test_a_number_written_with_a_unit_keeps_its_value(
+        self, prediction: str, reference: str, language: str | None
+    ) -> None:
+        # A unit symbol or a Korean unit word attached to the number, or a
+        # bracket after a unit, does not hide the gold number.
+        assert answer_contains(prediction, reference, language) == 1.0
+        assert (
+            answer_match_evaluator.number_matches(prediction, reference, language)
+            == 1.0
+        )
+
+    @pytest.mark.parametrize(
+        ("prediction", "reference", "language"),
+        [
+            ("금액은 3억 원", "3", "ko"),
+            ("금액은 5천만 원", "5", "ko"),
+            ("The 3rd vendor", "3", None),
+            ("It was 5k.", "5", None),
+            ("It was 5bn.", "5", None),
+            ("in the 1990s", "1990", None),
+            ("It is 5kmh.", "5", None),
+            ("It is 3.5km.", "3", None),
+            ("Zortal13 Holdings", "13", None),
+            ("1912년", "19", "ko"),
+        ],
+    )
+    def test_a_suffix_that_is_no_unit_still_hides_the_number(
+        self, prediction: str, reference: str, language: str | None
+    ) -> None:
+        # Magnitudes, ordinals, decades and letter runs that are no whole
+        # unit symbol change the value or are another word.
+        assert answer_contains(prediction, reference, language) == 0.0
+        assert (
+            answer_match_evaluator.number_matches(prediction, reference, language)
+            == 0.0
+        )
+
     def test_range_is_two_numbers(self) -> None:
         assert token_f1("1990-1995", "1990 1995") == 1.0
         assert answer_contains("It ran from 1990-1995.", "1995") == 1.0
