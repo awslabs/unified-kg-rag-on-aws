@@ -4,13 +4,18 @@
 
 from __future__ import annotations
 
+import errno
 import sqlite3
 from pathlib import Path
 
 import pytest
 
 from unified_kg_rag.adapters.local.sqlite_util import connect, is_locked, typed_errors
-from unified_kg_rag.shared.exceptions import StoreConfigurationError, StoreTimeoutError
+from unified_kg_rag.shared.exceptions import (
+    StoreConfigurationError,
+    StoreConnectionError,
+    StoreTimeoutError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -57,6 +62,7 @@ def test_typed_errors_maps_and_passes_typed_errors_through() -> None:
         return typed_errors(
             lambda e: StoreTimeoutError(f"locked: {e}"),
             lambda e: StoreConfigurationError(f"failed: {e}"),
+            lambda e: StoreConnectionError(f"disk: {e}"),
         )
 
     with pytest.raises(StoreTimeoutError, match="locked"), errors():
@@ -65,6 +71,10 @@ def test_typed_errors_maps_and_passes_typed_errors_through() -> None:
         raise sqlite3.DatabaseError("file is not a database")
     with pytest.raises(StoreConfigurationError, match="failed"), errors():
         raise PermissionError("read-only")
+    with pytest.raises(StoreConnectionError, match="disk"), errors():
+        raise sqlite3.OperationalError("database or disk is full")
+    with pytest.raises(StoreConnectionError, match="disk"), errors():
+        raise OSError(errno.ENOSPC, "No space left on device")
     # A nested block's StoreTimeoutError (an OSError) is not wrapped again.
     with pytest.raises(StoreTimeoutError, match="inner"), errors():
         raise StoreTimeoutError("inner")

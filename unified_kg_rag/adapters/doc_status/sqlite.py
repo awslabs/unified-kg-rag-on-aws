@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from unified_kg_rag.adapters.local.sqlite_util import (
+    DISK_HINT,
     connect,
     typed_errors,
     write_transaction,
@@ -169,6 +170,11 @@ class SQLiteDocStatusStore:
                 "(providers.doc_status.sqlite_path) is writable, then re-run.",
                 indexing_hint="Incremental indexing needs the registry; set "
                 "providers.doc_status.enabled: false to run without it.",
+            ),
+            lambda e: DocStatusRegistryError(
+                f"Doc-status registry: could not {operation} on SQLite database "
+                f"'{self.path}': {error_name(e)}: {DISK_HINT} "
+                "(providers.doc_status.sqlite_path)."
             ),
         )
 

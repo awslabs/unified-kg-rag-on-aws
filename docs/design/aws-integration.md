@@ -31,8 +31,9 @@ fatal error.
 | Failure | Raised as | Outcome |
 |---|---|---|
 | Store unreachable, connection closed, or 429/502/503/504 after the client's retries | `StoreConnectionError` | fatal |
+| A store that cannot write: an OpenSearch write block answered 403 (`cluster_block_exception`, `index_create_block_exception`: a disk past the flood-stage watermark, an operator's block), an embedded store's full or failing disk (`SQLITE_FULL`, `SQLITE_IOERR`, `ENOSPC`) | `StoreConnectionError` naming the disk or the block (the doc-status registry: `DocStatusRegistryError`) | fatal |
 | No answer within `search.store_timeout_seconds` | `StoreTimeoutError` | fatal |
-| HTTP 401/403, Neptune `AccessDeniedException` | `StoreAccessDeniedError` | fatal |
+| HTTP 401/403 (but a write block), Neptune `AccessDeniedException` | `StoreAccessDeniedError` | fatal |
 | HTTP 400 (a filter value of another type, a vector of another dimension) | `StoreRequestRejectedError` with the server's reason | fatal |
 | Bedrock error that is not transient (bad model id, no access, no credentials) | botocore error | fatal |
 | Query embedding failed, whatever the cause | `EmbeddingModelError` | fatal (every vector section needs it) |

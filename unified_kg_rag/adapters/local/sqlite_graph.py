@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from unified_kg_rag.adapters.local.sqlite_util import (
+    DISK_HINT,
     connect,
     read_snapshot,
     typed_errors,
@@ -46,6 +47,7 @@ from unified_kg_rag.shared.exceptions import (
     GraphQueryCompileError,
     GraphQueryExecutionError,
     StoreConfigurationError,
+    StoreConnectionError,
     StoreTimeoutError,
 )
 from unified_kg_rag.shared.logging import log_error
@@ -126,8 +128,9 @@ class SQLiteGraphStore:
     Shared by ``SQLiteGraphIndexer`` (``adapters.storage``, writes) and
     ``SQLiteGraphRetriever`` (``adapters.retrievers``, traversal). Every error is raised typed:
     :class:`StoreTimeoutError` when the database stayed locked for
-    ``timeout_seconds``, :class:`StoreConfigurationError` when it cannot be
-    opened, read or written (a corrupt file, an unwritable path).
+    ``timeout_seconds``, :class:`StoreConnectionError` when its disk is full
+    or failing, :class:`StoreConfigurationError` when it cannot be opened,
+    read or written otherwise (a corrupt file, an unwritable path).
     """
 
     def __init__(self, path: str | Path, *, timeout_seconds: float = 30.0) -> None:
@@ -195,6 +198,11 @@ class SQLiteGraphStore:
                 f"'{self.path}': {error_name(e)}. Check the path "
                 "(providers.graph.sqlite_path) is a writable SQLite file on a "
                 "local filesystem."
+            ),
+            lambda e: StoreConnectionError(
+                f"Graph store: could not {operation} on SQLite database "
+                f"'{self.path}': {error_name(e)}: {DISK_HINT} "
+                "(providers.graph.sqlite_path)."
             ),
         )
 
