@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs its commands bare, as the README quick start it continues does; a uv project and a clone are the alternatives,
   and the console's web-client build is marked as needing a clone (the page opened with the clone's `uv sync`, which
   exits 2 outside one).
+- The weekly `pin-freshness` workflow opens or updates the pins issue when a check could not run: a Trivy error
+  (exit above 1, a failed vulnerability-DB download, say), a scan pin it cannot read, or a pin check that ends without
+  a result (exit above 2). Each is recorded as a failure with its findings unknown, named in the issue, and fails the
+  job; it left a red run and no issue.
 
 ## [0.4.0] - 2026-12-02
 

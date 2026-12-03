@@ -10,11 +10,14 @@ name: pin-freshness
 # digest lacks, say) is reported before the next pull request fails on it.
 # When a pin is behind, a pin's lookup failed or the scan finds a fixable
 # HIGH or CRITICAL vulnerability, the report goes into an open issue; when the
-# image does not build, into another (one each, updated every week). A week
-# that finds the pins and the image current closes the first, a week that
-# builds the image the second; a check that could not run closes neither. The
-# scan does not depend on the pins: it runs whatever the pin check found, and
-# a failed lookup fails the job after both have run and the issue is filed.
+# image does not build, into another (one each, updated every week). A check
+# that could not run (the pin check ending without a result, Trivy itself
+# failing, say on its vulnerability-DB download) goes into the first issue
+# too, so a red run is never one nobody is told of. A week that finds the
+# pins and the image current closes the first, a week that builds the image
+# the second; a check that could not run closes neither. The scan does not
+# depend on the pins: it runs whatever the pin check found, and a failed
+# lookup fails the job after both have run and the issue is filed.
 
 on:
   schedule:
@@ -43,9 +46,11 @@ jobs:
       - name: Compare the pins with upstream
         id: pins
         # Exit 1 = a pin is behind, 2 = a pin's lookup failed (the script
-        # still checks every other pin; the report lists both). Both are
-        # reported below; a failed lookup fails the job in the last step, so
-        # a broken check does not pass silently. The script retries each
+        # still checks every other pin; the report lists both). Any other
+        # exit is a check that did not finish: recorded as failed, whether a
+        # pin is behind unknown. All are reported below; a failed lookup
+        # fails the job in the last step, so a broken check does not pass
+        # silently. The script retries each
         # docker lookup and asks Docker Hub for an ECR Public image ECR Public
         # refuses (a 429), and names the last attempt's stderr, or the URL of
         # a failed request, when that fails too.
@@ -56,9 +61,16 @@ jobs:
           python3 scripts/check_pins.py --report "$RUNNER_TEMP/pins.md"
           status=$?
           set -e
-          [ "$status" -le 2 ] || exit "$status"
-          echo "behind=$([ "$status" -eq 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "failed=$([ "$status" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ "$status" -gt 2 ]; then
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            {
+              echo
+              echo "The pin check (scripts/check_pins.py) exited $status without a result: see the weekly run's log ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            } >> "$RUNNER_TEMP/pins.md"
+          else
+            echo "behind=$([ "$status" -eq 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "failed=$([ "$status" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          fi
           cat "$RUNNER_TEMP/pins.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build and scan the image
@@ -70,13 +82,25 @@ jobs:
         # Trivy image (read from there, so there is one pin). Exit 1 from
         # Trivy = a fixable HIGH or CRITICAL finding (reported below); a
         # build that fails is reported too and fails the job (after the
-        # issue step), and any other Trivy error fails the job.
+        # issue step). A scan that cannot run (a Trivy error, exit > 1, or
+        # a pin it cannot read) is recorded as scan_error, its findings
+        # unknown: it opens or updates the pins issue and fails the job.
         run: |
           set -o pipefail
+          # scan_error MESSAGE STATUS: the scan could not run.
+          scan_error() {
+            echo "scan_error=true" >> "$GITHUB_OUTPUT"
+            {
+              echo
+              echo "The weekly image scan could not run: $1 See the weekly run's log ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+            } >> "$RUNNER_TEMP/pins.md"
+            echo "$1"
+            exit "$2"
+          }
           # The docker job's fallback: after a public.ecr.aws 429, pull the
           # same pinned base digest from Docker Hub.
           base=$(sed -n 's|^ARG BASE_IMAGE=public\.ecr\.aws/docker/library/\(.*@sha256:[0-9a-f]\{64\}\)$|\1|p' docker/Dockerfile)
-          [ -n "$base" ] || { echo "docker/Dockerfile: BASE_IMAGE is not a pinned public.ecr.aws/docker/library ref"; exit 1; }
+          [ -n "$base" ] || scan_error "docker/Dockerfile: BASE_IMAGE is not a pinned public.ecr.aws/docker/library ref." 1
           base_arg=()
           built=false
           for attempt in 1 2 3; do
@@ -99,8 +123,8 @@ jobs:
             } >> "$RUNNER_TEMP/pins.md"
             exit 1
           fi
-          trivy=$(grep -oE 'aquasec/trivy:[0-9.]+@sha256:[0-9a-f]{64}' .github/workflows/quality.yml | sort -u)
-          [ "$(printf '%s\n' "$trivy" | wc -l)" -eq 1 ] || { echo "quality.yml pins more than one Trivy image"; exit 1; }
+          trivy=$(grep -oE 'aquasec/trivy:[0-9.]+@sha256:[0-9a-f]{64}' .github/workflows/quality.yml | sort -u) || trivy=
+          [ -n "$trivy" ] && [ "$(printf '%s\n' "$trivy" | wc -l)" -eq 1 ] || scan_error "quality.yml does not pin exactly one Trivy image." 1
           set +e
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
@@ -111,7 +135,10 @@ jobs:
             --table-mode detailed unified-kg-rag:weekly > "$RUNNER_TEMP/scan.txt"
           status=$?
           set -e
-          [ "$status" -le 1 ] || { cat "$RUNNER_TEMP/scan.txt"; exit "$status"; }
+          if [ "$status" -gt 1 ]; then
+            cat "$RUNNER_TEMP/scan.txt"
+            scan_error "Trivy exited $status (an error, not a finding)." "$status"
+          fi
           echo "findings=$([ "$status" -eq 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           if [ "$status" -eq 1 ]; then
             {
@@ -128,9 +155,9 @@ jobs:
           fi
 
       - name: Open, update or close the issues
-        # Also after a failed build (the scan step failed, so !cancelled()).
-        # An issue closes only on a result that clears it, never because a
-        # step did not run.
+        # Also after a failed build or scan (the scan step failed, so
+        # !cancelled()). An issue closes only on a result that clears it,
+        # never because a step did not run.
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,6 +166,7 @@ jobs:
           BEHIND: ${{ steps.pins.outputs.behind }}
           FAILED: ${{ steps.pins.outputs.failed }}
           FINDINGS: ${{ steps.scan.outputs.findings }}
+          SCAN_ERROR: ${{ steps.scan.outputs.scan_error }}
           BUILT: ${{ steps.scan.outputs.built }}
           BUILD_FAILED: ${{ steps.scan.outputs.build_failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -163,7 +191,8 @@ jobs:
                 ;;
             esac
           }
-          if [ "$BEHIND" = true ] || [ "$FAILED" = true ] || [ "$FINDINGS" = true ]; then
+          if [ "$BEHIND" = true ] || [ "$FAILED" = true ] || [ "$FINDINGS" = true ] \
+              || [ "$SCAN_ERROR" = true ]; then
             sync "$PINS_TITLE" open
           elif [ "$BEHIND" = false ] && [ "$FAILED" = false ] && [ "$FINDINGS" = false ]; then
             sync "$PINS_TITLE" close
