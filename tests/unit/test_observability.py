@@ -48,6 +48,7 @@ from unified_kg_rag.adapters.llm.langchain import BatchProcessor
 from unified_kg_rag.adapters.observability.langchain_callback import (
     GenAITracingCallbackHandler,
 )
+from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.observability import configure_observability
 from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain, RAGInput
 from unified_kg_rag.domain.models import (
@@ -71,6 +72,7 @@ from unified_kg_rag.domain.models.config import RetryPolicy
 from unified_kg_rag.evaluation import EvaluationManager
 from unified_kg_rag.evaluation.evaluation_manager import GraphAwareEvaluator
 from unified_kg_rag.shared import ConfigurationError, PipelineInterrupted, observability
+from unified_kg_rag.shared.exceptions import ModelCallStillRunningError
 from unified_kg_rag.shared.logging import _SHARED_PROCESSORS, add_trace_ids
 from unified_kg_rag.shared.query_stop import StopCause
 from unified_kg_rag.shared.utils.concurrency import ContextThreadPoolExecutor
@@ -571,6 +573,51 @@ def test_a_stage_whose_calls_failed_for_no_item_of_theirs_blames_the_model(
     assert "produced 0 outputs" not in message
     assert "quoting the item" not in message
     assert result.error_type == type(error).__name__
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError("'Graph Extraction item' exceeded the 4s call timeout"),
+        ModelCallStillRunningError("'Graph Extraction item' was not called again"),
+    ],
+)
+def test_a_stage_whose_calls_timed_out_names_the_timeout_and_its_settings(
+    tracing: Tracing, error: Exception
+) -> None:
+    # Regression (e2e-l4-2): a CPU host's calls passed the local preset's
+    # call timeout and the stage said only "a failure of the model, its
+    # quota or the service", naming neither the timeout nor what to raise.
+    tracing()
+    stage = _failing_items_stage(error)
+
+    class _SlowServerFactory:
+        def request_timeout_seconds(self, purpose: object) -> float:
+            return 4.0
+
+    stage.providers = Providers(stage.config, llm_factory=_SlowServerFactory())  # type: ignore[arg-type]
+    result = stage.execute(_empty_context())
+    message = result.error_message or ""
+    assert f"3 of its 3 failed model calls ended in {type(error).__name__}" in message
+    assert "timed out at the 4s call timeout" in message
+    assert "providers.llm.timeout_seconds" in message
+    assert "UKR__PROVIDERS__LLM__TIMEOUT_SECONDS" in message
+    assert "processing.max_concurrency" in message
+    assert "not of the documents" in message
+    assert "its quota or the service" not in message
+    assert result.error_type == type(error).__name__
+
+
+def test_a_stage_throttled_past_its_retries_names_no_timeout(tracing: Tracing) -> None:
+    tracing()
+    message = (
+        _failing_items_stage(_StatusError("slow down", 429))
+        .execute(_empty_context())
+        .error_message
+        or ""
+    )
+    assert "a failure of the model, its quota or the service" in message
+    assert "timeout_seconds" not in message
 
 
 def test_the_failure_ledger_counts_per_cause_and_keeps_the_first_of_each() -> None:
