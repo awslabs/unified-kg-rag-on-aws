@@ -680,8 +680,57 @@ def test_the_estimate_counts_the_intelligent_chunkers_boundary_calls(
     assert chunked.input_tokens == pytest.approx(
         counted.tokens["text_chunking"], rel=0.02
     )
+    # Its units may differ from the run's, so a gleaning "at most" would be
+    # no bound (a real build of Wikipedia leads made 33 gleaning calls for
+    # an estimated 30): every per-unit stage is "about".
     assert rows["graph_extraction"].bound == "about"
+    assert rows["gleaning"].bound == "about"
+
+
+def test_an_intelligent_chunking_that_asks_nothing_keeps_its_bounds(
+    tmp_path: Path,
+) -> None:
+    # Short documents: no pre-chunk needs a boundary answer, so the units
+    # are the run's and the bounds are those of a fixed chunking.
+    from unified_kg_rag.domain.models.config import ChunkingStrategy
+
+    config = _config()
+    config.processing.chunking.chunker_type = ChunkingStrategy.INTELLIGENT
+    rows = {r.stage: r for r in estimate_ingestion(config, _corpus(tmp_path)).stages}
+    assert "text_chunking" not in rows
+    assert rows["graph_extraction"].bound == "exact"
     assert rows["gleaning"].bound == "at most"
+
+
+def test_each_stage_writes_its_measured_output_rate(tmp_path: Path) -> None:
+    # One whole-build ratio (0.52 output per input token) priced the
+    # extraction at a third of what the default model writes (about one
+    # output token per input token on short paragraphs, two on lead
+    # sections) and made gleaning's "at most" read too short an extraction.
+    from unified_kg_rag.domain.ingestion.estimate import STAGE_OUTPUT_RATES
+
+    config = _config()
+    config.processing.gleaning.max_rounds = 2
+    estimate = estimate_ingestion(config, _corpus(tmp_path))
+    rows = {r.stage: r for r in estimate.stages}
+    units, text = estimate.text_units, estimate.text_unit_tokens
+    extraction = rows["graph_extraction"]
+    rate = STAGE_OUTPUT_RATES[PipelineStageType.GRAPH_EXTRACTION]
+    assert extraction.output_tokens == rate.tokens(units, text)
+    assert extraction.output_tokens >= 0.9 * extraction.input_tokens
+    gleaning = rows["gleaning"]
+    assert gleaning.output_tokens == STAGE_OUTPUT_RATES[
+        PipelineStageType.GLEANING
+    ].tokens(2 * units, 2 * text)
+    # Each round reads the unit's extraction, at the extraction's output.
+    alone = estimate_ingestion(
+        config, tmp_path / "corpus", stages=[PipelineStageType.GLEANING]
+    )
+    assert alone.stages[0].input_tokens >= 2 * extraction.output_tokens
+    assert estimate.output_tokens == sum(r.output_tokens for r in estimate.stages)
+    assert estimate.output_tokens_per_input_token == pytest.approx(
+        estimate.output_tokens / estimate.input_tokens
+    )
 
 
 def test_the_estimate_translates_into_no_source_language(tmp_path: Path) -> None:

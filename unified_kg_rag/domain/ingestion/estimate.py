@@ -11,18 +11,18 @@ meter counts a call's start at. The stages whose calls depend on the graph
 the extraction finds (the description summaries, the community reports,
 the summary tree) are named, not estimated.
 
-Output tokens are not known before the calls: they are estimated at
-:data:`OUTPUT_TOKENS_PER_INPUT_TOKEN` of the input, the ratio of the
-measured benchmark build (docs/concepts/defaults-and-evidence.md, *How the
-measurements were run*: 26.9M output and 51.4M input tokens over 3,318 short
-paragraphs). The USD figure prices both at ``models.prices``
-(``domain.pricing``); a model without a price leaves it out.
+Output tokens are not known before the calls: each stage's are estimated
+at its measured rate (:data:`STAGE_OUTPUT_RATES`): a number of tokens per
+call plus a number per token of the text the call reads, measured on the
+default models' real builds. The USD figure prices both at
+``models.prices`` (``domain.pricing``); a model without a price leaves it
+out.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -44,8 +44,9 @@ from unified_kg_rag.domain.pricing import (
 __all__ = [
     "GRAPH_DEPENDENT_STAGES",
     "EstimateBound",
-    "OUTPUT_TOKENS_PER_INPUT_TOKEN",
+    "OutputRate",
     "RunEstimate",
+    "STAGE_OUTPUT_RATES",
     "StageCalls",
     "StageEstimate",
     "STAGE_MODEL_ROLES",
@@ -58,10 +59,46 @@ __all__ = [
 
 EstimateBound = Literal["exact", "at most", "about"]
 
-# Output tokens per input token of the measured benchmark build (26.9M of
-# output for 51.4M of input); an estimate's assumption, not a property of
-# any model.
-OUTPUT_TOKENS_PER_INPUT_TOKEN = 26.9 / 51.4
+
+class OutputRate(NamedTuple):
+    """A stage's output tokens per model call: ``per_call`` plus
+    ``per_text_token`` per token of the text the call reads (its unit, or
+    the intelligent chunker's pre-chunk), counted by the estimate's token
+    estimate, not the model's tokenizer."""
+
+    per_call: float
+    per_text_token: float
+
+    def tokens(self, calls: int, text_tokens: int) -> int:
+        """The output of ``calls`` calls that read ``text_tokens`` in all."""
+        return round(calls * self.per_call + text_tokens * self.per_text_token)
+
+
+# Each stage's output rate, measured on real builds with the default models
+# (2026-12-04 real-data campaign: Sonnet 5.5 at default_effort high for the
+# extraction and gleaning, Haiku 5.5 for the chunking; the token_usage.stages
+# of each build's run JSON over the estimate of the same corpus and config).
+# Fitted on two English builds of different unit sizes (1,895 MuSiQue
+# paragraphs, 127 text tokens a unit, and 10 Wikipedia lead sections, 682;
+# the chunking on the leads and the KorQuAD/JSQuAD/CMRC build, as the
+# paragraphs ask for no boundary answer) and checked on ten held-out builds (MuSiQue, KorQuAD/JSQuAD/CMRC, Korean,
+# Japanese, Chinese and English Wikipedia leads): their output came within
+# extraction -7% to +21%, gleaning -4% to +24%, chunking -31% to +40%
+# (docs/guides/ingest.md, Run budget and cost estimate). The output a call
+# writes grows with the text it reads, not with its prompt: an extraction
+# writes about 2.5 times more for a lead section than for a paragraph.
+# Another model writes another amount (Haiku 5.5 as the extraction model
+# wrote 3-4 times Sonnet's on the same text). Claims and translation were
+# not measured: a claim extraction is counted at the extraction's rate (the
+# same unit read for the same kind of record), and a translation at its
+# text, which it restates.
+STAGE_OUTPUT_RATES: dict[PipelineStageType, OutputRate] = {
+    PipelineStageType.TEXT_CHUNKING: OutputRate(per_call=0.0, per_text_token=0.36),
+    PipelineStageType.TRANSLATION: OutputRate(per_call=0.0, per_text_token=1.0),
+    PipelineStageType.GRAPH_EXTRACTION: OutputRate(per_call=1600.0, per_text_token=7.1),
+    PipelineStageType.GLEANING: OutputRate(per_call=1300.0, per_text_token=2.9),
+    PipelineStageType.CLAIM_EXTRACTION: OutputRate(per_call=1600.0, per_text_token=7.1),
+}
 
 
 # Whether a config's run summarizes descriptions over the threshold: the
@@ -196,6 +233,11 @@ class StageCalls(BaseModel):
     role: str = Field(description="The model role its calls run on")
     calls: int = Field(ge=0, description="Its model calls")
     input_tokens: int = Field(ge=0, description="Their estimated input tokens")
+    output_tokens: int = Field(
+        ge=0,
+        description="Their estimated output tokens (the stage's "
+        "STAGE_OUTPUT_RATES over its calls and the text they read)",
+    )
     bound: EstimateBound = Field(
         description="exact; at most (a stage that may make fewer: gleaning "
         "rounds past the first, units a stored translation serves); or about "
@@ -209,9 +251,6 @@ class StageEstimate(StageCalls):
     """A stage's calls, priced."""
 
     model: str = Field(description="The model of its role")
-    output_tokens: int = Field(
-        ge=0, description="Estimated output tokens (OUTPUT_TOKENS_PER_INPUT_TOKEN)"
-    )
     usd: float | None = Field(description="Estimated USD; None without a price")
 
 
@@ -232,7 +271,8 @@ class RunEstimate(BaseModel):
     usd: float | None = Field(description="Their USD; None when a model has no price")
     unpriced_models: list[str] = Field(description="The models without a price")
     output_tokens_per_input_token: float = Field(
-        description="The output estimate's ratio (OUTPUT_TOKENS_PER_INPUT_TOKEN)"
+        description="The estimate's output tokens per input token, from the "
+        "stages' measured output rates (STAGE_OUTPUT_RATES); 0 without a call"
     )
 
 
@@ -253,18 +293,15 @@ def price_stages(
         if not stage.calls:
             continue
         model = model_of(stage.role)
-        output = round(stage.input_tokens * OUTPUT_TOKENS_PER_INPUT_TOKEN)
         price = price_of(prices, model)
         usd = None
         if price is not None and price.input_per_million_tokens is not None:
-            usd = tokens_cost_usd(price, stage.input_tokens, output)
+            usd = tokens_cost_usd(price, stage.input_tokens, stage.output_tokens)
         else:
             unpriced.add(model)
-        priced.append(
-            StageEstimate(
-                **stage.model_dump(), model=model, output_tokens=output, usd=usd
-            )
-        )
+        priced.append(StageEstimate(**stage.model_dump(), model=model, usd=usd))
+    input_tokens = sum(s.input_tokens for s in priced)
+    output_tokens = sum(s.output_tokens for s in priced)
     return RunEstimate(
         documents=documents,
         text_units=len(unit_tokens),
@@ -272,11 +309,13 @@ def price_stages(
         stages=priced,
         not_estimated=dict(not_estimated or {}),
         calls=sum(s.calls for s in priced),
-        input_tokens=sum(s.input_tokens for s in priced),
-        output_tokens=sum(s.output_tokens for s in priced),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
         usd=(
             None if unpriced else float(sum(s.usd for s in priced if s.usd is not None))
         ),
         unpriced_models=sorted(unpriced),
-        output_tokens_per_input_token=OUTPUT_TOKENS_PER_INPUT_TOKEN,
+        output_tokens_per_input_token=(
+            output_tokens / input_tokens if input_tokens else 0.0
+        ),
     )

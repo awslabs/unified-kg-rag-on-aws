@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `run-ingestion --estimate` estimates each stage's output at its own measured rate (tokens per call plus tokens per
+  text token read, from real builds with the default models; [Ingest: Run budget and cost
+  estimate](docs/guides/ingest.md#run-budget-and-cost-estimate) gives the rates and their band) instead of one
+  whole-build ratio of 0.52 output per input token, which priced the graph extraction's output at 17% to 36% of what
+  the default model wrote. Gleaning reads each unit's extraction at that estimated output, so its `at most` row bounds
+  the real runs (it was exceeded by up to 41% in input), and an intelligent chunking that asks for boundary answers
+  makes every per-unit row `about` (gleaning's stayed `at most` over units the run cuts differently); one that asks
+  for none keeps the fixed chunking's bounds. Estimates rise: the extraction's 3-6x, gleaning's USD by 15% to 66% on
+  the campaign's corpora. The JSON `output_tokens_per_input_token` is now the estimate's own ratio (its output over
+  its input).
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's

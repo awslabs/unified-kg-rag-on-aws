@@ -15,11 +15,15 @@ asks about (the claims and the translation at most too: a unit without an
 entity is asked for no claim, one a stored translation serves is not
 translated). A call's input is its prompt's templates and the type blocks
 the config fills in, plus the text it reads (a gleaning call the unit's
-extraction too, at its estimated output), by the token estimate the usage
-meter counts a call's start at. Translated into another language, the
+extraction too, at the extraction's estimated output for that unit), by
+the token estimate the usage meter counts a call's start at; its output is
+the stage's measured rate over its calls and that text
+(``STAGE_OUTPUT_RATES``). Translated into another language, the
 extraction, gleaning and claims read the unit's translation, whose length
-only the translation tells: they are counted at the source text, ``about``.
-No store or model is reached.
+only the translation tells: they are counted at the source text,
+``about``; so are the per-unit stages of an intelligent chunking that asks
+for a boundary answer, whose units are cut here as its chunker cuts
+without the answers. No store or model is reached.
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from unified_kg_rag.application.ingestion.pipeline_stages import DocumentParsing
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
 from unified_kg_rag.domain.ingestion.delta_detector import assign_document_identity
 from unified_kg_rag.domain.ingestion.estimate import (
-    OUTPUT_TOKENS_PER_INPUT_TOKEN,
+    STAGE_OUTPUT_RATES,
     EstimateBound,
     RunEstimate,
     StageCalls,
@@ -126,6 +130,18 @@ def estimate_ingestion(
     )
     units = chunker.chunk_documents(documents)
     unit_tokens = [estimate_token_count(unit.text) for unit in units]
+    # The pre-chunks the intelligent chunker asks a model to cut: their
+    # units are cut here as without the answers (about the run's).
+    asked = (
+        [
+            pre
+            for document in documents
+            for pre in chunker.pre_chunks_of(document)
+            if chunker.needs_boundary_call(pre)
+        ]
+        if isinstance(chunker, PreChunker)
+        else []
+    )
     selected = selected_stages(config)
     stages = [s for s in selected if s in stages] if stages is not None else selected
     # The stages of the run that call a model under config.
@@ -146,43 +162,41 @@ def estimate_ingestion(
         prompt: type[BasePrompt],
         *,
         rounds: int = 1,
-        extra_per_unit: int = 0,
+        extra_tokens: int = 0,
         bound: EstimateBound = "exact",
         translated: bool = False,
     ) -> None:
-        overhead = _prompt_tokens(prompt, config) + extra_per_unit
-        if translated and reads_translation:
+        # A call per unit and round, each reading the prompt and its unit
+        # (and ``extra_tokens`` over all the units: gleaning's extraction).
+        if (translated and reads_translation) or asked:
             bound = "about"
-        elif intelligent and bound == "exact":
-            bound = "about"
+        calls = len(units) * rounds
+        text = rounds * sum(unit_tokens)
         rows.append(
             StageCalls(
                 stage=stage.value,
                 role=role.value,
-                calls=len(units) * rounds,
-                input_tokens=rounds * (len(units) * overhead + sum(unit_tokens)),
+                calls=calls,
+                input_tokens=calls * _prompt_tokens(prompt, config)
+                + text
+                + rounds * extra_tokens,
+                output_tokens=STAGE_OUTPUT_RATES[stage].tokens(calls, text),
                 bound=bound,
             )
         )
 
     if _S.TEXT_CHUNKING in calling:
-        assert isinstance(chunker, PreChunker)
-        asked = [
-            pre
-            for document in documents
-            for pre in chunker.pre_chunks_of(document)
-            if chunker.needs_boundary_call(pre)
-        ]
         overhead = _prompt_tokens(TextChunkingPrompt, config)
+        # The pre-chunk is sent with a line number on each line.
+        text = sum(estimate_token_count(pre) + pre.count("\n") + 1 for pre in asked)
         rows.append(
             StageCalls(
                 stage=_S.TEXT_CHUNKING.value,
                 role=ModelRole.CHUNKING.value,
                 calls=len(asked),
-                # The pre-chunk is sent with a line number on each line.
-                input_tokens=sum(
-                    overhead + estimate_token_count(pre) + pre.count("\n") + 1
-                    for pre in asked
+                input_tokens=len(asked) * overhead + text,
+                output_tokens=STAGE_OUTPUT_RATES[_S.TEXT_CHUNKING].tokens(
+                    len(asked), text
                 ),
                 bound="exact",
             )
@@ -202,7 +216,6 @@ def estimate_ingestion(
             rounds=languages,
             bound="at most",
         )
-    extraction_overhead = _prompt_tokens(GraphExtractionPrompt, config)
     if _S.GRAPH_EXTRACTION in calling:
         per_unit(
             _S.GRAPH_EXTRACTION,
@@ -211,18 +224,18 @@ def estimate_ingestion(
             translated=True,
         )
     if _S.GLEANING in calling:
-        # A round reads the unit's extraction (about the extraction's
-        # output) beside the text.
-        extraction_output = round(
-            (extraction_overhead + (sum(unit_tokens) / max(1, len(units))))
-            * OUTPUT_TOKENS_PER_INPUT_TOKEN
-        )
+        # A round reads the unit's extraction beside the text: counted at
+        # the extraction's output for the unit, which writes each record
+        # with its description, where a round lists the records' names
+        # (an upper bound of what it reads, as its rounds are).
         per_unit(
             _S.GLEANING,
             ModelRole.GLEANING,
             GraphRefinementPrompt,
             rounds=processing.gleaning.max_rounds,
-            extra_per_unit=extraction_output,
+            extra_tokens=STAGE_OUTPUT_RATES[_S.GRAPH_EXTRACTION].tokens(
+                len(units), sum(unit_tokens)
+            ),
             bound="at most",
             translated=True,
         )
