@@ -11,6 +11,9 @@ import ast
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, AIMessageChunk
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
@@ -271,7 +274,12 @@ class _Guard:
 
 
 def _chain(
-    config: Config, respond, *, empty: bool = False, guard: _Guard | None = None
+    config: Config,
+    respond,
+    *,
+    empty: bool = False,
+    guard: _Guard | None = None,
+    factory: ScriptedLLMFactory | None = None,
 ) -> tuple[GraphRAGChain, list[str]]:
     systems: list[str] = []
     config.providers.rerank.kind = "none"
@@ -285,7 +293,7 @@ def _chain(
 
     chain = GraphRAGChain(
         config=config,
-        model_factory=ScriptedLLMFactory(answer),
+        model_factory=factory or ScriptedLLMFactory(answer),
         retriever_builders={
             RetrieverRole.DOCUMENT: lambda: _Retriever("document", empty=empty),
             RetrieverRole.GRAPH: lambda: _Retriever("graph", empty=empty),
@@ -583,3 +591,89 @@ async def test_the_fixed_replies_are_in_the_question_s_language(
     out = await chain.ainvoke(_query(question))
     assert out.answer == NO_CONTEXT_ANSWERS[language]
     assert out.metadata["abstention_reason"] == "insufficient_context"
+
+
+class _FilteredModel(BaseChatModel):
+    """Answers as Bedrock does when its content filter stops a response:
+    the text before the filter (here none) and ``stopReason:
+    content_filtered``, on the last chunk when streamed."""
+
+    text: str = ""
+
+    @property
+    def _llm_type(self) -> str:
+        return "filtered"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        reply = AIMessage(
+            content=self.text, response_metadata={"stopReason": "content_filtered"}
+        )
+        return ChatResult(generations=[ChatGeneration(message=reply)])
+
+    def _stream(self, messages, stop=None, run_manager=None, **kwargs):
+        if self.text:
+            yield ChatGenerationChunk(message=AIMessageChunk(content=self.text))
+        yield ChatGenerationChunk(
+            message=AIMessageChunk(
+                content="", response_metadata={"stopReason": "content_filtered"}
+            )
+        )
+
+
+class _FilteredFactory(ScriptedLLMFactory):
+    def __init__(self, text: str = "") -> None:
+        super().__init__(lambda _s, _h: "")
+        self.text = text
+
+    def get_model(self, model_id, **kwargs):
+        return _FilteredModel(text=self.text)
+
+
+def _filtered_chain(config: Config, text: str = "") -> GraphRAGChain:
+    chain, _ = _chain(config, _declining, factory=_FilteredFactory(text))
+    return chain
+
+
+@pytest.mark.parametrize("mode", ["off", "mark"])
+async def test_a_filtered_answer_is_abstained_with_its_reason(
+    config: Config, mode: str, caplog
+) -> None:
+    # e2e-l3-1: Bedrock's content filter stopped the answer; the run
+    # reported the empty answer as a success, abstained null, no WARNING.
+    config.search.abstention.mode = mode  # type: ignore[assignment]
+    chain = _filtered_chain(config)
+    with caplog.at_level("WARNING"):
+        out = await chain.ainvoke(_query())
+    assert out.metadata["abstained"] is True
+    assert out.metadata["abstention_reason"] == "content_filtered"
+    assert out.answer == NO_CONTEXT_ANSWER
+    assert not out.metadata.get("error")
+    # A declined answer keeps the sources the model was given.
+    assert out.sources
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert any("content filter" in r.getMessage() for r in warnings)
+    assert any("stopReason=content_filtered" in r.getMessage() for r in warnings)
+
+
+async def test_a_filtered_streamed_answer_yields_the_decline(config: Config) -> None:
+    chain = _filtered_chain(config)
+    saved = []
+
+    async def save(output, rag_input):
+        saved.append(output)
+
+    chain._save_memory = save  # type: ignore[method-assign]
+    chunks = [chunk async for chunk in chain.astream(_query())]
+    assert "".join(chunks) == NO_CONTEXT_ANSWER
+    assert saved[0].metadata["abstention_reason"] == "content_filtered"
+
+
+async def test_a_filtered_answer_is_not_an_error_under_strict_errors(
+    config: Config,
+) -> None:
+    # Raised by the guard, absorbed by the answer step: not a failed query
+    # whichever processing.ignore_errors says.
+    config.processing.ignore_errors = False
+    out = await _filtered_chain(config, "Partial text").ainvoke(_query())
+    assert out.metadata["abstention_reason"] == "content_filtered"
+    assert out.answer == NO_CONTEXT_ANSWER

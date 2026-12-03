@@ -76,6 +76,7 @@
   "ask.abstention.insufficient_context": "La stratégie a jugé son contexte insuffisant, et la règle est de refuser dans ce cas.",
   "ask.abstention.no_reports": "Cet index ne contient aucun rapport de communauté, dont la recherche globale tire ses réponses. Ingérez avec la méthodologie GraphRAG, ou posez la question avec une autre stratégie.",
   "ask.abstention.query_limit": "Les limites de la requête (search.query_max_*) n’ont pas laissé de place aux étapes qui auraient trouvé un contexte : aucune réponse n’a été donnée.",
+  "ask.abstention.content_filtered": "Le filtre de contenu du fournisseur du modèle a arrêté la réponse : aucune réponse n’est affichée. Reformulez la question, ou vérifiez les réglages du filtre de contenu ou des garde-fous du fournisseur.",
   "ask.abstention.unknown": "La réponse a été refusée.",
   "ask.blocked": "Le garde-fou a bloqué cette question ou sa réponse",
   "ask.degraded": "La requête a échoué et a renvoyé la réponse de repli",

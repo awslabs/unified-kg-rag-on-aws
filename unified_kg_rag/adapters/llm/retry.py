@@ -29,6 +29,7 @@ from unified_kg_rag.domain.models.config import ModelPurpose, RetryPolicy
 from unified_kg_rag.domain.models.text_unit import TextUnit
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import (
+    LLMContentFilteredError,
     LLMOutputTruncatedError,
     UsageLimitExceededError,
     class_names,
@@ -230,7 +231,8 @@ def item_error_predicate(factory: object) -> ItemErrorPredicate:
     ``indexing.max_document_failures`` counts against its document.
 
     Positive only: a response that does not parse (``OutputParserException``)
-    or was cut off (``LLMOutputTruncatedError``), or an error the factory's
+    or was cut off or filtered (``LLMOutputTruncatedError``, and its
+    ``LLMContentFilteredError``), or an error the factory's
     ``is_item_error`` names (a request the model rejects for its content),
     else :func:`looks_like_item_error`, so a custom backend's HTTP 400/413/422
     counts without naming its error types. Any other error (throttling, 5xx,
@@ -250,10 +252,13 @@ def item_error_predicate(factory: object) -> ItemErrorPredicate:
 
 def _cause(exc: BaseException) -> tuple[str, str, int | None]:
     """What tells one cause of a failed item from another: output that does
-    not parse or was cut off is one kind, any other error its type, error
-    code and HTTP status. Not the message: a server's message can carry
-    each request's own figures (an OpenAI-compatible context-length
-    rejection names the request's token counts)."""
+    not parse or was cut off is one kind, a response the provider's content
+    filter stopped another, any other error its type, error code and HTTP
+    status. Not the message: a server's message can carry each request's
+    own figures (an OpenAI-compatible context-length rejection names the
+    request's token counts)."""
+    if isinstance(exc, LLMContentFilteredError):
+        return "content_filtered", "", None
     if isinstance(exc, OutputParserException | LLMOutputTruncatedError):
         return "output", "", None
     return type(exc).__name__, error_code(exc), reported_status(exc)
@@ -313,9 +318,12 @@ class FailureLedger:
 
 def describe_cause(error: BaseException) -> str:
     """Log-safe name of an error's cause (:func:`_cause`): output that does
-    not parse or was cut off, else :func:`error_name` (its type, error code
-    and HTTP status: ``ClientError ThrottlingException, HTTP 429``), never
-    its message, which may quote the request's text."""
+    not parse or was cut off, a response the content filter stopped, else
+    :func:`error_name` (its type, error code and HTTP status: ``ClientError
+    ThrottlingException, HTTP 429``), never its message, which may quote the
+    request's text."""
+    if _cause(error)[0] == "content_filtered":
+        return "responses the provider's content filter stopped"
     if _cause(error)[0] == "output":
         return "output that does not parse or was cut off"
     return error_name(error)

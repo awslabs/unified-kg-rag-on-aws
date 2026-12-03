@@ -30,6 +30,7 @@ __all__ = [
     "INSUFFICIENCY_REASON_KEY",
     "MARKER_LOOKAHEAD",
     "NO_CONTEXT_REASON_KEY",
+    "REASON_CONTENT_FILTERED",
     "REASON_INSUFFICIENT_CONTEXT",
     "REASON_MARKER",
     "REASON_NO_CONTEXT",
@@ -53,6 +54,9 @@ REASON_NO_CONTEXT = "no_context"
 REASON_MARKER = "marker"
 REASON_INSUFFICIENT_CONTEXT = "insufficient_context"
 REASON_NO_REPORTS = "no_reports"
+# The provider's content filter (or guardrail) stopped the answer model's
+# response: it holds no answer to show.
+REASON_CONTENT_FILTERED = "content_filtered"
 # The query's limits (search.query_max_*, RAGInput.limits) left out every
 # step that would have found a context: no "no information" in its place.
 REASON_QUERY_LIMIT = "query_limit"

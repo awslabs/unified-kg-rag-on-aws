@@ -145,6 +145,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)). The WARNING of a
   `search.auto_routable_strategies` that lists `ppr`, the retrieval concept page, the query guide and the design doc
   say so.
+- An answer the model provider's content filter stopped (Bedrock `stopReason` `content_filtered` or
+  `guardrail_intervened`, an Anthropic `refusal`, an OpenAI-compatible `finish_reason` `content_filter`) is reported
+  as declined, `metadata.abstained: true` with the new `abstention_reason` value `content_filtered`, the fixed decline
+  as its answer and one WARNING naming the stop reason; it was a successful empty answer with no warning, which
+  `run-eval` scored as a wrong answer. An ingestion call it stops fails its item as the item's own error with a WARNING
+  naming the filter, and is not retried (it was retried as unparseable output and paid again). A response that filled
+  the model's context window (`model_context_window_exceeded`) counts as cut at the output limit.
 
 ## [0.4.0] - 2026-12-02
 

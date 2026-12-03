@@ -244,7 +244,8 @@ language naming what is missing. Detection
 characters after NFKC normalization, so full-width brackets and leading
 Markdown emphasis are accepted and the answer's language does not matter
 (the token stays ASCII). It sets `metadata.abstained` and
-`metadata.abstention_reason` (`no_context`, `marker`, `insufficient_context`)
+`metadata.abstention_reason` (`no_context`, `marker`, `insufficient_context`;
+`content_filtered` when the provider's content filter stopped the answer)
 and strips the token unless `strip_marker: false`; a streamed answer holds
 back at most the first 32 characters until the token is ruled in or out.
 An abstained answer keeps its sources: the model saw them, and evaluators

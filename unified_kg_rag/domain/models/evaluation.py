@@ -373,8 +373,10 @@ class EvaluationResult(BaseModel):
         default=None,
         description=(
             "Why the chain declined (metadata.abstention_reason): no_context, "
-            "marker or insufficient_context. None for an answer, and for a "
-            "result saved without it."
+            "no_reports, query_limit, marker, insufficient_context or "
+            "content_filtered (the model provider's content filter stopped "
+            "the answer). None for an answer, and for a result saved without "
+            "it."
         ),
     )
     context_sufficient: bool | None = Field(

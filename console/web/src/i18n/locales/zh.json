@@ -74,6 +74,7 @@
   "ask.abstention.insufficient_context": "策略判断上下文不足，而策略设置为此时拒答。",
   "ask.abstention.no_reports": "此索引没有 global 搜索作答所用的社区报告。请用 GraphRAG 方法论摄取，或改用其他策略提问。",
   "ask.abstention.query_limit": "查询的限额（search.query_max_*）没有给查找上下文的步骤留出余量，因此没有作答。",
+  "ask.abstention.content_filtered": "模型提供方的内容过滤器中止了回答，因此不显示回答。请换一种问法，或检查提供方的内容过滤器或护栏设置。",
   "ask.abstention.unknown": "已拒答。",
   "ask.blocked": "护栏拦截了此问题或其回答",
   "ask.degraded": "查询失败，已返回备用回答",

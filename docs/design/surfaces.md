@@ -528,9 +528,10 @@ the errors. A chain that cannot be built (a store unreachable) makes Ask
 report the error per question; jobs still start (their own run reports it).
 A server stopped by a signal sends SIGTERM to its running jobs and waits
 for them up to the CLIs' stop grace (110 s). A streamed answer cut at the
-output-token limit fails as the unstreamed one does
-(`STRICT_STREAM_TRUNCATION` makes the truncation guard raise after the last
-chunk).
+output-token limit fails as the unstreamed one does, and one the provider's
+content filter stopped is declined as the unstreamed one is
+(`STRICT_STREAM_TRUNCATION` makes the stop-reason guard raise after the
+last chunk).
 
 **Identity.** The client is a knowledge-graph workbench where every claim
 has a trail; its brief, tokens and references are in

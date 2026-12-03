@@ -297,9 +297,22 @@ class ModelCallStillRunningError(LanguageModelError):
 
 
 class LLMOutputTruncatedError(LanguageModelError):
-    """A model response stopped at its output-token limit, cut mid-answer, or
-    an extraction whose every entity lacks a name (cut off the same way). Not
-    retried: the same input meets the same limit."""
+    """A model response stopped before a complete answer: at its output-token
+    limit or its context window, cut mid-answer, or an extraction whose every
+    entity lacks a name (cut off the same way); or, as the subclass
+    :class:`LLMContentFilteredError`, by the provider's content filter. Not
+    retried: the same input meets the same limit (or filter), and a batch
+    item counts it as its own failure."""
+
+
+class LLMContentFilteredError(LLMOutputTruncatedError):
+    """A model response the provider's content filter or guardrail stopped
+    (Bedrock ``stopReason`` ``content_filtered`` or ``guardrail_intervened``,
+    Anthropic ``stop_reason`` ``refusal``, OpenAI-compatible
+    ``finish_reason`` ``content_filter``): what it holds, often nothing, is
+    not an answer. An answer reports it as abstained (``abstention_reason:
+    content_filtered``); an ingestion item counts it as its own failure,
+    not retried."""
 
 
 class PipelineExecutionError(GraphRAGException):
