@@ -10,10 +10,13 @@ must be reported. The upstream lookups are replaced: no network.
 from __future__ import annotations
 
 import importlib.util
+import io
+import json
 import re
 import subprocess  # nosec B404 - a stand-in for the script's docker calls
 import sys
 import urllib.error
+import urllib.request
 from email.message import Message
 from pathlib import Path
 from types import ModuleType
@@ -703,10 +706,83 @@ def test_pins_that_cannot_be_read_exit_2_with_a_report(
 def test_a_failed_request_names_its_url(
     monkeypatch: pytest.MonkeyPatch, error: Exception, expected: str
 ) -> None:
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(check_pins.urllib.request, "urlopen", _failing(error))
     with pytest.raises(check_pins.LookupFailed) as raised:
         check_pins._get_json(check_pins.ADOT_RELEASES)
     assert str(raised.value) == expected
+
+
+def _forbidden(url: str, body: bytes) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, 403, "Forbidden", Message(), io.BytesIO(body))
+
+
+class _GitHub:
+    """``urlopen`` for the GitHub API: refuses (403) a request with a token,
+    answers ``latest`` without one; records each request's Authorization."""
+
+    def __init__(self, anonymous: Any) -> None:
+        self.anonymous = anonymous
+        self.auth: list[str | None] = []
+
+    def __call__(self, request: urllib.request.Request, **_: Any) -> Any:
+        auth = request.get_header("Authorization")
+        self.auth.append(auth)
+        if auth:
+            raise _forbidden(
+                request.full_url,
+                b'{"message": "the organization has an IP allow list enabled"}',
+            )
+        if isinstance(self.anonymous, Exception):
+            raise self.anonymous
+        return io.BytesIO(json.dumps(self.anonymous).encode())
+
+
+def test_a_token_the_api_refuses_is_retried_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every source is public: a token refused where an anonymous request is
+    # not (an organization's IP allow list) must not fail the lookup.
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    github = _GitHub({"tag_name": "v0.77.0"})
+    monkeypatch.setattr(check_pins.urllib.request, "urlopen", github)
+    assert check_pins._latest_release(check_pins.TRIVY_RELEASES) == "v0.77.0"
+    assert github.auth == ["Bearer t", None]
+
+
+def test_a_refusal_with_and_without_the_token_says_why(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    url = check_pins.TRIVY_RELEASES
+    github = _GitHub(_forbidden(url, b'{"message": "API rate limit exceeded"}'))
+    monkeypatch.setattr(check_pins.urllib.request, "urlopen", github)
+    with pytest.raises(check_pins.LookupFailed) as raised:
+        check_pins._get_json(url)
+    assert str(raised.value) == (
+        f"GET {url}: HTTP 403 Forbidden (the organization has an IP allow list"
+        f" enabled); without the token: GET {url}: HTTP 403 Forbidden (API rate"
+        " limit exceeded)"
+    )
+    assert github.auth == ["Bearer t", None]
+
+
+@pytest.mark.parametrize("code", [404, 500])
+def test_only_a_refused_token_is_retried(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    url = check_pins.TRIVY_RELEASES
+    calls: list[Any] = []
+
+    def urlopen(request: urllib.request.Request, **_: Any) -> Any:
+        calls.append(request)
+        raise urllib.error.HTTPError(url, code, "x", Message(), io.BytesIO(b"<html>"))
+
+    monkeypatch.setattr(check_pins.urllib.request, "urlopen", urlopen)
+    with pytest.raises(check_pins.LookupFailed, match=rf"HTTP {code} x$"):
+        check_pins._get_json(url)
+    assert len(calls) == 1
 
 
 def test_the_adot_collector_is_asked_of_docker_hub_after_ecr_public(
