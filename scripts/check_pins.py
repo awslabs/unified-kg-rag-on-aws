@@ -36,7 +36,8 @@ reports every other pin. A release past a pin held on purpose
 (``HELD``) is listed in the report as held and does not count as behind; a
 newer release inside the held series (a patch of it) does. Image digests come
 from ``docker buildx imagetools inspect``; release versions from the GitHub
-API (``GITHUB_TOKEN``, if set, raises its rate limit) and the npm registry;
+API (``GITHUB_TOKEN``, if set, raises its rate limit; a request it gets
+refused, HTTP 403, is asked once more without it) and the npm registry;
 the apt versions from ``apt-cache policy`` in the pinned base image
 (``docker run``). Each docker command is tried three times, and an ECR
 Public image (anonymous pulls are rate limited) once more on the registry
@@ -551,9 +552,28 @@ _ALLOWED_URLS = frozenset(
 def _get_json(url: str) -> Any:
     if url not in _ALLOWED_URLS:
         raise ValueError(f"refusing to fetch {url!r}: not one of the pinned sources")
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})
     token = os.environ.get("GITHUB_TOKEN")
     if token and url.startswith("https://api.github.com/"):
+        try:
+            return _fetch_json(url, token)
+        except LookupFailed as e:
+            # Every source is a public endpoint, and a token can be refused
+            # where an anonymous request is not (an organization's IP allow
+            # list or token policy): ask once more without it.
+            if not isinstance(e.__cause__, urllib.error.HTTPError) or (
+                e.__cause__.code != 403
+            ):
+                raise
+            try:
+                return _fetch_json(url, None)
+            except LookupFailed as anonymous:
+                raise LookupFailed(f"{e}; without the token: {anonymous}") from e
+    return _fetch_json(url, None)
+
+
+def _fetch_json(url: str, token: str | None) -> Any:
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected - only the allowlisted https URLs
@@ -562,9 +582,19 @@ def _get_json(url: str) -> Any:
         ) as response:
             return json.load(response)
     except urllib.error.HTTPError as e:
-        raise LookupFailed(f"GET {url}: HTTP {e.code} {e.reason}") from e
+        raise LookupFailed(f"GET {url}: HTTP {e.code} {e.reason}{_reason(e)}") from e
     except (urllib.error.URLError, TimeoutError) as e:
         raise LookupFailed(f"GET {url}: {e}") from e
+
+
+def _reason(error: urllib.error.HTTPError) -> str:
+    """The ``message`` of an error response's JSON body (GitHub's says why it
+    refused), as ``" (message)"``; empty when the body has none."""
+    try:
+        message = json.loads(error.read(4096) or b"null")["message"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return ""
+    return f" ({' '.join(str(message).split())[:200]})"
 
 
 def _latest_release(url: str) -> str:
