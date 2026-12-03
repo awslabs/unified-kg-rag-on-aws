@@ -43,7 +43,10 @@ from unified_kg_rag.adapters.llm.langchain import (
     RobustXMLOutputParser,
     TextOnlySectionError,
 )
-from unified_kg_rag.adapters.llm.reachability import is_unreachable_error
+from unified_kg_rag.adapters.llm.reachability import (
+    is_unreachable_error,
+    model_configuration_error,
+)
 from unified_kg_rag.adapters.llm.retry import (
     TransientErrorPredicate,
     acall_with_transient_retry,
@@ -52,7 +55,7 @@ from unified_kg_rag.adapters.llm.retry import (
     transient_error_predicate,
 )
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
-from unified_kg_rag.domain.models import ModelPurpose
+from unified_kg_rag.domain.models import ModelPurpose, model_id_value
 from unified_kg_rag.domain.prompts import BasePrompt, ResolvedPrompt
 from unified_kg_rag.domain.prompts.delimiters import (
     delimiter_tags,
@@ -60,6 +63,7 @@ from unified_kg_rag.domain.prompts.delimiters import (
 )
 from unified_kg_rag.ports.model_factory import LLMFactoryPort
 from unified_kg_rag.shared import (
+    ConfigurationError,
     GraphRAGException,
     LLMContentFilteredError,
     LLMOutputTruncatedError,
@@ -765,6 +769,111 @@ async def _ain_attempt(
             await aclose()
 
 
+class ConfigurationErrorNamer(Runnable[Any, Any]):
+    """Raise a chain's model error that every call would meet (no valid
+    credentials, a model id the provider refuses, a model the server does
+    not hold) as the configuration error the model factory names
+    (:func:`~unified_kg_rag.adapters.llm.reachability.model_configuration_error`),
+    naming the chain's model: a query then fails as a configuration error
+    (``run-rag`` exits 2) whose text says what to change, not as an
+    unexpected failure whose provider text every surface masks. Any other
+    error passes unchanged. Inside a query chain's transient retry, which
+    retries none of these, as it retried none of the provider's errors
+    they name."""
+
+    def __init__(self, bound: Runnable[Any, Any], factory: object, model_id: str):
+        self.bound = bound
+        self.factory = factory
+        self.model_id = model_id
+
+    @property
+    def InputType(self) -> Any:  # noqa: N802 - LangChain API name
+        return self.bound.InputType
+
+    @property
+    def OutputType(self) -> Any:  # noqa: N802 - LangChain API name
+        return self.bound.OutputType
+
+    def __getattr__(self, name: str) -> Any:
+        # Transparent: what a caller reads of the chain (its steps, its
+        # first prompt) is the wrapped chain's.
+        if name == "bound":
+            raise AttributeError(name)
+        return getattr(self.bound, name)
+
+    def _named(self, error: Exception) -> ConfigurationError | None:
+        return model_configuration_error(self.factory, error, self.model_id)
+
+    def invoke(
+        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
+    ) -> Any:
+        try:
+            return self.bound.invoke(input, config, **kwargs)
+        except Exception as e:
+            if (named := self._named(e)) is None:
+                raise
+            raise named from e
+
+    async def ainvoke(
+        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
+    ) -> Any:
+        try:
+            return await self.bound.ainvoke(input, config, **kwargs)
+        except Exception as e:
+            if (named := self._named(e)) is None:
+                raise
+            raise named from e
+
+    # A stream's error is named only before its first chunk: the model's
+    # configuration fails a call when it starts; an error event after the
+    # response began is the stream's.
+    def stream(
+        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
+    ) -> Iterator[Any]:
+        started = False
+        chunks = self.bound.stream(input, config, **kwargs)
+        try:
+            for chunk in chunks:
+                started = True
+                yield chunk
+        except Exception as e:
+            if started or (named := self._named(e)) is None:
+                raise
+            raise named from e
+        finally:
+            # A caller that stops reading closes the model's stream now.
+            close = getattr(chunks, "close", None)
+            if close is not None:
+                close()
+
+    async def astream(
+        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
+    ) -> AsyncIterator[Any]:
+        started = False
+        try:
+            stream = cast(
+                AsyncGenerator[Any, None], self.bound.astream(input, config, **kwargs)
+            )
+            async with aclosing(stream) as chunks:
+                async for chunk in chunks:
+                    started = True
+                    yield chunk
+        except Exception as e:
+            if started or (named := self._named(e)) is None:
+                raise
+            raise named from e
+
+
+def _named_configuration_errors(
+    chain: Runnable[Any, Any], factory: object, model_id: str
+) -> Runnable[Any, Any]:
+    """``chain`` in a :class:`ConfigurationErrorNamer` when ``factory`` names
+    configuration errors (its ``configuration_error`` hook), else as is."""
+    if getattr(factory, "configuration_error", None) is None:
+        return chain
+    return ConfigurationErrorNamer(chain, factory, model_id)
+
+
 def _reachable_and(is_transient: TransientErrorPredicate) -> TransientErrorPredicate:
     """``is_transient`` but for a model server that could not be reached
     (``is_unreachable_error``): a query fails at once naming it
@@ -880,6 +989,8 @@ def create_robust_xml_output_parser(
             "Created OutputFixingParser with model: '%s'", output_fixing_model_id
         )
         return _with_fixer(base_parser, fixing_llm)
+    except ConfigurationError:
+        raise
     except Exception as e:
         log_error(
             logger,
@@ -939,6 +1050,8 @@ class FixingJsonOutputParser(LLMJsonOutputParser):
                         instructions=self.instructions,
                     )
                     self._fixer = _with_fixer(plain, llm)
+                except ConfigurationError:
+                    raise
                 except Exception as e:
                     raise GraphRAGException.caused_by(
                         "Failed to create OutputFixingParser", e
@@ -1129,6 +1242,7 @@ def setup_chain(
             prompt | llm | guard | normalizer | parser
         ).with_config(run_name=prompt_class.__name__)
         logger.debug("Successfully created LLM chain with model: '%s'", model_id)
+        chain = _named_configuration_errors(chain, factory, model_id_value(model_id))
         is_transient = getattr(factory, "is_transient_error", None)
         if model_purpose is not ModelPurpose.QUERY or is_transient is None:
             return chain
@@ -1140,6 +1254,10 @@ def setup_chain(
             is_transient=_reachable_and(streamed_only or is_transient),
             retries_calls=streamed_only is None,
         )
+    except ConfigurationError:
+        # Already names the setting to change (no valid credentials met
+        # while the model's id was resolved, say).
+        raise
     except Exception as e:
         log_error(
             logger,

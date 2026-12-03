@@ -11,6 +11,12 @@ outputs" or a traceback. :func:`model_unreachable_error` turns it into a
 the configured model servers (a bedrock one by its region's endpoint), with
 how to start one (``ollama serve``, the models to pull) or reach it: at
 ingestion's embedding probe, before any extraction, and for a query.
+
+A server that answers but refuses the model or the credentials every call
+sends (no valid AWS credentials, a model id it does not know, a model not
+pulled) is named the same way, as the configuration error it is: the model
+factory's ``configuration_error(exc, model_id)`` hook tells it
+(:func:`model_configuration_error`).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from unified_kg_rag.domain.models import Config, ModelRole
 from unified_kg_rag.domain.models.provider_config import BEDROCK, OLLAMA
 from unified_kg_rag.shared.exceptions import (
     AWSServiceError,
+    ConfigurationError,
     GraphRAGException,
     LanguageModelError,
     ModelUnreachableError,
@@ -274,3 +281,23 @@ def named_model_error(
         named.__cause__ = exc
         return named
     return exc
+
+
+def model_configuration_error(
+    factory: object, exc: BaseException, model_id: str | None
+) -> ConfigurationError | None:
+    """``exc``, or an error it was raised from, as the configuration error
+    the model ``factory`` names it (its optional ``configuration_error(exc,
+    model_id)`` hook: no valid credentials, a model the provider refuses or
+    does not hold), naming ``model_id``; else ``None`` (a factory without the
+    hook names none)."""
+    hook = getattr(factory, "configuration_error", None)
+    if hook is None:
+        return None
+    for cause in causes(exc):
+        if isinstance(cause, ConfigurationError):
+            return None
+        named: ConfigurationError | None = hook(cause, model_id)
+        if named is not None:
+            return named
+    return None

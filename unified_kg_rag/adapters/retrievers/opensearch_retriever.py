@@ -927,6 +927,10 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
     async def _store_embedding(self, query_text: str) -> list[float]:
         try:
             vector: list[float] = await self._embedding_model.aembed_query(query_text)
+        except ConfigurationError:
+            # Names the setting to change (no valid credentials, a model id
+            # the provider refuses): kept, so the query fails as one.
+            raise
         except Exception as e:
             # Raised after the client's own retries. Every vector section of
             # the query shares this one embedding: degrading it to "no

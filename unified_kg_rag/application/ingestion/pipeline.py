@@ -23,6 +23,7 @@ from structlog.contextvars import bind_contextvars, reset_contextvars
 from unified_kg_rag.adapters.ingestion.parser import ParserFactory
 from unified_kg_rag.adapters.llm.reachability import (
     is_unreachable_error,
+    model_configuration_error,
     model_unreachable_error,
 )
 from unified_kg_rag.adapters.llm.response_cache import LLMResponseCache
@@ -2271,11 +2272,15 @@ class DataIngestionPipeline:
 
         Raises:
             ConfigurationError: The dimensions differ (named with
-                ``models.embedding.dimension``), or the configured model
-                does not support the configured dimension.
+                ``models.embedding.dimension``), the configured model
+                does not support the configured dimension, or the provider
+                refused the probe for the model or the credentials
+                (``ModelConfigurationError``: no valid credentials, an id it
+                does not know, a model not pulled).
             ModelUnreachableError: The model server could not be reached
                 (named with its provider kind and ``base_url``).
         """
+        factory = None
         try:
             incremental = (
                 context.incremental_delta is not None and not self.config.indexing.reset
@@ -2297,6 +2302,19 @@ class DataIngestionPipeline:
                 # Not running (or a wrong base_url): every model call of the
                 # run would fail after its retries.
                 raise model_unreachable_error(e, self.config) from e
+            # The factory probed (None: the probe failed before it).
+            named = (
+                None
+                if factory is None
+                else model_configuration_error(
+                    factory, e, str(self.config.embedding_model_id)
+                )
+            )
+            if named is not None:
+                # No valid credentials, a model id the provider refuses, a
+                # model not pulled: every embedding of the run would fail
+                # alike, after the extraction was paid for.
+                raise named from e
             # A model that cannot answer now fails the stage that embeds.
             logger.debug("Probing the embedding model's dimension failed: %s", e)
             return

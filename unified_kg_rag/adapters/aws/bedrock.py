@@ -5,6 +5,7 @@ import contextlib
 import contextvars
 import functools
 import logging
+import re
 import socket
 import threading
 from abc import ABC, abstractmethod
@@ -39,6 +40,7 @@ from unified_kg_rag.adapters.aws.bedrock_models import (
     requires_embedding_profile,
 )
 from unified_kg_rag.adapters.aws.bedrock_retry import (
+    bedrock_error_code,
     is_bedrock_item_error,
     is_transient_bedrock_error,
 )
@@ -82,7 +84,10 @@ from unified_kg_rag.shared import (
     get_logger,
     observability,
 )
-from unified_kg_rag.shared.exceptions import ModelUnreachableError
+from unified_kg_rag.shared.exceptions import (
+    ModelConfigurationError,
+    ModelUnreachableError,
+)
 from unified_kg_rag.shared.genai import (
     GEN_AI_PROVIDER_NAME,
     GEN_AI_REQUEST_MODEL,
@@ -95,6 +100,7 @@ from unified_kg_rag.shared.model_responses import (
     track_response,
 )
 from unified_kg_rag.shared.query_stop import query_stopped, raise_if_stopped
+from unified_kg_rag.shared.utils import error_name
 
 logger = get_logger(__name__)
 
@@ -328,6 +334,17 @@ class BaseBedrockModelFactory(Generic[ModelIdT, ModelInfoT, WrapperT], ABC):
     def _get_boto_service_name(self) -> str:
         raise NotImplementedError
 
+    def configuration_error(
+        self, exc: BaseException, model_id: str | None = None
+    ) -> ModelConfigurationError | None:
+        """``exc`` as the configuration error it is (no valid credentials, a
+        model id Bedrock refuses, no model access), naming ``model_id`` and
+        the factory's region; else ``None``
+        (:func:`bedrock_configuration_error`)."""
+        # A subclass that skips __init__ (a test double) still has config.
+        region = getattr(self, "region_name", None) or self.config.aws.bedrock_region
+        return bedrock_configuration_error(exc, model_id=model_id, region=region)
+
     @abstractmethod
     def get_model(self, model_id: ModelIdT, **kwargs: Any) -> WrapperT:
         raise NotImplementedError
@@ -362,6 +379,65 @@ def _is_credential_error(exc: BaseException) -> bool:
     return (
         isinstance(exc, ClientError)
         and exc.response.get("Error", {}).get("Code") in _CREDENTIAL_ERROR_CODES
+    )
+
+
+# A ValidationException of the model id itself, not of the request: an id
+# Bedrock does not know, one it serves only through an inference profile, a
+# model past its end of life. Its message is matched, never shown.
+_MODEL_ID_VALIDATION = re.compile(
+    r"model identifier is invalid|on-demand throughput|inference profile"
+    r"|end of (its )?life|legacy",
+    re.IGNORECASE,
+)
+
+
+def bedrock_configuration_error(
+    exc: BaseException, *, model_id: str | None, region: str
+) -> ModelConfigurationError | None:
+    """``exc``, a Bedrock call's error, as the :class:`ModelConfigurationError`
+    naming its model, region and remedy when it is one of the model or the
+    credentials (every call would meet it), else ``None``: no valid
+    credentials, ``AccessDeniedException`` (no model access, or the role may
+    not invoke it), ``ResourceNotFoundException`` and a ``ValidationException``
+    of the model id (:data:`_MODEL_ID_VALIDATION`). The provider's message is
+    never part of it (``error_name`` is)."""
+    model = f"model '{model_id}'" if model_id else "the model"
+    if _is_credential_error(exc):
+        return ModelConfigurationError(
+            f"No valid AWS credentials for Amazon Bedrock in region '{region}' "
+            f"({error_name(exc)}): set AWS_PROFILE or aws.profile_name to a "
+            "profile that exists, run `aws sso login` for an SSO profile, or "
+            "run with an instance or task role."
+        )
+    if not isinstance(exc, ClientError):
+        return None
+    code = bedrock_error_code(exc.response.get("Error"))
+    if code == "AccessDeniedException":
+        remedy = (
+            f"enable access to it in the Amazon Bedrock console of region "
+            f"'{region}' (Model access) and allow the role bedrock:InvokeModel "
+            "on it (and on its inference profile)"
+        )
+    elif code == "ResourceNotFoundException":
+        remedy = (
+            f"check the model id (models.*, --llm-model) and that the model is "
+            f"offered in region '{region}' (aws.bedrock.region_name)"
+        )
+    elif code == "ValidationException" and _MODEL_ID_VALIDATION.search(
+        str(exc.response.get("Error", {}).get("Message", ""))
+    ):
+        remedy = (
+            f"check the model id (models.*, --llm-model; a typo is refused "
+            f"only here), name an inference profile for a model that needs "
+            f"one (aws.bedrock.model_overrides), and check that the model is "
+            f"offered in region '{region}'"
+        )
+    else:
+        return None
+    return ModelConfigurationError(
+        f"Amazon Bedrock refused {model} in region '{region}' "
+        f"({error_name(exc)}): {remedy}."
     )
 
 
@@ -497,11 +573,11 @@ class BedrockCrossRegionModelHelper:
                     cause
                 )
             if cause is not None and _is_credential_error(cause):
-                raise AWSServiceError(
-                    f"No valid AWS credentials for Amazon Bedrock in region "
-                    f"'{region_name}': {cause}. Configure credentials (for "
-                    f"example AWS_PROFILE, `aws sso login`, or an instance role)."
-                ) from cause
+                named = bedrock_configuration_error(
+                    cause, model_id=model_id, region=region_name
+                )
+                assert named is not None  # a credential error always is
+                raise named from cause
             log_error(
                 logger,
                 logging.WARNING,
@@ -733,14 +809,26 @@ class BedrockEmbeddingsWrapper(BaseBedrockWrapper, BedrockEmbeddings):
         # (embed_documents, embed_query, Cohere batch, and the async variants,
         # which run embed_query in an executor).
         body = input_body or {}
-        response = call_with_transient_retry(
-            lambda: super(BedrockEmbeddingsWrapper, self)._invoke_model(
-                input_body=body
-            ),
-            is_transient=is_transient_bedrock_error,
-            operation=f"embed:{self.model_id}",
-            policy=self.transient_retry,
-        )
+        try:
+            response = call_with_transient_retry(
+                lambda: super(BedrockEmbeddingsWrapper, self)._invoke_model(
+                    input_body=body
+                ),
+                is_transient=is_transient_bedrock_error,
+                operation=f"embed:{self.model_id}",
+                policy=self.transient_retry,
+            )
+        except Exception as e:
+            # No credentials, a refused model id, no access: every embed call
+            # would meet it, so it is named as the setting to change.
+            # The factory hands the wrapper its client, whose region it is.
+            region = getattr(getattr(self.client, "meta", None), "region_name", None)
+            named = bedrock_configuration_error(
+                e, model_id=self.model_id, region=str(region or self.region_name)
+            )
+            if named is None:
+                raise
+            raise named from e
         # Titan reports its input tokens; Cohere's are estimated.
         texts = body["texts"] if "texts" in body else [body.get("inputText") or ""]
         record_embedding_request(

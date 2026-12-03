@@ -152,6 +152,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `run-eval` scored as a wrong answer. An ingestion call it stops fails its item as the item's own error with a WARNING
   naming the filter, and is not retried (it was retried as unparseable output and paid again). A response that filled
   the model's context window (`model_context_window_exceeded`) counts as cut at the output limit.
+- A model or credentials the provider refuses is a configuration error (`error_class` `configuration`, exit 2) whose
+  message names the model, the region or server and the fix, not an unexpected failure with a masked reason (exit
+  1): no valid AWS credentials or an AWS profile that does not exist, a Bedrock model id Bedrock refuses (a typo such
+  as `anthropic.claude-sonet-5-5`, which the catalog only warns of) or has no access to, a local model the server does
+  not hold (HTTP 404: "pull it (`ollama pull <model>`)") or a key it refuses. `run-ingestion`'s embedding probe stops
+  the run on it before any extraction (it logged it at DEBUG, paid for the extraction and failed at indexing). The
+  provider's own message stays out of every surface, as before. A credential error met while a Bedrock model id was
+  resolved is now a `ModelConfigurationError` (a `ConfigurationError`), no longer an `AWSServiceError`.
 
 ## [0.4.0] - 2026-12-02
 

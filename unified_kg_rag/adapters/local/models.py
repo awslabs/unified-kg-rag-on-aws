@@ -31,6 +31,7 @@ from unified_kg_rag.adapters.llm.retry import looks_like_item_error, looks_trans
 from unified_kg_rag.domain.models import Config, ModelPurpose
 from unified_kg_rag.domain.models.config import RetryPolicy
 from unified_kg_rag.domain.models.provider_config import (
+    OLLAMA,
     EndpointConfig,
     LLMProviderConfig,
 )
@@ -40,13 +41,15 @@ from unified_kg_rag.ports.model_factory import (
     effective_max_output_tokens,
 )
 from unified_kg_rag.shared import ConfigurationError, get_logger, observability
-from unified_kg_rag.shared.exceptions import class_names
+from unified_kg_rag.shared.exceptions import ModelConfigurationError, class_names
 from unified_kg_rag.shared.extras import extra_hint
 from unified_kg_rag.shared.model_responses import (
     raise_if_scope_ended,
     track_response,
 )
 from unified_kg_rag.shared.query_stop import raise_if_stopped
+from unified_kg_rag.shared.utils import error_name, safe_url
+from unified_kg_rag.shared.utils.common import http_status
 
 logger = get_logger(__name__)
 
@@ -367,6 +370,45 @@ def _tracing_callbacks(
     return with_callback(callbacks, handler)
 
 
+def local_configuration_error(
+    exc: BaseException,
+    *,
+    kind: str,
+    setting: str,
+    base_url: str | None,
+    model_id: str | None,
+) -> ModelConfigurationError | None:
+    """``exc``, a local model server's error, as the
+    :class:`ModelConfigurationError` naming the model, the server and the
+    remedy when every call would meet it, else ``None``: HTTP 404 (the
+    server holds no such model: an Ollama model not pulled, an id an
+    OpenAI-compatible server does not serve, a ``base_url`` without its API
+    path) and HTTP 401/403 (the server refused the key). ``setting`` is the
+    provider section (``providers.llm``); the server's message is never part
+    of it (``error_name`` is)."""
+    status = http_status(exc)
+    model = f"model '{model_id}'" if model_id else "the model"
+    server = f"The {kind} server at {safe_url(base_url or '')}"
+    if status == 404:
+        remedy = (
+            f"pull it (`ollama pull {model_id or '<model>'}`) or name a model "
+            "the server holds (`ollama list`)"
+            if kind == OLLAMA
+            else f"name a model the server serves and check that "
+            f"{setting}.base_url is its API root (an OpenAI-compatible "
+            "server's ends in /v1)"
+        )
+        return ModelConfigurationError(
+            f"{server} has no {model} ({error_name(exc)}): {remedy}."
+        )
+    if status in (401, 403):
+        return ModelConfigurationError(
+            f"{server} refused the request for {model} ({error_name(exc)}): "
+            f"set {setting}.api_key to a key the server accepts."
+        )
+    return None
+
+
 def local_transient_retry(config: Config) -> RetryPolicy:
     """Retry policy for what a local server's client does not retry on its
     own (an Ollama call, an OpenAI-compatible stream after its response
@@ -412,6 +454,20 @@ class _LocalLanguageModelFactory:
         HTTP 400/413/422 other than a rejected model or setting
         (:func:`~unified_kg_rag.adapters.llm.retry.looks_like_item_error`)."""
         return looks_like_item_error(exc)
+
+    def configuration_error(
+        self, exc: BaseException, model_id: str | None = None
+    ) -> ModelConfigurationError | None:
+        """``exc`` as the configuration error it is (a model the server does
+        not hold, a refused key), naming ``model_id`` and the server
+        (:func:`local_configuration_error`); else ``None``."""
+        return local_configuration_error(
+            exc,
+            kind=self.kind,
+            setting="providers.llm",
+            base_url=self.settings.base_url,
+            model_id=model_id,
+        )
 
     def get_model_info(self, model_id: str) -> LanguageModelInfo:
         """Capability record of every model on this server (from config)."""
