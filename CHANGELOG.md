@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.13 is supported: `requires-python` is `>=3.11.5, <3.14` and the package carries the 3.13 classifier. CI
+  runs the suite on 3.13 as a required check (`newest-python`, which replaces the non-blocking `python-3-13` early
+  warning that lifted the cap in its own checkout), and the optional-parser and licence checks on 3.13 too. The lock
+  keeps every version and gains their 3.13 wheels.
+
 ### Fixed
 
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token

@@ -50,7 +50,7 @@ GitHub provides additional document on [forking a repository](https://help.githu
 
 ### Set up
 
-You need Python 3.11.5–3.12 and [uv](https://docs.astral.sh/uv/). AWS credentials are needed only for real-AWS runs; the
+You need Python 3.11.5–3.13 and [uv](https://docs.astral.sh/uv/). AWS credentials are needed only for real-AWS runs; the
 test suite runs without AWS.
 
 ```bash
@@ -122,8 +122,8 @@ the workers. CI measures coverage with `COVERAGE_CORE=sysmon` (Python
 tracer.
 
 CI fails below the coverage threshold set by `--cov-fail-under` in `quality.yml`. It also runs the suite on Python
-3.11 (and, as a non-blocking early warning, on 3.13 with the `requires-python` cap lifted), checks the optional
-parsers, checks a core install without the `eval` and `viz` extras or the dev group (only the `test` group, the
+3.11 and 3.13 (the two ends of `requires-python`), checks the optional
+parsers on each supported Python, checks a core install without the `eval` and `viz` extras or the dev group (only the `test` group, the
 test runner; tests that need an extra skip there; mark a new one with `tests/fixtures/extras.py`), runs the local-store smoke test, builds and runs the container image, and synthesizes `iac/` with cdk-nag. The
 `coverage-combined` job adds the local-store job's coverage (the Neptune and OpenSearch adapters against real stores)
 to the quality job's and writes the total to its job summary; it reports only, the floor applies to the quality job's

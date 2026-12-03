@@ -22,7 +22,7 @@ pip install 'unified-kg-rag-on-aws[mcp]'     # from PyPI
 pip install '<wheel file>[mcp]'              # from the wheel a GitHub release attaches
 ```
 
-The package installs on Python 3.11.5–3.12 (in a uv project, create it with
+The package installs on Python 3.11.5–3.13 (in a uv project, create it with
 `uv init --python 3.12` before `uv add`, which does not check a package's upper
 Python bound). Without the extra, `run-mcp-server` exits 2 naming it. The server reads the
 same configuration as `run-rag`: the stores, the models and the index

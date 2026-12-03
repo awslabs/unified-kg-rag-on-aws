@@ -17,7 +17,7 @@ differences from AWS mode and the stores in containers.
 
 ## Install
 
-You need Python 3.11.5–3.12 and Ollama. Install the package from PyPI into a
+You need Python 3.11.5–3.13 and Ollama. Install the package from PyPI into a
 virtual environment with the `local` extra (the Ollama and OpenAI-compatible
 clients, no PyTorch) and pull the two default models:
 
