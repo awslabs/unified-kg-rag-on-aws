@@ -330,7 +330,6 @@ ALLOWED: dict[str, str] = {
         "adapters/aws/bedrock_models.py:_CLAUDE_4_7_TOKENIZER_MULTIPLIER",
         "adapters/ingestion/tree_summarizer.py:_HINT_FILL",
         "adapters/llm/token_estimate.py:BUDGET_MARGIN",
-        "domain/ingestion/estimate.py:OUTPUT_TOKENS_PER_INPUT_TOKEN",
         "domain/prompts/base.py:WORST_CASE_TOKENS_PER_CHAR",
         "domain/prompts/base.py:TOKENS_PER_GRAPH_RECORD",
         "domain/prompts/graph_extraction.py:TOKENS_PER_REPORT_FINDING",

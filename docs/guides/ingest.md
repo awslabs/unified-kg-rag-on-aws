@@ -158,7 +158,8 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
 - Counted from the text units: the intelligent chunker's boundary calls,
   the translation, the graph extraction, the gleaning rounds (all
   `max_rounds`: an upper bound, since a round re-sends only the units the
-  last one added to) and the claims (at most one per unit). Each call is its
+  last one added to; each reads its unit's extraction, counted at the
+  extraction's estimated output) and the claims (at most one per unit). Each call is its
   prompt's templates plus the text it reads, by the token estimate the usage
   records count a call's start at. A fake-model run of a test corpus checks
   it: the calls of each stage within 15% of those the run made, and the
@@ -167,14 +168,42 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   estimate assembles, not a model's tokenizer: the tokens Bedrock reports
   can differ. Translated into another language, the extraction, gleaning
   and claims read the translation, whose length is known only once it is
-  written: they are counted at the source text and marked `about`.
-- Output tokens are estimated at 0.52 times the input, the ratio of the
-  measured benchmark build
-  ([evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)).
+  written: they are counted at the source text and marked `about`. So are
+  the per-unit stages of an intelligent chunking that asks for boundary
+  answers: its units are cut here as without the answers.
+- Output tokens are estimated per stage, at a number of tokens per call
+  plus a number per token of the text the call reads, measured on real
+  builds with the default models (2026-12-04; Sonnet 5.5 for the extraction
+  and gleaning, Haiku 5.5 for the chunking; `STAGE_OUTPUT_RATES` in
+  `unified_kg_rag/domain/ingestion/estimate.py`):
+
+  | Stage | Per call | Per text token | Held-out builds: estimate against the real output |
+  |---|---|---|---|
+  | `graph_extraction` | 1,600 | 7.1 | -7% to +21% |
+  | `gleaning` (all `max_rounds`) | 1,300 | 2.9 | -4% to +24% |
+  | `text_chunking` | 0 | 0.36 | -31% to +40% |
+  | `claim_extraction` | 1,600 | 7.1 | not measured (the extraction's rate) |
+  | `translation` | 0 | 1.0 | not measured (a translation restates its text) |
+
+  The rates were fitted on two English builds (1,895 MuSiQue paragraphs of
+  about 130 text tokens a unit, 10 Wikipedia lead sections of about 680;
+  the chunking on the leads and the KorQuAD/JSQuAD/CMRC build, as the
+  paragraphs ask for no boundary answer) and checked on ten held-out builds: MuSiQue, an injection overlay,
+  KorQuAD/JSQuAD/CMRC, Korean, Japanese and Chinese Wikipedia leads (two
+  builds each of the Korean, Japanese and Chinese leads) and a second build
+  of the English leads. What a call writes grows with the text it reads, not with its
+  prompt: an extraction writes about 2,500 tokens for a paragraph and
+  6,500 for a lead section. Another model writes another amount (Haiku 5.5
+  as the extraction model wrote 3-4 times Sonnet's on the same text). In
+  USD (MuSiQue M and S-smoke, KorQuAD/JSQuAD/CMRC, the Korean leads) the
+  extraction came within +3% to +10% of the builds, and gleaning above them
+  by 38% to 46%: its row prices every round and no prompt-cache
+  discount, where a run re-sends only the units the last round added to
+  and reads the cached prompt at a twentieth of the input price.
 - Named, not estimated: the stages whose calls depend on the extracted
   graph (the description summaries, the community reports, the summary
   tree). On the benchmark build the community reports were 26% of the model
-  cost.
+  cost, and 26% to 48% on the builds above.
 
 `processing.max_run_model_calls` and `processing.max_run_usd` (off by
 default) cap what one run may spend. The model call that would pass one is
