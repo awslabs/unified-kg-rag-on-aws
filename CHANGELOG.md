@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs the suite on 3.13 as a required check (`newest-python`, which replaces the non-blocking `python-3-13` early
   warning that lifted the cap in its own checkout), and the optional-parser and licence checks on 3.13 too. The lock
   keeps every version and gains their 3.13 wheels.
+- Saved evaluation results map each `[n]` of an answer to its context: a result's `citations` lists every numbered
+  section of the context in marker order (`marker`, `cited`, `section_type`, `source_id`, `title`, `file_names`) with
+  `context_index`, the index of the reported source it is in `retrieved_contexts`, which is in retrieval order, not
+  marker order. An additive field; results saved before it read back with `citations: null`
+  ([evaluation output](docs/reference/evaluation-output.md)).
 
 ### Changed
 

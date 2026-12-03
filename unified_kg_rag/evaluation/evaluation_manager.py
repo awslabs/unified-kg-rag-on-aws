@@ -117,6 +117,7 @@ from .assertion_evaluator import ASSERTIONS_KEY, AssertionEvaluator, assertions_
 from .benchmarks import content_sha256, read_prepared
 from .citation_scoring import (
     CITATION_SCORING,
+    citation_records,
     cited_section_types,
     cited_source_ids,
 )
@@ -981,6 +982,7 @@ class EvaluationManager:
                         **self._extract_source_details(raw_result),
                         cited_source_ids=cited_source_ids(raw_result),
                         cited_section_types=cited_section_types(raw_result),
+                        citations=citation_records(raw_result),
                         search_strategy=rag_metadata.get("search_strategy"),
                         response_time=_response_time(
                             rag_metadata.get("processing_time"), record

@@ -43,10 +43,12 @@ from unified_kg_rag.domain.models import (
     EvaluationResult,
     SectionType,
 )
+from unified_kg_rag.domain.models.evaluation import EvaluationCitation
 
 __all__ = [
     "CITATION_METRICS",
     "CITATION_SCORING",
+    "citation_records",
     "cited_section_types",
     "cited_source_ids",
     "citation_scores",
@@ -75,6 +77,51 @@ def _file_names(citation: dict[str, Any]) -> list[str]:
     if not names and citation.get("file_name"):
         names = [str(citation["file_name"])]
     return list(dict.fromkeys(names))
+
+
+def _as_dict(raw_result: Any) -> dict[str, Any] | None:
+    if hasattr(raw_result, "model_dump"):
+        raw_result = raw_result.model_dump()
+    return raw_result if isinstance(raw_result, dict) else None
+
+
+def citation_records(raw_result: Any) -> list[EvaluationCitation] | None:
+    """Every citation of an answer (``RAGOutput`` or its dict), in marker
+    order, with the index of the reported source it is (the source of the
+    same section type whose ``metadata.id`` is the citation's
+    ``source_id``; ``retrieved_contexts`` is in the sources' order);
+    ``None`` for a result without a citation list."""
+    result = _as_dict(raw_result)
+    if result is None or not isinstance(result.get("citations"), list):
+        return None
+    positions: dict[tuple[str, str], int] = {}
+    for index, source in enumerate(result.get("sources") or []):
+        metadata = source.get("metadata") if isinstance(source, dict) else None
+        if isinstance(metadata, dict) and metadata.get("id") is not None:
+            key = (str(metadata.get("section_type") or ""), str(metadata["id"]))
+            positions.setdefault(key, index)
+    records = []
+    for citation in result["citations"]:
+        if not isinstance(citation, dict) or citation.get("marker") is None:
+            continue
+        section_type = str(citation.get("section_type") or "")
+        source_id = citation.get("source_id")
+        records.append(
+            EvaluationCitation(
+                marker=citation["marker"],
+                cited=bool(citation.get("cited")),
+                section_type=section_type,
+                source_id=source_id,
+                title=citation.get("title"),
+                file_names=_file_names(citation),
+                context_index=(
+                    positions.get((section_type, str(source_id)))
+                    if source_id is not None
+                    else None
+                ),
+            )
+        )
+    return sorted(records, key=lambda r: r.marker)
 
 
 def cited_source_ids(raw_result: Any) -> list[list[str]] | None:

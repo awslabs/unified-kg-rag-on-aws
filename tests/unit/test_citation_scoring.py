@@ -23,7 +23,10 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.evaluation import EvaluationManager, RetrievalEvaluator
 from unified_kg_rag.evaluation.answer_match_evaluator import AnswerMatchEvaluator
-from unified_kg_rag.evaluation.citation_scoring import cited_source_ids
+from unified_kg_rag.evaluation.citation_scoring import (
+    citation_records,
+    cited_source_ids,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -146,6 +149,46 @@ def test_cited_files_are_read_from_the_cited_citations() -> None:
     ) == [["a.txt"], ["b.txt", "c.txt"]]
 
 
+def test_citation_records_map_each_marker_to_its_source() -> None:
+    assert citation_records({"answer": "x"}) is None
+    records = citation_records(
+        {
+            "sources": [
+                {"metadata": {"id": "e-1", "section_type": "entity"}},
+                {"metadata": {"id": "tu-0", "section_type": "text"}},
+                # The same id under another section type is another source.
+                {"metadata": {"id": "e-1", "section_type": "text"}},
+            ],
+            "citations": [
+                {
+                    "marker": 2,
+                    "cited": True,
+                    "section_type": "entity",
+                    "source_id": "e-1",
+                    "title": "Vendor",
+                    "documents": [{"file_name": "b.txt"}, {"file_name": "c.txt"}],
+                },
+                {
+                    "marker": 1,
+                    "section_type": "text",
+                    "source_id": "tu-0",
+                    "file_name": "a.txt",
+                },
+                # A section the sources do not list.
+                {"marker": 3, "section_type": "community", "source_id": "r-9"},
+            ],
+        }
+    )
+    assert records is not None
+    assert [
+        (r.marker, r.cited, r.title, r.file_names, r.context_index) for r in records
+    ] == [
+        (1, False, None, ["a.txt"], 1),
+        (2, True, "Vendor", ["b.txt", "c.txt"], 0),
+        (3, False, None, [], None),
+    ]
+
+
 class _Store:
     async def aindex_limits(self, prefix: str, suffix: str | None) -> IndexLimits:
         return IndexLimits()
@@ -222,6 +265,21 @@ async def test_the_manager_scores_what_the_answer_cites(config: Config) -> None:
     await chain.aclose()
     # The answer cites the entity [2], resolved through its lineage.
     assert results[0].cited_source_ids == [["supply.txt"]]
+    # e2e-q-6: the saved result maps each marker to its context.
+    citations = results[0].citations
+    assert citations is not None
+    assert [(c.marker, c.cited, c.section_type) for c in citations] == [
+        (1, False, "text"),
+        (2, True, "entity"),
+    ]
+    (cited,) = [c for c in citations if c.cited]
+    assert cited.source_id == "e-1" and cited.file_names == ["supply.txt"]
+    assert cited.context_index is not None
+    assert "Vendor: a supplier." in results[0].retrieved_contexts[cited.context_index]
+    assert results[0].retrieved_source_types[cited.context_index] == "entity"
+    # Saved with the result, and read back from it.
+    saved = EvaluationResult.model_validate_json(results[0].model_dump_json())
+    assert saved.citations == citations
     stats = summary.metric_statistics
     assert stats["citation_precision"]["mean"] == 1.0
     assert stats["citation_recall"]["mean"] == 1.0
