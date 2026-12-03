@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
-  workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's `message`).
+  workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
+  `message`).
 - A sync `invoke()`, `search()` or stream step called from the chain's own event loop, refused with `RuntimeError`,
   no longer prints `RuntimeWarning: coroutine 'GraphRAGChain.ainvoke' was never awaited` (or `asearch`, or the
   stream step on Python 3.13): the refusal closes the call it will not run.
