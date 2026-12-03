@@ -16,7 +16,7 @@
 
 ## 설치
 
-Python 3.11.5–3.12와 Ollama가 필요합니다. 가상 환경에 PyPI 패키지를 `local` extra(Ollama와
+Python 3.11.5–3.13과 Ollama가 필요합니다. 가상 환경에 PyPI 패키지를 `local` extra(Ollama와
 OpenAI 호환 클라이언트, PyTorch 없음)와 함께 설치하고 기본 모델 두 개를 내려받으세요.
 
 ```bash

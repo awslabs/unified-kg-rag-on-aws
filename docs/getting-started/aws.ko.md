@@ -17,7 +17,7 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 
 ### 런타임
 
-- **Python 3.11.5 – 3.12**
+- **Python 3.11.5 – 3.13**
 - **[uv](https://docs.astral.sh/uv/)**(권장 패키지 관리자. `pip`도 사용 가능)
 
 ### AWS 서비스
@@ -85,7 +85,7 @@ uv sync --no-dev --extra eval --extra viz  # or: pip install -e '.[eval,viz]'
 설치합니다. `uv sync`는 지정한 extra만 설치하고 나머지는 지우므로, 위 명령 뒤에
 `uv sync --extra docx`를 실행하면 `eval`과 `viz`가 제거됩니다. extra를 더하려면 실행했던 명령에
 추가하거나, 설치된 것을 유지하는 `--inexact`를 붙이세요(`uv sync --inexact --extra docx`. 문서와
-오류 메시지가 이 형태로 안내합니다). 저장소를 받지 않으려면 PyPI에서 Python 3.11.5–3.12 환경에
+오류 메시지가 이 형태로 안내합니다). 저장소를 받지 않으려면 PyPI에서 Python 3.11.5–3.13 환경에
 패키지를 설치합니다(`pip install 'unified-kg-rag-on-aws[eval,viz]'`, uv 프로젝트는
 `uv init --python 3.12`로 만든 뒤 `uv add 'unified-kg-rag-on-aws[eval,viz]'`. `uv add`는 패키지의 Python
 상한을 확인하지 않으므로, 더 새 Python을 허용하는 프로젝트에서는 검증되지 않은 그 버전에

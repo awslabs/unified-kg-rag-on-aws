@@ -19,7 +19,7 @@ below.
 
 ### Runtime
 
-- **Python 3.11.5 – 3.12**
+- **Python 3.11.5 – 3.13**
 - **[uv](https://docs.astral.sh/uv/)** (recommended package manager; `pip` works too)
 
 ### AWS services
@@ -95,7 +95,7 @@ it is given and removes the others, so `uv sync --extra docx` after the
 command above would uninstall `eval` and `viz`. Add an extra to the command
 you ran, or pass `--inexact` to keep what is installed (`uv sync --inexact
 --extra docx`, the form the pages and error messages give). Without a
-clone, install the package from PyPI into Python 3.11.5–3.12: `pip install
+clone, install the package from PyPI into Python 3.11.5–3.13: `pip install
 'unified-kg-rag-on-aws[eval,viz]'` (in a uv project created with `uv init --python 3.12`,
 `uv add 'unified-kg-rag-on-aws[eval,viz]'`: `uv add` does not check a
 package's upper Python bound, so a project that allows a newer Python

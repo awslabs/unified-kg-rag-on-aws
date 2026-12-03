@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -380,15 +380,11 @@ jobs:
       - name: pytest
         run: uv run --python 3.11 --frozen pytest -q -n logical
 
-  python-3-13:
-    # Early warning for the next interpreter, not a support claim:
-    # requires-python stops below 3.13, so this job lifts the cap in its own
-    # checkout and re-locks (the lock keeps its versions and only gains their
-    # 3.13 wheels) before running the suite. Non-blocking until 3.13 is
-    # supported for real.
+  newest-python:
+    # The other end of requires-python: the suite on the newest supported
+    # interpreter (oldest-python checks the floor, quality runs 3.12).
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -398,15 +394,10 @@ jobs:
           version: "0.12.24"
           python-version: "3.13"
 
-      - name: Allow Python 3.13 in this checkout
-        run: |
-          sed -i 's/^requires-python = ">=3.11.5, <3.13"$/requires-python = ">=3.11.5, <3.14"/' pyproject.toml
-          grep -q '^requires-python = ">=3.11.5, <3.14"$' pyproject.toml
-          uv lock
-
       - name: Sync dependencies
+        # --frozen, as on the floor: the committed lock installs on 3.13.
         # The extras the quality job installs, so the mcp, docx and console
-        # tests run on 3.13 too instead of skipping or failing.
+        # tests run on 3.13 too instead of skipping.
         run: uv sync --python 3.13 --frozen --extra otel --extra eval --extra viz --extra ontology --extra mcp --extra docx --extra console
 
       - name: pytest

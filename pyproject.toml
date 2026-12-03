@@ -13,7 +13,7 @@ name = "unified-kg-rag-on-aws"
 # [tool.hatch.metadata.hooks.fancy-pypi-readme].
 dynamic = ["version", "readme"]
 description = "AWS-native Knowledge Graph RAG on Bedrock, Neptune & OpenSearch: GraphRAG, LightRAG, HippoRAG 2 and RAPTOR over one ingestion, indexing and hybrid-search stack, chosen per query."
-requires-python = ">=3.11.5, <3.13"
+requires-python = ">=3.11.5, <3.14"
 license = {text = "Apache-2.0"}
 authors = [
     {name = "Amazon.com, Inc. or its affiliates"},
@@ -26,6 +26,7 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Text Processing :: Linguistic",
@@ -274,7 +275,7 @@ only-include = ["unified_kg_rag", "README.md", "LICENSE", "pyproject.toml"]
 [tool.black]
 line-length = 88
 # Match requires-python's floor.
-target-version = ['py311', 'py312']
+target-version = ['py311', 'py312', 'py313']
 include = '\.pyi?$'
 extend-exclude = '''
 /(
