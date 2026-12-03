@@ -184,8 +184,10 @@ jobs:
 
       - name: Write the SBOM
         # pip-licenses lists setuptools only with --with-system; a package of
-        # another platform (pywin32, colorama) is not installed here and keeps
-        # no licence (the step lists them).
+        # another platform (pywin32, colorama) is not installed here, and one
+        # without licence metadata (cuda-toolkit) has none to read: both keep
+        # no licence (the step lists them apart, the latter with its licence
+        # review in check_licenses.py).
         shell: bash
         run: |
           version="$(uv run --no-project python scripts/changelog_section.py --print-package-version)"

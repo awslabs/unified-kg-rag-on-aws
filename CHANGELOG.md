@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs: the WARNING of an incremental run with `indexing.opensearch.refresh_after_batch: false`, and the field's
   description, say a run started before the last run's writes refreshed stops and asks for a reset it does not need
   (they read "stops asking for a reset").
+- The weekly `pin-freshness` workflow scans the image even when a pin lookup fails (every scheduled run so far had
+  skipped the scan): `scripts/check_pins.py` reports each failed lookup (a failed request names its URL) and still
+  checks the other pins, the ADOT collector is also asked of Docker Hub after ECR Public, and a failed lookup opens or
+  updates the pins issue before it fails the job. The image scans run Trivy 0.77.0.
+- The release SBOM step tells a component that is not installed in the synced environment (another platform's
+  marker) from one installed without licence metadata, and names the licence review `check_licenses.py` gives the
+  latter (`cuda-toolkit`), or says it has none (it called both "not in the synced environment").
 
 ## [0.4.0] - 2026-12-02
 

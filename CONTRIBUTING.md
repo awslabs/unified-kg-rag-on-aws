@@ -221,8 +221,9 @@ The weekly [`pin-freshness`](./.github/workflows/pin-freshness.yml) workflow run
 compares the base image, uv, apt, ADOT, CDK CLI and Trivy pins with upstream (a base index whose amd64 and arm64
 images are the pinned ones is current), and builds and scans the image with
 the opt-in extras (a superset of the default image) as the `docker-unstructured` job does. It opens (or updates) one
-issue listing the pins that are behind and the fixable findings, and another when the image does not build; a week
-that finds everything current (or the image built) closes it. The image scan (Trivy, `--severity HIGH,CRITICAL --ignore-unfixed`) fails a pull request on a fixable HIGH or CRITICAL
+issue listing the pins that are behind, the pins whose lookup failed and the fixable findings, and another when the
+image does not build; a week that finds everything current (or the image built) closes it. A failed lookup leaves the
+other pins and the scan to run, and fails the job after the issue is filed. The image scan (Trivy, `--severity HIGH,CRITICAL --ignore-unfixed`) fails a pull request on a fixable HIGH or CRITICAL
 finding in either image; bump the pin that clears it, or accept it in [`.trivyignore.yaml`](./.trivyignore.yaml) with
 its reason and an expiry.
 

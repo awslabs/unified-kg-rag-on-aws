@@ -75,7 +75,41 @@ def test_components_get_the_synced_environments_licences() -> None:
     assert licences["typing_extensions"] == [{"license": {"name": "PSF-2.0"}}]
     assert licences["pywin32"] is None
     assert licences["unlabeled-pkg"] is None
-    assert missing == ["pywin32 312", "unlabeled-pkg 1.0"]
+    assert missing.not_installed == ["pywin32 312"]
+    assert missing.unlabeled == {"unlabeled-pkg 1.0": None}
+    assert len(missing) == 2
+
+
+def test_a_component_without_a_licence_is_reported_by_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Not installed here (another platform's marker), against installed
+    # without licence metadata: the latter with check_licenses.py's reviewed
+    # reason when it has one, and saying so when it has none.
+    sbom = _sbom()
+    sbom["components"].append({"name": "cuda-toolkit", "version": "13.0.3.0"})
+    licenses = [
+        *_LICENSES,
+        {"Name": "cuda-toolkit", "Version": "13.0.3.0", "License": "UNKNOWN"},
+    ]
+    sbom_path = tmp_path / "sbom.cdx.json"
+    sbom_path.write_text(json.dumps(sbom), encoding="utf-8")
+    licenses_path = tmp_path / "licenses.json"
+    licenses_path.write_text(json.dumps(licenses), encoding="utf-8")
+    assert (
+        sbom_licenses.main([str(sbom_path), str(licenses_path), "--version", "1"]) == 0
+    )
+    out, err = capsys.readouterr()
+    assert "licences for 2 of 5 components" in out
+    not_installed, unlabeled = err.splitlines()
+    assert not_installed.startswith("not installed in the synced environment")
+    assert not_installed.endswith(": pywin32 312")
+    reason = sbom_licenses._check_licenses().ALLOWED["cuda-"]
+    assert unlabeled == (
+        "installed, without licence metadata (no licence): "
+        "unlabeled-pkg 1.0 (no licence review in .github/scripts/check_licenses.py), "
+        f"cuda-toolkit 13.0.3.0 (licence review: {reason})"
+    )
 
 
 def test_the_root_component_gets_the_package_version_and_licence() -> None:
