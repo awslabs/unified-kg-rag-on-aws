@@ -342,6 +342,35 @@ def test_local_preset_models_yield_to_another_provider() -> None:
     assert config.rerank_model_id is RerankModelId.COHERE_RERANK_V3_5
 
 
+def test_local_preset_endpoints_yield_to_bedrock() -> None:
+    # The documented "local stores with Bedrock models" config: the preset's
+    # Ollama base_url is not set for a role moved to Bedrock, so no
+    # inactive-setting WARNING names a key the config never wrote.
+    config = Config(
+        backend="local",
+        providers={
+            "llm": {"kind": "bedrock"},
+            "embedding": {"kind": "bedrock"},
+            "rerank": {"kind": "bedrock"},
+        },
+    )
+    assert config.providers.llm.base_url is None
+    assert config.providers.embedding.base_url is None
+    assert config.inactive_provider_settings() == []
+    # A role left on Ollama keeps the preset's endpoint.
+    mixed = Config(backend="local", providers={"llm": {"kind": "bedrock"}})
+    assert mixed.providers.llm.base_url is None
+    assert mixed.providers.embedding.base_url == "http://localhost:11434"
+    # An OpenAI-compatible role without its own base_url keeps the local
+    # host: it is not sent to the OpenAI client's public default.
+    openai = Config(
+        backend="local",
+        providers={"llm": {"kind": "openai_compatible"}},
+        models={"default": "m"},
+    )
+    assert openai.providers.llm.base_url == "http://localhost:11434"
+
+
 def test_local_preset_skips_anonymous_access_for_authenticated_opensearch() -> None:
     config = Config(backend="local", aws={"opensearch": {"username": "admin"}})
     assert config.aws.opensearch.allow_anonymous is False

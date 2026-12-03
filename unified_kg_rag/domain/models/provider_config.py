@@ -360,8 +360,14 @@ def apply_backend_preset(data: dict[str, Any]) -> dict[str, Any]:
         section = section if isinstance(section, dict) else {}
         return _kind_value(section.get("kind", preset["providers"][role]["kind"]))
 
-    # The preset's models are its providers' models: a role the config moves
-    # to another provider keeps that provider's defaults.
+    # A role moved to Bedrock does not get the preset's Ollama base_url:
+    # Bedrock ignores it, and Config.inactive_provider_settings would warn
+    # about a key the config never wrote. An OpenAI-compatible role keeps it,
+    # so that one left without its own base_url fails against the local host
+    # instead of sending its prompts to the OpenAI client's public default.
+    for role in ("llm", "embedding"):
+        if kind(role) == BEDROCK:
+            preset["providers"][role].pop("base_url")
     if kind("llm") != OLLAMA:
         preset["models"].pop("default")
     models = data.get("models") if isinstance(data.get("models"), dict) else {}
