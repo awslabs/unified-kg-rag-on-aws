@@ -160,11 +160,40 @@ def test_explicit_target_directory_still_written(tmp_path: Path) -> None:
 
     assert _snapshot(source) == before
     assert len(context.documents) == len(_DOCS)
-    assert sorted(p.name for p in target.glob("*.json")) == [
-        "alpha.json",
-        "beta.json",
-        "gamma.json",
+    # Each export named after its file's path in the corpus.
+    assert sorted(str(p.relative_to(target)) for p in target.rglob("*.json")) == [
+        "alpha.txt.json",
+        "beta.txt.json",
+        "nested/gamma.txt.json",
     ]
+    exported = Document.from_json_file(target / "nested" / "gamma.txt.json")
+    assert exported.page_content.strip() == _DOCS["nested/gamma.txt"]
+
+
+def test_exports_of_files_of_one_stem_do_not_overwrite_each_other(
+    tmp_path: Path,
+) -> None:
+    # Regression (e2e-l1-3): a/notes.txt, b/notes.txt and a/notes.md were
+    # three documents and one parsed/notes.json, the last written, without a
+    # warning.
+    source, cache, target = tmp_path / "corpus", tmp_path / "cache", tmp_path / "out"
+    texts = {
+        "a/notes.txt": "Vendor A ships widgets.",
+        "b/notes.txt": "Buyer B pays monthly.",
+        "a/notes.md": "Vendor C audits deliveries.",
+    }
+    for name, text in texts.items():
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text(text, encoding="utf-8")
+    context = _pipeline(source, cache, target=target).run(source, pipeline_id="r")
+
+    assert len(context.documents) == 3
+    exports = sorted(target.rglob("*.json"))
+    assert len(exports) == 3
+    assert {
+        str(p.relative_to(target)): Document.from_json_file(p).page_content.strip()
+        for p in exports
+    } == {f"{name}.json": text for name, text in texts.items()}
 
 
 def test_explicit_target_inside_source_is_not_reparsed(tmp_path: Path) -> None:

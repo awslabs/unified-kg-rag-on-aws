@@ -1070,8 +1070,11 @@ class DocumentLoadingStage(_RegistryStage):
 class DocumentParsingStage(_RegistryStage):
     """Parse the raw corpus into ``Document`` objects.
 
-    When ``target_directory`` is set, each parsed document is also exported as
-    ``<stem>.json`` there for inspection; nothing reads the export back (the
+    When ``target_directory`` is set, each parsed document is also exported
+    there for inspection as ``<path>.json``, its path relative to the source
+    directory (``a/notes.txt`` -> ``a/notes.txt.json``), so files of one stem
+    (``a/notes.txt``, ``b/notes.txt``, ``a/notes.md``) never overwrite each
+    other's export; nothing reads the export back (the
     loading stage reuses the parsed documents directly). The target may not be
     the source directory: ``.json`` is itself a parseable source format, so a
     re-run would ingest the previous run's output as new (duplicate) documents.
@@ -1339,9 +1342,12 @@ class DocumentParsingStage(_RegistryStage):
     def _save_parsed_document(
         self, document: Document, original_path: Path, output_directory: Path
     ) -> None:
-        output_directory.mkdir(parents=True, exist_ok=True)
-        output_filename = f"{original_path.stem}.json"
-        output_path = output_directory / output_filename
+        # Named after its path in the corpus, unique as that path is (its
+        # stem alone is shared by a/notes.txt, b/notes.txt and a/notes.md,
+        # whose exports overwrote each other).
+        relative = original_path.relative_to(self.source_directory)
+        output_path = output_directory / f"{relative}.json"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
         try:
             document.to_json_file(output_path)

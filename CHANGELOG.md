@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warning that lifted the cap in its own checkout), and the optional-parser and licence checks on 3.13 too. The lock
   keeps every version and gains their 3.13 wheels.
 
+### Changed
+
+- `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
+  after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
+  subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
+  `a/notes.md`) were indexed as three documents but exported as one `notes.json`, the last written, without a
+  warning. Nothing reads the export back; a script that reads it finds each file under its new name.
+
 ### Fixed
 
 - `run-ingestion --estimate` estimates each stage's output at its own measured rate (tokens per call plus tokens per

@@ -52,9 +52,10 @@ class DocumentParsingConfig(ConfigSection):
     target_directory: str | Path | None = Field(
         default=None,
         description=(
-            "Directory to export each parsed document to as <stem>.json for "
-            "inspection (run-ingestion --output-directory). null = no export. "
-            "Must not be the source directory."
+            "Directory to export each parsed document to for inspection, as "
+            "<path>.json by its path in the source directory (a/notes.txt -> "
+            "a/notes.txt.json) (run-ingestion --output-directory). null = no "
+            "export. Must not be the source directory."
         ),
     )
     namespace: str | None = Field(
