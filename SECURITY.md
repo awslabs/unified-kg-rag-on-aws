@@ -55,7 +55,10 @@ text remains outside it, by design or out of the package's reach:
 Result output is not a log record and holds corpus and model text by design:
 `run-ingestion` prints entity names, community titles and summaries and
 claim descriptions, `run-rag` the answer and its sources, and the saved
-evaluation results hold the questions and answers. An error's text in the
+evaluation results hold the questions and answers. `run-rag`'s settings
+panel on stderr shows the question and the `--filters` it was given; with
+`--output-format json` it shows each by its length and digest instead, as
+the log does (the JSON document on stdout holds them). An error's text in the
 output, in the JSON status' `error`, in a stage's recorded `error_message`
 (the run's `pipeline_metadata.json`, also its S3 checkpoint) and in a failed
 answer's result follows the rule above: an unexpected failure's text is
