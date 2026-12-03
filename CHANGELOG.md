@@ -129,6 +129,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the next write does not fail on the open transaction. An OpenSearch write block answered HTTP 403
   (`cluster_block_exception`, `index_create_block_exception`: a disk past the flood-stage watermark, or an
   operator's block) is a `StoreConnectionError` naming the block (exit 1), not a `StoreAccessDeniedError` (exit 2).
+- A batch item whose model call was abandoned at the call timeout and then ended with its output cut off at the
+  output-token limit (a runaway generation on a slow local server) fails as the item's own error, counted toward
+  `indexing.max_document_failures`: it was retried, sending the same input to the same limit again, or, when the
+  call was still running one call timeout later, failed with `ModelCallStillRunningError`, counted as an outage, so
+  every later run paid for it again. Docs: [local mode](docs/guides/local-mode.md) says that on a CPU server
+  `providers.llm.max_output_tokens`, not the timeout, bounds what a runaway answer costs (it advised raising the
+  timeout instead of lowering it), with measured answer lengths, and that a Bedrock language-model id unknown to
+  the catalog is warned of at load, not refused (only the embedding and rerank ids validate against it).
 
 ## [0.4.0] - 2026-12-02
 
