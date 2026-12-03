@@ -1082,11 +1082,9 @@ class _Converter:
         self.stats["edges"] = len(kept)
         self.stats["documents"] = len(shards)
         stats = SeedConversionStats(**self.stats)
-        logger.info(
-            "Seed graph '%s': %s",
-            settings.name,
-            ", ".join(f"{key}={value}" for key, value in stats if value),
-        )
+        # Nothing read, nothing to count (the caller warns of an empty seed).
+        if counts := ", ".join(f"{key}={value}" for key, value in stats if value):
+            logger.info("Seed graph '%s': %s", settings.name, counts)
         return SeedConversion(
             name=settings.name,
             shards=settings.shards,
