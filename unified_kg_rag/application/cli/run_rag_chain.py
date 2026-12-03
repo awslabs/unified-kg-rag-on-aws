@@ -337,17 +337,26 @@ def _snippet(text: str) -> str:
 def _hit_lines(views: list[SourceView], *, limit: int | None) -> list[tuple[str, bool]]:
     """Search results, sources or written sections, numbered: type, label,
     score and a snippet of the text, as lines (each with whether it is a
-    snippet, printed dim)."""
+    snippet, printed dim). An answer's sources lead with the ``[n]`` the
+    answer context gave each (``-``: none), the marker its citations use,
+    then their rank."""
     shown = views if limit is None else views[:limit]
+    marked = any(view.marker is not None for view in views)
     lines: list[tuple[str, bool]] = []
     for i, view in enumerate(shown, 1):
         score = view.score
         scored = f"  (score {score:.3f})" if isinstance(score, int | float) else ""
+        marker = "-" if view.marker is None else f"[{view.marker}]"
+        lead = f"{marker:>5} " if marked else ""
         lines.append(
-            (f"{i:>3}. [{view.kind}] {terminal_safe(_hit_label(view))}{scored}", False)
+            (
+                f"{lead}{i:>3}. [{view.kind}] {terminal_safe(_hit_label(view))}"
+                f"{scored}",
+                False,
+            )
         )
         if snippet := _snippet(terminal_safe(view.text)):
-            lines.append((f"     {snippet}", True))
+            lines.append((f"{' ' * len(lead)}     {snippet}", True))
     if len(views) > len(shown):
         lines.append(
             (

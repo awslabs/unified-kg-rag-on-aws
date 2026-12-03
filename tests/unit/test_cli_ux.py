@@ -240,6 +240,40 @@ def test_a_verbose_answer_lists_each_source_with_its_text(printed) -> None:
     assert "Sources (2):" not in text
 
 
+def test_a_verbose_answer_numbers_each_source_by_the_marker_it_cites(
+    printed,
+) -> None:
+    # Regression (e2e-l4-3): the answer cited [1] and [31] and "Reference
+    # Sources" numbered its list 1..N by rank, so item 3 was an unrelated
+    # text a reader took for the answer's [3].
+    from unified_kg_rag.domain.models import Citation
+
+    run_rag_chain.RAGChainRunner._print_result(
+        answer_document(
+            "Acme supplies Globex [1][31].",
+            sources=[_TEXT_HIT, _ENTITY_SOURCE, _RELATIONSHIP_HIT],
+            citations=[
+                Citation(marker=1, cited=True, section_type="text", source_id="tu-1"),
+                Citation(
+                    marker=31,
+                    cited=True,
+                    section_type="relationship",
+                    source_id="rel-1",
+                ),
+            ],
+        ),
+        verbose=True,
+    )
+    rows = [
+        line.strip() for line in printed.getvalue().splitlines() if "(score" in line
+    ]
+    assert rows == [
+        "[1]   1. [text] acme.txt  (score 0.500)",
+        "-   2. [entity] Acme Robotics  (score 0.200)",
+        "[31]   3. [relationship] Acme Robotics -> Globex Sensors  (score 0.250)",
+    ]
+
+
 def test_the_sources_line_counts_many_files_and_types(printed) -> None:
     sources = [
         {**_TEXT_HIT, "metadata": {"attributes": {"file_name": f"f{i}.txt"}}}

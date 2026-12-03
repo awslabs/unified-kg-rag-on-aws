@@ -108,7 +108,8 @@ run-rag --backend local --search-strategy mix --verbose --query "How are Acme Ro
 ```
 
 `--verbose` prints, after the answer, the query's extracted entities,
-every source it used (each numbered with its type, `entity`,
+every source it used (each with the `[n]` the answer cites it by, `-` for
+one its context did not show, then its rank, its type, `entity`,
 `relationship` or `text`, its name or file, its score and a snippet) and
 the retrieval metrics. The commands log every step at `INFO` to stderr
 (stdout holds only the result: `> answer.txt` keeps the answer, its
