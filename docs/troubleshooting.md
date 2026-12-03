@@ -29,6 +29,14 @@ indexed before and does not treat it as deleted. Install an extra with
 `--build-arg UV_EXTRAS="--extra docx"`
 ([`iac/README.md`: Build and push the app image](../iac/README.md#2-build-and-push-the-app-image)).
 
+A file that parses to no text (empty, only whitespace, or a PDF with no text
+layer: a scan or an image export) is not indexed: it logs
+`Failed to parse '<type>' '<path>': Parsed text is empty` at ERROR (for a PDF
+with `(the PDF has no text layer: a scanned PDF needs OCR first)`) and counts
+in the run's `files_failed`. No loader runs OCR: convert a scanned PDF to one
+with a text layer first (for example `ocrmypdf scan.pdf scan-ocr.pdf`), then
+re-run. The run still exits 0 unless `--max-failure-rate` is set.
+
 ### Why does a run fail with "No supported source files found"?
 
 The stage `document_parsing` found no file a loader reads in the source

@@ -67,6 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Console: on the Ask page, a control reached with Tab (a suggested question, a citation) scrolls above the docked
   composer instead of under it (WCAG 2.2 2.4.11 Focus Not Obscured); at 1280x600 every suggested question of an
   empty page was hidden under it.
+- A corpus file refused for holding no text (empty, only whitespace, or a PDF with no text layer) logs why at
+  ERROR: `Failed to parse 'PDF' '<path>': Parsed text is empty (the PDF has no text layer: a scanned PDF needs OCR
+  first)`; it logged only `DataProcessingError`, with the reason at DEBUG. A file that decodes in no encoding also
+  logs its reason. [Troubleshooting](docs/troubleshooting.md#which-source-formats-are-read) says what to do with a
+  scanned PDF.
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
