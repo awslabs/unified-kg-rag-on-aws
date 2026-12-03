@@ -254,9 +254,10 @@ class CommandLineInterface:
         parser.add_argument(
             "--output-directory",
             type=str,
-            help="Export each parsed document as <stem>.json to this directory "
-            "for inspection (processing.document_parsing.target_directory; no "
-            "export when omitted; must not be the source directory)",
+            help="Export each parsed document to this directory for inspection, "
+            "as <path>.json by its path in the source directory (a/notes.txt -> "
+            "a/notes.txt.json) (processing.document_parsing.target_directory; "
+            "no export when omitted; must not be the source directory)",
         )
         parser.add_argument(
             "--cache-directory",
@@ -962,7 +963,8 @@ class IngestionPipelineRunner:
     @staticmethod
     def _next_step(context: PipelineContext) -> str:
         """What to do after a run a stage failed: the fix the error names
-        (an embedding dimension the index refuses), then the resume."""
+        (an embedding dimension the index refuses, model calls that passed
+        their call timeout), then the resume."""
         error = " ".join(
             r.error_message or ""
             for r in context.stage_results
@@ -975,6 +977,12 @@ class IngestionPipelineRunner:
                 "models.embedding.dimension (--embedding-dimension) to what "
                 "the embedding model returns, or ingest into a new namespace "
                 "(--namespace) or with --reset. "
+            )
+        elif "call timeout" in error:
+            step = (
+                "The model calls timed out: raise providers.llm.timeout_seconds "
+                "or lower processing.max_concurrency to the calls the model "
+                "server runs at once. "
             )
         return (
             f"{step}Fix the cause, then rerun with --pipeline-id "
@@ -1066,7 +1074,7 @@ class IngestionPipelineRunner:
         )
         console.print(
             f"[dim]Output tokens at {estimate.output_tokens_per_input_token:.2f} x "
-            "input, the ratio of the measured benchmark build"
+            "input, from the stages' measured output rates"
             + (
                 "; gleaning counts max_rounds (a round re-sends only the units "
                 "the last one added to)"
