@@ -16,29 +16,39 @@
 
 ## 설치
 
-Python 3.11.5–3.12, [uv](https://docs.astral.sh/uv/), Ollama가 필요합니다. `local` extra를
-설치하고 기본 모델 두 개를 내려받으세요.
+Python 3.11.5–3.12와 Ollama가 필요합니다. 가상 환경에 PyPI 패키지를 `local` extra(Ollama와
+OpenAI 호환 클라이언트, PyTorch 없음)와 함께 설치하고 기본 모델 두 개를 내려받으세요.
 
 ```bash
-uv sync --no-dev --extra local
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install 'unified-kg-rag-on-aws[local]'
 ollama pull qwen2.5:7b-instruct
 ollama pull bge-m3
 ```
 
-`--no-dev`는 기여자용 테스트·린트 도구를 빼며, 이 옵션이 없으면 `uv sync`와 `uv run`이 이 도구를
-설치합니다. `uv sync`는 지정하지 않은 extra를 지우므로, extra를 더할 때는 이 명령에 추가하거나
-`--inexact`를 붙이세요([설치](./aws.ko.md#설치)). 저장소를 받지 않으려면
-`pip install 'unified-kg-rag-on-aws[local]'`로 PyPI에서 Python 3.11.5–3.12 환경에 패키지를
-설치하고(uv 프로젝트는 `uv init --python 3.12`로 만드세요. `uv add`는 패키지의
-Python 상한을 확인하지 않습니다), 이 페이지의 명령을 그 환경에서 실행하세요(`pip`이면 가상 환경을 활성화하고 `uv run --no-dev`를 빼고, uv 프로젝트면 그대로 실행하세요). 다만
-[콘솔 열기](#콘솔-열기)의 웹 클라이언트 빌드는 저장소가 있어야 합니다.
+그러면 이 페이지의 명령을 활성화한 그 환경에서 쓰인 그대로 실행할 수 있습니다. 다른 방법은
+두 가지입니다.
 
-- **재순위화.** 로컬 프리셋은 크로스 인코더로 재순위화하며, 여기에는 `cross-encoder` extra가
-  필요합니다(`uv sync --no-dev --extra local --extra cross-encoder`). 없으면 질의는 융합 순서를 그대로
-  씁니다(로그는 한 번만 남김). Linux에서 이 extra는 잠금 파일이 고정한 CUDA 빌드의 PyTorch(수 GB)를
-  설치합니다. CPU 빌드를 쓰려면 `uv sync --no-dev --extra local` 뒤에
-  `uv pip install --torch-backend cpu -e '.[local,cross-encoder]'`을 실행하세요(나중에 그냥
-  `uv sync`를 실행하면 지워짐).
+- **uv 프로젝트.** [uv](https://docs.astral.sh/uv/)를 쓴다면 Python 3.12로 프로젝트를
+  만들고(`uv init --python 3.12`. `uv add`는 패키지의 Python 상한을 확인하지 않습니다)
+  `uv add 'unified-kg-rag-on-aws[local]'`을 실행한 뒤, 이 페이지의 명령 앞에 `uv run`을
+  붙이세요.
+- **저장소 클론.** [콘솔 열기](#콘솔-열기)의 웹 클라이언트 빌드에는 클론이 필요합니다.
+  `git clone https://github.com/awslabs/unified-kg-rag-on-aws.git` 뒤 그 안에서
+  `uv sync --no-dev --extra local`을 실행하고, 이 페이지의 명령 앞에 `uv run --no-dev`를
+  붙이세요. `--no-dev`는 기여자용 테스트·린트 도구를 빼며, 이 옵션이 없으면 `uv sync`와
+  `uv run`이 이 도구를 설치합니다. `uv sync`는 지정하지 않은 extra를 지우므로, extra를 더할
+  때는 이 명령에 추가하거나 `--inexact`를 붙이세요([설치](./aws.ko.md#설치)).
+
+**재순위화.** 로컬 프리셋은 크로스 인코더로 재순위화하며, 여기에는 `cross-encoder` extra가
+필요합니다(`pip install 'unified-kg-rag-on-aws[local,cross-encoder]'`. uv 프로젝트는 같은
+사양으로 `uv add`, 클론은 `uv sync --no-dev --extra local --extra cross-encoder`). 없으면
+질의는 융합 순서를 그대로 씁니다(로그는 한 번만 남김). Linux에서 이 extra는 CUDA 빌드의
+PyTorch(수 GB)를 설치합니다. CPU 빌드를 쓰려면 `pip`에서는
+`pip install torch --index-url https://download.pytorch.org/whl/cpu`로 먼저 설치한 뒤 extra를
+설치하고, 클론에서는 `uv sync --no-dev --extra local` 뒤에
+`uv pip install --torch-backend cpu -e '.[local,cross-encoder]'`을 실행하세요(나중에 그냥
+`uv sync`를 실행하면 지워짐).
 
 ## 예제 코퍼스 수집
 
@@ -62,7 +72,7 @@ EOF
 인덱싱합니다.
 
 ```bash
-uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
+run-ingestion --backend local --source-directory ./sample-corpus
 ```
 
 - **파일.** 설정 파일이 없으면 저장소가 작업 디렉터리의 `.unified-kg-rag/`에
@@ -84,8 +94,8 @@ uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
 범용 전략입니다.
 
 ```bash
-uv run --no-dev run-rag --backend local --search-strategy local --verbose --query "Who is the chief engineer at Acme Robotics?"
-uv run --no-dev run-rag --backend local --search-strategy mix --verbose --query "How are Acme Robotics and Globex Sensors related?"
+run-rag --backend local --search-strategy local --verbose --query "Who is the chief engineer at Acme Robotics?"
+run-rag --backend local --search-strategy mix --verbose --query "How are Acme Robotics and Globex Sensors related?"
 ```
 
 `--verbose`는 답변 뒤에 질의에서 추출한 엔티티, 답변에 쓴 근거 전체(번호마다 유형인 `entity`,
@@ -134,7 +144,7 @@ EOF
 비교합니다.
 
 ```bash
-uv run --no-dev run-eval --backend local --data-path sample-eval.json --search-strategy local,mix
+run-eval --backend local --data-path sample-eval.json --search-strategy local,mix
 ```
 
 전략마다 결과, 보고서, 요약 파일과 `evaluation_comparison_<timestamp>.json`(`mix`의 지표를
@@ -154,8 +164,9 @@ uv sync --no-dev --inexact --extra console
 uv run --no-dev run-console --backend local --source-directory .
 ```
 
-출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 이 명령은
-저장소에서 실행합니다. PyPI에서 설치한 패키지(`pip install 'unified-kg-rag-on-aws[console]'`)로
+출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 웹
+클라이언트는 패키지에 없으므로 이 명령은 클론에서 실행하며, 그래서 클론의 `uv run --no-dev`를
+그대로 붙입니다. PyPI에서 설치한 패키지(`pip install 'unified-kg-rag-on-aws[console]'`)로
 쓰려면 저장소에서 클라이언트를 빌드하고 `UKR_CONSOLE_WEB_DIRECTORY`가 그 `console/web/dist`를
 가리키게 하세요.
 

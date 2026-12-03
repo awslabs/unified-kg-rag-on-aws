@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The release SBOM step tells a component that is not installed in the synced environment (another platform's
   marker) from one installed without licence metadata, and names the licence review `check_licenses.py` gives the
   latter (`cuda-toolkit`), or says it has none (it called both "not in the synced environment").
+- Docs: [Getting started locally](docs/getting-started/local.md) installs from PyPI into a virtual environment and
+  runs its commands bare, as the README quick start it continues does; a uv project and a clone are the alternatives,
+  and the console's web-client build is marked as needing a clone (the page opened with the clone's `uv sync`, which
+  exits 2 outside one).
 
 ## [0.4.0] - 2026-12-02
 
