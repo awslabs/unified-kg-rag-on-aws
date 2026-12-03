@@ -329,10 +329,11 @@ def _stub(bin_dir: Path, name: str, body: str) -> None:
 def _run_step(
     run: str, tmp_path: Path, env: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
-    """``run`` as Actions runs a bash step (``bash -e -o pipefail``), with the
-    stubs in ``tmp_path/bin`` first on PATH."""
+    """``run`` as Actions runs a bash step (``bash -e -o pipefail``) in the
+    checkout, with the stubs in ``tmp_path/bin`` first on PATH."""
     return subprocess.run(  # nosec B603 B607 - a fixed test script
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run],
+        cwd=REPO_ROOT,
         env={
             "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin",
             "RUNNER_TEMP": str(tmp_path),
@@ -378,6 +379,66 @@ def test_the_pins_step_reports_a_failed_lookup_and_lets_the_job_go_on(
     assert (tmp_path / "summary").read_text(encoding="utf-8") == "report\n"
 
 
+def _outputs(tmp_path: Path) -> dict[str, str]:
+    return dict(
+        line.split("=", 1)
+        for line in (tmp_path / "output").read_text(encoding="utf-8").splitlines()
+    )
+
+
+@pytest.mark.parametrize("report", [True, False])
+def test_a_pin_check_that_does_not_finish_is_recorded_as_failed(
+    tmp_path: Path, report: bool
+) -> None:
+    # Exit 3 (a crash, say, before or after the report): whether a pin is
+    # behind is unknown, the check failed. The issue step opens the issue on
+    # it and the last step fails the job.
+    write = '[ "$2" = --report ] && echo report > "$3"; ' if report else ""
+    _stub(tmp_path / "bin", "python3", f"{write}exit 3\n")
+    step = _workflow_steps()["Compare the pins with upstream"]
+    done = _run_step(step["run"], tmp_path, {})
+    assert done.returncode == 0, done.stderr
+    assert _outputs(tmp_path) == {"failed": "true"}
+    summary = (tmp_path / "summary").read_text(encoding="utf-8")
+    assert summary.startswith("report\n") == report
+    assert "scripts/check_pins.py) exited 3 without a result" in summary
+    assert summary == (tmp_path / "pins.md").read_text(encoding="utf-8")
+
+
+def _scan(tmp_path: Path, trivy: int) -> subprocess.CompletedProcess[str]:
+    """The scan step with the image built and Trivy exiting ``trivy``."""
+    _stub(
+        tmp_path / "bin",
+        "docker",
+        f'case "$1" in build) echo built;; run) echo table; exit {trivy};; esac\n',
+    )
+    step = _workflow_steps()["Build and scan the image"]
+    return _run_step(step["run"], tmp_path, {})
+
+
+@pytest.mark.parametrize(
+    ("trivy", "outputs"),
+    [
+        (0, {"built": "true", "findings": "false"}),
+        (1, {"built": "true", "findings": "true"}),
+        (2, {"built": "true", "scan_error": "true"}),
+        (3, {"built": "true", "scan_error": "true"}),
+    ],
+)
+def test_a_trivy_error_is_a_scan_error_not_a_clean_scan(
+    tmp_path: Path, trivy: int, outputs: dict[str, str]
+) -> None:
+    # A Trivy error (a failed vulnerability-DB download, say) leaves the
+    # findings unknown: recorded as a scan error and in the issue's report,
+    # and the step fails the job; it is never a clean week.
+    done = _scan(tmp_path, trivy)
+    assert done.returncode == (0 if trivy <= 1 else trivy), done.stderr
+    assert _outputs(tmp_path) == outputs
+    report = (tmp_path / "pins.md").read_text(encoding="utf-8") if trivy else ""
+    assert ("could not run: Trivy exited" in report) == (trivy > 1)
+    assert ("fixable HIGH or CRITICAL" in report) == (trivy == 1)
+
+
 @pytest.mark.parametrize(
     ("outputs", "expected"),
     [
@@ -386,6 +447,18 @@ def test_the_pins_step_reports_a_failed_lookup_and_lets_the_job_go_on(
         ({"FAILED": "false", "BEHIND": "true", "FINDINGS": "false"}, "create"),
         ({"FAILED": "false", "BEHIND": "false", "FINDINGS": "true"}, "create"),
         ({"FAILED": "false", "BEHIND": "false", "FINDINGS": "false"}, None),
+        # The pin check did not finish (whether a pin is behind is unknown).
+        ({"FAILED": "true", "BEHIND": "", "FINDINGS": "false"}, "create"),
+        # Trivy errored: the findings are unknown, the scan failed.
+        (
+            {
+                "FAILED": "false",
+                "BEHIND": "false",
+                "FINDINGS": "",
+                "SCAN_ERROR": "true",
+            },
+            "create",
+        ),
     ],
 )
 def test_a_failed_lookup_opens_the_pins_issue_and_never_closes_it(
@@ -426,6 +499,12 @@ def test_the_scan_runs_and_a_failed_lookup_fails_the_job_last() -> None:
     steps = _workflow_steps()
     names = list(steps)
     assert steps["Build and scan the image"]["if"] == "${{ !cancelled() }}"
+    # The issue step runs after a failed build or scan step too (a failed
+    # step skips the steps after it unless they say otherwise), so their
+    # issue is opened.
+    assert steps["Open, update or close the issues"]["if"] == "${{ !cancelled() }}"
+    issue_env = steps["Open, update or close the issues"]["env"]
+    assert issue_env["SCAN_ERROR"] == "${{ steps.scan.outputs.scan_error }}"
     last = steps[names[-1]]
     assert names[-1] == "Fail on a pin lookup that failed"
     # Also when the pins step did not run to its outputs (failed is unset).
