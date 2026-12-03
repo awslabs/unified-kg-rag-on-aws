@@ -809,14 +809,13 @@ class IncrementalIndexer:
         # record, never listed (note_outdated_reports): the record this
         # commit writes lists them, refreshed or not.
         candidates = self._merge_outdated_notes()
+        settled = self._settle_outdated_reports(community_reports or [])
         if refresh_reports is not None and not any(
             stats.failed_items for stats in results.values() if stats
         ):
             # From the stored state the commit left: what the strip derived
             # and the delta merged is written.
-            left = self._refresh_reports(
-                refresh_reports, community_reports or [], candidates
-            )
+            left = self._refresh_reports(refresh_reports, settled, candidates)
         else:
             # No refresh read the notes' member candidates: they stay for
             # the run that writes their reports again.
@@ -904,18 +903,37 @@ class IncrementalIndexer:
                 )
         return candidates
 
+    def _settle_outdated_reports(
+        self, written: Sequence[CommunityReport]
+    ) -> dict[str, set[str]]:
+        """Take out of this run's outdated reports, per suffix, the ones the
+        run deleted (every text unit they cite is gone) or wrote (the
+        delta's ``written`` reports): no stored report states removed text
+        under those ids, so neither the drift nor the build record counts
+        them. Returns those ids by suffix."""
+        m = self.indexing_manager
+        settled: dict[str, set[str]] = defaultdict(set)
+        for report in written:
+            settled[BaseIndexer.get_suffix(report)].add(report.id)
+        for suffix, deleted in m.deleted_reports.items():
+            settled[suffix] |= deleted
+        for suffix, ids in m.outdated_reports.items():
+            m.outdated_reports[suffix] = ids - settled.get(suffix, set())
+        return settled
+
     def _refresh_reports(
         self,
         refresh: ReportRefresh,
-        written: Sequence[CommunityReport],
+        settled: Mapping[str, set[str]],
         candidates: Mapping[str, set[str]],
     ) -> dict[str, set[str]]:
         """Write again, per suffix, the stored reports outdated by this
         run's removals (the notes merged in) or listed outdated in the
         stored build record, but the ones the run deleted or wrote (the
-        delta's reports); ``candidates``, by suffix, are the notes' member
-        candidates. Those written again or deleted leave the run's outdated
-        reports and are taken out of the record's
+        delta's reports: ``settled``, by suffix, see
+        :meth:`_settle_outdated_reports`); ``candidates``, by suffix, are the
+        notes' member candidates. Those written again or deleted leave the
+        run's outdated reports and are taken out of the record's
         (``IndexingManager.refreshed_reports``); the others stay, for the
         next run, and are returned by suffix, those only a reset writes
         noted (``IndexingManager.reset_only_reports``). The communities the
@@ -924,9 +942,6 @@ class IncrementalIndexer:
         written again with them."""
         left: dict[str, set[str]] = {}
         m = self.indexing_manager
-        delta_reports: dict[str, set[str]] = defaultdict(set)
-        for report in written:
-            delta_reports[BaseIndexer.get_suffix(report)].add(report.id)
         for suffix in sorted({*m.outdated_reports, *m.stale_communities, self.suffix}):
             try:
                 stored = m.vector_indexer.read_build_record(suffix) or {}
@@ -946,7 +961,7 @@ class IncrementalIndexer:
             ids = (
                 m.outdated_reports.get(suffix, set())
                 | set(listed if isinstance(listed, list) else ())
-            ) - (m.deleted_reports.get(suffix, set()) | delta_reports[suffix])
+            ) - settled.get(suffix, set())
             m.reset_only_reports[suffix] = set()
             stale = m.stale_communities.get(suffix, set())
             if not ids and not stale:
@@ -957,12 +972,14 @@ class IncrementalIndexer:
                 m.stripped_entities.get(suffix, set()) | candidates.get(suffix, set()),
                 stale,
             )
-            settled = done.written | done.deleted
-            m.outdated_reports[suffix] = m.outdated_reports.get(suffix, set()) - settled
-            m.refreshed_reports.setdefault(suffix, set()).update(settled)
+            refreshed = done.written | done.deleted
+            m.outdated_reports[suffix] = (
+                m.outdated_reports.get(suffix, set()) - refreshed
+            )
+            m.refreshed_reports.setdefault(suffix, set()).update(refreshed)
             m.reset_only_reports[suffix] = done.reset_only
-            if ids - settled:
-                left[suffix] = ids - settled
+            if ids - refreshed:
+                left[suffix] = ids - refreshed
         return left
 
     def _measure_drift(

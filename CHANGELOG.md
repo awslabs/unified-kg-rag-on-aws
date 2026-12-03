@@ -109,6 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (exit above 1, a failed vulnerability-DB download, say), a scan pin it cannot read, or a pin check that ends without
   a result (exit above 2). Each is recorded as a failure with its findings unknown, named in the issue, and fails the
   job; it left a red run and no issue.
+- An incremental run no longer warns of community drift, recommends `indexing.reset: true` or sets
+  `community_rebuild_recommended` for a flagged community report that the same run deleted (every text unit it cites
+  is gone) or wrote anew in its delta: the drift's outdated-report count, the "stay flagged outdated" WARNING and
+  the build record now agree (the record already left those reports out).
 
 ## [0.4.0] - 2026-12-02
 
