@@ -17,33 +17,44 @@ differences from AWS mode and the stores in containers.
 
 ## Install
 
-You need Python 3.11.5–3.12, [uv](https://docs.astral.sh/uv/) and Ollama.
-Install the `local` extra and pull the two default models:
+You need Python 3.11.5–3.12 and Ollama. Install the package from PyPI into a
+virtual environment with the `local` extra (the Ollama and OpenAI-compatible
+clients, no PyTorch) and pull the two default models:
 
 ```bash
-uv sync --no-dev --extra local
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install 'unified-kg-rag-on-aws[local]'
 ollama pull qwen2.5:7b-instruct
 ollama pull bge-m3
 ```
 
-`--no-dev` leaves out the contributors' test and lint tools, which `uv sync`
-and `uv run` install without it. `uv sync` is exact: a later one removes the
-extras it is not given, so add an extra to this command, or pass `--inexact`
-([Install](./aws.md#install)). Without a clone, `pip install
-'unified-kg-rag-on-aws[local]'` installs the package from PyPI into Python
-3.11.5–3.12 (a uv project created with `uv init --python 3.12`, as `uv add`
-does not check a package's upper Python bound); then run the commands on this
-page in that environment (with `pip`, activate it and drop `uv run --no-dev`; in a
-uv project, run them as they are), except [Open the console](#open-the-console),
-whose web-client build needs a clone.
+The commands on this page then run as written, in that activated
+environment. Two alternatives:
 
-- **Reranking.** The local preset reranks with a cross-encoder, which needs
-  the `cross-encoder` extra: `uv sync --no-dev --extra local --extra cross-encoder`.
-  Without it queries keep the fused order (logged once). On Linux that extra
-  installs the locked CUDA build of PyTorch (several GB); for the CPU build
-  run `uv sync --no-dev --extra local` then
-  `uv pip install --torch-backend cpu -e '.[local,cross-encoder]'` (a later
-  plain `uv sync` removes it).
+- **A uv project.** With [uv](https://docs.astral.sh/uv/), create the
+  project on Python 3.12 (`uv init --python 3.12`; `uv add` does not check a
+  package's upper Python bound), run `uv add 'unified-kg-rag-on-aws[local]'`
+  and prefix the commands on this page with `uv run`.
+- **A clone**, which [Open the console](#open-the-console) needs for its
+  web-client build: `git clone
+  https://github.com/awslabs/unified-kg-rag-on-aws.git`, then `uv sync
+  --no-dev --extra local` in it, and prefix the commands on this page with
+  `uv run --no-dev`. `--no-dev` leaves out the contributors' test and lint
+  tools, which `uv sync` and `uv run` install without it. `uv sync` is
+  exact: a later one removes the extras it is not given, so add an extra to
+  this command, or pass `--inexact` ([Install](./aws.md#install)).
+
+**Reranking.** The local preset reranks with a cross-encoder, which needs
+the `cross-encoder` extra: `pip install
+'unified-kg-rag-on-aws[local,cross-encoder]'` (`uv add` the same spec in a
+uv project, `uv sync --no-dev --extra local --extra cross-encoder` in a
+clone). Without it queries keep the fused order (logged once). On Linux
+that extra installs the CUDA build of PyTorch (several GB). For the CPU
+build, with `pip` install it first, `pip install torch --index-url
+https://download.pytorch.org/whl/cpu`, then the extras; in a clone run
+`uv sync --no-dev --extra local` then
+`uv pip install --torch-backend cpu -e '.[local,cross-encoder]'` (a later
+plain `uv sync` removes it).
 
 ## Ingest a sample corpus
 
@@ -67,7 +78,7 @@ EOF
 Index it:
 
 ```bash
-uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
+run-ingestion --backend local --source-directory ./sample-corpus
 ```
 
 - **Files.** Without a config file the stores live in `.unified-kg-rag/` of
@@ -92,8 +103,8 @@ uv run --no-dev run-ingestion --backend local --source-directory ./sample-corpus
 their relationships; `mix` is the general LightRAG strategy:
 
 ```bash
-uv run --no-dev run-rag --backend local --search-strategy local --verbose --query "Who is the chief engineer at Acme Robotics?"
-uv run --no-dev run-rag --backend local --search-strategy mix --verbose --query "How are Acme Robotics and Globex Sensors related?"
+run-rag --backend local --search-strategy local --verbose --query "Who is the chief engineer at Acme Robotics?"
+run-rag --backend local --search-strategy mix --verbose --query "How are Acme Robotics and Globex Sensors related?"
 ```
 
 `--verbose` prints, after the answer, the query's extracted entities,
@@ -148,7 +159,7 @@ The three evaluators on by default need no LLM judge. Compare the two
 strategies on the same questions:
 
 ```bash
-uv run --no-dev run-eval --backend local --data-path sample-eval.json --search-strategy local,mix
+run-eval --backend local --data-path sample-eval.json --search-strategy local,mix
 ```
 
 Each strategy's results, reports and summary, and
@@ -173,7 +184,8 @@ uv run --no-dev run-console --backend local --source-directory .
 ```
 
 Open the address it prints. [Console](../guides/console.md) describes
-each page. These commands run in a clone. With the package from PyPI
+each page. These commands need a clone (the web client is not in the
+package), so they keep the clone's `uv run --no-dev` prefix. With the package from PyPI
 (`pip install 'unified-kg-rag-on-aws[console]'`), build the client in a clone
 and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`.
 
