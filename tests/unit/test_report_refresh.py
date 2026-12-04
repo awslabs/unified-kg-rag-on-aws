@@ -1051,7 +1051,7 @@ def test_a_suffix_with_only_stale_communities_merges_its_note_and_refreshes() ->
         calls.append((suffix, set(ids), set(stale)))
         return RefreshedReports(set(), set(), set(), {}, set())
 
-    left = incremental._refresh_reports(refresh, [], candidates)  # type: ignore[arg-type]
+    left = incremental._refresh_reports(refresh, {}, candidates)  # type: ignore[arg-type]
     assert calls == [("other", set(), {"s1", "s2"})]
     assert not left
 
