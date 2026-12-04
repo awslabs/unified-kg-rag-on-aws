@@ -582,14 +582,20 @@ specified.
 
 # IMPROVEMENT TYPES
 
+Every issue is a change you recommend, applied as written: an issue is never a placeholder, a note or a withdrawn
+suggestion, and its <description> states what the source text says about the item. To leave something unchanged, or
+to drop a suggestion, emit no issue for it.
+
 ## MISSING_ENTITY:
-- Important entities mentioned in text but absent from extraction
+- Important entities mentioned in text but absent from extraction (an entity already in CURRENT ENTITIES is not
+  missing: correct it with ENTITY_CORRECTION)
 - Must be central to text meaning and context
 - Use exact names as they appear in source text
 - Should connect meaningfully with existing entities
 
 ## MISSING_RELATIONSHIP:
-- Clear connections between entities not yet captured
+- Clear connections between entities not yet captured (a relationship already in CURRENT RELATIONSHIPS is not missing:
+  correct it with RELATIONSHIP_CORRECTION)
 - Both entities must exist in current list OR be newly identified
 - Entity names must exactly match existing or new entities
 - Must be explicitly stated or strongly implied in text

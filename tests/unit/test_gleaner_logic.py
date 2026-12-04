@@ -105,17 +105,51 @@ class TestDedupeRelationships:
 
 
 class TestAddToRecord:
-    def test_entity_the_unit_lists_keeps_its_type_and_confidence(self) -> None:
+    def test_entity_the_unit_lists_is_not_missing(self) -> None:
+        # A MISSING_ENTITY for an entity the unit lists changes nothing: not
+        # its type, confidence or description (the model's "Placeholder:
+        # already present" stub is no statement of the text).
         record = TextUnitExtraction(
             text_unit_id="t1",
             entities=[_entity("Alice", type="PERSON", confidence=0.6, description="d")],
         )
         GraphGleaner._add_to_record(
-            record, [_entity("ALICE", type="ORG", confidence=1.0, description="e")], []
+            record,
+            [_entity("ALICE", type="ORG", confidence=0.1, description="Placeholder")],
+            [],
         )
         (alice,) = record.entities
         assert (alice.name, alice.type, alice.confidence) == ("Alice", "PERSON", 0.6)
-        assert alice.description == "d\ne"
+        assert alice.description == "d"
+
+    def test_relationship_the_unit_states_is_not_missing(self) -> None:
+        record = TextUnitExtraction(
+            text_unit_id="t1",
+            entities=[_entity("Alice"), _entity("Acme")],
+            relationships=[_edge("Alice", "Acme", weight=0.8, description="d")],
+        )
+        GraphGleaner._add_to_record(
+            record,
+            [],
+            [_edge("Alice", "Acme", weight=0.1, description="Placeholder")],
+        )
+        (edge,) = record.relationships
+        assert (edge.weight, edge.description) == (0.8, "d")
+
+    def test_two_additions_of_one_new_item_are_one_statement(self) -> None:
+        record = TextUnitExtraction(text_unit_id="t1", entities=[_entity("Alice")])
+        GraphGleaner._add_to_record(
+            record,
+            [_entity("Acme", description="a"), _entity("ACME", description="b")],
+            [
+                _edge("Alice", "Acme", weight=0.8, description="x"),
+                _edge("Alice", "Acme", weight=0.5, description="y"),
+            ],
+        )
+        acme = record.entities[1]
+        assert (acme.name, acme.description) == ("Acme", "a\nb")
+        (edge,) = record.relationships
+        assert (edge.weight, edge.description) == (0.8, "x\ny")
 
     def test_new_entity_and_edge_are_added(self) -> None:
         record = TextUnitExtraction(text_unit_id="t1", entities=[_entity("Alice")])
@@ -124,6 +158,54 @@ class TestAddToRecord:
         )
         assert [e.name for e in record.entities] == ["Alice", "Acme"]
         assert [r.type for r in record.relationships] == ["WORKS_AT"]
+
+
+class TestStubBesideACorrection:
+    def test_only_the_correction_changes_a_listed_entity(self, gleaner) -> None:
+        # The shape of the model's stubs in a real build: a MISSING_ENTITY
+        # for an entity the unit lists, "already present", next to the
+        # correction that changes it.
+        record = TextUnitExtraction(
+            text_unit_id="t1",
+            entities=[_entity("Acme", type="ORGANIZATION", description="Supplier.")],
+            relationships=[_edge("Acme", "Depot", description="Ships weekly.")],
+        )
+        _answer(
+            gleaner,
+            record,
+            _issue(
+                "MISSING_ENTITY",
+                name="Acme",
+                type="ORGANIZATION",
+                description="Placeholder to avoid duplication; already present.",
+                confidence="1",
+            ),
+            _issue(
+                "MISSING_RELATIONSHIP",
+                source="Acme",
+                target="Depot",
+                type="SHIPS_TO",
+                description="Placeholder; see the correction below.",
+                strength="1",
+            ),
+            _issue("ENTITY_CORRECTION", name="Acme", description="In Springfield."),
+        )
+        acme = next(e for e in record.entities if e.name == "Acme")
+        assert acme.description == "Supplier.\nIn Springfield."
+        (edge,) = record.relationships
+        assert edge.description == "Ships weekly."
+
+
+def test_the_refinement_prompt_asks_for_no_placeholder_issue() -> None:
+    # The model wrote MISSING_* issues as stubs ("Placeholder; not needed.")
+    # beside a correction: the prompt says every issue is applied as
+    # written, and that a listed item is corrected, not missing.
+    from unified_kg_rag.domain.prompts import GraphRefinementPrompt
+
+    system = GraphRefinementPrompt.system_prompt_template
+    assert "never a placeholder" in system
+    assert "an entity already in CURRENT ENTITIES is not" in system
+    assert "a relationship already in CURRENT RELATIONSHIPS is not missing" in system
 
 
 class TestCorrectionDescriptions:

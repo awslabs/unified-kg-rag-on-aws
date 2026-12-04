@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`1912년(6월 23일)`). Magnitudes, ordinals and other letter runs still change the value (`3억`, `5천만`, `5k`, `5bn`,
   `3rd`, `1990s`), the percent sign stays part of the value (`3.5` is not `3.5%`), and token F1 is unchanged.
   Published `answer_contains` and number scores of answers that attach units (Korean ones most) can rise.
+- Gleaning no longer stores the model's stub notes as descriptions ("Placeholder to avoid duplication; already
+  present.", seen on 198 entities and 172 relationships of a 1,895-paragraph build): a MISSING_ENTITY or
+  MISSING_RELATIONSHIP for an item the unit's extraction already has changes nothing (a change to a listed item is a
+  correction's), and the refinement prompt says every issue is applied as written, never a placeholder, and that a
+  listed item is corrected, not missing. On a 300-paragraph slice re-gleaned with the default model, the stored
+  placeholder descriptions went from 28 entities and 30 relationships to 5 and 8. New and changed documents are
+  gleaned the new way; an existing index keeps its stored descriptions until `indexing.reset: true` rebuilds it (a
+  built-in prompt edit is not an extraction-settings change, and the reset re-extracts: the stored records are keyed
+  by the prompts).
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
