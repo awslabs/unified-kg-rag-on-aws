@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Local stores with Bedrock models" setup) no longer logs `Config key 'providers.llm.base_url' is ignored` (and the
   same for `providers.embedding.base_url`) on every command: the preset no longer fills in its Ollama `base_url` for a
   role moved to Bedrock. An `openai_compatible` role keeps the preset's local endpoint unless it sets its own.
+- An ingestion stage that failed because its model calls timed out says so: the error names the call timeout they
+  passed and the settings to change (`providers.llm.timeout_seconds` / `UKR__PROVIDERS__LLM__TIMEOUT_SECONDS`, or a
+  lower `processing.max_concurrency`). It blamed "the model, its quota or the service", as for throttling or a server
+  error, which on a slow CPU-only host pointed away from the README's remedy.
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's

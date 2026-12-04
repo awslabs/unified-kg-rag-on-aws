@@ -38,6 +38,7 @@ from unified_kg_rag.adapters.llm.reachability import (
 )
 from unified_kg_rag.adapters.llm.retry import (
     FailureLedger,
+    call_timeout_for,
     describe_cause,
     failure_ledger,
     item_error_predicate,
@@ -189,7 +190,11 @@ from unified_kg_rag.shared import (
     get_logger,
     observability,
 )
-from unified_kg_rag.shared.exceptions import classify, operator_error_text
+from unified_kg_rag.shared.exceptions import (
+    ModelCallStillRunningError,
+    classify,
+    operator_error_text,
+)
 from unified_kg_rag.shared.genai import ERROR_TYPE
 from unified_kg_rag.shared.logging import log_error, log_failure
 from unified_kg_rag.shared.utils import first_names
@@ -287,6 +292,25 @@ def _build_knowledge_graph(context: PipelineContext) -> Any:
     return GraphBuilder(
         context.resolved_entities, context.resolved_relationships, claims
     ).build()
+
+
+def _timeout_remedy(timeout_seconds: float) -> str:
+    """The end of a stage error whose model calls timed out (a call that
+    passed its call timeout, or one not called again because its abandoned
+    call still ran, ``ModelCallStillRunningError``): the limit they passed
+    and the two settings that decide whether calls meet it, the timeout and
+    the calls a model server is sent at once (a queued call's wait counts
+    against it)."""
+    return (
+        f": they timed out at the {timeout_seconds:g}s call timeout (a model "
+        "server slower than the calls sent to it at once), a failure of the "
+        "model or its settings, not of the documents. Raise "
+        "providers.llm.timeout_seconds "
+        "(UKR__PROVIDERS__LLM__TIMEOUT_SECONDS; a local or OpenAI-compatible "
+        "model server's) or lower processing.max_concurrency "
+        "(UKR__PROCESSING__MAX_CONCURRENCY) to the calls the "
+        "server runs at once."
+    )
 
 
 def _failed_files_note(failed_files: Sequence[str]) -> str:
@@ -481,7 +505,9 @@ class PipelineStage(ABC):
         the model's or a setting's, and one that is no item's own (the
         throttling, server error or timeout that outlasted the retries) as
         the model's, its quota's or the service's, with how many calls it
-        ended; not the documents'. With the error a named failure was named
+        ended; not the documents'. A timeout among those is named as one,
+        with the call timeout it passed and the settings that set it
+        (:func:`_timeout_remedy`). With the error a named failure was named
         after (its ``error_type``), else ``None``."""
         if is_unreachable_error(error):
             return model_unreachable_error(error, self.config), None
@@ -508,12 +534,17 @@ class PipelineStage(ABC):
         elif not item_error_predicate(self.providers.llm_factory)(dominant):
             # Throttling, a 5xx or a timeout that outlasted the retries: the
             # known-good request is sent only for the items' own errors.
+            if isinstance(dominant, ModelCallStillRunningError | TimeoutError):
+                blame = _timeout_remedy(call_timeout_for(self.providers.llm_factory))
+            else:
+                blame = (
+                    ", a failure of the model, its quota or the service, not of "
+                    "the documents."
+                )
             named = PipelineStageError(
                 f"Stage '{self.name}' failed: {count} of its "
                 f"{ledger.failures} failed model calls ended in {cause} after "
-                "their retries, a failure of the model, its quota or the "
-                "service, not of the documents."
-                + _failed_files_note(error.failed_files),
+                f"their retries{blame}" + _failed_files_note(error.failed_files),
                 failed_files=error.failed_files,
                 own_text=True,
             )
