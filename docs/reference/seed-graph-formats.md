@@ -179,3 +179,34 @@ so such a file does not affect them.
 | `properties` | `null`: every other literal | The literal predicates kept as properties |
 | `exclude_properties` | `[]` | Literal predicates never kept |
 | `format` | `auto` | `auto` (by suffix), `turtle`, `xml`, `json-ld`, `nt`, `nquads` or `trig` |
+
+### From Wikidata
+
+Wikidata states instance-of as `wdt:P31`, not `rdf:type`, so its
+truthy-statement exports and a SPARQL `CONSTRUCT` of `wdt:` triples import
+no node: the run logs the INFO line of counts (`skipped
+subjects_not_instances N`) and a WARNING that the seed imports no node. The
+`rdf` kind reads types only from `rdf:type`. Before the import:
+
+1. State each item's `wdt:P31` as `rdf:type` too, with any SPARQL tool, for
+   example rdflib (in the `ontology` extra):
+
+   ```python
+   import rdflib
+
+   graph = rdflib.Graph().parse("wikidata.ttl")
+   graph.update(
+       "PREFIX wdt: <http://www.wikidata.org/prop/direct/> "
+       "INSERT { ?item a ?class } WHERE { ?item wdt:P31 ?class }"
+   )
+   graph.serialize("wikidata-typed.ttl", format="turtle")
+   ```
+
+2. Export the objects of the edges you want with their own `wdt:P31` (and
+   label), and rewrite those too: an edge needs an instance at both ends,
+   and an untyped object is skipped (`objects_not_instances`). Items with
+   their types and no typed object give nodes and no edge.
+3. Name the Wikidata classes with `labels` (`wd:Q5: PERSON`, with
+   `prefixes: {wd: "http://www.wikidata.org/entity/"}`) or declare them in
+   the extraction schema; else a node's type is the class's local name
+   (`Q5`).

@@ -59,6 +59,7 @@ from unified_kg_rag.application.plugins import load_plugins
 from unified_kg_rag.domain.ingestion.seed_graph import (
     SeedConversion,
     SeedConversionSettings,
+    SeedConversionStats,
     convert_seed,
 )
 from unified_kg_rag.domain.models import Config, PipelineConfig
@@ -67,6 +68,7 @@ from unified_kg_rag.domain.models.config import (
     SchemaSourceConfig,
     SeedGraphConfig,
 )
+from unified_kg_rag.domain.models.seed_graph import SeedGraph
 from unified_kg_rag.ports.guardrail import ContentGuardPort
 from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.exceptions import SchemaSourceError
@@ -318,7 +320,8 @@ def load_seed_graphs(
     cannot be imported fails before any model call. A loader that calls AWS
     gets the session of ``providers``, else ``boto_session``, else one built
     from ``config.aws``; none is built unless it asks. One INFO line per
-    seed, with counts only (no name, description or property of the seed).
+    seed, with counts only (no name, description or property of the seed),
+    and a WARNING for a seed that imports no node.
 
     Raises:
         SeedGraphError: A kind is not registered, a seed cannot be read, or
@@ -355,8 +358,60 @@ def load_seed_graphs(
             stats.documents,
             conversion.digest[:12],
         )
+        if stats.nodes == 0:
+            _warn_empty_seed(seed, context.location, graph, stats)
         conversions.append(conversion)
     return conversions
+
+
+# What a skip reason of a seed source, or a drop of the conversion, means
+# for a seed that imports no node: the likely cause, said in its WARNING.
+_EMPTY_SEED_CAUSES = {
+    "subjects_not_instances": (
+        "An rdf seed takes as nodes only subjects with an rdf:type of a class, "
+        "so a type stated under another predicate (Wikidata's wdt:P31) makes "
+        "no node: rewrite it to rdf:type."
+    ),
+    "entities_dropped_off_schema": (
+        "Schema mode strict (processing.graph_extraction.schema_mode) drops "
+        "the nodes of a type the extraction schema does not declare."
+    ),
+}
+
+
+def _warn_empty_seed(
+    seed: SeedGraphConfig,
+    location: str,
+    graph: SeedGraph,
+    stats: SeedConversionStats,
+) -> None:
+    """One WARNING for a configured seed that converts to no node: the run
+    indexes nothing of it, which an INFO line of counts did not say. It
+    names what the source skipped and the conversion dropped (counts only),
+    and the likely cause of the reasons it knows."""
+    skipped = dict(graph.report.skipped)
+    skipped.update(
+        (key, value) for key, value in stats if value and key not in _SEED_SIZE_STATS
+    )
+    causes = [cause for key, cause in _EMPTY_SEED_CAUSES.items() if key in skipped]
+    logger.warning(
+        "Seed graph '%s' (%s '%s') imports no node: %d nodes read%s, so the run "
+        "indexes nothing of it. %s See the %s kind's rules in "
+        "docs/reference/seed-graph-formats.md.",
+        seed.name,
+        seed.kind,
+        location,
+        stats.nodes_read,
+        "".join(f", {key} {value}" for key, value in sorted(skipped.items())),
+        " ".join(causes) or "Check what the source states.",
+        seed.kind,
+    )
+
+
+# The counts of what a conversion wrote, not of what it dropped.
+_SEED_SIZE_STATS = frozenset(
+    {"nodes_read", "edges_read", "nodes", "edges", "units", "documents"}
+)
 
 
 def with_provider_overrides(

@@ -72,6 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first)`; it logged only `DataProcessingError`, with the reason at DEBUG. A file that decodes in no encoding also
   logs its reason. [Troubleshooting](docs/troubleshooting.md#which-source-formats-are-read) says what to do with a
   scanned PDF.
+- A configured seed graph that imports no node logs a WARNING naming what its source skipped and the likely cause
+  (an `rdf` seed whose types are stated under another predicate than `rdf:type`, such as Wikidata's `wdt:P31`, or
+  schema mode `strict` dropping every node); the run indexed nothing of it with only an INFO line of counts. Such a
+  seed also no longer logs a blank `Seed graph '<name>': ` line.
+  [Seed graph formats: From Wikidata](docs/reference/seed-graph-formats.md#from-wikidata) says how to import a
+  Wikidata export.
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
