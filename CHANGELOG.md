@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gleaned the new way; an existing index keeps its stored descriptions until `indexing.reset: true` rebuilds it (a
   built-in prompt edit is not an extraction-settings change, and the reset re-extracts: the stored records are keyed
   by the prompts).
+- A `backend: local` config that moves `providers.llm` or `providers.embedding` to `bedrock` (the documented
+  "Local stores with Bedrock models" setup) no longer logs `Config key 'providers.llm.base_url' is ignored` (and the
+  same for `providers.embedding.base_url`) on every command: the preset no longer fills in its Ollama `base_url` for a
+  role moved to Bedrock. An `openai_compatible` role keeps the preset's local endpoint unless it sets its own.
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
