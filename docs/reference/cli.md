@@ -40,7 +40,7 @@ Guide: [Ingestion](../guides/ingest.md). Also takes the [provider flags](#provid
 | Flag | Default | Description |
 |---|---|---|
 | `--source-directory` | — | Directory of the source documents to process; required unless --verify-metadata (falls back to the UKR_SOURCE_DIRECTORY env var). |
-| `--output-directory` | — | Export each parsed document as <stem>.json to this directory for inspection (processing.document_parsing.target_directory; no export when omitted; must not be the source directory). |
+| `--output-directory` | — | Export each parsed document to this directory for inspection, as <path>.json by its path in the source directory (a/notes.txt -> a/notes.txt.json) (processing.document_parsing.target_directory; no export when omitted; must not be the source directory). |
 | `--cache-directory` | — | Directory of the pipeline cache and intermediate results (default: cache). |
 | `--force-rebuild` | off | Recompute every stage, ignoring the cached stage outputs, the stored extraction records and the LLM response cache: every model call and embedding is paid again (the caches are rewritten with the new outputs). |
 | `--s3-sync` | off | Synchronize the cache with Amazon S3 (needs --s3-bucket-name or aws.s3.bucket_name). |

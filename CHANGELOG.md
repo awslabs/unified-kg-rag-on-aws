@@ -165,6 +165,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the run on it before any extraction (it logged it at DEBUG, paid for the extraction and failed at indexing). The
   provider's own message stays out of every surface, as before. A credential error met while a Bedrock model id was
   resolved is now a `ModelConfigurationError` (a `ConfigurationError`), no longer an `AWSServiceError`.
+- `run-ingestion`'s texts match what the run does: `--output-directory`'s help names the export `<path>.json` by the
+  file's path in the source directory (it said `<stem>.json`), `--estimate` says its output comes from the stages'
+  measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
+  ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
+  [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
 
 ## [0.4.0] - 2026-12-02
 
