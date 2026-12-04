@@ -33,8 +33,9 @@ answer-level result (§9.1) showed it better than the earlier order.
   below stays a `graphrag` strategy. `auto` does not route to `ppr` by
   default (adding it to `search.auto_routable_strategies` loads with a
   WARNING citing the evidence, as the router was not measured choosing
-  it): its answers were within the noise of `mix` and `local` at a
-  fraction of their cost, and weaker on the longest chains, so it is
+  it): at about half the cost of `local`, its retrieval measured below
+  today's `local` (with its PPR ranking) and its answers lower but short
+  of significance, and weaker than `mix` on the longest chains, so it is
   the cheap, fast option a caller selects
   ([evidence](../concepts/defaults-and-evidence.md#the-ppr-strategy)).
 - **`local` ranking** (`search.local_search.text_unit_ranking: ppr`, the

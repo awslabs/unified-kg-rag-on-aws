@@ -95,8 +95,8 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
 추출 없이 LLM 호출 1회). 관계 벡터 인덱스와 그래프가 필요하고 커뮤니티 보고서는 필요하지
 않습니다. 설정은 `search.ppr_search`이고, 융합 버킷(`ppr_passages`,
 `ppr_seed_text_units`, `ppr_facts`)에는 `search.fusion.fusion_weights`를 쓸 수 있습니다.
-비용과 지연 시간이 적은 선택지입니다. 다중 홉 질문에서 답변은 `local`, `mix`와 오차 범위
-안에서 같았고 비용은 그 일부였습니다([근거](../concepts/defaults-and-evidence.md#the-ppr-strategy), 영문).
+비용과 지연 시간이 적은 선택지입니다. 비용은 `local`의 절반 정도이고, 최근 측정에서 다중 홉
+질문의 검색 결과는 `local`보다 낮았으며 답변도 낮았으나 유의 수준에는 미치지 않았습니다([근거](../concepts/defaults-and-evidence.md#the-ppr-strategy), 영문).
 어디서 나은지 측정으로 보이기 전까지 `auto`는 이 전략을 고르지 않으므로 직접 지정하세요. `local`은
 기본값으로 같은 방식으로 텍스트 단위 순서를 정합니다(`search.local_search.text_unit_ranking: ppr`.
 `support`는 각 단위를 인용하는 확장 엔티티 수로 정함). DRIFT의 후속 local 검색은 `support`를 유지합니다

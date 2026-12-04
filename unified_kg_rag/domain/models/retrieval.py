@@ -140,9 +140,12 @@ STRATEGY_TRAITS: dict[SearchStrategy, StrategyTraits] = {
     SearchStrategy.NAIVE: StrategyTraits(),
     SearchStrategy.ITERATIVE: StrategyTraits(),
     SearchStrategy.PPR: StrategyTraits(
-        route_warning="on 200 MuSiQue questions it answered within the noise "
-        "of local (answer_contains -2.0 [-7.5, +3.5]) at 2.4x lower cost, "
-        "weaker on 4-hop chains, and the router was not measured choosing it "
+        route_warning="against today's local (its PPR text-unit ranking) on "
+        "70 MuSiQue questions its retrieval was lower (supporting paragraphs "
+        "-5.3 [-9.3, -1.5]) and its answers lower but short of significance "
+        "(answer_contains -6.7 [-13.1, -0.5], Holm p 0.054) at 2.1x lower "
+        "cost, weaker on 4-hop chains than mix, and the router was not "
+        "measured choosing it "
         "(docs/concepts/defaults-and-evidence.md#the-ppr-strategy)"
     ),
     SearchStrategy.TREE: StrategyTraits(
