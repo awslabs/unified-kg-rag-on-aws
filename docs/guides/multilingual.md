@@ -45,6 +45,27 @@ The answer is written in the language of the query. With `enabled: false`,
 `target_language` therefore has no effect but the translated-text fields'
 mapping.
 
+**Declaring the corpus language.** Set `source_language` to the corpus
+language and choose what is indexed: `enabled: false` indexes the corpus as
+written (queries in another language are translated into it), and
+`enabled: true` with another `target_language` translates every document
+into the target at the next build (queries are searched in the target).
+`source_language` alone leaves translation on, the default, with the target
+`en`: the next build translates a Korean corpus into English. Queries read
+the same settings, so query a namespace with the translation settings it was
+built with; otherwise a question is translated into another language than
+the indexed text and the lexical half of hybrid search matches nothing of
+it. Measured on 150 Korean, Japanese and Chinese documents each, indexed as
+written under the default `source_language: en`: lexical hit@5 0.20 to 0.32
+on questions in the documents' language, and hybrid search no better than
+vector search alone; with the language declared and `enabled: false`, 1.00.
+The loading stage's WARNING (below) names both settings.
+
+**Several languages.** A namespace has one index language. Index a corpus
+in several languages as one namespace per language, each built and queried
+with its own `source_language` and `enabled: false`, or translate it into
+one target language.
+
 **Failures.** A text unit whose translation fails is extracted in its
 source language; a failed call for a whole target language fails the stage
 unless `processing.ignore_errors: true`. An incremental run records the
@@ -86,8 +107,8 @@ unit holds any more are deleted by the next full build
   20 documents; an incremental run, which reads only its new and changed
   documents, takes the unchanged ones from their stored text, each part
   its share of the corpus) and logs a WARNING naming
-  `processing.translation.source_language` when the sample disagrees with
-  it: it reads as another language (it suggests that one's code), or
+  `processing.translation.source_language` (and `enabled`, above) when the
+  sample disagrees with it: it reads as another language (it suggests that one's code), or
   little of its text is in the setting's script (not when the sample still
   reads as that language). Each document votes for the script most of its
   text is in (by what its letters carry in tokens: a Hangul syllable

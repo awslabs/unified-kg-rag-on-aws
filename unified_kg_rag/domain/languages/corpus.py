@@ -213,15 +213,28 @@ def source_language_mismatch(
         )
         return (
             f"only {share:.0%} of the sampled text is {_script_label(group)}, "
-            f"but {setting}: {fix}"
+            f"but {setting}: {fix}{_INDEX_LANGUAGE_FIX}"
         )
     if detected is not None:
         return (
             f"the sampled text reads as {language_name(detected.value)} "
             f"({share:.0%} of it {_script_label(group)}), but {setting}: "
-            f"set it to '{detected.value}'"
+            f"set it to '{detected.value}'{_INDEX_LANGUAGE_FIX}"
         )
     return None
+
+
+# The rest of the fix (index_language): the source language alone, with the
+# default translation on, makes the next build translate the corpus into the
+# target language, and queries are translated into that one; a namespace
+# has one index language, so a corpus in several needs one per language.
+_INDEX_LANGUAGE_FIX = (
+    ", and processing.translation.enabled to false to index the corpus as "
+    "written (with translation on, the next build translates it into "
+    "processing.translation.target_language, and queries are searched in "
+    "that language); a corpus in several languages takes one namespace per "
+    "language, or translation (docs/guides/multilingual.md)"
+)
 
 
 def corpus_source_language(

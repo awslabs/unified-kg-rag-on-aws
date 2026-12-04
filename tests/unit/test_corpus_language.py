@@ -326,3 +326,22 @@ def test_an_incremental_run_samples_the_stored_corpus_too(caplog, fails: bool) -
     assert sample_split(30, 0) == (20, 0)
     assert sample_split(0, 3) == (0, 3)
     assert sample_split(10, 10) == (10, 10)
+
+
+@pytest.mark.parametrize(
+    ("text", "source", "code"),
+    [(KOREAN, LanguageCode.EN, "ko"), (GERMAN, LanguageCode.EN, "de")],
+    ids=["other-script", "same-script"],
+)
+def test_the_warning_names_the_whole_index_language_fix(
+    text: str, source: LanguageCode, code: str
+) -> None:
+    # Regression (e2e-q-2): "set it to 'ko'" alone, with the default
+    # translation on, made the next build translate a Korean corpus into
+    # English, and a query on the corpus as built was translated away from
+    # it (lexical hit@5 0.20 on Korean questions).
+    reason = source_language_mismatch(corpus_sample([text]), source)
+    assert reason is not None
+    assert f"set it to '{code}', and processing.translation.enabled to false" in reason
+    assert "processing.translation.target_language" in reason
+    assert "one namespace per language" in reason
