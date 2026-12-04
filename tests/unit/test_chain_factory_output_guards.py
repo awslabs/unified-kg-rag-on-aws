@@ -37,10 +37,14 @@ from unified_kg_rag.adapters.llm.langchain import (
     BatchProcessor,
     RobustXMLOutputParser,
 )
+from unified_kg_rag.adapters.llm.retry import describe_cause, item_error_predicate
 from unified_kg_rag.domain.models import ModelPurpose
 from unified_kg_rag.domain.models.config import RetryPolicy
 from unified_kg_rag.domain.prompts import GraphExtractionPrompt
-from unified_kg_rag.shared.exceptions import LLMOutputTruncatedError
+from unified_kg_rag.shared.exceptions import (
+    LLMContentFilteredError,
+    LLMOutputTruncatedError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -133,6 +137,9 @@ def _chain(text: str, metadata: dict[str, Any], parser: Any = None) -> Any:
         {"stop_reason": "max_tokens"},
         {"finish_reason": "length"},
         {"done_reason": "length"},
+        # Generation filled the context window: cut the same way.
+        {"stopReason": "model_context_window_exceeded"},
+        {"stop_reason": "model_context_window_exceeded"},
     ],
 )
 def test_truncated_response_fails_before_parsing(metadata, caplog) -> None:
@@ -168,6 +175,87 @@ def test_complete_response_parses(metadata) -> None:
         "entities": {"entity": {"name": "Vendor", "type": "ORG"}},
         "relationships": {},
     }
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        # Converse: a content filter, or a guardrail, stopped the response.
+        {"stopReason": "content_filtered"},
+        {"stopReason": "guardrail_intervened"},
+        # Anthropic InvokeModel: the model refused.
+        {"stop_reason": "refusal"},
+        # OpenAI-compatible: the server's content filter.
+        {"finish_reason": "content_filter"},
+    ],
+)
+def test_filtered_response_fails_before_parsing_and_names_the_filter(
+    metadata, caplog
+) -> None:
+    # e2e-l3-1: Bedrock's content_filtered answer ('' text) passed as an
+    # ordinary answer; only the truncation stop reasons were read.
+    _RecordingParser.calls = 0
+    chain = _chain("", metadata, parser=_RecordingParser())
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(LLMContentFilteredError, match="content filter"),
+    ):
+        chain.invoke(_INPUT)
+    assert _RecordingParser.calls == 0
+    ((key, value),) = metadata.items()
+    assert f"{key}={value}" in caplog.text
+    assert "content filter" in caplog.text
+
+
+def test_a_filtered_stream_raises_under_strict_streaming() -> None:
+    from unified_kg_rag.adapters.llm.chain_factory import STRICT_STREAM_TRUNCATION
+
+    chain = setup_chain(
+        factory=_Factory("Vendor ships", {"stopReason": "content_filtered"}),
+        model_id="fake-model",
+        prompt_class=GraphExtractionPrompt,
+        parser=StrOutputParser(),
+        model_purpose=ModelPurpose.QUERY,
+    )
+    token = STRICT_STREAM_TRUNCATION.set(True)
+    try:
+        with pytest.raises(LLMContentFilteredError):
+            list(chain.stream(_INPUT))
+    finally:
+        STRICT_STREAM_TRUNCATION.reset(token)
+
+
+def test_a_filtered_item_is_its_own_failure_called_once() -> None:
+    # Counted against its document (an item error), not retried (the same
+    # input meets the same filter), and named as filtered, not "unparseable".
+    _CountingModel.calls = 0
+    chain = setup_chain(
+        factory=_CountingFactory("", {"stopReason": "content_filtered"}),
+        model_id="fake-model",
+        prompt_class=GraphExtractionPrompt,
+        parser=RobustXMLOutputParser(),
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    errors: dict[int, BaseException] = {}
+    results = BatchProcessor(
+        retry=RetryPolicy(base_delay_seconds=1.0, max_delay_seconds=0),
+    ).execute_with_fallback(
+        [_INPUT],
+        lambda items: list(items),
+        chain.invoke,
+        "extraction",
+        False,
+        errors,
+    )
+    assert results == [BATCH_ITEM_FAILED]
+    assert _CountingModel.calls == 1
+    error = errors[0]
+    assert isinstance(error, LLMContentFilteredError)
+    assert item_error_predicate(object())(error)
+    assert describe_cause(error) == "responses the provider's content filter stopped"
+    assert describe_cause(LLMOutputTruncatedError("cut")) == (
+        "output that does not parse or was cut off"
+    )
 
 
 def test_truncated_item_is_a_batch_failure() -> None:

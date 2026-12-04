@@ -75,6 +75,7 @@
   "ask.abstention.insufficient_context": "Die Strategie hat ihren Kontext als unzureichend eingestuft, und die Richtlinie sieht in diesem Fall eine Ablehnung vor.",
   "ask.abstention.no_reports": "Dieser Index enthält keine Community-Berichte, aus denen die globale Suche antwortet. Nehmen Sie mit der GraphRAG-Methodik auf oder fragen Sie mit einer anderen Strategie.",
   "ask.abstention.query_limit": "Die Grenzen der Abfrage (search.query_max_*) ließen keinen Raum für die Schritte, die einen Kontext gefunden hätten, daher wurde nicht geantwortet.",
+  "ask.abstention.content_filtered": "Der Inhaltsfilter des Modellanbieters hat die Antwort gestoppt, daher wird keine Antwort angezeigt. Formulieren Sie die Frage um oder prüfen Sie die Inhaltsfilter- oder Guardrail-Einstellungen des Anbieters.",
   "ask.abstention.unknown": "Die Antwort wurde abgelehnt.",
   "ask.blocked": "Die Guardrail hat diese Frage oder ihre Antwort blockiert",
   "ask.degraded": "Die Abfrage ist fehlgeschlagen und hat die Ersatzantwort zurückgegeben",

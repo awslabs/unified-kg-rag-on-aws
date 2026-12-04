@@ -327,7 +327,11 @@ class _AnswerHead(BaseModel):
     )
     abstention_reason: str | None = Field(
         default=None,
-        description="no_context, marker or insufficient_context when abstained",
+        description=(
+            "Why the answer declines: no_context, no_reports, query_limit, "
+            "marker, insufficient_context or content_filtered (the model "
+            "provider's content filter stopped the answer)"
+        ),
     )
 
 

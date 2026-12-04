@@ -76,6 +76,7 @@
   "ask.abstention.insufficient_context": "La strategia ha giudicato insufficiente il suo contesto, e in quel caso la policy prevede il rifiuto.",
   "ask.abstention.no_reports": "Questo indice non contiene report di comunità, da cui risponde la ricerca globale. Esegui l'ingestione con la metodologia GraphRAG o chiedi con un'altra strategia.",
   "ask.abstention.query_limit": "I limiti della query (search.query_max_*) non hanno lasciato spazio ai passaggi che avrebbero trovato un contesto, quindi non è stata data risposta.",
+  "ask.abstention.content_filtered": "Il filtro dei contenuti del fornitore del modello ha interrotto la risposta, quindi non viene mostrata alcuna risposta. Riformula la domanda o verifica le impostazioni del filtro dei contenuti o dei guardrail del fornitore.",
   "ask.abstention.unknown": "La risposta è stata rifiutata.",
   "ask.blocked": "Il guardrail ha bloccato questa domanda o la sua risposta",
   "ask.degraded": "La query non è riuscita e ha restituito la risposta di riserva",

@@ -76,6 +76,7 @@
   "ask.abstention.insufficient_context": "La estrategia consideró insuficiente su contexto, y la política es rechazar la respuesta en ese caso.",
   "ask.abstention.no_reports": "Este índice no tiene informes de comunidad, de los que responde la búsqueda global. Ingiera con la metodología GraphRAG o pregunte con otra estrategia.",
   "ask.abstention.query_limit": "Los límites de la consulta (search.query_max_*) no dejaron margen para los pasos que habrían encontrado un contexto, así que no se respondió.",
+  "ask.abstention.content_filtered": "El filtro de contenido del proveedor del modelo detuvo la respuesta, así que no se muestra ninguna. Reformule la pregunta o revise la configuración del filtro de contenido o de las barreras de protección del proveedor.",
   "ask.abstention.unknown": "La respuesta se rechazó.",
   "ask.blocked": "La barrera de protección bloqueó esta pregunta o su respuesta",
   "ask.degraded": "La consulta falló y devolvió la respuesta alternativa",

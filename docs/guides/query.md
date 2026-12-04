@@ -457,6 +457,10 @@ and sets `metadata.abstained` and `metadata.abstention_reason: no_context`
 corpus too small for communities, or one ingested without them;
 `query_limit` when the query's limits left out the steps that would have
 found a context).
+When the model provider's content filter or guardrail stops the answer
+model's response (Bedrock `stopReason: content_filtered`), the answer is
+the same fixed sentence, `abstention_reason` is `content_filtered` and one
+WARNING names the stop reason; the call is not retried.
 Tell a decline by `metadata.abstained`, not by the text. A model that declines in its own
 words is otherwise an ordinary answer. `search.abstention` (opt-in, off by
 default) makes declines explicit:

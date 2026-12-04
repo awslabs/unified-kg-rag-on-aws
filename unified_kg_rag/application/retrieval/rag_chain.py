@@ -174,6 +174,7 @@ from unified_kg_rag.domain.retrieval.abstention import (
     ABSTENTION_REASON_KEY,
     CONTEXT_SUFFICIENT_KEY,
     NO_CONTEXT_REASON_KEY,
+    REASON_CONTENT_FILTERED,
     REASON_INSUFFICIENT_CONTEXT,
     REASON_MARKER,
     REASON_NO_CONTEXT,
@@ -224,6 +225,7 @@ from unified_kg_rag.shared.exceptions import (
     ERROR_CLASS_KEY,
     ErrorClass,
     InvalidArgumentError,
+    LLMContentFilteredError,
     MethodologyNotIndexedError,
     OptionalCallSkipped,
     UsageLimitExceededError,
@@ -753,8 +755,10 @@ class RAGOutput(BaseModel):
     that holds no community report), ``marker`` (the answer started with
     ``[NO_ANSWER]``, ``search.abstention.mode: mark``) or
     ``insufficient_context`` (the strategy flagged its context insufficient under
-    ``search.abstention.on_insufficient: abstain``); a declined answer keeps
-    the sources the model was given.
+    ``search.abstention.on_insufficient: abstain``) or ``content_filtered``
+    (the provider's content filter stopped the answer model's response; the
+    answer is the fixed decline); a declined answer keeps the sources the
+    model was given.
     ``citations`` (``search.citations``) lists each numbered section of the
     answer context, ``[n]`` in the answer, with the documents, pages and text
     units it rests on and whether the answer cites it; a number the answer
@@ -1078,8 +1082,33 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         context_step: Runnable[Any, Any] = RunnablePassthrough.assign(
             optimized_context=self._context_optimization_step
         ) | RunnablePassthrough.assign(context=self._context_building_step)
-        answer_step: Runnable[Any, Any] = RunnablePassthrough.assign(
+        generate: Runnable[Any, Any] = RunnablePassthrough.assign(
             answer=self._answer_generation_step
+        )
+
+        def answer_or_filtered(
+            state: dict[str, Any], config: RunnableConfig
+        ) -> dict[str, Any]:
+            try:
+                answered: dict[str, Any] = generate.invoke(state, config)
+            except LLMContentFilteredError:
+                return self._filtered_answer(state)
+            return answered
+
+        async def aanswer_or_filtered(
+            state: dict[str, Any], config: RunnableConfig
+        ) -> dict[str, Any]:
+            try:
+                answered: dict[str, Any] = await generate.ainvoke(state, config)
+            except LLMContentFilteredError:
+                return self._filtered_answer(state)
+            return answered
+
+        # A response the provider's content filter stopped is no answer: it
+        # is declined (abstention reason content_filtered), not reported as
+        # the empty answer it holds. The guard logged it (StopReasonGuard).
+        answer_step: Runnable[Any, Any] = RunnableLambda(
+            answer_or_filtered, afunc=aanswer_or_filtered
         )
         # Detects a declined answer (search.abstention) before the output
         # guardrail and the reported output see it.
@@ -2305,9 +2334,21 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         writes in the query's language."""
         return no_context_answer(self._question(state), index_language(self.config))
 
+    def _filtered_answer(self, state: dict[str, Any]) -> dict[str, Any]:
+        """``state`` answered with the fixed decline, as one the provider's
+        content filter stopped (``_abstention_step`` reads the flag)."""
+        return {
+            **state,
+            "answer": self._no_context_answer(state),
+            _CONTENT_FILTERED: True,
+        }
+
     def _abstention_step(self, state: dict[str, Any]) -> dict[str, Any]:
         """Set ``state["abstention_reason"]`` (``None`` for an answer) and
         strip the [NO_ANSWER] token per ``search.abstention.strip_marker``."""
+        if state.get(_CONTENT_FILTERED):
+            state["abstention_reason"] = REASON_CONTENT_FILTERED
+            return state
         if self._context_is_empty(state):
             state["abstention_reason"] = self._no_context_reason(state)
             return state
@@ -4415,6 +4456,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
 # The state key of the answer context's section sources, with the context
 # they were built from (``GraphRAGChain._section_sources``).
 _SECTION_SOURCES = "_section_sources"
+# The state flag of an answer the provider's content filter stopped
+# (``GraphRAGChain._filtered_answer``).
+_CONTENT_FILTERED = "_content_filtered"
 
 
 class _InFlight(MutableMapping[tuple[str, ...], "asyncio.Future[Any]"]):

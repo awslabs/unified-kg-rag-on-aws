@@ -74,6 +74,7 @@
   "ask.abstention.insufficient_context": "전략이 컨텍스트가 부족하다고 판단했으며, 이 경우 답변을 거절하도록 정책이 설정되어 있습니다.",
   "ask.abstention.no_reports": "이 인덱스에는 global 검색이 답변에 쓰는 커뮤니티 리포트가 없습니다. GraphRAG 방법론으로 수집하거나 다른 전략으로 질문하세요.",
   "ask.abstention.query_limit": "쿼리 한도(search.query_max_*) 안에서 컨텍스트를 찾을 단계를 실행할 수 없어 답변하지 않았습니다.",
+  "ask.abstention.content_filtered": "모델 제공자의 콘텐츠 필터가 답변 생성을 중단해 답변을 표시하지 않습니다. 질문을 바꾸거나 제공자의 콘텐츠 필터·가드레일 설정을 확인하세요.",
   "ask.abstention.unknown": "답변을 거절했습니다.",
   "ask.blocked": "가드레일이 이 질문 또는 답변을 차단했습니다",
   "ask.degraded": "쿼리가 실패해 대체 답변을 반환했습니다",

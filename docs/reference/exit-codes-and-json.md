@@ -154,7 +154,17 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `processing.ignore_errors`, else `null`) and an answer's `written` (the
   model-written sections it may cite). Its `metadata.query_id` and
   `metadata.trace_id` are the ids of the query's log lines and trace (no
-  trace id when tracing is off or the trace was not sampled).
+  trace id when tracing is off or the trace was not sampled). A declined
+  answer is a success (exit `0`) with `metadata.abstained: true` and
+  `metadata.abstention_reason`: `no_context`, `no_reports`, `query_limit`,
+  `marker`, `insufficient_context`
+  ([Declined answers](../guides/query.md#declined-answers)) or
+  `content_filtered`, when the model provider's content filter or
+  guardrail stopped the answer model's response (Bedrock `stopReason`
+  `content_filtered` or `guardrail_intervened`, an Anthropic `refusal`, an
+  OpenAI-compatible `finish_reason` `content_filter`): the answer is then
+  the fixed decline, not the text the filter left, and one WARNING names
+  the stop reason. A new reason may be added; a value is never renamed.
 - **`run-ingestion`**: with `--verify-metadata`, `pipeline_id` and
   `"metadata_valid": true` (a missing or corrupt record exits `1` with the
   status document below). Otherwise the pipeline id, the status, the model

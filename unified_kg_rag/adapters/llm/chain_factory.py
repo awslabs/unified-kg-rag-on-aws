@@ -61,6 +61,7 @@ from unified_kg_rag.domain.prompts.delimiters import (
 from unified_kg_rag.ports.model_factory import LLMFactoryPort
 from unified_kg_rag.shared import (
     GraphRAGException,
+    LLMContentFilteredError,
     LLMOutputTruncatedError,
     ModelOutputCutOffError,
     get_logger,
@@ -245,45 +246,78 @@ class DelimitedChatPromptTemplate(ChatPromptTemplate):
         return await super().aformat_messages(**self._neutralised(kwargs))
 
 
-# How each provider's LangChain integration marks a response cut at its
-# output-token limit: response-metadata key -> value. langchain-aws: Converse
-# ``stopReason`` / InvokeModel ``stop_reason``; langchain-openai (any
-# OpenAI-compatible server) ``finish_reason``; langchain-ollama ``done_reason``.
-_TRUNCATION_MARKERS = {
-    "stopReason": "max_tokens",
-    "stop_reason": "max_tokens",
-    "finish_reason": "length",
-    "done_reason": "length",
+# How each provider's LangChain integration reports why a response stopped
+# where it is no answer: response-metadata key -> the values that mean so.
+# langchain-aws: Converse ``stopReason`` / InvokeModel ``stop_reason``;
+# langchain-openai (any OpenAI-compatible server) ``finish_reason``;
+# langchain-ollama ``done_reason``. Cut at the output-token limit (or the
+# context window, which generation filled):
+_TRUNCATION_MARKERS: dict[str, frozenset[str]] = {
+    "stopReason": frozenset({"max_tokens", "model_context_window_exceeded"}),
+    "stop_reason": frozenset({"max_tokens", "model_context_window_exceeded"}),
+    "finish_reason": frozenset({"length"}),
+    "done_reason": frozenset({"length"}),
+}
+# Stopped by the provider's content filter or guardrail, or refused by the
+# model (Converse ``content_filtered`` / ``guardrail_intervened``, Anthropic
+# ``refusal``, OpenAI-compatible ``content_filter``; Ollama has none):
+_FILTER_MARKERS: dict[str, frozenset[str]] = {
+    "stopReason": frozenset({"content_filtered", "guardrail_intervened"}),
+    "stop_reason": frozenset({"refusal"}),
+    "finish_reason": frozenset({"content_filter"}),
 }
 
 
 # Set by a caller that consumes a stream as a whole (GraphRAGChain.ainvoke
-# streaming its answer to a callback): a truncated stream then fails as an
-# unstreamed response does, after its last chunk, instead of being logged.
+# streaming its answer to a callback): a stream that stopped short (cut or
+# filtered) then fails as an unstreamed response does, after its last chunk,
+# instead of being logged.
 STRICT_STREAM_TRUNCATION: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "kg_rag_strict_stream_truncation", default=False
 )
 blank_in_shared_calls(STRICT_STREAM_TRUNCATION)
 
 
-def _truncation_reason(message: Any) -> str | None:
-    """``key=value`` of the metadata marking ``message`` as cut, else None."""
+def _marked_reason(message: Any, markers: dict[str, frozenset[str]]) -> str | None:
+    """``key=value`` of the metadata of ``message`` that ``markers`` name,
+    else None."""
     metadata = getattr(message, "response_metadata", None) or {}
-    for key, value in _TRUNCATION_MARKERS.items():
-        if metadata.get(key) == value:
+    for key, values in markers.items():
+        value = metadata.get(key)
+        if isinstance(value, str) and value in values:
             return f"{key}={value}"
     return None
 
 
-class TruncationGuard(Runnable[Any, Any]):
-    """Fail a model response that stopped at its output-token limit.
+def _truncation_reason(message: Any) -> str | None:
+    """``key=value`` of the metadata marking ``message`` as cut, else None."""
+    return _marked_reason(message, _TRUNCATION_MARKERS)
+
+
+def _stop_reason(message: Any) -> tuple[bool, str] | None:
+    """Why ``message`` stopped short of an answer: ``(filtered, key=value)``,
+    ``filtered`` when a content filter stopped it (else it was cut); None for
+    a response that ended as an answer."""
+    if reason := _marked_reason(message, _FILTER_MARKERS):
+        return True, reason
+    if reason := _truncation_reason(message):
+        return False, reason
+    return None
+
+
+class StopReasonGuard(Runnable[Any, Any]):
+    """Fail a model response that stopped short of an answer.
 
     A response cut at ``max_tokens`` still parses: the XML parser recovers the
     sections before the cut (entities without relationships, half a report),
-    so the item would count as a success with data missing. Sits between the
-    model and the parser and raises :class:`LLMOutputTruncatedError` instead,
-    which callers count as a failed item; the error is not transient, so a
-    retry does not re-pay a generation that would hit the same limit.
+    so the item would count as a success with data missing; one a content
+    filter stopped holds what came before the filter, often nothing, which
+    the answer reported as a successful empty answer. Sits between the model
+    and the parser and raises :class:`LLMOutputTruncatedError` (cut) or
+    :class:`LLMContentFilteredError` (filtered) instead, which callers count
+    as a failed item, and the answer as an abstention; neither is
+    transient, so a retry does not re-pay a generation that would stop the
+    same way.
 
     Streaming passes every chunk through: the stop reason arrives with the
     last chunk, after the output reached the caller, so it is logged only;
@@ -295,26 +329,36 @@ class TruncationGuard(Runnable[Any, Any]):
         self.model_id = model_id
         self.purpose = purpose
 
-    def _warn(self, reason: str) -> None:
+    def _warn(self, filtered: bool, reason: str) -> None:
         # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - LLM token counts, not credentials
         logger.warning(
-            "'%s' response (%s, model '%s') stopped at the output token limit " "(%s)",
+            "'%s' response (%s, model '%s') %s (%s)",
             self.prompt_name,
             self.purpose.value,
             self.model_id,
+            (
+                "was stopped by the provider's content filter"
+                if filtered
+                else "stopped at the output token limit"
+            ),
             reason,
         )
 
     def _check(self, message: Any) -> Any:
-        if reason := _truncation_reason(message):
-            self._check_reason(reason)
+        if stop := _stop_reason(message):
+            self._raise(*stop)
         return message
 
-    def _check_reason(self, reason: str) -> None:
-        self._warn(reason)
+    def _raise(self, filtered: bool, reason: str) -> None:
+        self._warn(filtered, reason)
+        if filtered:
+            raise LLMContentFilteredError(
+                f"'{self.prompt_name}' response from model '{self.model_id}' "
+                f"was stopped by the provider's content filter ({reason})"
+            )
         raise LLMOutputTruncatedError(
             f"'{self.prompt_name}' response from model '{self.model_id}' "
-            f"was cut at the output token limit"
+            f"was cut at the output token limit ({reason})"
         )
 
     def invoke(
@@ -333,12 +377,12 @@ class TruncationGuard(Runnable[Any, Any]):
         config: RunnableConfig | None = None,
         **kwargs: Any,
     ) -> Iterator[Any]:
-        reason = None
+        stop = None
         for chunk in input:
-            reason = reason or _truncation_reason(chunk)
+            stop = stop or _stop_reason(chunk)
             yield chunk
-        if reason:
-            self._streamed_cut(reason)
+        if stop:
+            self._streamed_stop(*stop)
 
     async def atransform(
         self,
@@ -346,17 +390,17 @@ class TruncationGuard(Runnable[Any, Any]):
         config: RunnableConfig | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[Any]:
-        reason = None
+        stop = None
         async for chunk in input:
-            reason = reason or _truncation_reason(chunk)
+            stop = stop or _stop_reason(chunk)
             yield chunk
-        if reason:
-            self._streamed_cut(reason)
+        if stop:
+            self._streamed_stop(*stop)
 
-    def _streamed_cut(self, reason: str) -> None:
+    def _streamed_stop(self, filtered: bool, reason: str) -> None:
         if STRICT_STREAM_TRUNCATION.get():
-            self._check_reason(reason)
-        self._warn(reason)
+            self._raise(filtered, reason)
+        self._warn(filtered, reason)
 
 
 def _content_text(message: Any) -> str | None:
@@ -1076,7 +1120,7 @@ def setup_chain(
             _prompt_cache_ttl(factory, model_info, cache_marker, model_purpose),
         )
         _serialize_once(prompt, llm)
-        guard = TruncationGuard(prompt_class.__name__, model_id, model_purpose)
+        guard = StopReasonGuard(prompt_class.__name__, model_id, model_purpose)
         # Every parser reads the answer without a leading reasoning block.
         normalizer = ReasoningStripper(prompt_class.__name__)
         # Named after the prompt, so a trace shows "AnswerGenerationPrompt"
