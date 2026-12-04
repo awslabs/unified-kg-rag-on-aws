@@ -135,6 +135,18 @@ INDEX_NOT_FOUND_TYPE = "index_not_found_exception"
 # A query over the cluster's clause limit, which OpenSearch answers with a 500
 # rather than a 400; the same query fails the same way every time.
 _CLAUSE_LIMIT_TYPES = frozenset({"too_many_nested_clauses", "too_many_clauses"})
+# A write the cluster blocks, which OpenSearch may answer 403 as it answers a
+# denial (an index creation past the flood-stage watermark does; a block
+# answered 429 is the overload below): a disk past the watermark makes its
+# indices read-only, or an operator set a write block. It is the store's
+# state, not the caller's credentials or the config.
+_BLOCK_TYPES = frozenset({"cluster_block_exception", "index_create_block_exception"})
+_BLOCKED_HINT = (
+    "the store blocks writes: a disk past its flood-stage watermark (free "
+    "disk space; OpenSearch lifts the block) or a write block an operator "
+    "set (index.blocks.write, cluster.blocks.read_only); re-run once it is "
+    "lifted"
+)
 # How OpenSearch rejects a mapping naming an analyzer the cluster lacks.
 _MISSING_ANALYZER = re.compile(r"analyzer \[([^\]]+)\] has not been configured")
 
@@ -279,6 +291,8 @@ def _typed_transport_error(
         return StoreConnectionError(msg)
     status = exc.status_code
     if status in (401, 403):
+        if _error_types(exc.info or exc.error) & _BLOCK_TYPES:
+            return StoreConnectionError(f"{msg} ({_BLOCKED_HINT})")
         return StoreAccessDeniedError(msg, reason=reason)
     if status == 400 or (
         status == 500 and _error_types(exc.info or exc.error) & _CLAUSE_LIMIT_TYPES

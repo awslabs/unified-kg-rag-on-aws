@@ -113,6 +113,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `community_rebuild_recommended` for a flagged community report that the same run deleted (every text unit it cites
   is gone) or wrote anew in its delta: the drift's outdated-report count, the "stay flagged outdated" WARNING and
   the build record now agree (the record already left those reports out).
+- A store on a full or failing disk says so. An embedded store's `SQLITE_FULL` or `SQLITE_IOERR` (or `ENOSPC`)
+  is a `StoreConnectionError` (`store_unreachable`, exit 1) naming the disk and the store's `sqlite_path`, not a
+  `StoreConfigurationError` (`configuration`, exit 2) telling to check the file and its directory; and the error is
+  SQLite's own: a write transaction SQLite had already rolled back is no longer rolled back again, whose failure
+  ("cannot rollback - no transaction is active") was the reported cause. A failed `COMMIT` is rolled back too, so
+  the next write does not fail on the open transaction. An OpenSearch write block answered HTTP 403
+  (`cluster_block_exception`, `index_create_block_exception`: a disk past the flood-stage watermark, or an
+  operator's block) is a `StoreConnectionError` naming the block (exit 1), not a `StoreAccessDeniedError` (exit 2).
 
 ## [0.4.0] - 2026-12-02
 

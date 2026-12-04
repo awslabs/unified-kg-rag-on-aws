@@ -28,7 +28,8 @@ Concurrency: one connection per engine behind a re-entrant lock, WAL
 journaling and a busy timeout of ``timeout_seconds``
 (``search.store_timeout_seconds``). SQLite allows one writer at a time, so a
 database still locked after the timeout raises ``StoreTimeoutError``; a
-corrupt or unwritable file raises ``StoreConfigurationError``. Network
+full or failing disk ``StoreConnectionError``, and a corrupt or unwritable
+file ``StoreConfigurationError``. Network
 filesystems are not supported. A missing index raises opensearch-py's
 ``NotFoundError(404, "index_not_found_exception", ...)``, which
 ``is_index_not_found`` recognizes as for a real cluster. ``refresh`` is
@@ -68,6 +69,7 @@ from unified_kg_rag.adapters.local.search_engine.query import (
     top_hits,
 )
 from unified_kg_rag.adapters.local.sqlite_util import (
+    DISK_HINT,
     connect,
     read_snapshot,
     typed_errors,
@@ -76,6 +78,7 @@ from unified_kg_rag.adapters.local.sqlite_util import (
 from unified_kg_rag.shared import AWSServiceError, get_logger
 from unified_kg_rag.shared.exceptions import (
     StoreConfigurationError,
+    StoreConnectionError,
     StoreTimeoutError,
 )
 from unified_kg_rag.shared.utils.common import error_name
@@ -372,6 +375,11 @@ class SQLiteSearchEngine:
                 "that the file (providers.vector.sqlite_path) is a database "
                 "this release wrote and that its directory is writable "
                 "(network filesystems are not supported)."
+            ),
+            lambda e: StoreConnectionError(
+                f"Embedded search engine: could not {operation} on the SQLite "
+                f"database '{self.path}': {error_name(e)}: {DISK_HINT} "
+                "(providers.vector.sqlite_path)."
             ),
         )
 
