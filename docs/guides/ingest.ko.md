@@ -178,7 +178,7 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
 있는 양을 제한합니다. 한도를 넘게 될 모델 호출은 보내지 않고, 실행은
 이미 보낸 호출의 응답을 받은 뒤 멈춥니다(`RunBudgetExhausted`. `run-ingestion`은 JSON 상태와 멈춤 안내 줄에 pipeline id, `error_class`
 `limit_exceeded`와 실행이 비용을 낸 호출(멈춘 단계 포함. `token_usage`, `models.prices`로 가격을 매길 수 있으면
-`cost_usd`)을 담아 `1`로 종료하고, 콘솔의 수집 페이지는 이어서 실행하도록 제안합니다. 멈춘 단계의 호출은 그 단계의
+완료된 실행의 JSON 결과처럼 `cost_usd`)을 담아 `1`로 종료하고, 콘솔의 수집 페이지는 이어서 실행하도록 제안합니다. 멈춘 단계의 호출은 그 단계의
 `llm_calls_<stage>` 지표로도 게시됩니다).
 끝난 단계는 체크포인트로 남고 받은 응답은 [LLM 응답 캐시](#llm-응답-캐시)에 남습니다. 같은
 pipeline id(멈춤 메시지에 나옵니다. Python에서는 `pipeline.pipeline_id`이며, `pipeline_id` 없이

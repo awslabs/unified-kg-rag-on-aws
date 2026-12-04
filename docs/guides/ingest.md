@@ -210,7 +210,8 @@ default) cap what one run may spend. The model call that would pass one is
 not sent: the run stops, once the calls already sent have answered (`RunBudgetExhausted`;
 `run-ingestion` exits `1` with the pipeline id, `error_class`
 `limit_exceeded` and the calls the run paid for, the stopped stage's
-included (`token_usage`, and `cost_usd` when `models.prices` prices them),
+included (`token_usage`, and `cost_usd` when `models.prices` prices them,
+as a completed run's JSON result has),
 in its JSON status and its stop line, and the console's Ingest page offers
 to resume it; the stopped stage's calls are published as its
 `llm_calls_<stage>` metrics too), its

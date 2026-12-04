@@ -25,7 +25,7 @@ from tests.integration.test_ingestion_stages import _source_text
 from unified_kg_rag.application.cli.run_ingestion_pipeline import (
     IngestionPipelineRunner,
 )
-from unified_kg_rag.domain.models import DocStatus, PipelineStageStatus
+from unified_kg_rag.domain.models import Config, DocStatus, PipelineStageStatus
 
 pytestmark = pytest.mark.integration
 
@@ -63,6 +63,7 @@ def _setup(tmp: Path, *, registry: bool):
 
 def _json(context) -> dict:
     runner = IngestionPipelineRunner.__new__(IngestionPipelineRunner)
+    runner.config = Config()
     runner.args = argparse.Namespace(max_failure_rate=None)
     runner.pipeline = SimpleNamespace(executed_stages=set())  # type: ignore[assignment]
     return runner._json_result(context)

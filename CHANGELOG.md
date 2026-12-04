@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
   `a/notes.md`) were indexed as three documents but exported as one `notes.json`, the last written, without a
   warning. Nothing reads the export back; a script that reads it finds each file under its new name.
+- A completed `run-ingestion --output-format json` result has `cost_usd`, the USD of the calls of the stages it ran
+  at `models.prices`, when every language model and reranker it called has a price, as a query's metadata and a budget
+  stop's status do; with a model unpriced it has `unpriced_models` naming it instead (a budget stop's status too). Only
+  the budget stop priced its calls, so a run's cost was read from the CloudWatch `llm_cost_usd` metric or computed by
+  hand.
 
 ### Fixed
 
