@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The container images upgrade libssl3t64, openssl and openssl-provider-legacy to Debian's 3.5.10-1~deb13u1, which
+  fixes CVE-2026-107494 and CVE-2026-124709 (HIGH, denial of service in QUIC): the pinned python:3.12-slim base still
+  carries 3.5.9, and the image scan failed on it.
 - `run-ingestion --estimate` estimates each stage's output at its own measured rate (tokens per call plus tokens per
   text token read, from real builds with the default models; [Ingest: Run budget and cost
   estimate](docs/guides/ingest.md#run-budget-and-cost-estimate) gives the rates and their band) instead of one

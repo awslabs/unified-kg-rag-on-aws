@@ -81,13 +81,18 @@ FROM ${BASE_IMAGE} AS runtime
 # + satisfies SAST). Bump the pin when the python:3.12-slim base advances and
 # it is dropped from the apt repo (check with `apt-cache policy libgomp1` in
 # the base image). libzstd1 is upgraded to the Debian security release that
-# fixes CVE-2026-124851 (HIGH): the base image still carries the vulnerable
-# build, so the image scan would fail; drop the pin once the base digest ships
-# the fixed version (as zlib1g's was, once the base shipped its fix).
+# fixes CVE-2026-124851 (HIGH), and libssl3t64, openssl and
+# openssl-provider-legacy to the one that fixes CVE-2026-107494 and
+# CVE-2026-124709 (HIGH): the base image still carries the vulnerable builds,
+# so the image scan would fail; drop a pin once the base digest ships the
+# fixed version (as zlib1g's was, once the base shipped its fix).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libgomp1=14.2.0-19 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/*
 
 # GIT_PYTHON_REFRESH=quiet: GitPython (pulled in transitively by ragas, in an
