@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stop's status do; with a model unpriced it has `unpriced_models` naming it instead (a budget stop's status too). Only
   the budget stop priced its calls, so a run's cost was read from the CloudWatch `llm_cost_usd` metric or computed by
   hand.
+- The lexical (BM25) search of a translated question also searches the question as asked, a document's scores for the
+  two summed, in every strategy that searches the question's text, on both stores: a Korean, Japanese or Chinese
+  question on documents indexed as written under the default `source_language: en` was translated to English and
+  searched only in English, so BM25 found nothing in the documents' own language and hybrid search read as vector search
+  alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
+  from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
+  written, and the vector search, are unchanged.
 
 ### Fixed
 
