@@ -768,7 +768,9 @@ list, top level or under `metadata`, which wins), taking the maximum.
   appears in the answer's first line (the one-sentence answer the answer
   prompt asks for) as a whole-word phrase. Long RAG answers
   rarely equal a short gold span, so it tracks correctness far better than
-  exact match. The support after that line is not read: it quotes the
+  exact match. A bare gold number also matches when written with an
+  attached unit symbol (`5` matches `5km`, `130` matches `130TW`), but not
+  with a magnitude or an ordinal (`5k`, `5bn`, `3rd`). The support after that line is not read: it quotes the
   context, which names the gold beside a wrong answer (11 of 72 hits on a
   3B local model's answers came from it). A yes/no gold is read the same
   way. A possessive is read as its word (`Depot` matches `Depot's`;

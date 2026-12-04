@@ -1187,7 +1187,7 @@ class RobustXMLOutputParser(XMLOutputParser):
         ):
             # A response cut off with no stop reason (a server-side output
             # cap reported as a normal stop) parses into the part before the
-            # cut; TruncationGuard catches only a reported cut.
+            # cut; StopReasonGuard catches only a reported cut.
             logger.warning(
                 "XML output ends with %s unclosed: the response may have been "
                 "cut off; what parsed before the cut is kept",
