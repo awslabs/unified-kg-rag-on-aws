@@ -26,7 +26,7 @@ from unified_kg_rag.adapters.ingestion.file_loaders import (
 from unified_kg_rag.adapters.ingestion.json_loader import JsonTextLoader
 from unified_kg_rag.domain.models import Config, Document
 from unified_kg_rag.shared import DataProcessingError, get_logger
-from unified_kg_rag.shared.exceptions import causes
+from unified_kg_rag.shared.exceptions import causes, with_own_text
 from unified_kg_rag.shared.registry import Registry, module_installed
 
 logger = get_logger(__name__)
@@ -74,9 +74,11 @@ class FileParser:
 
         best = from_path(file_path).best()
         if best is None:
-            raise DataProcessingError(
-                "not text in any detected encoding (set "
-                "processing.document_parsing.encoding to read it in one)"
+            raise with_own_text(
+                DataProcessingError(
+                    "not text in any detected encoding (set "
+                    "processing.document_parsing.encoding to read it in one)"
+                )
             )
         logger.debug("Detected encoding '%s' for '%s'", best.encoding, file_path)
         return best.encoding
@@ -121,8 +123,13 @@ class FileParser:
             )
 
             if not document.page_content.strip():
-                raise DataProcessingError(
-                    f"Parsed text is empty for '{self.file_type_name}' '{file_path}'"
+                # The refusal's reason is the package's own text (no document
+                # text), so the ERROR line says why, not only the class name.
+                hint = _EMPTY_TEXT_HINTS.get(self.loader_class)
+                raise with_own_text(
+                    DataProcessingError(
+                        "Parsed text is empty" + (f" ({hint})" if hint else "")
+                    )
                 )
 
             return document
@@ -146,6 +153,14 @@ _ENCODING_AWARE_LOADERS = (
     JsonTextLoader,
     TextFileLoader,
 )
+
+
+# What an empty parse of a format means, by loader: a PDF whose pages hold
+# no text layer (a scan or an image export) parses to no text, and no
+# loader here runs OCR.
+_EMPTY_TEXT_HINTS: dict[type[BaseLoader], str] = {
+    PdfFileLoader: "the PDF has no text layer: a scanned PDF needs OCR first",
+}
 
 
 class LoaderSpec(NamedTuple):
