@@ -201,6 +201,50 @@ class EvaluationGroundTruth(BaseModel):
         return value
 
 
+class EvaluationCitation(BaseModel):
+    """One numbered section of an evaluated answer's context
+    (``RAGOutput.citations``), as the saved result records it: what the
+    answer's ``[marker]`` stands for and which reported source it is."""
+
+    marker: int = Field(description="The section's number in the context, [n].")
+    cited: bool = Field(
+        default=False, description="Whether the answer cites this marker."
+    )
+    section_type: str = Field(
+        default="",
+        description=(
+            "Section type (text, entity, relationship, claim, community, "
+            "summary, query_result, general)."
+        ),
+    )
+    source_id: str | None = Field(
+        default=None, description="The id of the retrieved item."
+    )
+    title: str | None = Field(
+        default=None,
+        description=(
+            "What the section is: its file name (a passage), entity name, "
+            "'source -> target' (a relationship) or report title."
+        ),
+    )
+    file_names: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The files the section stands for, its main document first (as "
+            "cited_source_ids counts them)."
+        ),
+    )
+    context_index: int | None = Field(
+        default=None,
+        description=(
+            "The index, in retrieved_contexts (and retrieved_source_ids, "
+            "retrieved_source_types), of the reported source this section "
+            "is; None when no reported source is (a section the sources "
+            "do not list)."
+        ),
+    )
+
+
 class EvaluationResult(BaseModel):
     query_id: str = Field(description="Unique identifier of the evaluated query.")
     question: str = Field(description="The original question that was evaluated.")
@@ -240,6 +284,17 @@ class EvaluationResult(BaseModel):
         description=(
             "Section type of each citation of cited_source_ids (text for a "
             "passage, entity, relationship, community...); None for a "
+            "result saved before it was recorded."
+        ),
+    )
+    citations: list[EvaluationCitation] | None = Field(
+        default=None,
+        description=(
+            "Every numbered section of the answer's context, in marker "
+            "order: the [n] the answer may cite, whether it does, and the "
+            "reported source it is (context_index), so a reader maps each "
+            "marker of generated_answer to its context. None when the "
+            "answer carried no citations (search.citations off) and for a "
             "result saved before it was recorded."
         ),
     )

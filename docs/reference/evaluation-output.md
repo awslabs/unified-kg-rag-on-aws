@@ -55,6 +55,15 @@ sufficiency fields:
   `plan_description`, `operation`, `row_count`, `truncated`, `exact`,
   `linked`, `repairs`, `backend`, `elapsed_ms`, `usage`;
   [Structured graph queries](../guides/structured-queries.md#when-no-plan-answers)).
+- `citations`: every numbered section of the answer's context, in marker
+  order (`null` with citations off for the strategy): `marker` (the `[n]`
+  the answer may cite), `cited` (whether it does), `section_type`,
+  `source_id`, `title`, `file_names` (the files it stands for, as
+  `cited_source_ids` counts them) and `context_index`, the index in
+  `retrieved_contexts` (and `retrieved_source_ids`, `retrieved_source_types`)
+  of the reported source it is, `null` when the sources do not list it.
+  `retrieved_contexts` is in retrieval order, not marker order: map an
+  answer's `[n]` to its context through `context_index`.
 
 Results saved before these fields read back with them `null` (`{}` for
 `strategy_records`).
