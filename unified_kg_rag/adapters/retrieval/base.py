@@ -145,6 +145,9 @@ _OTHER_END = {"source_id": "target_id", "target_id": "source_id"}
 # filter check's outcomes.
 _MEMO_INCIDENT = "incident"
 _MEMO_PASSING = "passing"
+# The query's translated question and the text it was translated from
+# (``note_query_translation``).
+_MEMO_TRANSLATION = "translation"
 
 # What one query has learned about its stores (``query_scope``).
 _QUERY_SCOPE: ContextVar[dict[str, Any] | None] = ContextVar(
@@ -184,6 +187,34 @@ def query_scope() -> Iterator[dict[str, Any]]:
 def current_query_scope() -> dict[str, Any] | None:
     """The memo of the query in progress (``query_scope``), if any."""
     return _QUERY_SCOPE.get()
+
+
+def note_query_translation(translated: str, source: str) -> None:
+    """Record in the query's memo (``query_scope``) that its question is
+    searched as ``translated``, the translation of ``source`` (the question
+    as asked, or its standalone rewrite), for ``untranslated_query``.
+    Nothing is recorded outside a query or when the two texts are equal."""
+    memo = _QUERY_SCOPE.get()
+    if memo is not None and translated != source:
+        memo[_MEMO_TRANSLATION] = (translated, source)
+
+
+def untranslated_query(text: str) -> str | None:
+    """The text the query in progress translated into ``text``
+    (``note_query_translation``), or None when ``text`` is not its
+    question's translation (or nothing was translated).
+
+    A lexical search of the translated question also searches the text it
+    was translated from: BM25 matches terms, so a question translated into
+    the index language finds nothing in documents kept in the language it
+    was asked in (a Korean question, translated to English, over Korean
+    documents), while the embedding of either text still matches across
+    languages."""
+    memo = _QUERY_SCOPE.get()
+    noted = memo.get(_MEMO_TRANSLATION) if memo is not None else None
+    if noted is None or noted[0] != text:
+        return None
+    return str(noted[1])
 
 
 @contextmanager

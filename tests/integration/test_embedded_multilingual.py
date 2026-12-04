@@ -33,7 +33,7 @@ from unified_kg_rag.application.retrieval.rag_chain import (
     RAGInput,
     RAGOutput,
 )
-from unified_kg_rag.domain.models import PipelineStageStatus, SearchStrategy
+from unified_kg_rag.domain.models import PipelineStageStatus, SearchStrategy, SearchType
 from unified_kg_rag.domain.models.config import LanguageCode
 
 # Every boto3 client, Bedrock factory and DynamoDB store fails if built.
@@ -253,3 +253,49 @@ def test_a_namespace_keyed_without_its_index_language_re_extracts(
     # Nothing changed but the keying: every document is extracted again.
     assert run("run-2")["extraction"] == 2
     assert run("run-3")["extraction"] == 0
+
+
+@pytest.mark.timeout(300)
+def test_a_translated_question_finds_documents_in_the_language_it_was_asked_in(
+    tmp_path: Path,
+) -> None:
+    # The defaults (source_language en, translation on) index a Korean corpus
+    # as written and translate a Korean question to English before the
+    # search. BM25 found nothing in the Korean text for the English words
+    # (e2e-q-2); the lexical side also searches the question as asked.
+    _, names, text, question, entities = _CORPORA[LanguageCode.KO]
+    translated = "Whose parts does the warehouse store?"
+    config = e2e._config(tmp_path / "stores", tmp_path / "viz")
+    # The default translation settings (the harness turns translation off).
+    config.processing.translation = type(config.processing.translation)()
+    assert config.processing.translation.enabled
+
+    def respond(system: str, human: str) -> str:
+        if "professional technical translator" in system:
+            return json.dumps({"translation": translated})
+        return _Recorder(names, entities)(system, human)
+
+    server = e2e.FakeOllama(respond, e2e.ANSWER, e2e.DIM)
+    providers = e2e._providers(config, server, e2e.FakeCrossEncoder("reranker"))
+    source = tmp_path / "corpus"
+    source.mkdir()
+    (source / "a.txt").write_text(text, encoding="utf-8")
+    (source / "b.txt").write_text("고양이는 생선을 좋아한다.", encoding="utf-8")
+    context = e2e._ingest(config, providers, source, tmp_path / "run")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+
+    chain = GraphRAGChain(config, providers=providers)
+    try:
+        out = chain.search(
+            RAGInput(
+                query=question,
+                search_strategy=SearchStrategy.NAIVE,
+                search_type=SearchType.LEXICAL,
+            )
+        )
+    finally:
+        chain.close()
+    assert out.processed_query.final_query == translated
+    found = [r.content for r in out.search_results.results]
+    assert found and "창고" in found[0], found
+    assert not any("고양이" in content for content in found), found

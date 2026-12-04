@@ -30,6 +30,13 @@ English, and an English question after a ko→en ingest costs no translator
 call. The query's language is read from its script and, among Latin-script
 languages, its function words; a query they do not tell apart (a name or
 keywords: "Acme Corp", "GPT-4o") is searched as written, on any index.
+The lexical (BM25) half of a translated question's search also searches the
+question as asked, a document's scores for the two summed: BM25 matches
+terms, so the translation alone finds nothing in text written in the
+question's language (a Korean question on Korean documents indexed as
+written under the default `source_language: en`), while the vector half,
+which embeds the translation, matches across languages. A question searched
+as written is searched as before.
 
 **One index language.** The corpus is indexed in `target_language` when
 translation runs and in `source_language` otherwise. Every component follows
@@ -54,11 +61,14 @@ into the target at the next build (queries are searched in the target).
 `en`: the next build translates a Korean corpus into English. Queries read
 the same settings, so query a namespace with the translation settings it was
 built with; otherwise a question is translated into another language than
-the indexed text and the lexical half of hybrid search matches nothing of
-it. Measured on 150 Korean, Japanese and Chinese documents each, indexed as
-written under the default `source_language: en`: lexical hit@5 0.20 to 0.32
-on questions in the documents' language, and hybrid search no better than
-vector search alone; with the language declared and `enabled: false`, 1.00.
+the indexed text, and only its words as asked match that text lexically:
+text in a third language, and the entity, relationship and report indexes,
+are matched through the translation. Measured on 150 Korean, Japanese and
+Chinese documents each, indexed as written under the default
+`source_language: en`: lexical hit@5 on questions in the documents' language
+was 0.20 to 0.32 when only the translation was searched (hybrid search no
+better than vector search alone), and is 1.00 with the question as asked
+searched beside it, as with the language declared and `enabled: false`.
 The loading stage's WARNING (below) names both settings.
 
 **Several languages.** A namespace has one index language. Index a corpus

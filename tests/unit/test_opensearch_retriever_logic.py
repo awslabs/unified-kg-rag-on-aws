@@ -22,7 +22,11 @@ from tests.fixtures.saturated_executor import (
     CPU_THREAD_PREFIX,
     saturated_default_executor,
 )
-from unified_kg_rag.adapters.retrieval.base import entity_content, query_scope
+from unified_kg_rag.adapters.retrieval.base import (
+    entity_content,
+    note_query_translation,
+    query_scope,
+)
 from unified_kg_rag.adapters.retrievers.opensearch_retriever import OpenSearchRetriever
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.domain.models import (
@@ -320,6 +324,86 @@ def test_build_lexical_query_no_fuzziness_for_dense_scripts(retriever, text) -> 
     # ("가나라상사" for "가나다상사").
     body = retriever._build_lexical_query(SearchQuery(query=text), ["name"])
     assert "fuzziness" not in body["multi_match"]
+
+
+def test_a_translated_question_also_searches_the_text_it_was_asked_in(
+    retriever,
+) -> None:
+    # BM25 matches terms: a Korean question translated to English finds
+    # nothing in Korean documents indexed as written (e2e-q-2), so the
+    # lexical side searches both texts, either matching.
+    asked = "창고는 누구의 부품을 보관하나요?"
+    translated = "Whose parts does the warehouse store?"
+    with query_scope():
+        note_query_translation(translated, asked)
+        body = retriever._build_lexical_query(SearchQuery(query=translated), ["text"])
+        assert body == {
+            "bool": {
+                "should": [
+                    {
+                        "multi_match": {
+                            "query": translated,
+                            "fields": ["text"],
+                            "fuzziness": "AUTO",
+                            "max_expansions": 10,
+                        }
+                    },
+                    # Matched exactly, as any Hangul text (no fuzziness).
+                    {"multi_match": {"query": asked, "fields": ["text"]}},
+                ]
+            }
+        }
+        # Another text a sub-search writes (an entity name, a follow-up) is
+        # searched alone.
+        other = retriever._build_lexical_query(SearchQuery(query="Depot"), ["text"])
+        assert other["multi_match"]["query"] == "Depot"
+
+
+def test_a_question_searched_as_asked_builds_the_query_it_always_did(
+    retriever,
+) -> None:
+    query = SearchQuery(query="alice", optional_keywords=["acme"])
+    expected = {
+        "bool": {
+            "must": [
+                {
+                    "multi_match": {
+                        "query": "alice",
+                        "fields": ["name"],
+                        "fuzziness": "AUTO",
+                        "max_expansions": 10,
+                    }
+                }
+            ],
+            "should": [{"multi_match": {"query": "acme", "fields": ["name"]}}],
+        }
+    }
+    assert retriever._build_lexical_query(query, ["name"]) == expected
+    with query_scope():
+        # Nothing translated, or a translation equal to the question.
+        assert retriever._build_lexical_query(query, ["name"]) == expected
+        note_query_translation("alice", "alice")
+        assert retriever._build_lexical_query(query, ["name"]) == expected
+    # A translation noted in another query is not this one's.
+    with query_scope():
+        note_query_translation("alice", "앨리스")
+    assert retriever._build_lexical_query(query, ["name"]) == expected
+
+
+def test_the_untranslated_question_shares_the_term_budget(retriever) -> None:
+    # Both texts and the optional keywords stay within the clause budget.
+    long = " ".join(f"w{i}" for i in range(150))
+    source = "가" * 150
+    with query_scope():
+        note_query_translation(long, source)
+        body = retriever._build_lexical_query(
+            SearchQuery(query=long, optional_keywords=["acme"]), ["text"]
+        )
+    first, second = body["bool"]["should"]
+    assert first["multi_match"]["query"] == long
+    # The 200-term budget leaves the source 50 terms, and the keywords none.
+    assert second["multi_match"]["query"] == "가" * 50
+    assert "must" not in body
 
 
 def test_build_lexical_query_optional_keywords_become_should(retriever) -> None:

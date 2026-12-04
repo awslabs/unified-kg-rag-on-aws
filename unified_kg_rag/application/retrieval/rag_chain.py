@@ -88,6 +88,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     answer_prompt_class,
     current_ledger,
     degradation_scope,
+    note_query_translation,
     query_scope,
     record_degradation,
 )
@@ -1812,6 +1813,13 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             # One memo of store lookups per query (attribute probes), never
             # kept past it (the query's, when the query opened one).
             with query_scope():
+                if processed.translated_query:
+                    # Its lexical searches also search the question as
+                    # asked (untranslated_query).
+                    note_query_translation(
+                        processed.final_query,
+                        processed.standalone_query or processed.original_query,
+                    )
                 ledger = current_ledger()
                 result = await strategy_instance.asearch(search_query, config=config)
                 degraded = DegradationReport.of(result.metadata).degraded_error

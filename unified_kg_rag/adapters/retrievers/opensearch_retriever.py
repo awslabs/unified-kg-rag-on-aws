@@ -16,6 +16,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     current_query_scope,
     entity_content,
+    untranslated_query,
 )
 from unified_kg_rag.adapters.storage.embedding_settings import (
     configured_embedding_model,
@@ -1336,16 +1337,50 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
     def _build_lexical_query(
         self, query: SearchQuery, fields: list[str]
     ) -> dict[str, Any]:
+        """The lexical (BM25) query of ``query``'s text over ``fields``.
+
+        When the text is the query's translated question, the text it was
+        translated from is searched beside it (``untranslated_query``): a
+        document matching either scores, both scores summed, as a term of
+        one query does. A question searched as asked builds the query it
+        always did."""
         if not query.query or query.query == "*":
             return {"match_all": {}}
 
         budget = min(
             _LEXICAL_TERM_BUDGET, _LEXICAL_CLAUSE_BUDGET // max(len(fields), 1)
         )
-        text, terms = _lexical_query_text(
-            query.query, min(_MAX_LEXICAL_QUERY_TERMS, budget)
+        main_query, terms = self._match_clause(
+            query.query, fields, min(_MAX_LEXICAL_QUERY_TERMS, budget), budget
         )
-        main_query: dict[str, Any] = {"multi_match": {"query": text, "fields": fields}}
+        source = untranslated_query(query.query)
+        if source is not None and budget > terms:
+            source_query, source_terms = self._match_clause(
+                source,
+                fields,
+                min(_MAX_LEXICAL_QUERY_TERMS, budget - terms),
+                budget - terms,
+            )
+            main_query = {"bool": {"should": [main_query, source_query]}}
+            terms += source_terms
+
+        optional_text, _ = _lexical_query_text(
+            " ".join(query.optional_keywords), budget - terms
+        )
+        if not optional_text:
+            return main_query
+
+        should_clause = {"multi_match": {"query": optional_text, "fields": fields}}
+
+        return {"bool": {"must": [main_query], "should": [should_clause]}}
+
+    def _match_clause(
+        self, text: str, fields: list[str], max_terms: int, budget: int
+    ) -> tuple[dict[str, Any], int]:
+        """One ``multi_match`` of ``text`` cut to ``max_terms`` terms, and
+        the terms of ``budget`` it takes."""
+        text, terms = _lexical_query_text(text, max_terms)
+        clause: dict[str, Any] = {"multi_match": {"query": text, "fields": fields}}
         # search.hybrid.lexical_fuzziness (AUTO: one edit on a 3-5 character
         # term). On Latin words that absorbs a typo; on Hangul/Han/Kana,
         # where one character is a whole syllable or morpheme, it matches a
@@ -1359,19 +1394,10 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             and terms <= _MAX_FUZZY_QUERY_TERMS
             and terms * _FUZZY_MAX_EXPANSIONS <= budget
         ):
-            main_query["multi_match"]["fuzziness"] = fuzziness
-            main_query["multi_match"]["max_expansions"] = _FUZZY_MAX_EXPANSIONS
+            clause["multi_match"]["fuzziness"] = fuzziness
+            clause["multi_match"]["max_expansions"] = _FUZZY_MAX_EXPANSIONS
             terms *= _FUZZY_MAX_EXPANSIONS
-
-        optional_text, _ = _lexical_query_text(
-            " ".join(query.optional_keywords), budget - terms
-        )
-        if not optional_text:
-            return main_query
-
-        should_clause = {"multi_match": {"query": optional_text, "fields": fields}}
-
-        return {"bool": {"must": [main_query], "should": [should_clause]}}
+        return clause, terms
 
     @staticmethod
     def _build_vector_query(
