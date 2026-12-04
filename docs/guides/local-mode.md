@@ -70,16 +70,31 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   without a retry, as the same input stops at the same limit again, so a
   small model that repeats itself until `max_output_tokens` leaves its text
   unit without an extraction. `providers.llm.timeout_seconds` (300) bounds
-  each request and each ingestion call alike: raise it for a slow server
-  instead of lowering `max_output_tokens`. A call past it is abandoned and
-  sends no further request, and its item is retried once it ended, never
-  beside it. The limit counts a call's wait in the server's queue too: the
-  preset sends up to `processing.max_concurrency` (20) ingestion calls at
+  each request and each ingestion call alike: raise it for a slow server. A
+  call past it is abandoned and sends no further request, and its item is
+  retried once it ended, never beside it; a call that ended cut off at the
+  output limit fails its item as the item's own error instead (counted
+  toward `indexing.max_document_failures`), also when it ends after its
+  item stopped waiting for it. The limit counts a call's wait in the
+  server's queue too: the preset sends up to `processing.max_concurrency` (20) ingestion calls at
   once, and Ollama serves `OLLAMA_NUM_PARALLEL` of them at a time and queues
   the rest, so on a slow server lower `processing.max_concurrency` to that
   number or raise the limit. Token counts and so context budgets are estimates. A
   server that refuses a call (HTTP 4xx) or stays unreachable fails the query
   with the client's error instead of answering "could not find".
+- **Runaway answers on a CPU server.** There the output limit, not the
+  timeout, bounds what a model that repeats itself costs: it generates up
+  to `providers.llm.max_output_tokens` (8192) tokens, which take
+  `max_output_tokens / tokens per second` of one server slot, and an
+  abandoned call keeps generating on the server until then (the request is
+  not closed). Measured on a CPU-only server: `qwen2.5:3b-instruct` at about
+  4.5 tokens/s per slot, 3 of 44 smoke-build calls ran to the limit, each
+  for 30 minutes; its normal answers were 1,048-1,193 tokens (graph
+  extraction) and about 600-1,500 (community reports). For a small model on
+  CPUs (3B measured), a `max_output_tokens` of about 3000 keeps twice the
+  longest normal answer and bounds a runaway at about 11 minutes at that
+  speed; an answer longer than the limit is cut off, and its item fails as
+  above.
 - **Reasoning models.** A leading `<think>` (or `<thinking>`, `<reasoning>`)
   block a model writes before its answer is dropped before any parser reads
   it, streamed answers included. An Ollama model whose `/api/show` lists the
@@ -188,7 +203,10 @@ Differences from Neptune:
 
 Set `providers.llm.kind`, `providers.embedding.kind` and
 `providers.rerank.kind` to `bedrock` in a config with `backend: local`
-(Bedrock model ids then validate against the catalog) and use AWS credentials
+(the embedding and rerank model ids then validate against the catalog; a
+language-model id the catalog has no capability record of is warned of at
+load, not refused, so a misspelled one fails at its first call) and use AWS
+credentials
 with Bedrock access. For the containers, start only the stores
 (`docker compose -f docker/compose.local.yaml up -d --wait`) and edit a copy
 of `docker/config.local.yaml`.

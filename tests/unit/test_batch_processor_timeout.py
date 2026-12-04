@@ -15,6 +15,7 @@ the test process alive for the whole sleep after the suite finished.
 """
 
 import asyncio
+import concurrent.futures
 import logging
 import random
 import threading
@@ -29,8 +30,12 @@ from tests.fixtures.held_timeouts import HeldCallTimeouts
 from unified_kg_rag.adapters.aws.bedrock import BaseBedrockModelFactory
 from unified_kg_rag.adapters.llm import langchain as langchain_mod
 from unified_kg_rag.adapters.llm.langchain import BATCH_ITEM_FAILED, BatchProcessor
+from unified_kg_rag.adapters.llm.retry import failure_ledger, item_error_predicate
 from unified_kg_rag.domain.models.config import RetryPolicy
-from unified_kg_rag.shared.exceptions import ModelCallStillRunningError
+from unified_kg_rag.shared.exceptions import (
+    LLMOutputTruncatedError,
+    ModelCallStillRunningError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -427,6 +432,96 @@ def test_an_abandoned_call_still_running_fails_its_item_unresent(
     assert results == [BATCH_ITEM_FAILED]
     assert calls == Counter({7: 1})
     assert isinstance(errors[0], ModelCallStillRunningError)
+
+
+def test_an_abandoned_call_cut_off_fails_its_item_as_its_own_error(
+    held_calls: HeldCallTimeouts,
+) -> None:
+    # e2e-p0-4: a runaway generation outlasts the call timeout and then
+    # stops at the output-token limit. The retry sent the item again (the
+    # same input reaches the same limit: another runaway) and the item's
+    # error was not its own.
+    calls: Counter[int] = Counter()
+    errors: dict[int, BaseException] = {}
+
+    def call(item: dict[str, int]) -> dict[str, int]:
+        calls[item["v"]] += 1
+        held_calls.hang()
+        raise LLMOutputTruncatedError("output cut off at the token limit")
+
+    bp = BatchProcessor(
+        call_timeout_seconds=60,
+        retry=RetryPolicy(max_attempts=3, base_delay_seconds=1.0, max_delay_seconds=0),
+    )
+    with failure_ledger() as ledger:
+        results = bp.execute_with_fallback(
+            items_to_process=[7],
+            prepare_inputs_func=lambda items: [{"v": i} for i in items],
+            sequential_func=call,
+            task_name="t",
+            show_progress=False,
+            errors=errors,
+        )
+    assert results == [BATCH_ITEM_FAILED]
+    assert calls == Counter({7: 1})
+    assert isinstance(errors[0], LLMOutputTruncatedError)
+    assert item_error_predicate(object())(errors[0])
+    assert isinstance(ledger.dominant(), LLMOutputTruncatedError)
+
+
+def test_a_still_running_call_cut_off_later_is_its_item_s_own_error(
+    release_hung_calls: threading.Event, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The abandoned call was still running one call timeout later (the
+    # item failed with ModelCallStillRunningError) and ended with its
+    # output cut off before the batch did: the item's final error is the
+    # cut-off, counted as its own.
+    calls: Counter[int] = Counter()
+
+    def call(item: dict[str, int]) -> dict[str, int]:
+        calls[item["v"]] += 1
+        release_hung_calls.wait()
+        raise LLMOutputTruncatedError("output cut off at the token limit")
+
+    bp = BatchProcessor(
+        call_timeout_seconds=0.2,
+        retry=RetryPolicy(max_attempts=3, base_delay_seconds=1.0, max_delay_seconds=0),
+    )
+    errors: dict[int, BaseException] = {}
+    original = langchain_mod._ItemCalls.wait_for_abandoned
+
+    def wait(self: langchain_mod._ItemCalls, timeout: float, label: str) -> None:
+        running = self.abandoned
+        try:
+            original(self, timeout, label)
+        except ModelCallStillRunningError:
+            # The runaway ends once its item gave up on it, before the
+            # batch does (the other items' calls).
+            assert running is not None
+            release_hung_calls.set()
+            concurrent.futures.wait([running], timeout=30)
+            raise
+
+    with (
+        pytest.MonkeyPatch.context() as patch,
+        caplog.at_level(logging.WARNING),
+        failure_ledger() as ledger,
+    ):
+        patch.setattr(langchain_mod._ItemCalls, "wait_for_abandoned", wait)
+        results = bp.execute_with_fallback(
+            items_to_process=[7],
+            prepare_inputs_func=lambda items: [{"v": i} for i in items],
+            sequential_func=call,
+            task_name="t",
+            show_progress=False,
+            errors=errors,
+        )
+    assert results == [BATCH_ITEM_FAILED]
+    assert calls == Counter({7: 1})
+    assert isinstance(errors[0], LLMOutputTruncatedError)
+    assert isinstance(ledger.dominant(), LLMOutputTruncatedError)
+    assert ledger.failures == 1
+    assert "counted as an error of their own" in caplog.text
 
 
 def test_cancelling_an_async_batch_cancels_its_items() -> None:

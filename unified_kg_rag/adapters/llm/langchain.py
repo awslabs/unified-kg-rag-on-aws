@@ -164,10 +164,13 @@ class _ItemCalls:
     def wait_for_abandoned(self, timeout_seconds: float, label: str) -> None:
         """Wait until the abandoned call ended, up to ``timeout_seconds``
         (none: until it ends) or the batch's stop; raise
-        ``ModelCallStillRunningError`` if it still runs."""
+        ``ModelCallStillRunningError`` if it still runs, and the output
+        truncation it ended with if it did (:meth:`own_outcome`)."""
         running = self.abandoned
-        if running is None or running.done():
-            self.abandoned = None
+        if running is None:
+            return
+        if running.done():
+            self._ended(running)
             return
         waits: list[concurrent.futures.Future[Any]] = [running]
         if self.batch_stopped is not None:
@@ -185,7 +188,25 @@ class _ItemCalls:
                 f"{timeout_seconds:g}s call timeout was still running "
                 f"{timeout_seconds:g}s later"
             )
+        self._ended(running)
+
+    def _ended(self, running: concurrent.futures.Future[Any]) -> None:
         self.abandoned = None
+        if (own := self.own_outcome(running)) is not None:
+            raise own
+
+    @staticmethod
+    def own_outcome(
+        call: concurrent.futures.Future[Any] | None,
+    ) -> LLMOutputTruncatedError | None:
+        """The output truncation an abandoned ``call`` ended with, if it
+        ended so: the item's own error (the same input reaches the same
+        output-token limit again, so it is not retried), which a runaway
+        generation on a slow server shows only after the call timeout."""
+        if call is None or not call.done() or call.cancelled():
+            return None
+        error = call.exception()
+        return error if isinstance(error, LLMOutputTruncatedError) else None
 
 
 # The timed call (``BatchProcessor._run_with_timeout``) running in this thread.
@@ -504,13 +525,17 @@ class BatchProcessor(BaseModel):
             timed_sequential_func
         )
 
+        # The calls of the items that failed while their abandoned call
+        # still ran (ModelCallStillRunningError), by index: how it ended is
+        # read once the batch is done (_settle_still_running).
+        still_running: dict[int, tuple[_ItemCalls, BaseException]] = {}
+
         def process_one(idx: int, single_input: dict[str, Any]) -> Any:
             responses = _ItemResponses()
             token = _ITEM_DISCARDS.set(responses)
+            calls = _ItemCalls(batch_stopped)
             try:
-                result = retrying_sequential_func(
-                    single_input, _ItemCalls(batch_stopped)
-                )
+                result = retrying_sequential_func(single_input, calls)
                 if item_discards is not None:
                     item_discards[idx] = responses.discard
                 return result
@@ -521,8 +546,11 @@ class BatchProcessor(BaseModel):
                 responses.discard()
                 if errors is not None:
                     errors[idx] = error
-                # The stage's ledger: what it failed with, if it fails.
-                record_failure(error)
+                if isinstance(error, ModelCallStillRunningError):
+                    still_running[idx] = (calls, error)
+                else:
+                    # The stage's ledger: what it failed with, if it fails.
+                    record_failure(error)
                 return self._failed(task_name, error)
             except BaseException:
                 # A stop: what the failed attempts got is no answer.
@@ -561,7 +589,37 @@ class BatchProcessor(BaseModel):
                 abandoned.set()
                 batch_stopped.set_result(None)
                 raise
+        self._settle_still_running(task_name, still_running, errors)
         return self._completed(task_name, results)
+
+    @staticmethod
+    def _settle_still_running(
+        task_name: str,
+        still_running: dict[int, tuple[_ItemCalls, BaseException]],
+        errors: dict[int, BaseException] | None,
+    ) -> None:
+        """Record the final error of each item that failed while its
+        abandoned call still ran: the output truncation the call ended with
+        since (the item's own error, ``_ItemCalls.own_outcome``), else the
+        ``ModelCallStillRunningError`` it failed with."""
+        settled = 0
+        for idx, (calls, error) in sorted(still_running.items()):
+            own = _ItemCalls.own_outcome(calls.abandoned)
+            final = own if own is not None else error
+            if own is not None:
+                settled += 1
+                if errors is not None:
+                    errors[idx] = own
+            record_failure(final)
+        if settled:
+            logger.warning(
+                "%d items of '%s' failed while their call abandoned at the call "
+                "timeout still ran, which then ended with its output cut off "
+                "(the model's output-token limit): counted as an error of "
+                "their own",
+                settled,
+                task_name,
+            )
 
     def _prepare(
         self,
