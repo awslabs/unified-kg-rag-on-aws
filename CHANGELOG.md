@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed and the settings to change (`providers.llm.timeout_seconds` / `UKR__PROVIDERS__LLM__TIMEOUT_SECONDS`, or a
   lower `processing.max_concurrency`). It blamed "the model, its quota or the service", as for throttling or a server
   error, which on a slow CPU-only host pointed away from the README's remedy.
+- `run-rag --verbose` lists each reference source with the `[n]` the answer cites it by (`-` for a source the
+  answer's context did not show), then its rank: the list was numbered 1..N by rank, so an answer citing `[1]` and
+  `[31]` read as citing the list's first and 31st items, which were other sources. Search results and the JSON
+  output are unchanged (the JSON's `citations` map each marker to its source).
 - The weekly `pin-freshness` workflow asks a GitHub API release lookup once more without the token when the token
   is refused (HTTP 403): every lookup is of a public endpoint, and the Trivy release lookup was refused with the
   workflow's token on both attempts of a run. A failed HTTP lookup also gives the reason in the response (GitHub's
