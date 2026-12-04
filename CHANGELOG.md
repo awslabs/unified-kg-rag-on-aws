@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrading
+
+From 0.4.0.
+1. Library code that catches `AWSServiceError` for a credential error met while a Bedrock model id is resolved
+   (building a Bedrock model or chain with no valid AWS credentials) now gets `ModelConfigurationError`, a
+   `ConfigurationError` and a `ModelError`, not an `AWSServiceError` (*Fixed*; `run-rag` exits 2 on it): catch
+   `ConfigurationError` there. A query embedding the provider refuses for its model or credentials is raised as that
+   error too, no longer wrapped in `EmbeddingModelError` (`ModelError` catches both), and an AWS profile in no config
+   file is a `ConfigurationError` where boto3's `ProfileNotFound` was raised.
+
 ### Added
 
 - Python 3.13 is supported: `requires-python` is `>=3.11.5, <3.14` and the package carries the 3.13 classifier. CI
