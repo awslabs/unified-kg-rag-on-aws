@@ -22,9 +22,28 @@ if TYPE_CHECKING:
 
 def config_boto_session(config: Config) -> boto3.Session:
     """A new session on ``config.aws.profile_name`` and
-    ``config.aws.region_name``. Building it makes no AWS call."""
-    import boto3
+    ``config.aws.region_name``. Building it makes no AWS call.
 
-    return boto3.Session(
-        profile_name=config.aws.profile_name, region_name=config.aws.region_name
-    )
+    Raises:
+        ConfigurationError: The profile (``aws.profile_name``, else
+            ``AWS_PROFILE``) is in no AWS config file.
+    """
+    import boto3
+    from botocore.exceptions import ProfileNotFound
+
+    from unified_kg_rag.shared.exceptions import ConfigurationError
+
+    try:
+        return boto3.Session(
+            profile_name=config.aws.profile_name, region_name=config.aws.region_name
+        )
+    except ProfileNotFound as e:
+        error = ConfigurationError(
+            f"The AWS profile '{e.kwargs.get('profile')}' (aws.profile_name or "
+            "AWS_PROFILE) is in no AWS config file (AWS_CONFIG_FILE, "
+            "~/.aws/config): name "
+            "a profile that exists, or unset it to use the default credentials "
+            "(an instance or task role)."
+        )
+        error.own_text = True
+        raise error from e

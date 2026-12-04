@@ -30,6 +30,7 @@ from unified_kg_rag.adapters.llm.token_estimate import truncate_to_estimate
 from unified_kg_rag.adapters.local.models import (
     api_key_value,
     import_optional,
+    local_configuration_error,
     local_transient_retry,
     ollama_async_client_kwargs,
     ollama_client_kwargs,
@@ -46,6 +47,7 @@ from unified_kg_rag.domain.models.config import RetryPolicy
 from unified_kg_rag.domain.models.provider_config import EmbeddingProviderConfig
 from unified_kg_rag.ports.model_factory import EmbeddingModelInfo
 from unified_kg_rag.shared import EmbeddingModelError, get_logger
+from unified_kg_rag.shared.exceptions import ModelConfigurationError
 from unified_kg_rag.shared.genai import embedding_span
 
 logger = get_logger(__name__)
@@ -58,7 +60,9 @@ class TracedEmbeddings(Embeddings):
 
     With a ``retry`` policy each embed call is retried on transient errors
     (:func:`looks_transient`); the factories pass one only for a client that
-    does not retry on its own (Ollama).
+    does not retry on its own (Ollama). ``name_error`` turns an error every
+    call would meet (a model the server does not hold) into the
+    configuration error naming it.
     """
 
     def __init__(
@@ -69,32 +73,51 @@ class TracedEmbeddings(Embeddings):
         provider_name: str,
         max_input_tokens: int,
         retry: RetryPolicy | None = None,
+        name_error: (
+            Callable[[BaseException], ModelConfigurationError | None] | None
+        ) = None,
     ) -> None:
         self.inner = inner
         self.model_id = model_id
         self.provider_name = provider_name
         self.max_input_tokens = max_input_tokens
         self.retry = retry
+        self.name_error = name_error
+
+    def _named(self, error: Exception) -> ModelConfigurationError | None:
+        return self.name_error(error) if self.name_error is not None else None
 
     def _call(self, func: Callable[[], T]) -> T:
-        if self.retry is None:
-            return func()
-        return call_with_transient_retry(
-            func,
-            is_transient=looks_transient,
-            operation=f"embed:{self.model_id}",
-            policy=self.retry,
-        )
+        try:
+            if self.retry is None:
+                return func()
+            return call_with_transient_retry(
+                func,
+                is_transient=looks_transient,
+                operation=f"embed:{self.model_id}",
+                policy=self.retry,
+            )
+        except Exception as e:
+            named = self._named(e)
+            if named is None:
+                raise
+            raise named from e
 
     async def _acall(self, func: Callable[[], Awaitable[T]]) -> T:
-        if self.retry is None:
-            return await func()
-        return await acall_with_transient_retry(
-            func,
-            is_transient=looks_transient,
-            operation=f"embed:{self.model_id}",
-            policy=self.retry,
-        )
+        try:
+            if self.retry is None:
+                return await func()
+            return await acall_with_transient_retry(
+                func,
+                is_transient=looks_transient,
+                operation=f"embed:{self.model_id}",
+                policy=self.retry,
+            )
+        except Exception as e:
+            named = self._named(e)
+            if named is None:
+                raise
+            raise named from e
 
     def _prepare(self, texts: list[str]) -> list[str]:
         return [truncate_to_estimate(text, self.max_input_tokens) for text in texts]
@@ -163,6 +186,21 @@ class _LocalEmbeddingFactory:
         self.settings: EmbeddingProviderConfig = config.providers.embedding
         self.transport = transport
 
+    def configuration_error(
+        self, exc: BaseException, model_id: str | None = None
+    ) -> ModelConfigurationError | None:
+        """``exc`` as the configuration error it is (a model the server does
+        not hold, a refused key), naming ``model_id`` and the server
+        (:func:`~unified_kg_rag.adapters.local.models.local_configuration_error`);
+        else ``None``."""
+        return local_configuration_error(
+            exc,
+            kind=self.kind,
+            setting="providers.embedding",
+            base_url=self.settings.base_url,
+            model_id=model_id,
+        )
+
     def get_model_info(self, model_id: Any) -> EmbeddingModelInfo:
         tokens = self.settings.max_input_tokens
         return EmbeddingModelInfo(
@@ -193,6 +231,7 @@ class _LocalEmbeddingFactory:
                 if self.retries_transient_errors
                 else None
             ),
+            name_error=lambda error: self.configuration_error(error, name),
         )
 
     def _build(self, model_id: str, purpose: ModelPurpose) -> Embeddings:

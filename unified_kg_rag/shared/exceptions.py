@@ -456,6 +456,20 @@ class ModelUnreachableError(ModelError, ConnectionError):
     retrieval fails the query rather than answering without the model."""
 
 
+class ModelConfigurationError(ConfigurationError, ModelError):
+    """A model provider refused a request for the model or the credentials it
+    was given, not for the request's content: no valid credentials (none, an
+    expired token, a profile that does not exist), a model id the provider
+    does not know or holds no model for, a model the account may not invoke,
+    a local model that is not pulled. Every call of the run would meet it,
+    so it is a configuration error (``run-rag`` exits 2; ``run-ingestion``
+    before its first model call). The message is the package's own (the
+    model id, the setting and the remedy, the provider's error by its
+    ``error_name``), never the provider's text."""
+
+    own_text = True
+
+
 class StoreConnectionError(AWSServiceError, ConnectionError):
     """A store (OpenSearch, Neptune) is unusable: unreachable, lost, overloaded.
 

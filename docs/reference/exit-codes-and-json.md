@@ -44,7 +44,19 @@ Exit code `2` covers:
   - an incremental run would add a methodology to a namespace that also
     holds other source scopes' documents;
   - the embedding model returned vectors of another dimension than
-    `models.embedding.dimension` for the probe text it embeds first.
+    `models.embedding.dimension` for the probe text it embeds first;
+  - the provider refused that probe for the model or the credentials (a
+    `ModelConfigurationError`, below).
+- **A model or credentials the provider refuses**
+  (`ModelConfigurationError`), in `run-rag` at the first
+  call and in `run-ingestion` at its embedding probe, before any
+  extraction: no valid AWS credentials or an AWS profile that does not
+  exist; a Bedrock model id it refuses (`ValidationException` of the id,
+  `ResourceNotFoundException`) or one the account may not invoke
+  (`AccessDeniedException`); a local model the server does not hold (HTTP
+  404: `ollama pull <model>`) or a key it refuses (HTTP 401/403). The
+  message is the package's own: the model, the region or server and the
+  setting to change, the provider's error by its type and status only.
 
 Flags must be spelled out in full: a prefix such as `--output` is rejected.
 

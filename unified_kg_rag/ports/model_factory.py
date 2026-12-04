@@ -366,6 +366,16 @@ class ModelFactoryPort(Protocol[ModelIdT, ModelT, InfoT]):
     one), the errors its client did not retry, and only streams are retried,
     on those.
 
+    A model factory (of any role) may also define
+    ``configuration_error(exc, model_id=None) -> ConfigurationError | None``:
+    ``exc`` as the configuration error naming ``model_id`` and the remedy
+    when every call would meet it (no valid credentials, a model id the
+    provider refuses or does not hold), else ``None``. ``setup_chain``
+    raises a chain's model error as it, and ingestion's embedding probe
+    stops the run on it (``adapters.llm.reachability.
+    model_configuration_error``); without it the provider's error passes
+    unchanged.
+
     Two more optional hooks are read the same way. ``resolved_model_id(
     model_id) -> str`` is the id ``get_model`` invokes ``model_id`` by (the
     Bedrock factory's cross-region inference profile); usage and cached

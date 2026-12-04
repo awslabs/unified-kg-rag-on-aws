@@ -37,9 +37,9 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.ports.model_factory import LanguageModelInfo
 from unified_kg_rag.shared import (
-    AWSServiceError,
     EmbeddingModelError,
     LanguageModelError,
+    ModelConfigurationError,
 )
 
 pytestmark = pytest.mark.unit
@@ -492,7 +492,8 @@ def test_get_cross_region_model_id_surfaces_credential_errors(
     # the bare id surfaced it as a misleading "enable the global inference
     # profile" error for profile-only models.
     BedrockCrossRegionModelHelper._profiles_by_region.clear()
-    with pytest.raises(AWSServiceError, match="AWS credentials"):
+    # A configuration error (run-rag exits 2), naming the remedy.
+    with pytest.raises(ModelConfigurationError, match="AWS credentials"):
         BedrockCrossRegionModelHelper.get_cross_region_model_id(
             _RaisingBedrockSession(exc),
             LanguageModelId.CLAUDE_V4_SONNET,
