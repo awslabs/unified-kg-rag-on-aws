@@ -808,3 +808,40 @@ async def test_interactive_a_stopped_question_returns_to_the_prompt(
     text = printed.getvalue()
     assert "Question stopped" in text and "Unexpected error" not in text
     assert [q.query for q in queries] == ["after"]
+
+
+@pytest.mark.parametrize("output_format", ["json", "text"])
+def test_the_settings_panel_digests_the_question_for_a_json_caller(
+    printed, output_format: str
+) -> None:
+    # Regression (e2e-l3-2): `run-rag --output-format json` wrote the
+    # question and the filter values to stderr in its settings panel, a log
+    # stream on AWS (CloudWatch), where the log itself digests them.
+    from unified_kg_rag.application.cli.conventions import json_output
+    from unified_kg_rag.domain.models import Config
+    from unified_kg_rag.shared.utils import text_digest
+
+    question = "CANARY-QTEXT-9911 Varnholt"
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        [
+            "-q",
+            question,
+            "--filters",
+            "folder:CANARY-FOLDER",
+            "--output-format",
+            output_format,
+        ]
+    )
+    runner.config = Config()
+    runner.json_output = json_output(runner.args)
+    runner._display_run_info()
+    panel = printed.getvalue()
+    if output_format == "json":
+        assert "CANARY" not in panel
+        assert text_digest(question) in panel
+        assert text_digest("folder:CANARY-FOLDER") in panel
+    else:
+        # A person reading the terminal sees what they asked.
+        assert question in panel
+        assert "folder:CANARY-FOLDER" in panel

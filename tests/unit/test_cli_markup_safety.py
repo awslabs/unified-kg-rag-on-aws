@@ -114,6 +114,8 @@ def test_run_rag_banner_prints_the_query_literally(
         query=_QUERY,
     )
     runner.config = Config()
+    # Text output: the panel shows the question (JSON output digests it).
+    runner.json_output = False
 
     runner._display_run_info()
 

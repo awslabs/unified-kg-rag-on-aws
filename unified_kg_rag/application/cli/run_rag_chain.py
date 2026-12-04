@@ -97,7 +97,7 @@ from unified_kg_rag.shared.exceptions import (
 )
 from unified_kg_rag.shared.logging import log_error
 from unified_kg_rag.shared.metrics import QUERY_METRICS_NAMESPACE
-from unified_kg_rag.shared.utils import clip, event_loop, first_names
+from unified_kg_rag.shared.utils import clip, event_loop, first_names, text_digest
 
 if TYPE_CHECKING:
     from unified_kg_rag.application.bootstrap import build_providers
@@ -976,6 +976,12 @@ class RAGChainRunner:
         ]
 
     def _display_run_info(self) -> None:
+        """The settings panel, on stderr. With ``--output-format json`` it
+        names the question and the filter values by their length and digest
+        (``text_digest``), as the log does: stdout's JSON document holds
+        them, and stderr of a JSON caller is a log (the CDK tasks send it to
+        CloudWatch)."""
+        shown = text_digest if self.json_output else markup_safe
         config_lines = [
             "[bold blue]RAG Configuration[/bold blue]",
             "[bold]Current Configuration[/bold]",
@@ -985,7 +991,7 @@ class RAGChainRunner:
 
         if self.args.filters:
             config_lines.append(
-                f"[dim]Filters:[/dim] {markup_safe(', '.join(self.args.filters))}"
+                f"[dim]Filters:[/dim] {shown(', '.join(self.args.filters))}"
             )
 
         if self.args.conversation_id:
@@ -994,7 +1000,7 @@ class RAGChainRunner:
             )
 
         if self.args.query:
-            config_lines.append(f"[dim]Query:[/dim] {markup_safe(self.args.query)}")
+            config_lines.append(f"[dim]Query:[/dim] {shown(self.args.query)}")
 
         console.print(Panel.fit("\n".join(config_lines), border_style="blue"))
 
