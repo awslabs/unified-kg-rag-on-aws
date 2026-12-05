@@ -73,11 +73,12 @@ From 0.4.0.
   the campaign's corpora. The JSON `output_tokens_per_input_token` is now the estimate's own ratio (its output over
   its input).
 - `answer_match`: a gold number matches the answer that writes it with an attached unit: a unit symbol (`8,848.86m`,
-  `130TW`, `5km`, `64GB`: an SI prefix before an SI unit or one accepted for use with it), any Korean unit word
-  (`130테라와트이다`, `6,591세제곱킬로미터입니다`; `answer_contains` had a closed list of counters), or a bracket after a unit
-  (`1912년(6월 23일)`). Magnitudes, ordinals and other letter runs still change the value (`3억`, `5천만`, `5k`, `5bn`,
-  `3rd`, `1990s`), the percent sign stays part of the value (`3.5` is not `3.5%`), and token F1 is unchanged.
-  Published `answer_contains` and number scores of answers that attach units (Korean ones most) can rise.
+  `130TW`, `5km`, `64GB`: an SI prefix before an SI unit or one accepted for use with it, in the case the SI writes it,
+  so `5M people`, `4G`, `3Ms` and `5KM` are no units, nor are the letters of a sum of money, `$5m`), any Korean unit
+  word (`130테라와트이다`, `6,591세제곱킬로미터입니다`; `answer_contains` had a closed list of counters), or a bracket after a unit
+  (`1912년(6월 23일)`). Magnitudes, ordinals and other letter runs still change the value (`3억`, `5천만`, `5k`, `5bn`, `3rd`,
+  `1990s`), the percent sign stays part of the value (`3.5` is not `3.5%`), and token F1 is unchanged. Published
+  `answer_contains` and number scores of answers that attach units (Korean ones most) can rise.
 - Gleaning no longer stores the model's stub notes as descriptions ("Placeholder to avoid duplication; already
   present.", seen on 198 entities and 172 relationships of a 1,895-paragraph build): a MISSING_ENTITY or
   MISSING_RELATIONSHIP for an item the unit's extraction already has changes nothing (a change to a listed item is a

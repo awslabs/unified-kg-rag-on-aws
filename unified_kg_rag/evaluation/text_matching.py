@@ -35,7 +35,12 @@ _HANGUL = f"[{letter_class('hangul')}]"
 
 
 def _words(words: frozenset[str] | set[str]) -> re.Pattern[str]:
-    return re.compile(r"\b(" + "|".join(sorted(words, key=len, reverse=True)) + r")\b")
+    # Of either case: a text normalized as written (``_written_tokens``)
+    # drops the articles a lowercased one does.
+    return re.compile(
+        r"\b(" + "|".join(sorted(words, key=len, reverse=True)) + r")\b",
+        re.IGNORECASE,
+    )
 
 
 # The articles of each language whose answers carry them
@@ -55,7 +60,8 @@ _ELIDED_PREFIXES: dict[str, re.Pattern[str]] = {
     language.code.value: re.compile(
         r"(?<!\w)("
         + "|".join(sorted(language.elided_prefixes, key=len, reverse=True))
-        + r")['\u2019](?=\w)"
+        + r")['\u2019](?=\w)",
+        re.IGNORECASE,
     )
     for language in profiles()
     if language.elided_prefixes
@@ -82,6 +88,11 @@ _KEPT_PUNCTUATION = re.compile(
 # "3.5 %" is written "3.5%".
 _SPACED_PERCENT = re.compile(r"(?<=\d)\s+%")
 _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*%?")
+
+
+def _is_currency_sign(ch: str) -> bool:
+    """Whether ``ch`` is a currency sign ("$", "£", "€", "₩"; category Sc)."""
+    return unicodedata.category(ch) == "Sc"
 
 
 def _is_punctuation(ch: str) -> bool:
@@ -152,7 +163,16 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     French or Italian elided word from the next ("d'Avignon" is "d
     avignon"); other languages, and ``None``, drop the English ones only.
     """
-    text = unicodedata.normalize("NFKC", text).lower()
+    return _normalized(text, language)
+
+
+def _normalized(text: str, language: str | None, *, as_written: bool = False) -> str:
+    """``normalize_answer``, or ``as_written`` with the text's case kept and
+    a currency sign before a number kept on it ("$5m"): the same tokens, one
+    for one, as each is written (``_written_tokens``)."""
+    text = unicodedata.normalize("NFKC", text)
+    if not as_written:
+        text = text.lower()
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)
@@ -160,6 +180,12 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     text = _LEADING_MINUS.sub("-", text)
     text = _SPACED_PERCENT.sub("%", text)
     kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
+    if as_written:
+        kept.update(
+            i
+            for i, ch in enumerate(text[:-1])
+            if _is_currency_sign(ch) and text[i + 1].isdigit()
+        )
     text = "".join(
         ch for i, ch in enumerate(text) if i in kept or not _is_punctuation(ch)
     )
@@ -197,6 +223,14 @@ def strip_possessives(text: str) -> str:
 def tokenize(text: str, language: str | None = None) -> list[str]:
     """Whitespace tokens of the normalized text (``normalize_answer``)."""
     return normalize_answer(text, language).split()
+
+
+def _written_tokens(text: str, language: str | None = None) -> list[str]:
+    """``tokenize``'s tokens, one for one, each as written: its case kept, and
+    a currency sign before a number kept on it ("$5M" for "5m"). A unit
+    symbol after a number is read from them (``_token_matches``): SI
+    symbols are case-sensitive ("5m" is metres, "5M" five million)."""
+    return _normalized(text, language, as_written=True).split()
 
 
 def is_spaceless_script(text: str) -> bool:
@@ -446,24 +480,29 @@ def _after_proclitics(expected: str, actual: str) -> bool:
     )
 
 
-# A unit symbol written after a number ("5km", "130TW", "8,848.86m"),
-# lowercased as ``normalize_answer`` leaves it: an SI prefix
-# (BIPM, The International System of Units, 9th ed., Table 7; the
-# common ones from pico to tera) before an SI unit or a unit accepted for
-# use with it (Tables 2, 4, 8), with an exponent ("km2", NFKC folds "²"),
-# or the degree sign. Not the percent sign: "3.5%" is not the phrase "3.5"
-# (``normalize_answer`` keeps it as part of the value). A unit symbol that
-# is also an English magnitude or ordinal abbreviation is read only after
-# a prefix: "5k", "5b", "5t" and "3rd", "1st", "4th" keep the "is not a
-# unit" reading ("5kb", "5kt" are units), and so does a bare "s" ("1990s"
-# is a decade). The hour ("h") is not read: "4th" would be tera-hours.
-# Bare "m" is the metre (a million is written "5m" too: the gold "5" then
-# matches "5m"). The symbol reads no value of its own: "130TW" states 130.
-_SI_PREFIXES = "(?:p|n|μ|u|m|c|d|k|g|t)"
+# A unit symbol written after a number ("5km", "130TW", "8,848.86m"), in
+# its case, as the SI defines it: an SI prefix (BIPM, The International
+# System of Units, 9th ed., Table 7; the common ones from pico to tera,
+# "u" for "μ") before an SI unit or a unit accepted for use with it
+# (Tables 2, 4, 8), with an exponent ("km2", NFKC folds "²"), or the degree
+# sign. The symbols are case-sensitive: "5m" is five metres, "5M" five
+# million, "4G" no unit ("M", "G" are prefixes only), so a magnitude
+# written in capitals is no unit. Not the percent sign: "3.5%" is not the
+# phrase "3.5" (``normalize_answer`` keeps it as part of the value). A unit
+# symbol that is also an English magnitude or ordinal abbreviation is read
+# only after a prefix: "5k", "5b", "5t" and "3rd", "1st", "4th" keep the
+# "is not a unit" reading ("5kb", "5kt" are units), and so does a bare "s"
+# ("1990s" is a decade) and one after a prefix in capitals ("3Ms", "5Gs":
+# millions, billions). The hour ("h") is not read: "4th" would be
+# tera-hours. A number after a currency sign is a sum of money, whose
+# letters are its magnitude ("$5m", "£5bn"): no unit is read after it
+# (``_after_money``). The symbol reads no value of its own: "130TW" states
+# 130.
+_SUBMULTIPLE_PREFIXES = "p|n|μ|u|m|c|d|k"
+_SI_PREFIXES = f"(?:{_SUBMULTIPLE_PREFIXES}|M|G|T)"
 _UNIT_SYMBOL = re.compile(
-    rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|hz|pa|wh|ohm|ω|ha|eV|m|g|l|w|v|j|°c?|°f)"
-    rf"|{_SI_PREFIXES}(?:s|a|b|n|t|bit))[23]?",
-    re.IGNORECASE,
+    rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|Hz|Pa|Wh|ohm|Ω|ha|eV|m|g|l|L|W|V|J|°[CF]?)"
+    rf"|{_SI_PREFIXES}(?:A|B|b|N|t|bit)|(?:{_SUBMULTIPLE_PREFIXES})s)[23]?"
 )
 
 
@@ -485,17 +524,21 @@ def _unit_symbol_end(text: str, start: int) -> int | None:
     return end if _UNIT_SYMBOL.fullmatch(text, start, end) else None
 
 
-def _number_suffix_keeps_value(suffix: str, *, strict: bool = False) -> bool:
+def _number_suffix_keeps_value(
+    suffix: str, *, strict: bool = False, written: str | None = None
+) -> bool:
     """True if ``suffix`` after a number is a unit and/or a particle: a
     Korean unit (``_KOREAN_UNITS``) or, without ``strict``, any run of
     Hangul syllables that starts with no magnitude numeral ("130테라와트이다"),
     or a unit symbol (``_UNIT_SYMBOL``, without ``strict``: "5km",
-    "8848.86m입니다"). Without ``strict`` another number may follow
-    a unit: normalization deleted the bracket of "1912년(6월 23일)"."""
+    "8848.86m입니다"), read from ``written``, the suffix as written (its
+    case; ``None``: no unit symbol, a sum of money's suffix). Without
+    ``strict`` another number may follow a unit: normalization deleted the
+    bracket of "1912년(6월 23일)"."""
     if not suffix or suffix[0] in _KOREAN_MAGNITUDES:
         return False
     if not strict:
-        end = _unit_symbol_end(suffix, 0)
+        end = None if written is None else _unit_symbol_end(written, 0)
         if end is None:
             run = next(
                 (i for i, ch in enumerate(suffix) if not is_hangul_syllable(ch)),
@@ -516,20 +559,35 @@ def _number_suffix_keeps_value(suffix: str, *, strict: bool = False) -> bool:
     return _is_particle(suffix, strict=strict)
 
 
-def _token_matches(expected: str, actual: str, *, strict: bool = False) -> bool:
+def _token_matches(
+    expected: str, actual: str, *, strict: bool = False, written: str | None = None
+) -> bool:
     # A word may carry an attached particle: "서울은", "AWS는". A bare number
     # may carry a unit and a particle ("2024년에", "3명이"), but not a
-    # magnitude numeral ("3억", "5천"), which changes the value. ``strict``
-    # (token F1) takes only the closed class of particles as one. A Hebrew
-    # or Arabic word may carry proclitics on its front ("בירושלים").
+    # magnitude numeral ("3억", "5천"), which changes the value; its unit
+    # symbol is read from ``written``, ``actual`` as written
+    # (``_written_tokens``; ``None``: ``actual``). ``strict`` (token F1)
+    # takes only the closed class of particles as one. A Hebrew or Arabic
+    # word may carry proclitics on its front ("בירושלים").
     if expected == actual or _after_proclitics(expected, actual):
         return True
     if not actual.startswith(expected):
         return False
     suffix = actual[len(expected) :]
     if _NUMBER.fullmatch(expected):
-        return _number_suffix_keeps_value(suffix, strict=strict)
+        written = actual if written is None else written
+        return _number_suffix_keeps_value(
+            suffix,
+            strict=strict,
+            written=None if _after_money(written) else written[-len(suffix) :],
+        )
     return _is_particle(suffix, strict=strict)
+
+
+def _after_money(token: str) -> bool:
+    """Whether ``token`` is a sum of money: a currency sign, then a number
+    ("$5m", "€3bn"), whose letters are its magnitude, not a unit."""
+    return len(token) > 1 and _is_currency_sign(token[0]) and token[1].isdigit()
 
 
 # One letter of a script written without spaces (Han, Hangul, Kana, Thai,
@@ -650,11 +708,22 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     if not expected:
         return False
     actual = tokenize(text, language)
+    # As written, for a unit symbol after a number (case-sensitive).
+    written = (
+        _written_tokens(text, language)
+        if any(_NUMBER.fullmatch(e) for e in expected)
+        else actual
+    )
     window = len(expected)
     if any(
         all(
-            _token_matches(e, a)
-            for e, a in zip(expected, actual[start : start + window], strict=True)
+            _token_matches(e, a, written=w)
+            for e, a, w in zip(
+                expected,
+                actual[start : start + window],
+                written[start : start + window],
+                strict=True,
+            )
         )
         for start in range(len(actual) - window + 1)
     ):
@@ -1227,7 +1296,8 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
     """Whether ``text[start:end]`` is no part of a Latin word or a longer
     number: a Han, Hangul or Kana letter may touch it ("3곳", "3社"), and
     so may a unit symbol after it (``_UNIT_SYMBOL``: "5km", "130TW"), but
-    no other Latin letter or digit ("Zortal13", "3rd", "5k")."""
+    no other Latin letter or digit ("Zortal13", "3rd", "5k", "5M"), nor a
+    unit symbol after a sum of money ("$5m", "£5m": millions)."""
 
     def joins(ch: str) -> bool:
         return ch.isdigit() or (ch.isalpha() and not is_dense_script_char(ch))
@@ -1238,7 +1308,11 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
         joins(before) or (before in ".," and start > 1 and text[start - 2].isdigit())
     ):
         return False
-    if after.isalpha() and _unit_symbol_end(text, end) is not None:
+    if (
+        after.isalpha()
+        and not (before and _is_currency_sign(before))
+        and _unit_symbol_end(text, end) is not None
+    ):
         return True
     return not (
         after

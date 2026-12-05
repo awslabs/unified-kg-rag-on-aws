@@ -250,6 +250,13 @@ class TestNormalization:
             ("It is 5km long.", "5", None),
             ("The area is 12 km² in all.", "12", None),
             ("A 64GB card.", "64", None),
+            ("It is 5m tall.", "5", None),
+            ("A 3GHz chip.", "3", None),
+            ("Rated 500MW.", "500", None),
+            ("A 5Mb file.", "5", None),
+            ("It took 20ms.", "20", None),
+            ("It is 25°C.", "25", None),
+            ("The Vendor ships 5m of cable.", "5", None),
         ],
     )
     def test_a_number_written_with_a_unit_keeps_its_value(
@@ -276,6 +283,17 @@ class TestNormalization:
             ("It is 3.5km.", "3", None),
             ("Zortal13 Holdings", "13", None),
             ("1912년", "19", "ko"),
+            # e2e-rv-5: unit symbols are case-sensitive, as the SI defines
+            # them: "M", "G" are prefixes only, so these are millions and a
+            # network generation, and "Ms" after a number millions.
+            ("About 5M people live there.", "5", None),
+            ("The 4G network", "4", None),
+            ("The budget was 3Ms.", "3", None),
+            ("It is 5KM long.", "5", None),
+            # A sum of money's letters are its magnitude, never a unit.
+            ("The deal was worth $5m.", "5", None),
+            ("The company was sold for £5m.", "5", None),
+            ("Vendor paid €5m in fees.", "5", None),
         ],
     )
     def test_a_suffix_that_is_no_unit_still_hides_the_number(
