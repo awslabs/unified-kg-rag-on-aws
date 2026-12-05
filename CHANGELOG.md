@@ -37,7 +37,10 @@ From 0.4.0.
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
   `a/notes.md`) were indexed as three documents but exported as one `notes.json`, the last written, without a
-  warning. Nothing reads the export back; a script that reads it finds each file under its new name.
+  warning. Nothing reads the export back; a script that reads it finds each file under its new name. A name longer
+  than the output directory holds (255 bytes on most file systems: a Korean file name of 84 characters plus `.json`)
+  keeps as much of itself as fits and ends in `-<digest>.json`, a digest of the whole name, so it stays unique; a
+  name that did not fit was not exported (an ERROR in the log, the run completed).
 - A completed `run-ingestion --output-format json` result has `cost_usd`, the USD of the calls of the stages it ran
   at `models.prices`, when every language model and reranker it called has a price, as a query's metadata and a budget
   stop's status do; with a model unpriced it has `unpriced_models` naming it instead (a budget stop's status too). Only

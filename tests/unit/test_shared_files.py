@@ -97,6 +97,24 @@ def test_a_long_valid_name_is_written_atomically(tmp_path: Path, name: str) -> N
     assert sorted(p.name for p in tmp_path.iterdir()) == [name]
 
 
+def test_a_name_too_long_for_its_directory_fits_with_a_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # e2e-rv-4: an export named "<source name>.json" passed the 255 bytes a
+    # name may hold. 143 bytes: eCryptfs.
+    monkeypatch.setattr(files, "name_max", lambda directory: 143)
+    assert files.fitting_name("notes.txt", ".json", tmp_path) == "notes.txt.json"
+    long_a, long_b = "가" * 47 + "a", "가" * 47 + "b"  # 142 bytes each
+    a = files.fitting_name(long_a, ".json", tmp_path)
+    b = files.fitting_name(long_b, ".json", tmp_path)
+    assert a != b and a == files.fitting_name(long_a, ".json", tmp_path)
+    for name in (a, b):
+        assert len(os.fsencode(name)) <= 143 and name.endswith(".json")
+        assert name.startswith("가" * 30)
+        name.encode("utf-8")  # no half character
+    assert len(os.fsencode(files.fitting_name("가" * 60, "", tmp_path))) <= 143
+
+
 def _interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
     def crash(*_: object) -> None:
         raise KeyboardInterrupt
