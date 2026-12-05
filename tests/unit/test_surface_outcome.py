@@ -280,6 +280,47 @@ async def test_run_rag_says_a_decline_at_its_limits_and_the_steps_skipped() -> N
     assert "context_optimization" not in failed
 
 
+@pytest.mark.parametrize("plain", [False, True])
+async def test_run_rag_says_a_content_filtered_answer_was_declined_by_the_filter(
+    plain: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """e2e-rv-6: a filtered answer printed only the fixed "I could not find
+    relevant information" decline, which says the data holds no answer;
+    only a WARNING on stderr named the filter."""
+    metadata = {"abstained": True, "abstention_reason": "content_filtered"}
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        ["-q", "hi"]
+    )
+    runner.metrics_sink = MagicMock()
+    runner.rag_chain = MagicMock()
+    runner.rag_chain.ainvoke = AsyncMock(return_value=_output(metadata))
+    document = await runner._run_query(RAGInput(query="hi"))
+    if plain:
+        out = io.StringIO()
+        original = run_rag_chain.console
+        run_rag_chain.console = Console(file=out, width=300, color_system=None)
+        try:
+            run_rag_chain.RAGChainRunner._print_plain_result(document)
+        finally:
+            run_rag_chain.console = original
+        text = out.getvalue()
+        assert "content filter" not in capsys.readouterr().out  # stdout: the answer
+    else:
+        text = _printed(document)
+    assert (
+        "Declined: the model provider's content filter (or guardrail) stopped "
+        "this answer" in " ".join(text.split())
+    )
+    assert "query's limits" not in text
+    # An answer declined for another reason says nothing of the filter.
+    metadata["abstention_reason"] = "no_context"
+    runner.rag_chain.ainvoke = AsyncMock(return_value=_output(metadata))
+    assert "content filter" not in _printed(
+        await runner._run_query(RAGInput(query="hi"))
+    )
+
+
 async def test_run_rag_prints_a_partial_answer_and_its_written_sections() -> None:
     runner = object.__new__(run_rag_chain.RAGChainRunner)
     runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
