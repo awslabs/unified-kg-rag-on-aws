@@ -501,7 +501,10 @@ class PipelineStage(ABC):
         its model calls did (a critical stage that produced nothing), their
         dominant cause (``ledger``): a model server that could not be
         reached as the ``ModelUnreachableError`` naming it, a store as its
-        ``StoreConnectionError``, a failure a known-good request met too as
+        ``StoreConnectionError``, a model or credentials the provider refused
+        as a ``ConfigurationError`` with its text (``ModelConfigurationError``:
+        the model, the region or server and the setting to change) and the
+        files the stage failed on, a failure a known-good request met too as
         the model's or a setting's, and one that is no item's own (the
         throttling, server error or timeout that outlasted the retries) as
         the model's, its quota's or the service's, with how many calls it
@@ -519,6 +522,13 @@ class PipelineStage(ABC):
             return model_unreachable_error(dominant, self.config), None
         if isinstance(dominant, StoreConnectionError):
             return dominant, None
+        if isinstance(dominant, ConfigurationError):
+            # Its own text (the model, the setting, the fix) and the files.
+            refused = ConfigurationError(
+                f"{dominant}{_failed_files_note(error.failed_files)}"
+            )
+            refused.__cause__ = dominant
+            return refused, dominant
         # Named by its type, code and status, never its message, which may
         # quote the request's text; the error itself is the cause.
         cause = describe_cause(dominant)

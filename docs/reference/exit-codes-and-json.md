@@ -12,8 +12,8 @@ prints. Every flag: [CLI Reference](./cli.md); what an error message means:
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | The run failed: a failed stage or query (in `run-ingestion` also a `ConfigurationError` a stage meets, an unreachable store or an unreachable model server, or a run stopped at its budget, `processing.max_run_*`: `error_class` `limit_exceeded`, `error_type` `RunBudgetExhausted`, the calls it paid for in `token_usage` and `cost_usd`, resumed with the same `--pipeline-id`), a breached `--max-failure-rate` (`run-eval`, `run-ingestion`), a failed `run-eval --fail-if` gate, a failed upload, nothing rendered or a failed renderer |
-| `2` | Usage or configuration error, before any work or outside a stage ([exit code 2](#exit-code-2)) |
+| `1` | The run failed: a failed stage or query (in `run-ingestion` also an unreachable store or an unreachable model server, or a run stopped at its budget, `processing.max_run_*`: `error_class` `limit_exceeded`, `error_type` `RunBudgetExhausted`, the calls it paid for in `token_usage` and `cost_usd`, resumed with the same `--pipeline-id`), a breached `--max-failure-rate` (`run-eval`, `run-ingestion`), a failed `run-eval --fail-if` gate, a failed upload, nothing rendered or a failed renderer |
+| `2` | Usage or configuration error: before any work, outside a stage, or a `run-ingestion` stage that failed on one ([exit code 2](#exit-code-2)) |
 | `130` | Interrupted with Ctrl-C (SIGINT) |
 | `143` | Stopped by SIGTERM (ECS `StopTask`, a Step Functions timeout); `run-ingestion` checkpoints its finished stages first, and `run-eval` uploads the finished runs' results to an `s3://` output (or keeps them locally and logs the path) |
 
@@ -50,13 +50,18 @@ Exit code `2` covers:
 - **A model or credentials the provider refuses**
   (`ModelConfigurationError`), in `run-rag` at the first
   call and in `run-ingestion` at its embedding probe, before any
-  extraction: no valid AWS credentials or an AWS profile that does not
+  extraction, or at a stage's model calls (a language model id, which no
+  probe checks): no valid AWS credentials or an AWS profile that does not
   exist; a Bedrock model id it refuses (`ValidationException` of the id,
   `ResourceNotFoundException`) or one the account may not invoke
   (`AccessDeniedException`); a local model the server does not hold (HTTP
   404: `ollama pull <model>`) or a key it refuses (HTTP 401/403). The
   message is the package's own: the model, the region or server and the
   setting to change, the provider's error by its type and status only.
+- **A `ConfigurationError` a `run-ingestion` stage fails on**, such as
+  the refused model above: the run's JSON has that stage's `error_class`
+  `configuration` and message, its finished stages are kept; fix the
+  setting and rerun with `--pipeline-id` to resume.
 
 Flags must be spelled out in full: a prefix such as `--output` is rejected.
 

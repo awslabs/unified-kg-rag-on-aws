@@ -26,6 +26,7 @@ from unified_kg_rag.application.cli.config_args import (
     load_cli_config,
 )
 from unified_kg_rag.application.cli.conventions import (
+    EXIT_CODES,
     EXIT_FAILURE,
     EXIT_INTERRUPTED,
     EXIT_USAGE,
@@ -901,7 +902,10 @@ class IngestionPipelineRunner:
                         f"\n[yellow]Next step: {markup_safe(self._next_step(context))}"
                         "[/yellow]"
                     )
-                    # Of the stages' recorded errors (shown_error_text).
+                    # Of the stages' recorded errors (shown_error_text); a
+                    # setting the provider refused exits 2, as at the probe.
+                    if self._failure_exit_code(context) == EXIT_USAGE:
+                        raise with_own_text(ConfigurationError(error))
                     raise with_own_text(PipelineExecutionError(error))
                 if (breach := self._failure_budget_breach(context)) is not None:
                     raise with_own_text(PipelineExecutionError(breach))
@@ -959,6 +963,17 @@ class IngestionPipelineRunner:
             ),
             None,
         )
+
+    @classmethod
+    def _failure_exit_code(cls, context: PipelineContext) -> int:
+        """The exit code of a run a stage failed: its first failed stage's
+        class's (:data:`EXIT_CODES`; ``configuration``, a model or
+        credentials the provider refused, exits 2 as before any work), else
+        1."""
+        stage = cls._failed_stage(context)
+        if stage is None or stage.error_class is None:
+            return EXIT_FAILURE
+        return EXIT_CODES.get(stage.error_class, EXIT_FAILURE)
 
     @staticmethod
     def _next_step(context: PipelineContext) -> str:
@@ -1110,11 +1125,12 @@ class IngestionPipelineRunner:
             "pipeline_id": context.pipeline_id,
             "status": context.status.value,
             # The keys of every failure document: status ``failed`` with
-            # exit code 1, a breached --max-failure-rate's too (its stages
-            # completed; the stage results say so).
+            # the failed stage's exit code (_failure_exit_code), a breached
+            # --max-failure-rate's with 1 (its stages completed; the stage
+            # results say so).
             **(
                 failure_fields(
-                    EXIT_FAILURE,
+                    self._failure_exit_code(context),
                     error,
                     (stage.error_type if stage else None)
                     or PipelineExecutionError.__name__,
