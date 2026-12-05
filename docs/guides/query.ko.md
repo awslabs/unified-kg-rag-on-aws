@@ -379,7 +379,7 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 수집한 경우. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`). 모델 제공자의 콘텐츠
 필터나 가드레일이 답변 모델의 응답을 중단하면(Bedrock `stopReason: content_filtered`) 같은 정해진 문장으로
 답하고 `abstention_reason`은 `content_filtered`이며, 중단 사유를 밝히는 WARNING을 한 번 남깁니다. 이 호출은
-재시도하지 않습니다. 언어는 질문의 문자 체계와
+재시도하지 않습니다. `run-rag`의 텍스트 출력은 답변 아래에 콘텐츠 필터가 거절했다고 표시합니다. 언어는 질문의 문자 체계와
 기능어로 정하고, 이것으로 알 수 없으면 색인 언어(문자 체계가 맞지 않으면 영어)를 씁니다. 거절인지는
 문장이 아니라 `metadata.abstained`로 판단합니다. 그 밖에 모델이 자기 말로 답변을 거절하면 일반 답변과 구별되지 않습니다.
 `search.abstention`(선택 기능, 기본값은 꺼짐)을 켜면 거절을 명시적으로 표시합니다.
