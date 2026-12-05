@@ -139,6 +139,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageResult,
     PipelineStageStatus,
     PipelineStageType,
+    model_id_value,
     validate_path_segment,
 )
 from unified_kg_rag.domain.models.methodology import (
@@ -2307,7 +2308,7 @@ class DataIngestionPipeline:
                 None
                 if factory is None
                 else model_configuration_error(
-                    factory, e, str(self.config.embedding_model_id)
+                    factory, e, model_id_value(self.config.embedding_model_id)
                 )
             )
             if named is not None:
@@ -2320,7 +2321,8 @@ class DataIngestionPipeline:
             return
         if got != expected:
             raise ConfigurationError(
-                f"The embedding model '{self.config.embedding_model_id}' returns "
+                f"The embedding model "
+                f"'{model_id_value(self.config.embedding_model_id)}' returns "
                 f"vectors of dimension {got}, but the indices are mapped with "
                 f"{expected} (models.embedding.dimension"
                 f"{'' if self.config.embedding_dimension else ', the model default'}"
