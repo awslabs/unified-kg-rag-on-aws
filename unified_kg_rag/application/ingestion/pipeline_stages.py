@@ -198,6 +198,7 @@ from unified_kg_rag.shared.exceptions import (
 from unified_kg_rag.shared.genai import ERROR_TYPE
 from unified_kg_rag.shared.logging import log_error, log_failure
 from unified_kg_rag.shared.utils import first_names
+from unified_kg_rag.shared.utils.files import fitting_name
 from unified_kg_rag.shared.utils.scripts import LATIN_CHARS_PER_TOKEN
 from unified_kg_rag.shared.write_fence import check_write_fence
 
@@ -1084,7 +1085,8 @@ class DocumentParsingStage(_RegistryStage):
     there for inspection as ``<path>.json``, its path relative to the source
     directory (``a/notes.txt`` -> ``a/notes.txt.json``), so files of one stem
     (``a/notes.txt``, ``b/notes.txt``, ``a/notes.md``) never overwrite each
-    other's export; nothing reads the export back (the
+    other's export, and a name longer than the target holds ends in a digest
+    of the whole instead (``fitting_name``); nothing reads the export back (the
     loading stage reuses the parsed documents directly). The target may not be
     the source directory: ``.json`` is itself a parseable source format, so a
     re-run would ingest the previous run's output as new (duplicate) documents.
@@ -1354,10 +1356,15 @@ class DocumentParsingStage(_RegistryStage):
     ) -> None:
         # Named after its path in the corpus, unique as that path is (its
         # stem alone is shared by a/notes.txt, b/notes.txt and a/notes.md,
-        # whose exports overwrote each other).
-        relative = original_path.relative_to(self.source_directory)
-        output_path = output_directory / f"{relative}.json"
-        output_path.parent.mkdir(parents=True, exist_ok=True)
+        # whose exports overwrote each other); a name the output directory
+        # cannot hold (a 253-byte file name plus ".json") is shortened with a
+        # digest of the whole (fitting_name).
+        *folders, name = original_path.relative_to(self.source_directory).parts
+        output_path = output_directory
+        for folder in folders:
+            output_path /= fitting_name(folder, "", output_path)
+        output_path.mkdir(parents=True, exist_ok=True)
+        output_path /= fitting_name(name, ".json", output_path)
 
         try:
             document.to_json_file(output_path)

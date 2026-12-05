@@ -3,6 +3,7 @@
 """Crash-safe file writes."""
 
 import errno
+import hashlib
 import logging
 import os
 import re
@@ -40,6 +41,29 @@ def name_max(directory: Path) -> int:
     return limit if limit > 0 else NAME_MAX
 
 
+def _cut_to_bytes(name: str, room: int) -> str:
+    """As much of ``name`` as fits ``room`` bytes, cut at a character
+    boundary (no half character)."""
+    while name and len(os.fsencode(name)) > room:
+        name = name[:-1]
+    return name
+
+
+def fitting_name(name: str, suffix: str, directory: Path) -> str:
+    """``name + suffix``, a file name to make in ``directory``, or, when it
+    is longer than the directory holds (:func:`name_max`), as much of
+    ``name`` as fits followed by ``-`` and a digest of the whole ``name``,
+    then ``suffix``: a file named after another (an export after its
+    source) stays within the limit and as unique as ``name`` is."""
+    limit = name_max(directory)
+    whole = f"{name}{suffix}"
+    if len(os.fsencode(whole)) <= limit:
+        return whole
+    digest = "-" + hashlib.sha256(os.fsencode(name)).hexdigest()[:16]
+    room = limit - len(os.fsencode(digest + suffix))
+    return f"{_cut_to_bytes(name, room)}{digest}{suffix}"
+
+
 def temporary_sibling(path: Path) -> Path:
     """A uniquely named hidden file beside ``path`` for writing it atomically.
 
@@ -51,10 +75,7 @@ def temporary_sibling(path: Path) -> Path:
     """
     unique = f".{uuid.uuid4().hex}.tmp"
     room = name_max(path.parent) - 1 - len(unique)
-    name = path.name
-    while name and len(os.fsencode(name)) > room:
-        name = name[:-1]
-    return path.with_name(f".{name}{unique}")
+    return path.with_name(f".{_cut_to_bytes(path.name, room)}{unique}")
 
 
 @contextmanager

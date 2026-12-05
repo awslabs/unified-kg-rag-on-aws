@@ -12,6 +12,7 @@ Runs only the parsing + loading stages; AWS-free.
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageStatus,
     PipelineStageType,
 )
+from unified_kg_rag.shared.utils.files import NAME_MAX
 
 pytestmark = pytest.mark.unit
 
@@ -194,6 +196,64 @@ def test_exports_of_files_of_one_stem_do_not_overwrite_each_other(
         str(p.relative_to(target)): Document.from_json_file(p).page_content.strip()
         for p in exports
     } == {f"{name}.json": text for name, text in texts.items()}
+
+
+def test_an_export_name_too_long_for_its_directory_is_shortened_uniquely(
+    tmp_path: Path,
+) -> None:
+    # Regression (e2e-rv-4): a 253-byte file name plus ".json" is 258 bytes,
+    # over the 255 a name may hold: "File name too long" was logged, the
+    # run completed and the export was missing. Two names alike but for
+    # their last characters get two exports.
+    source, cache, target = tmp_path / "corpus", tmp_path / "cache", tmp_path / "out"
+    texts = {
+        "나" * 83 + ".txt": "Vendor A ships widgets.",
+        "나" * 82 + "다.txt": "Buyer B pays monthly.",
+        "short.txt": "Vendor C audits deliveries.",
+    }
+    for name, text in texts.items():
+        assert len(os.fsencode(name)) <= NAME_MAX
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text(text, encoding="utf-8")
+    context = _pipeline(source, cache, target=target).run(source, pipeline_id="r")
+
+    assert _completed(context) and len(context.documents) == 3
+    exports = {
+        p.name: Document.from_json_file(p).page_content.strip()
+        for p in target.glob("*.json")
+    }
+    assert sorted(exports.values()) == sorted(texts.values())
+    assert exports["short.txt.json"] == "Vendor C audits deliveries."
+    for name in exports:
+        assert len(os.fsencode(name)) <= NAME_MAX and name.endswith(".json")
+        name.encode("utf-8")  # cut at a character boundary
+    # The same name again on a rerun (a digest of the whole name).
+    _pipeline(source, cache, target=target, force_rebuild=True).run(
+        source, pipeline_id="r2"
+    )
+    assert {p.name for p in target.glob("*.json")} == set(exports)
+
+
+def test_a_folder_name_too_long_for_the_export_directory_is_shortened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The export may be on a file system of shorter names (eCryptfs: 143
+    # bytes) than the corpus: its folders are fitted too.
+    from unified_kg_rag.shared.utils import files
+
+    source, cache, target = tmp_path / "corpus", tmp_path / "cache", tmp_path / "out"
+    folder = "가" * 50  # 150 bytes
+    (source / folder).mkdir(parents=True)
+    (source / folder / "a.txt").write_text("Vendor A ships widgets.", encoding="utf-8")
+    monkeypatch.setattr(files, "name_max", lambda directory: 143)
+    context = _pipeline(source, cache, target=target).run(source, pipeline_id="r")
+
+    assert _completed(context)
+    (export,) = target.rglob("*.json")
+    assert export.name == "a.txt.json"
+    assert export.parent.parent == target
+    assert export.parent.name.startswith("가" * 30)
+    assert len(os.fsencode(export.parent.name)) <= 143
 
 
 def test_explicit_target_inside_source_is_not_reparsed(tmp_path: Path) -> None:
