@@ -51,6 +51,9 @@ From 0.4.0.
 
 ### Fixed
 
+- The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
+  huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
+  and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
 - The container images upgrade libssl3t64, openssl and openssl-provider-legacy to Debian's 3.5.10-1~deb13u1, which
   fixes CVE-2026-107494 and CVE-2026-124709 (HIGH, denial of service in QUIC): the pinned python:3.12-slim base still
   carries 3.5.9, and the image scan failed on it.
