@@ -19,7 +19,13 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from botocore.exceptions import ClientError, NoCredentialsError
+from botocore.exceptions import (
+    ClientError,
+    CredentialRetrievalError,
+    NoCredentialsError,
+    SSOTokenLoadError,
+    UnauthorizedSSOTokenError,
+)
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
@@ -80,6 +86,16 @@ class _StatusError(Exception):
     [
         (NoCredentialsError(), "No valid AWS credentials"),
         (_client_error("ExpiredTokenException"), "No valid AWS credentials"),
+        # e2e-rv-1: no cached SSO token (never logged in, `aws sso logout`),
+        # a refused one, a failing credential_process.
+        (SSOTokenLoadError(error_msg=_PROVIDER_TEXT), "aws sso login"),
+        (UnauthorizedSSOTokenError(), "aws sso login"),
+        (
+            CredentialRetrievalError(
+                provider="custom-process", error_msg=_PROVIDER_TEXT
+            ),
+            "credential_process",
+        ),
         (_client_error("AccessDeniedException"), "Model access"),
         (_client_error("ResourceNotFoundException"), "offered in region"),
         (
@@ -160,12 +176,41 @@ def test_an_embedding_the_provider_refuses_names_the_model() -> None:
         ).embed_query("synthetic text")
 
 
-def test_resolving_a_model_without_credentials_is_a_configuration_error() -> None:
+# Credentials that cannot be had, beyond none at all: e2e-rv-1 found these
+# masked as "The call failed with an unexpected error" (exit 1).
+_UNOBTAINABLE_CREDENTIALS: list[BaseException] = [
+    NoCredentialsError(),
+    SSOTokenLoadError(error_msg=_PROVIDER_TEXT),
+    UnauthorizedSSOTokenError(),
+    CredentialRetrievalError(provider="custom-process", error_msg=_PROVIDER_TEXT),
+]
+
+
+@pytest.mark.parametrize("exc", _UNOBTAINABLE_CREDENTIALS)
+def test_an_embedding_without_credentials_names_the_remedy(
+    exc: BaseException,
+) -> None:
+    wrapper = BedrockEmbeddingsWrapper(
+        client=_RefusingRuntime(exc),
+        model_id="amazon.titan-embed-text-v2:0",
+        region_name="eu-west-1",
+    )
+    with pytest.raises(ModelConfigurationError, match="aws sso login") as raised:
+        wrapper.embed_query("synthetic text")
+    assert raised.value.__cause__ is exc
+    assert classify(raised.value) is ErrorClass.CONFIGURATION
+    assert _PROVIDER_TEXT not in str(raised.value)
+
+
+@pytest.mark.parametrize("exc", _UNOBTAINABLE_CREDENTIALS)
+def test_resolving_a_model_without_credentials_is_a_configuration_error(
+    exc: BaseException,
+) -> None:
     class _Session:
         def client(self, *_: Any, **__: Any) -> Any:
             class _Bedrock:
                 def list_inference_profiles(self, **_: Any) -> Any:
-                    raise NoCredentialsError()
+                    raise exc
 
             return _Bedrock()
 
@@ -175,6 +220,22 @@ def test_resolving_a_model_without_credentials_is_a_configuration_error() -> Non
             _Session(), "anthropic.claude-haiku-5-5", "us-east-1"
         )
     BedrockCrossRegionModelHelper._profiles_by_region.clear()
+
+
+def test_a_client_whose_credentials_fail_at_once_is_a_configuration_error() -> None:
+    # e2e-rv-1: a credential_process resolves when the client is built, so
+    # run-rag failed there, before any call, with the masked text.
+    exc = CredentialRetrievalError(provider="custom-process", error_msg="x")
+    session = MagicMock()
+    session.client.side_effect = exc
+    factory = BedrockLanguageModelFactory(Config(), boto_session=session)
+    with pytest.raises(ModelConfigurationError, match="credential_process") as raised:
+        factory._client_for(ModelPurpose.QUERY)
+    assert raised.value.__cause__ is exc
+    # Any other error building it is left as is.
+    session.client.side_effect = ValueError("not a credential error")
+    with pytest.raises(ValueError):
+        factory._client_for(ModelPurpose.INGESTION)
 
 
 def test_a_missing_aws_profile_names_it(monkeypatch) -> None:

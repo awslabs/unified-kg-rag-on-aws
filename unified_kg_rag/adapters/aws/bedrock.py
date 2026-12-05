@@ -20,9 +20,11 @@ from botocore.eventstream import EventStream
 from botocore.exceptions import (
     BotoCoreError,
     ClientError,
+    CredentialRetrievalError,
     NoCredentialsError,
     PartialCredentialsError,
     ProfileNotFound,
+    SSOError,
     TokenRetrievalError,
 )
 from langchain_aws import BedrockEmbeddings, ChatBedrock, ChatBedrockConverse
@@ -269,11 +271,20 @@ class BaseBedrockModelFactory(Generic[ModelIdT, ModelInfoT, WrapperT], ABC):
     def _new_client(self, boto_config: BotoConfig, purpose: ModelPurpose) -> Any:
         # Service name is resolved dynamically per subclass, so it is a plain
         # str and does not match types-boto3's literal-overloaded client().
-        client = self.boto_session.client(
-            self._get_boto_service_name(),  # type: ignore[call-overload]
-            region_name=self.region_name,
-            config=boto_config,
-        )
+        try:
+            client = self.boto_session.client(
+                self._get_boto_service_name(),  # type: ignore[call-overload]
+                region_name=self.region_name,
+                config=boto_config,
+            )
+        except BotoCoreError as e:
+            # Credentials a provider resolves at once (a credential_process)
+            # fail here, before any call: named as every call's would be.
+            if not _is_credential_error(e):
+                raise
+            named = self.configuration_error(e)
+            assert named is not None  # a credential error always is
+            raise named from e
         self._instrument_client(client, purpose)
         return client
 
@@ -368,12 +379,19 @@ _CREDENTIAL_ERROR_CODES = frozenset(
 
 
 def _is_credential_error(exc: BaseException) -> bool:
+    """Whether ``exc`` says the credentials cannot be had: none, a missing
+    profile, an SSO token that is expired (``TokenRetrievalError``), absent
+    or refused (``SSOError``: never logged in, after ``aws sso logout``), or
+    a failing ``credential_process`` (``CredentialRetrievalError``), or a
+    service code of :data:`_CREDENTIAL_ERROR_CODES`."""
     if isinstance(
         exc,
         NoCredentialsError
         | PartialCredentialsError
         | ProfileNotFound
-        | TokenRetrievalError,
+        | TokenRetrievalError
+        | SSOError
+        | CredentialRetrievalError,
     ):
         return True
     return (
@@ -407,8 +425,9 @@ def bedrock_configuration_error(
         return ModelConfigurationError(
             f"No valid AWS credentials for Amazon Bedrock in region '{region}' "
             f"({error_name(exc)}): set AWS_PROFILE or aws.profile_name to a "
-            "profile that exists, run `aws sso login` for an SSO profile, or "
-            "run with an instance or task role."
+            "profile that exists, run `aws sso login` for an SSO profile, fix "
+            "the profile's credential_process, or run with an instance or "
+            "task role."
         )
     if not isinstance(exc, ClientError):
         return None
