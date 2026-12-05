@@ -16,6 +16,8 @@ From 0.4.0.
    `ConfigurationError` there. A query embedding the provider refuses for its model or credentials is raised as that
    error too, no longer wrapped in `EmbeddingModelError` (`ModelError` catches both), and an AWS profile in no config
    file is a `ConfigurationError` where boto3's `ProfileNotFound` was raised.
+2. A `run-ingestion` run a stage failed on a `ConfigurationError` (such as a model id the provider refuses) exits 2,
+   not 1 (*Fixed*): a script that reads only exit 1 as a failed run reads 2 as one too.
 
 ### Added
 
@@ -191,6 +193,21 @@ From 0.4.0.
   logged it at DEBUG, paid for the extraction and failed at indexing). The provider's own message stays out of every
   surface, as before. A credential error met while a Bedrock model id was resolved is now a `ModelConfigurationError` (a
   `ConfigurationError`), no longer an `AWSServiceError`.
+  message names the model, the region or server and the fix, not an unexpected failure with a masked reason (exit
+  1): no valid AWS credentials or an AWS profile that does not exist, a Bedrock model id Bedrock refuses (a typo such
+  as `anthropic.claude-sonet-5-5`, which the catalog only warns of) or has no access to, a local model the server does
+  not hold (HTTP 404: "pull it (`ollama pull <model>`)") or a key it refuses. `run-ingestion`'s embedding probe stops
+  the run on it before any extraction (it logged it at DEBUG, paid for the extraction and failed at indexing). The
+  provider's own message stays out of every surface, as before. A credential error met while a Bedrock model id was
+  resolved is now a `ModelConfigurationError` (a `ConfigurationError`), no longer an `AWSServiceError`.
+- A `run-ingestion` stage whose model calls the provider refuses for the model or the credentials (a mistyped
+  `models.default` or `models.fast`, a local language model the server does not hold) fails with that
+  `ModelConfigurationError`'s own message (the model id, the region or server and the fix) and exits 2,
+  `error_class` `configuration`, as `run-rag` and `run-eval` do: the stage said "a failure of the model, its quota or
+  the service, not of the documents" and the run exited 1, which a scheduler retries although no retry can succeed.
+  Any `ConfigurationError` a stage fails on exits 2 now (it exited 1); the finished stages are kept, so fixing the
+  setting and rerunning with `--pipeline-id` resumes the run
+  ([exit codes and JSON](docs/reference/exit-codes-and-json.md#exit-code-2)).
 - `run-ingestion`'s texts match what the run does: `--output-directory`'s help names the export `<path>.json` by the
   file's path in the source directory (it said `<stem>.json`), `--estimate` says its output comes from the stages'
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout

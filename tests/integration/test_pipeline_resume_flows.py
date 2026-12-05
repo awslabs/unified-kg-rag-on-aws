@@ -776,6 +776,48 @@ def test_a_failed_run_says_which_stage_failed(
     )
 
 
+def test_a_model_the_provider_refuses_exits_2_naming_it(
+    harness: _Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # e2e-rv-2: a mistyped models.default (or a local model not pulled)
+    # failed the extraction as "a failure of the model, its quota or the
+    # service", exit 1, while run-rag and run-eval exit 2 naming the id.
+    from unified_kg_rag.shared.exceptions import ModelConfigurationError
+
+    refusal = (
+        "Amazon Bedrock refused model 'anthropic.claude-sonet-5-5' in region "
+        "'us-west-2' (ValidationException, HTTP 400): check the model id"
+    )
+    respond = stages_test._respond
+
+    def refuse(system: str, human: str) -> str:
+        if "knowledge graph extraction expert" in system:
+            raise ModelConfigurationError(refusal)
+        return respond(system, human)
+
+    monkeypatch.setattr(stages_test, "_respond", refuse)
+    capsys.readouterr()
+    assert harness.run("--output-format", "json") == 2
+    result = json.loads(capsys.readouterr().out)
+    assert (result["status"], result["exit_code"]) == ("failed", 2)
+    assert (result["error_class"], result["error_type"]) == (
+        "configuration",
+        "ModelConfigurationError",
+    )
+    assert refusal in result["error"]
+    assert "its quota or the service" not in result["error"]
+    (stage,) = [s for s in result["stages"] if s["status"] == "failed"]
+    assert (stage["stage_name"], stage["error_class"]) == (
+        "graph_extraction",
+        "configuration",
+    )
+    assert stage["error_message"] == (
+        f"{refusal} It failed on 2 files: contract.txt, logistics.txt"
+    )
+
+
 def _answer_badly_once(
     monkeypatch: pytest.MonkeyPatch, task: str, bad: str
 ) -> list[str]:
