@@ -225,7 +225,7 @@ model or credential error fails a query rather than answering from no context.
 
 | Message (abridged) | Meaning | Action |
 |---|---|---|
-| `No valid AWS credentials for Amazon Bedrock in region ...` | Missing or expired credentials | Refresh them; check `AWS_PROFILE` / `aws.profile_name` |
+| `No valid AWS credentials for Amazon Bedrock in region ... (<error>)` (exit 2) | No credentials, an SSO token that is expired, not cached (never logged in, or after `aws sso logout`) or refused, or a `credential_process` that fails | Run `aws sso login` for an SSO profile, fix the profile's `credential_process`, or refresh the credentials; check `AWS_PROFILE` / `aws.profile_name` |
 | `Model '<id>' is only available through a cross-region inference profile, but none resolved ...` | No on-demand throughput and no profile found | Keep `aws.bedrock.enable_global_profile: true`, grant `bedrock:ListInferenceProfiles`, or use another region |
 | `Reranking failed: ...` (per query, `metadata.rerank.status: failed`) / `Reranking initialization failed; queries keep the fused order ...` (`unavailable`) | The Rerank call was denied or the model is not in the region (`AccessDeniedException`), `bedrock:InvokeModel` is not granted on the rerank model (`ValidationException`), or the rerank model could not be built | Grant `bedrock:Rerank` on `Resource: "*"` and `bedrock:InvokeModel` on the rerank model, use a region with the model, check `models.rerank` / `providers.rerank`, or set `providers.rerank.kind: none` |
 | `RerankModelError: ...` | As above, with `search.reranking.required: true` | Fix the cause, or `required: false` to answer from the fused order |
