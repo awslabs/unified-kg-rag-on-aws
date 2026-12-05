@@ -11,6 +11,7 @@ import { effectiveNamespace, storedNamespace, storeNamespace } from "./lib/names
 import type { NamespaceHeld, NamespaceList, Status } from "./lib/types";
 import { useApi } from "./lib/useApi";
 import { NAV_FOLDED, useCompactNav } from "./lib/useCompactNav";
+import { usePublishedHeight } from "./lib/usePublishedHeight";
 import { AskPage } from "./pages/AskPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EvaluatePage } from "./pages/EvaluatePage";
@@ -26,6 +27,10 @@ export function App() {
   const running = status.data?.jobs.length ?? 0;
   const [menuOpen, setMenuOpen] = useState(false);
   const navRow = useRef<HTMLDivElement>(null);
+  // The top bar's height, as the page's top scroll padding: a control focus
+  // reaches (Shift+Tab, a zoomed page) scrolls below the bar, not under it.
+  const header = useRef<HTMLElement>(null);
+  usePublishedHeight(header, "--top-bar-height");
   // The row compacts in steps (tagline, field labels) and folds the links
   // into the menu only when it still does not fit, whatever the width.
   // The namespaces the picker offers (again as jobs start and end: an
@@ -74,7 +79,7 @@ export function App() {
       <a className="skip-link" href="#main">
         {t("app.skip")}
       </a>
-      <header className="nav" data-open={menuOpen} data-fold={fold}>
+      <header className="nav" data-open={menuOpen} data-fold={fold} ref={header}>
         <div className="nav-inner" ref={navRow}>
           <a
             className="brand"

@@ -97,6 +97,11 @@ From 0.4.0.
 - Console: on the Ask page, a control reached with Tab (a suggested question, a citation) scrolls above the docked
   composer instead of under it (WCAG 2.2 2.4.11 Focus Not Obscured); at 1280x600 every suggested question of an
   empty page was hidden under it.
+- Console: on every page, a control reached with Shift+Tab or on a zoomed window scrolls below the sticky top bar
+  instead of under it (WCAG 2.2 2.4.11): the page's top scroll padding is the bar's measured height, which follows
+  its opened menu and the zoom (its 56 px token is 1 px short of it). At 640x400 (1280x800 at 200 %) two of four
+  suggested questions were hidden under the bar, and every page but the Dashboard had controls Shift+Tab left partly
+  or wholly under it.
 - A corpus file refused for holding no text (empty, only whitespace, or a PDF with no text layer) logs why at
   ERROR: `Failed to parse 'PDF' '<path>': Parsed text is empty (the PDF has no text layer: a scanned PDF needs OCR
   first)`; it logged only `DataProcessingError`, with the reason at DEBUG. A file that decodes in no encoding also

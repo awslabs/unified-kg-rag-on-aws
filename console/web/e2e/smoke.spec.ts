@@ -446,43 +446,143 @@ test("the graph is the namespace's with two namespaces exported", async ({ page,
   await header.selectOption("default");
 });
 
-// Regression (e2e-l4-6, WCAG 2.2 2.4.11 Focus Not Obscured): tabbing to the
-// suggested questions of an empty Ask page left each one under the sticky
-// composer at laptop heights (at 1280x600 all three were covered). A
-// focused suggestion scrolls above the composer.
-for (const viewport of [
+// Regression (e2e-l4-6, e2e-rv-3; WCAG 2.2 2.4.11 Focus Not Obscured): a
+// control keyboard focus reaches sat under a sticky bar. Tabbing forward
+// left the suggested questions of an empty Ask page under the docked
+// composer at laptop heights (at 1280x600 all three); tabbing backward, or
+// at 200 % zoom (640x400 CSS px), it left them under the top bar (two of
+// four at 640x400, one with a six-line question at 1280x600). Focus
+// scrolls what it reaches clear of both bars, either way, on every page.
+const FOCUS_VIEWPORTS = [
   { width: 1280, height: 600 },
   { width: 390, height: 844 },
-]) {
-  test(`the composer hides no focused suggestion at ${viewport.width}x${viewport.height}`, async ({ page, baseURL }) => {
-    const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
-    const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  { width: 640, height: 400 },
+];
+
+/** How the focused element sits against the sticky bars: ``outside`` when
+ * it is in the top bar itself (or nothing outside ``body`` is focused),
+ * ``fits`` whether it fits between the bars, ``hidden`` the bars that cover
+ * any of it, ``covered`` what else is on top at three of its points. */
+async function focusPlacement(page: import("@playwright/test").Page) {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement | null;
+    const header = document.querySelector<HTMLElement>("header.nav");
+    if (!element || element === document.body || !header || header.contains(element)) return { outside: true } as const;
+    const box = element.getBoundingClientRect();
+    const top = header.getBoundingClientRect().bottom;
+    const dock = document.querySelector<HTMLElement>(".composer-dock");
+    const inDock = dock?.contains(element) ?? false;
+    const bottom = dock && !inDock ? dock.getBoundingClientRect().top : window.innerHeight;
+    // Scroll offsets are whole pixels and the layout is not: a box may
+    // land up to a pixel past a bar's edge.
+    const slack = 1.5;
+    const hidden: string[] = [];
+    if (box.top < top - slack) hidden.push(`top bar (${Math.round(box.top)} < ${Math.round(top)})`);
+    if (!inDock && box.bottom > bottom + slack) {
+      hidden.push(`${dock ? "composer" : "window bottom"} (${Math.round(box.bottom)} > ${Math.round(bottom)})`);
+    }
+    const points: [number, number][] = [
+      [box.left + 10, box.top + 5],
+      [box.left + box.width / 2, box.top + box.height / 2],
+      [box.right - 10, box.bottom - 5],
+    ];
+    const covered = points
+      .map(([x, y]) => document.elementFromPoint(x, y))
+      .filter((over) => !over || !element.contains(over))
+      .map((over) => (over ? `${over.tagName}.${over.className}` : "nothing"));
+    const name = `${element.tagName.toLowerCase()} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`;
+    return { outside: false, name, fits: box.height <= bottom - top, visible: box.width > 0 && box.height > 0, hidden, covered } as const;
+  });
+}
+
+async function openPage(page: import("@playwright/test").Page, baseURL: string | undefined, path: string) {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+  const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+  await page.goto(token ? `${path}?token=${encodeURIComponent(token)}` : path);
+  await expect(page.locator("main h1")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+for (const viewport of FOCUS_VIEWPORTS) {
+  test(`no sticky bar hides a focused suggestion at ${viewport.width}x${viewport.height}`, async ({ page, baseURL }) => {
     await page.setViewportSize(viewport);
-    await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
-    await page.goto(token ? `/ask?token=${encodeURIComponent(token)}` : "/ask");
+    await openPage(page, baseURL, "/ask");
     const samples = page.locator(".sample");
     await expect(samples.first()).toBeVisible();
     const count = await samples.count();
     expect(count).toBeGreaterThan(0);
-    await samples.first().focus();
-    for (let index = 0; index < count; index += 1) {
-      if (index > 0) await page.keyboard.press("Tab");
-      await expect(samples.nth(index)).toBeFocused();
-      // What is on top at three points of the focused suggestion.
-      const covered = await page.evaluate(() => {
-        const element = document.activeElement as HTMLElement;
-        const box = element.getBoundingClientRect();
-        const points: [number, number][] = [
-          [box.left + 10, box.top + 5],
-          [box.left + box.width / 2, box.top + box.height / 2],
-          [box.right - 10, box.bottom - 5],
-        ];
-        return points
-          .map(([x, y]) => document.elementFromPoint(x, y))
-          .filter((top) => !top || !element.contains(top))
-          .map((top) => (top ? `${top.tagName}.${top.className}` : "nothing"));
-      });
-      expect(covered, `suggestion ${index + 1} of ${count}`).toEqual([]);
+    const question = page.getByLabel("Question");
+    // An empty question, then a six-line one (a taller composer).
+    for (const lines of [0, 6]) {
+      await question.fill(Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join("\n"));
+      for (const backward of [false, true]) {
+        const pass = `${lines}-line question, ${backward ? "Shift+Tab" : "Tab"}`;
+        // Forward from above the first suggestion, backward from the question.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (backward) await question.focus();
+        else await samples.first().focus();
+        for (let step = 0; step < count; step += 1) {
+          const index = backward ? count - 1 - step : step;
+          // Backward, the composer's own controls come first.
+          for (let press = 0; press < 20 && (backward || step > 0); press += 1) {
+            await page.keyboard.press(backward ? "Shift+Tab" : "Tab");
+            if (await samples.nth(index).evaluate((element) => element === document.activeElement)) break;
+          }
+          await expect(samples.nth(index)).toBeFocused();
+          const placement = await focusPlacement(page);
+          const where = `${pass}: suggestion ${index + 1} of ${count}`;
+          expect(placement.outside, where).toBe(false);
+          if (placement.outside) continue;
+          expect(placement.hidden, where).toEqual([]);
+          expect(placement.covered, where).toEqual([]);
+        }
+      }
     }
   });
+
+  // Every control of every page, both ways: none ends up under the top bar
+  // (or the composer) when it fits between them.
+  for (const path of ["/ask", "/ingest", "/evaluate", "/graph", "/dashboard", "/settings"]) {
+    test(`no sticky bar hides a focused control on ${path} at ${viewport.width}x${viewport.height}`, async ({ page, baseURL }) => {
+      await page.setViewportSize(viewport);
+      await openPage(page, baseURL, path);
+      // The page settles (its data loaded) before focus walks it.
+      await page.waitForLoadState("networkidle");
+      const problems: string[] = [];
+      let checked = 0;
+      for (const backward of [false, true]) {
+        await page.evaluate((last) => {
+          window.scrollTo(0, last ? document.documentElement.scrollHeight : 0);
+          (document.querySelector("main") as HTMLElement).focus({ preventScroll: true });
+        }, backward);
+        // Backward starts past the page's last control: from the end of main.
+        if (backward) {
+          await page.evaluate(() => {
+            const sentinel = document.createElement("span");
+            sentinel.tabIndex = 0;
+            sentinel.id = "focus-walk-end";
+            document.querySelector("main")?.append(sentinel);
+            sentinel.focus();
+          });
+        }
+        const seen = new Set<string>();
+        for (let press = 0; press < 120; press += 1) {
+          await page.keyboard.press(backward ? "Shift+Tab" : "Tab");
+          const placement = await focusPlacement(page);
+          if (placement.outside) break;
+          if (!placement.visible || !placement.fits) continue;
+          checked += 1;
+          if (placement.hidden.length) {
+            const line = `${backward ? "Shift+Tab" : "Tab"} ${placement.name}: ${placement.hidden.join(", ")}`;
+            if (!seen.has(line)) problems.push(line);
+            seen.add(line);
+          }
+        }
+        await page.evaluate(() => document.getElementById("focus-walk-end")?.remove());
+      }
+      expect(checked).toBeGreaterThan(0);
+      expect(problems).toEqual([]);
+    });
+  }
 }
