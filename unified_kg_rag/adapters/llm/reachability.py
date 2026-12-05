@@ -25,7 +25,7 @@ import socket
 from urllib.parse import urlsplit
 
 from unified_kg_rag.adapters.llm.retry import TransientErrorPredicate, looks_transient
-from unified_kg_rag.domain.models import Config, ModelRole
+from unified_kg_rag.domain.models import Config, ModelRole, model_id_value
 from unified_kg_rag.domain.models.provider_config import BEDROCK, OLLAMA
 from unified_kg_rag.shared.exceptions import (
     AWSServiceError,
@@ -169,7 +169,7 @@ def _hint(config: Config, servers: list[tuple[str, str, str | None]]) -> str:
             else []
         )
         embedding = (
-            [str(config.embedding_model_id)]
+            [model_id_value(config.embedding_model_id)]
             if "providers.embedding" in settings
             else []
         )

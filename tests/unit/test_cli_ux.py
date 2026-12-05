@@ -478,7 +478,7 @@ def _context():
     )
 
 
-def _probe(returns: int, dimension: int):
+def _probe(returns: int, dimension: int, model_id: str = "embedder"):
     from unittest.mock import MagicMock
 
     from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
@@ -488,7 +488,7 @@ def _probe(returns: int, dimension: int):
         backend="local",
         models={
             "default": "llm",
-            "embedding": {"model_id": "embedder", "dimension": dimension},
+            "embedding": {"model_id": model_id, "dimension": dimension},
         },
     )
     pipeline.providers = MagicMock(embedding_factory=_Factory(returns))
@@ -515,6 +515,21 @@ def test_the_preflight_refuses_an_embedding_dimension_the_index_cannot_take() ->
     unchanged = _context()
     unchanged.incremental_delta = DocumentDelta()
     _probe(returns=64, dimension=1024)._check_embedding_dimension(unchanged)
+
+
+def test_the_dimension_refusal_names_the_configured_model_id() -> None:
+    # e2e-rv-7: a catalog model was named by its enum member, "The embedding
+    # model 'EmbeddingModelId.EMBED_V4' returns vectors of dimension 1536".
+    from unified_kg_rag.domain.models import EmbeddingModelId
+    from unified_kg_rag.shared import ConfigurationError
+
+    pipeline = _probe(returns=1536, dimension=1024, model_id="cohere.embed-v4:0")
+    assert pipeline.config.embedding_model_id is EmbeddingModelId.EMBED_V4
+    with pytest.raises(ConfigurationError) as refused:
+        pipeline._check_embedding_dimension(_context())
+    message = str(refused.value)
+    assert "The embedding model 'cohere.embed-v4:0' returns vectors" in message
+    assert "EmbeddingModelId" not in message
 
 
 def test_a_failed_run_names_the_first_stage_error_and_the_next_step() -> None:

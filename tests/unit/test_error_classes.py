@@ -271,6 +271,21 @@ def test_a_model_read_timeout_is_named_as_one_to_the_operator() -> None:
     )
 
 
+def test_the_pull_hint_names_a_catalog_embedding_model_by_its_id() -> None:
+    # e2e-rv-7: a catalog id (an EmbeddingModelId member) read as its enum
+    # name, "EmbeddingModelId.EMBED_V4", in the models to pull.
+    config = Config(
+        backend="local",
+        models={
+            "default": "chat-m",
+            "embedding": {"model_id": "cohere.embed-v4:0", "dimension": 1024},
+        },
+    )
+    message = str(model_unreachable_error(httpx.ConnectError("refused"), config))
+    assert "chat-m, cohere.embed-v4:0" in message
+    assert "EmbeddingModelId" not in message
+
+
 def test_the_openai_clients_connection_error_is_unreachable_not_its_timeout() -> None:
     connection, timeout = _openai_errors()
     assert is_unreachable_error(connection)
