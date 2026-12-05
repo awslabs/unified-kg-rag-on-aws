@@ -1,6 +1,6 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { AnswerText, CitationList } from "../components/AnswerText";
 import { EvidenceTrace } from "../components/EvidenceTrace";
 import { StrategyPicker } from "../components/StrategyPicker";
@@ -11,6 +11,7 @@ import { navigate } from "../lib/router";
 import { useTrail } from "../lib/trail";
 import type { AskEvent, AskResult, Citation, Degradation, NamespaceHeld, ProcessedQuery, Source, Status, StrategyInfo } from "../lib/types";
 import { useApi } from "../lib/useApi";
+import { usePublishedHeight } from "../lib/usePublishedHeight";
 import { contentLang } from "../lib/contentLang";
 
 interface Turn {
@@ -137,17 +138,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
   // focused control (a suggested question, a citation) scrolls above the
   // dock instead of under it (WCAG 2.2 2.4.11 Focus Not Obscured).
   const dock = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const element = dock.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty("--composer-dock-height", `${element.offsetHeight}px`));
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty("--composer-dock-height");
-    };
-  }, []);
+  usePublishedHeight(dock, "--composer-dock-height");
   const busy = turns.some((turn) => turn.status === "streaming");
 
   const update = (id: number, change: (turn: Turn) => Turn) =>

@@ -159,6 +159,14 @@ kbd {
   flex-direction: column;
 }
 
+/* What keyboard focus scrolls to stays clear of the sticky bars: the shell
+ * sets --top-bar-height (the top bar's measured height, the token until it
+ * is measured), the Ask page --composer-dock-height while it is open. */
+html {
+  scroll-padding-top: var(--top-bar-height, var(--nav-height));
+  scroll-padding-bottom: var(--composer-dock-height, 0px);
+}
+
 .nav {
   position: sticky;
   top: 0;
@@ -1190,11 +1198,6 @@ details > summary::marker {
   align-content: start;
   min-height: calc(100vh - var(--nav-height) - 200px);
   grid-template-rows: 1fr auto;
-}
-/* The Ask page sets --composer-dock-height (the dock's height) while it is
- * open: what keyboard focus scrolls to stays above the dock. */
-html {
-  scroll-padding-bottom: var(--composer-dock-height, 0px);
 }
 .composer-dock {
   position: sticky;
