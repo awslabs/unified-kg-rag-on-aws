@@ -461,8 +461,9 @@ class EmbeddingModelConfig(ConfigSection):
         ge=1,
         description=(
             "Vector dimension, fixed into the index mappings. Bedrock: one the "
-            "model supports (Titan Embed V2: 256, 512 or 1024), null = its "
-            "largest. Another provider: the model's dimension, required."
+            "model supports (Titan Embed V2: 256, 512 or 1024; Cohere Embed "
+            "v4: 256, 512, 1024 or 1536), null = its largest. Another "
+            "provider: the model's dimension, required."
         ),
     )
 

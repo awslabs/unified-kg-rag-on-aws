@@ -182,7 +182,7 @@ The embedding model and its dimension.
 | Key | Type | Default | Evidence | Description |
 |---|---|---|---|---|
 | `model_id` | `"cohere.embed-multilingual-v3"` \| `"cohere.embed-v4:0"` \| `"cohere.embed-english-v3"` \| `"amazon.titan-embed-text-v1"` \| `"amazon.titan-embed-text-v2:0"` \| string \| null | `null` |  | Embedding model. With the bedrock embedding provider one of the EmbeddingModelId values (the vector dimension must be known for the index mapping), null = amazon.titan-embed-text-v2:0; with another provider any model name, required. |
-| `dimension` | integer \| null (≥ 1) | `null` |  | Vector dimension, fixed into the index mappings. Bedrock: one the model supports (Titan Embed V2: 256, 512 or 1024), null = its largest. Another provider: the model's dimension, required. |
+| `dimension` | integer \| null (≥ 1) | `null` |  | Vector dimension, fixed into the index mappings. Bedrock: one the model supports (Titan Embed V2: 256, 512 or 1024; Cohere Embed v4: 256, 512, 1024 or 1536), null = its largest. Another provider: the model's dimension, required. |
 
 ## `aws`
 

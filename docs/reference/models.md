@@ -43,8 +43,10 @@ provider any model name is accepted (see
 validation. The embedding dimension is written into the OpenSearch vector
 mappings and checked against the model's record, so an unknown model has no
 safe default; `models.embedding.dimension` picks among the
-dimensions a listed model supports (Titan Embed V2: 256, 512 or 1024; unset
-uses the largest). Adding a model is a code change: a member in
+dimensions a listed model supports (Titan Embed V2: 256, 512 or 1024; Cohere
+Embed v4: 256, 512, 1024 or 1536; unset uses the largest, each model's own
+default), and the request asks the model for it under the provider's key
+(Titan's `dimensions`, Cohere's `output_dimension`). Adding a model is a code change: a member in
 `EmbeddingModelId`/`RerankModelId` (`domain/models/config/_models.py`) and a record in
 `adapters/aws/bedrock_models.py`.
 

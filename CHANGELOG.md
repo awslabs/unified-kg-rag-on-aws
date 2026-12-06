@@ -86,6 +86,11 @@ From 0.4.0.
   `units_failed`, `run-rag` exits 1 and the console's answer stream sends its `error` event. It was taken as complete:
   a server or proxy that closed the stream cleanly mid-generation gave a partial (or empty) successful answer, and a
   build whose extractions were cut kept the entities before the cut and reported success.
+- `cohere.embed-v4:0` can index: its record lists the output dimensions the model offers (256, 512, 1024, 1536) and
+  the request asks for the configured one under Cohere's key (`output_dimension`; Titan Embed V2 keeps `dimensions`).
+  Unset, `models.embedding.dimension` is 1536, the model's own default. Every run with the model exited 2 at the
+  embedding probe: the record said 1024 while Bedrock returned 1536, and setting 1536 was refused, so no index can
+  have been built with it.
 - A cancelled caller of an unstreamed query (an MCP `kg_answer` whose client left, a library `ainvoke` under
   `asyncio.timeout` or a cancelled task) stops its Bedrock calls, as ADR-0007 says: a query's Bedrock calls stream
   (ConverseStream, InvokeModelWithResponseStream) under `ainvoke` too, so the stop closes the response. The

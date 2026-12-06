@@ -58,6 +58,54 @@ def test_bedrock_embedding_roundtrip(live_config) -> None:
     assert isinstance(vector, list) and len(vector) > 0
 
 
+@pytest.mark.parametrize("dimension", [None, "smallest"])
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "amazon.titan-embed-text-v2:0",
+        "amazon.titan-embed-text-v1",
+        "cohere.embed-v4:0",
+        "cohere.embed-english-v3",
+        "cohere.embed-multilingual-v3",
+    ],
+)
+def test_bedrock_embedding_dimensions_match_the_catalog(
+    live_config, model_id, dimension, monkeypatch
+) -> None:
+    """Every catalogued embedding model returns vectors of the dimension the
+    index is mapped with: unset (its record's default) and its smallest."""
+    from unified_kg_rag.adapters.aws.bedrock import (
+        BedrockCrossRegionModelHelper,
+        BedrockEmbeddingModelFactory,
+    )
+
+    # The live profiles (the suite's offline set holds language models only).
+    monkeypatch.setattr(BedrockCrossRegionModelHelper, "_profiles_by_region", {})
+    from unified_kg_rag.adapters.storage.embedding_settings import (
+        resolve_embedding_dimension,
+    )
+    from unified_kg_rag.shared import ConfigurationError
+
+    config = live_config.model_copy(deep=True)
+    config.models.embedding.model_id = model_id
+    config.models.embedding.dimension = None
+    factory = BedrockEmbeddingModelFactory(
+        config=config, region_name=config.aws.bedrock_region
+    )
+    if dimension == "smallest":
+        supported = factory.get_model_info(model_id).dimensions
+        if not isinstance(supported, list):
+            pytest.skip(f"'{model_id}' has one dimension")
+        config.models.embedding.dimension = supported[0]
+    expected = resolve_embedding_dimension(factory, config)
+    try:
+        model = factory.get_model(model_id=model_id, dimensions=expected)
+        vector = model.embed_query("knowledge graph retrieval augmented generation")
+    except ConfigurationError as e:
+        pytest.skip(f"'{model_id}' is not invocable here: {e}")
+    assert len(vector) == expected
+
+
 def test_opensearch_connectivity(live_config) -> None:
     """The OpenSearch client can reach the cluster and report stats."""
     from unified_kg_rag.adapters.providers import Providers
