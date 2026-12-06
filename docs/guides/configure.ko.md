@@ -88,7 +88,8 @@ retry:
 환경 변수는 설정 파일과 기본값보다 우선합니다. 값은 파일에 같은 값을 쓴 경우처럼
 변환하고 검증합니다(불리언은 대소문자 구분 없이 `true`/`1`/`yes`/`on` 또는
 `false`/`0`/`no`/`off`, 목록이나 매핑은 JSON, 예:
-`UKR__SEARCH__AUTO_ROUTABLE_STRATEGIES='["local", "mix"]'`). 값이 잘못되었거나 어떤
+`UKR__SEARCH__AUTO_ROUTABLE_STRATEGIES='["local", "mix"]'`, null이 될 수 있는 키에서 `null`은 값 없음이라
+`UKR__MODELS__FAST=null`은 파일이 설정한 `models.fast`를 지웁니다. 다른 키에서는 `null`이라는 문자열입니다). 값이 잘못되었거나 어떤
 키도 가리키지 않는 `UKR__` 변수는 그 변수를 밝힌 사용법 오류(종료 코드 2)이며,
 `--allow-unknown-keys`를 주면 알 수 없는 변수는 WARNING만 남깁니다. 지원 중단된 변수는
 WARNING과 함께 그 변수를 대체한 키로 읽습니다. 대체한 키의 변수와 함께 다른 값으로 설정하면
