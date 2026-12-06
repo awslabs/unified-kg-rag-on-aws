@@ -67,6 +67,18 @@ ids derive from the scope too, so set `source_scope` for ids that are
 reproducible across paths and machines (the same corpus indexed from another
 directory or host otherwise gets other ids).
 
+The relative path in a registry key and in those ids is the one the file
+system gives, not Unicode-normalized, while the text and the `file` and
+`folder` filter values are NFC-normalized
+([Filters](../reference/filters.md)). A file whose name holds a precomposed
+character (Korean, accented Latin) is one document under its composed (NFC)
+name and another under its decomposed (NFD) one, which some macOS tools and
+archives write: syncing a corpus once in each form deletes and adds each such
+document (no extraction call, but its communities and reports are written
+again), and a corpus holding both forms of one name indexes the file twice
+under one `file` value. Keep one form, for instance by converting file names
+to NFC before syncing.
+
 The namespace is part of those ids as well, and a build step that orders by
 id orders by it too: the summary tree's leaf walk and the initial centers of
 its clustering (picked by an id hash), and the order of an entity's merged

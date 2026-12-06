@@ -332,6 +332,16 @@ def _extras(line: str) -> list[str]:
     return sorted(re.findall(r"--extra (\w+)", line))
 
 
+def test_local_mode_says_a_wrong_embedding_dimension_stops_the_run() -> None:
+    # Regression (av1 L8-3): the guide said the local providers trust the
+    # configured dimension and a wrong one fails at the first vector write;
+    # ingestion probes it and a query checks the index's, both before any
+    # model call (DataIngestionPipeline._check_embedding_dimension).
+    guide = _pages()["docs/guides/local-mode.md"]
+    assert "not checked against the model at start" not in guide
+    assert "A wrong value stops a run before its first model call (exit 2)" in guide
+
+
 def test_the_contributor_setup_installs_the_extras_ci_tests_with() -> None:
     workflow = (REPO_ROOT / ".github" / "workflows" / "quality.yml").read_text()
     # The quality job's sync installs the most extras (the others test less).

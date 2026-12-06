@@ -41,9 +41,10 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
 - **Embeddings.** A non-Bedrock provider needs `models.embedding.model_id`
   and `dimension`. The dimension is fixed into the vector mappings, so
   changing either needs a full re-index; another model than `bge-m3` needs its
-  own dimension. The local providers trust the configured dimension (it is
-  not checked against the model at start): a wrong value fails at the first
-  vector write or search.
+  own dimension. A wrong value stops a run before its first model call
+  (exit 2): ingestion embeds one probe text and compares its dimension with
+  the configured one, and a query compares the model and dimension the index
+  was built with against those it embeds with.
 - **Reranking.** The cross-encoder downloads its model from Hugging Face on
   the first query. Without the `cross-encoder` extra (`uv sync --inexact --extra local --extra
   cross-encoder`; it pulls in PyTorch), or with `kind: none`, queries
