@@ -27,6 +27,11 @@ From 0.4.0.
    id that is no relative path, a misspelled key), naming its index and each invalid field, where pydantic's
    `ValidationError` escaped (*Changed*). Both are `ValueError`s; code that catches `pydantic.ValidationError` from
    `insert_documents` catches `InvalidArgumentError` (or `ValueError`) instead.
+3. A `run-eval` result saved with `answer_scoring.answer_contains_reads: first_line_v2` (0.4.0 and earlier
+   development builds) is not compared with a run of now, which records `first_line_v3` (*Fixed*): it read a bold
+   answer sentence with the line after it, so its `answer_contains`, and its `exact_match` and `token_f1` under a
+   `first_line` or `extracted` `answer_span`, read other text. Score its saved answers again:
+   `run-eval --from-results <its results> --rescore`.
 
 ### Added
 
@@ -140,6 +145,11 @@ From 0.4.0.
   a correct cross-lingual answer 0 without a word.
   [Evaluation: Eval data format](docs/guides/evaluate.md#eval-data-format) says to write golds and aliases in the
   question's language.
+- `answer_contains` (and exact match and token F1 under a `first_line` span) reads a bold answer sentence
+  (`**The context gives only a century.**`) as the answer, not as a lead-in joined with the support line after it,
+  which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
+  when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
+  `answer_contains_reads: first_line_v3`.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

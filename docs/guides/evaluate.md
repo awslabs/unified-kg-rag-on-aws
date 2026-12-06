@@ -38,7 +38,7 @@ without it.
 (which quotes the context): the first line with a letter or digit that is
 no Markdown heading (a `---` rule or a code fence is skipped), read with the
 next one while it is a lead-in, a line wholly in emphasis (`**Answer**`, a
-bold title) or ending in a colon (`Answer:`, `Based on the data:`). Citation
+bold title, but not a bold sentence ending in a stop) or ending in a colon (`Answer:`, `Based on the data:`). Citation
 markers are stripped first and the line breaks kept, so a support line
 opening with `[2]` is not read. The same rule reads every answer style; a
 `comprehensive` answer's first line is its first paragraph

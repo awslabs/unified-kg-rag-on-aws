@@ -136,6 +136,7 @@ from unified_kg_rag.shared import EvaluationException, get_logger
 from unified_kg_rag.shared.exceptions import result_error_text
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils.common import first_names
+from unified_kg_rag.shared.utils.sentences import CLOSERS, SPACED_STOPS, UNSPACED_STOPS
 
 from .text_matching import (
     normalize_answer,
@@ -166,10 +167,12 @@ SCRIPT_AWARE_TOKENS = "script_aware_v2"
 # records "first_line" read the first line before a lead-in line ("**Title**",
 # "Answer:") was read with the line after it and a thematic break skipped,
 # and before a support line that opens with a citation marker kept its line
-# break ("first_line_v2" since). The same line is the span ``first_line``
+# break ("first_line_v2" since); one that records "first_line_v2" read an
+# emphasized sentence ("**It was in 1997.**") as a lead-in, with the line
+# after it ("first_line_v3" since). The same line is the span ``first_line``
 # scores and an extracted span's fallback.
 CONTAINS_READS_KEY = "answer_contains_reads"
-CONTAINS_READS = "first_line_v2"
+CONTAINS_READS = "first_line_v3"
 SCORED_SPAN_KEY = "scored_span"
 SPAN_FALLBACK_KEY = "answer_span_fallback"
 # An extracted span the span model gave as none (``NO_ANSWER``): exact
@@ -372,15 +375,23 @@ def _carries_text(line: str) -> bool:
 
 # A lead-in line: wholly in emphasis ("**Parent company**", "**Answer:**",
 # "_Short answer_:") or ending in a colon ("Answer:", "Based on the data:").
-# It announces the line after it, so it is read with that line.
+# It announces the line after it, so it is read with that line. An
+# emphasized sentence ("**The context gives only a century.**") is an
+# answer, not a lead-in: its emphasis ends in a sentence stop.
 _EMPHASIS_LINE = re.compile(
-    r"\s*(\*\*|__|\*|_)(?=\S)(?:(?!\1).)+(?<=\S)\1\s*[:：]?\s*$"
+    r"\s*(\*\*|__|\*|_)(?=\S)(?P<body>(?:(?!\1).)+)(?<=\S)\1\s*[:：]?\s*$"
 )
 _COLON_END = re.compile(r"[:：]\s*$")
+_SENTENCE_STOP_END = re.compile(
+    f"[{re.escape(SPACED_STOPS)}{UNSPACED_STOPS}][{CLOSERS}]*$"
+)
 
 
 def _lead_in(line: str) -> bool:
-    return bool(_EMPHASIS_LINE.match(line) or _COLON_END.search(line))
+    if _COLON_END.search(line):
+        return True
+    emphasis = _EMPHASIS_LINE.match(line)
+    return emphasis is not None and not _SENTENCE_STOP_END.search(emphasis["body"])
 
 
 def _first_line_span(lines: list[str]) -> tuple[int, int] | None:

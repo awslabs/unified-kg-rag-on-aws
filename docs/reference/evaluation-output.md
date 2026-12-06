@@ -194,9 +194,10 @@ The console prints the same summary.
   match and token F1 used and the token-F1 tokenization they imply
   (`token_f1_tokens`: `script_aware_v2` or `whitespace`) (with
   `answer_match`), what `answer_contains` reads (`answer_contains_reads`:
-  `first_line_v2`, the [first line](#answer_match); `first_line`, an
-  earlier first line that stopped at a lead-in line and ran on into a
-  support line opening with a citation marker; a run saved before it was
+  `first_line_v3`, the [first line](#answer_match); `first_line_v2`, an
+  earlier first line that read an emphasized sentence as a lead-in joined
+  with the line after it; `first_line`, one that also stopped at a lead-in
+  line and ran on into a support line opening with a citation marker; a run saved before it was
   recorded read the whole answer, `full`), with an `extracted` span its `span_model` and
   `span_effort`, and `models.answer_span` the extracting model; runs
   scored differently are not comparable on those metrics (a run saved
@@ -756,7 +757,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   letter or digit that is no Markdown heading (blank lines, a thematic
   break `---` and a code fence are skipped), read with the next such line
   while it is a lead-in: a line wholly in emphasis (`**Parent company**`,
-  `**Answer**`, `**Yes.**`) or one ending in a colon (`Answer:`, `Based on
+  `**Answer**`) whose emphasis ends in no sentence stop (`**Yes.**` and a
+  bold answer sentence are the answer, read alone) or one ending in a colon (`Answer:`, `Based on
   the data:`), joined by a space (`**Answer** Depot.`). With citations on,
   the markers are stripped first and the line breaks kept, so a support
   line that opens with `[2]` is not read. The rule is the same for every
