@@ -105,6 +105,7 @@ def _state(query: str, strategy: SearchStrategy, **extra: Any) -> dict[str, Any]
         "resolved_strategy": strategy,
         "processed_query": ProcessedQuery(original_query=query, final_query=query),
         "top_k": extra.pop("top_k", 3),
+        "retrieval_multiplier": extra.pop("retrieval_multiplier", 1),
         **extra,
     }
 

@@ -304,6 +304,8 @@ class TestSearchStepThreading:
         monkeypatch.setattr(chain, "_get_strategy_instance", lambda _s: _Strategy())
         state = {
             "resolved_strategy": SearchStrategy.HYBRID,
+            "top_k": 10,
+            "retrieval_multiplier": 1,
             "processed_query": ProcessedQuery(
                 original_query="q",
                 final_query="q",
@@ -336,6 +338,8 @@ class TestSearchStepThreading:
         monkeypatch.setattr(chain, "_get_strategy_instance", lambda _s: _Strategy())
         state = {
             "resolved_strategy": SearchStrategy.LOCAL,
+            "top_k": 10,
+            "retrieval_multiplier": 1,
             "processed_query": ProcessedQuery(original_query="q", final_query="q"),
         }
         await chain._search_step(state)

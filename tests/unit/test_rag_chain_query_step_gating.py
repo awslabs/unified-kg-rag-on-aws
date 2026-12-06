@@ -295,6 +295,8 @@ async def test_entity_focus_order_is_deterministic(config: Config) -> None:
     await chain._search_step(
         {
             "resolved_strategy": SearchStrategy.LOCAL,
+            "top_k": 10,
+            "retrieval_multiplier": 1,
             "processed_query": ProcessedQuery(
                 original_query="q",
                 final_query="q",
@@ -327,6 +329,8 @@ async def test_no_entity_focus_for_strategies_that_do_not_read_it(
     await chain._search_step(
         {
             "resolved_strategy": SearchStrategy.DRIFT,
+            "top_k": 10,
+            "retrieval_multiplier": 1,
             "processed_query": ProcessedQuery(
                 original_query="q", final_query="q", entities=["Carrier"]
             ),
