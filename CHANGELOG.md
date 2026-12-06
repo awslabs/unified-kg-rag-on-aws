@@ -220,6 +220,11 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+- The lexical half of a search counts a word written with combining marks (a vowel sign or virama in Devanagari,
+  Bengali, Tamil and the other spaced Indic scripts) as one term, as the analyzers' tokenizers do, not two to four:
+  a long question in these scripts was cut at the 150-term budget inside a word, dropping a third or more of it (a
+  600-character Hindi passage counted 212 terms for OpenSearch's 123 tokens, now 124), and a short one lost its
+  fuzziness.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
