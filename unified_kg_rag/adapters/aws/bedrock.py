@@ -1127,6 +1127,14 @@ class BedrockLanguageModelFactory(
             UsageCallbackHandler(resolved_model_id, role=purpose.value),
             first=True,
         )
+        if purpose is ModelPurpose.QUERY:
+            # A query's calls stream (ConverseStream, InvokeModelWithResponse
+            # Stream) under ainvoke too, the chunks gathered into one
+            # response: the query's stop can close an event stream
+            # (track_event_streams), never an unstreamed call, which runs to
+            # its end on a worker thread, generating and billed, after a
+            # cancelled caller left (ADR-0007). Same tokens and price.
+            model_config["streaming"] = True
         model_class = ChatBedrockConverse if use_converse else ChatBedrock
         model = model_class(**model_config)
         logger.debug(

@@ -871,3 +871,26 @@ def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
         LanguageModelId.GPT_V6_SOL,
     ):
         assert not factory.get_model_info(model_id).supports_1h_cache_ttl, model_id
+
+
+@pytest.mark.parametrize(
+    ("resolved", "model_id"),
+    [
+        # Converse (an inference profile) and InvokeModel (on-demand Claude).
+        (f"global.{LanguageModelId.CLAUDE_V5_5_HAIKU.value}", None),
+        (LanguageModelId.CLAUDE_V3_7_SONNET.value, LanguageModelId.CLAUDE_V3_7_SONNET),
+    ],
+)
+def test_query_models_stream_so_a_stopped_query_can_close_their_calls(
+    monkeypatch, recorded_chat, resolved, model_id
+) -> None:
+    # av1 L5-3: an unstreamed query call ran to its end on a worker thread
+    # after its caller was cancelled; only an event stream can be closed.
+    _resolve_to(monkeypatch, resolved)
+    factory = _lang_factory()
+    model = model_id or LanguageModelId.CLAUDE_V5_5_HAIKU
+    factory.get_model(model)
+    assert recorded_chat[-1][1]["streaming"] is True
+    for purpose in (ModelPurpose.INGESTION, ModelPurpose.EVALUATION):
+        factory.get_model(model, model_purpose=purpose)
+        assert "streaming" not in recorded_chat[-1][1]
