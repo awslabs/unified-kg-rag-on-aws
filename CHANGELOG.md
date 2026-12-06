@@ -363,8 +363,10 @@ From 0.4.0.
 - Docs: the `ppr` strategy's evidence names its baseline. The published comparison (answers within the noise of
   `local`, 2.4x cheaper) was measured on 2026-11-06 against `local` with `text_unit_ranking: support`, the default
   then; against today's `local` (its PPR ranking), on 70 MuSiQue questions and six repeats, `ppr`'s retrieval is lower
-  (supporting paragraphs in the context -5.3 [-9.3, -1.5]) and its answers lower but short of significance
-  (`answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054), at 2.1x lower cost
+  but not significantly after the Holm correction the page's rule requires (supporting paragraphs in the context
+  -5.3 [-9.3, -1.5], Holm p 0.10 in the run's secondary family; recall@5 Holm p 0.21), its answers cite fewer
+  reference files (citation recall Holm p 0.03) and are lower but short of significance (`answer_contains` -6.7
+  [-13.1, -0.5], Holm p 0.054), at 2.1x lower cost
   ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)). The WARNING of a
   `search.auto_routable_strategies` that lists `ppr`, the retrieval concept page, the query guide and the design doc
   say so.

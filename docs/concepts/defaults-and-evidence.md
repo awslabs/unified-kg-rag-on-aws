@@ -453,7 +453,7 @@ was tuned on them), two repeats and then four, pooled to six per question
 | Measure | `ppr` against `local` (n = 70, 6 repeats) |
 |---|---|
 | Answers | `answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054 (primary: its interval excludes zero, the sign-flip test does not reach 0.05); EM -3.1 [-12.9, +6.0] adjusted and token F1 -3.2 [-12.9, +6.1] adjusted, n.s. The four-repeat run alone: -6.8 [-13.6, -0.4], Holm p 0.075 |
-| Retrieval | supporting paragraphs in the context -5.3 [-9.3, -1.5] 95% (sign-flip p 0.010); recall@5 -3.0 [-7.4, 0.0] adjusted, Holm p 0.21; citation recall -5.8 [-11.6, -0.8] adjusted, Holm p 0.028 |
+| Retrieval | none significantly lower after the Holm correction: supporting paragraphs in the context -5.3 [-9.3, -1.5] 95%, Holm p 0.10 placed in the run's secondary family (unadjusted sign-flip p 0.010: a scratch-script measure, not a `run-eval` one); recall@5 -3.0 [-7.4, 0.0] adjusted, Holm p 0.21. Citations: citation recall -5.8 [-11.6, -0.8] adjusted, Holm p 0.028 (0.030 with the supporting paragraphs in the family), an answer-side measure: its answers cite fewer reference files |
 | Latency and cost (the four-repeat run: no query extraction was cached) | mean 4.4 s against 5.9 s, p50 4.2 s against 5.4 s; $0.0159 against $0.0329 a query (2.1x cheaper) |
 
 The 2026-11-07 baselines on the 200 questions ([Noise floor and
