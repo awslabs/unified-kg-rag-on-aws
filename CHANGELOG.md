@@ -150,6 +150,12 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
+- A `run-eval --pairwise-repeats all` comparison records `evaluation.pairwise_repeats: all` in its run manifest's
+  `answer_settings` (and so in its fingerprint), as `--pairwise-mode` is recorded: the flag was read only when the
+  judge ran, so the manifest said `first` for a comparison that judged every repeat.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

@@ -149,6 +149,11 @@ def test_the_evaluation_cli_changes_are_validated() -> None:
         with_pairwise_mode(Config(), "bogus")
     changed = with_pairwise_mode(Config(), "differential")
     assert changed.evaluation.pairwise_mode == "differential"
+    from unified_kg_rag.application.cli.run_evaluation import with_pairwise_repeats
+
+    with pytest.raises(ConfigurationError, match="pairwise_repeats"):
+        with_pairwise_repeats(Config(), "bogus")
+    assert with_pairwise_repeats(Config(), "all").evaluation.pairwise_repeats == "all"
 
 
 def test_the_root_validates_an_assignment() -> None:
