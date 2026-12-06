@@ -233,8 +233,9 @@ class LightRAGSearchStrategy(BaseSearchStrategy):
             fallback = query.model_copy(deep=True)
             fallback.ll_keywords = [query.query]
             return fallback
-        # Upstream warns here too ("low_level_keywords and high_level_keywords
-        # is empty"): hybrid then returns nothing and mix only chunks.
+        # Upstream returns its fail response here for every mode, mix too,
+        # before reading any store (operate.py kg_query); here hybrid gets no
+        # graph sections and mix keeps its naive chunks (a listed deviation).
         logger.warning(
             "No keywords extracted and the query is too long (%s characters, "
             "limit %s) for the raw-query fallback; no entities or "

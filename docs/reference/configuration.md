@@ -664,9 +664,9 @@ Global search configuration
 | `relevance_threshold` | number (≥ 0.0, ≤ 1.0) | `0.2` | upstream: MS GraphRAG's dynamic selection threshold, a rating of 1 | Dynamic selection keeps a report whose relevance (MS GraphRAG's 0-5 rating divided by 5) is at least this. 0.2 = a rating of 1 or more, MS GraphRAG's threshold: a pruned report prunes its whole subtree. |
 | `enable_map_reduce` | boolean | `true` |  | Map the selected reports into scored key points. false = the reports go to the answer model as they are (budget-trimmed). |
 | `map_reduce_min_results` | integer (≥ 1) | `3` | unmeasured | Minimum community results before map-reduce synthesis is applied; below this the results are returned directly. |
-| `map_context_tokens` | integer (≥ 128) | `12000` | upstream: MS GraphRAG's data_max_tokens, 12000 | Report tokens packed into one map-step LLM call (MS GraphRAG's data_max_tokens, 12000). Reports are packed in the order the selection gives them (rank for the fixed cut, rating for dynamic selection, similarity for the similarity fallback; MS GraphRAG shuffles them first) until the next one would exceed it; a longer report gets a call of its own. Map calls run search.max_concurrency at a time. |
+| `map_context_tokens` | integer (≥ 128) | `12000` | upstream: MS GraphRAG's max_context_tokens, 12000 | Report tokens packed into one map-step LLM call (MS GraphRAG's max_context_tokens, 12000). Reports are packed in the order the selection gives them (rank for the fixed cut, rating for dynamic selection, similarity for the similarity fallback; MS GraphRAG shuffles them first) until the next one would exceed it; a longer report gets a call of its own. Map calls run search.max_concurrency at a time. |
 | `map_relevance_threshold` | integer (≥ 0, ≤ 100) | `0` | upstream: MS GraphRAG's reduce keeps a key point scored above 0 | Drop map-step key points whose 0-100 relevance score is at or below this threshold before ranking (0 keeps any positive score). |
-| `max_map_reduce_tokens` | integer (≥ 128) | `8000` | unmeasured | Token budget for the ranked key points handed to the answer model; the highest-scored points are taken until this budget is reached, so the answer is written from focused, ranked evidence. The reports the points cite follow them in the context. |
+| `max_map_reduce_tokens` | integer (≥ 128) | `8000` | deviation: MS GraphRAG's reduce packs key points into data_max_tokens, 12000 | Token budget for the ranked key points handed to the answer model; the highest-scored points are taken until this budget is reached, so the answer is written from focused, ranked evidence. The reports the points cite follow them in the context. MS GraphRAG's reduce packs the key points into data_max_tokens, 12000. |
 | `text_unit_slots` | integer (≥ 0) | `0` | upstream: MS GraphRAG's global context holds reports only (0) | Text units of the communities behind the key points added to the context (retrieved for the query and reranked). 0 (default) = none: MS GraphRAG's global context is community reports only, and chunks next to them took most of the answer budget the reports and key points need. Local and mix search cover chunk evidence. |
 | `evidence_tokens` | integer \| null (≥ 0) | `4000` | [measured](../concepts/defaults-and-evidence.md#global-evidence-cap) | Tokens of the cited reports' text that follow the key points in the answer context: whole reports, best-scored point first, until the next would exceed it. 4000 (default): measured on 50 global questions over a 3,318-document MuSiQue corpus, it cut the cost per global query by 41% ($0.1016 -> $0.0597) against no cap, with no consistent quality difference across three pairwise judges (position consistency 0.43-0.57), and the answer keeps its sources. null = no cap (the default before): as many as the answer's context budget holds, which on a large cut is most of a global query's input tokens. 0 = the key points only, as MS GraphRAG's reduce step reads them (-49% cost, also no measured quality difference); the answer then reports no sources, since the key points are model output. Applies to the map-reduce path (enable_map_reduce). |
 
@@ -770,7 +770,7 @@ RAPTOR summary-tree search configuration (opt-in)
 | `graph_signal` | `"auto"` \| `"off"` | `"auto"` |  | auto: add the graph buckets (tree_graph_summaries, tree_graph_text_units) where the namespace's methodologies build the entities index (graphrag or lightrag besides raptor); off: never. No model call either way. |
 | `graph_seed_entities` | integer (≥ 1, ≤ 50) | `8` | unmeasured | Entities the raw-query entity search takes as graph seeds. |
 | `text_top_k` | integer (≥ 1, ≤ 200) | `20` | unmeasured | Text units each text bucket searches for, and the most the fused result keeps (expanded passages aside). |
-| `summary_top_k` | integer (≥ 1, ≤ 100) | `10` | upstream: RAPTOR's collapsed tree top_k, 10 | Summaries the summary buckets search for, and the most the fused result keeps (RAPTOR's collapsed tree takes top_k 10). |
+| `summary_top_k` | integer (≥ 1, ≤ 100) | `10` | deviation: RAPTOR's collapsed tree keeps top_k 10 nodes, leaves included | Summaries the summary buckets search for, and the most the fused result keeps, on top of the text_top_k leaves (RAPTOR's collapsed tree takes top_k 10 nodes of every layer, leaves included). |
 | `max_nodes_per_level` | integer (≥ 1, ≤ 50) | `3` | unmeasured | Summaries of one tree level the context keeps at most, so neither the roots nor the first level take every summary slot. |
 | `expand_children` | integer (≥ 0, ≤ 10) | `2` | unmeasured | Passages of its own lineage each kept summary brings (the best by the query, under the caller's filters), so the answer cites original text. 0 keeps the summaries alone (RAPTOR's collapsed tree). |
 
@@ -1270,10 +1270,12 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `indexing.summary_tree.min_level_shrink` | `0.2` | deviation: RAPTOR never stops for it (0) |
 | `indexing.summary_tree.max_cluster_tokens` | `8000` | deviation: RAPTOR's max_length_in_cluster, 3500 cl100k tokens |
 | `indexing.summary_tree.max_summary_tokens` | `300` | deviation: RAPTOR's summarization_length, 100 |
+| `search.global_search.max_map_reduce_tokens` | `8000` | deviation: MS GraphRAG's reduce packs key points into data_max_tokens, 12000 |
 | `search.local_search.type_quota.entity_floor` | `10` | deviation: MS GraphRAG local's top_k_entities 10, mapping 20 entities |
 | `search.local_search.type_quota.relationship_floor` | `10` | deviation: MS GraphRAG local's top_k_relationships 10 per selected entity, after every in-network relationship |
 | `search.drift_search.k_followups` | `10` | deviation: MS GraphRAG's drift_k_followups: 20 |
 | `search.drift_search.n_depth` | `2` | deviation: MS GraphRAG's n_depth: 3 |
+| `search.tree_search.summary_top_k` | `10` | deviation: RAPTOR's collapsed tree keeps top_k 10 nodes, leaves included |
 | `processing.deduplicate_similarity_threshold` | `0.9` | unmeasured |
 | `processing.similarity_threshold` | `0.85` | unmeasured |
 | `processing.chunking.min_chunk_size` | `250` | unmeasured |
@@ -1297,7 +1299,6 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `search.reranking.top_k` | `100` | unmeasured |
 | `search.global_search.max_reports_per_level` | `100` | unmeasured |
 | `search.global_search.map_reduce_min_results` | `3` | unmeasured |
-| `search.global_search.max_map_reduce_tokens` | `8000` | unmeasured |
 | `search.local_search.seed_score_ratio` | `0.6` | unmeasured |
 | `search.local_search.ppr_seed_relationships` | `5` | unmeasured |
 | `search.local_search.entity_candidates_per_focus` | `2` | unmeasured |

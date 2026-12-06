@@ -13,7 +13,10 @@ executed from their source (a checkout named by ``GRAPHRAG_SRC`` or
   graphs, read back as the order its context lists the entities and
   relationships in;
 - MS GraphRAG ``graph_context/context_builder._prepare_reports_at_level``,
-  the relationships it hands ``sort_context`` for each community.
+  the relationships it hands ``sort_context`` for each community;
+- MS GraphRAG ``query/indexer_adapters.read_indexer_reports``, the reports
+  static global search maps at each ``community_level`` of a community
+  hierarchy.
 
 Record the answers again (after bumping a pin in
 ``.github/workflows/fidelity.yml``) with::
@@ -80,6 +83,41 @@ def report_cases() -> list[dict[str, Any]]:
                     edges.append([b, a] if flip else [a, b])
         cases.append({"case": name, "size": size, "edges": edges})
     return cases
+
+
+def hierarchy_case() -> list[dict[str, Any]]:
+    """A community hierarchy in MS GraphRAG's ``create_communities`` shape:
+    three levels counted down from the first Leiden pass (level 0, the
+    coarsest), each community's parent (-1 for none) and entities, its
+    title ``"Community <id>"`` as upstream writes it. 24 entities in 3
+    level-0 communities; the first two split in 2 at level 1, and of those
+    the first and the third split again at level 2; the third level-0
+    community has no children (a leaf that stops above level 1)."""
+    entities = [f"E{i:02d}" for i in range(24)]
+    tree = [
+        # (community, level, parent, entity range)
+        (0, 0, -1, (0, 8)),
+        (1, 0, -1, (8, 16)),
+        (2, 0, -1, (16, 24)),
+        (3, 1, 0, (0, 4)),
+        (4, 1, 0, (4, 8)),
+        (5, 1, 1, (8, 12)),
+        (6, 1, 1, (12, 16)),
+        (7, 2, 3, (0, 2)),
+        (8, 2, 3, (2, 4)),
+        (9, 2, 5, (8, 10)),
+        (10, 2, 5, (10, 12)),
+    ]
+    return [
+        {
+            "community": community,
+            "level": level,
+            "parent": parent,
+            "title": f"Community {community}",
+            "entity_ids": entities[start:end],
+        }
+        for community, level, parent, (start, end) in tree
+    ]
 
 
 def degrees(case: dict[str, Any]) -> list[int]:
@@ -155,6 +193,40 @@ def graphrag_report_context(root: Path) -> SimpleNamespace:
         prepare=namespace["_prepare_reports_at_level"],
         captured=captured,
     )
+
+
+def graphrag_report_selection(root: Path) -> Callable[[int], list[int]]:
+    """The communities MS GraphRAG's ``read_indexer_reports`` keeps at a
+    ``community_level`` on :func:`hierarchy_case` (static selection, its
+    ``read_community_reports`` captured), from ``root``."""
+    from typing import cast
+
+    import pandas as pd
+
+    path = _graphrag_package(root) / "query" / "indexer_adapters.py"
+    namespace: dict[str, Any] = {
+        "pd": pd,
+        "cast": cast,
+        "CommunityReport": object,
+        "read_community_reports": lambda df, **_: sorted(
+            int(c) for c in df["community"]
+        ),
+    }
+    _functions(
+        path, ("read_indexer_reports", "_filter_under_community_level"), namespace
+    )
+    communities = pd.DataFrame(hierarchy_case())
+    reports = communities[["community", "level"]].assign(
+        id=communities["community"].astype(str)
+    )
+
+    def selection(level: int) -> list[int]:
+        selected: list[int] = namespace["read_indexer_reports"](
+            reports, communities, level
+        )
+        return selected
+
+    return selection
 
 
 def _sorted_order(upstream: SimpleNamespace, case: dict[str, Any]) -> dict[str, Any]:
@@ -246,6 +318,7 @@ def record(graphrag_root: Path, lightrag_root: Path) -> dict[str, Any]:
     """The originals' answers on every case."""
     polling = lightrag_polling(lightrag_root)
     report = graphrag_report_context(graphrag_root)
+    selection = graphrag_report_selection(graphrag_root)
     return {
         "source": (
             "github.com/HKUDS/LightRAG (MIT) and github.com/microsoft/graphrag "
@@ -269,6 +342,10 @@ def record(graphrag_root: Path, lightrag_root: Path) -> dict[str, Any]:
         "report_edges": [
             {"case": case["case"], "relationships": _handed_edges(report, case)}
             for case in report_cases()
+        ],
+        "global_reports": [
+            {"community_level": level, "communities": selection(level)}
+            for level in range(3)
         ],
     }
 

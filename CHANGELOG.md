@@ -169,6 +169,18 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
+- The fidelity record ([Design: retrieval](docs/design/retrieval-graphrag-lightrag.md#612-fidelity-to-ms-graphrag))
+  no longer calls global search's one-cut selection MS GraphRAG's: at the pinned commit `read_indexer_reports` groups
+  by the community title, one per community, so upstream maps every report at a level up to `community_level` (and
+  DRIFT and local read them so too). Its selection on a three-level hierarchy is a recorded answer the weekly
+  `fidelity` job checks. Two LightRAG deviations are listed: no cosine floor on vector hits (upstream drops those
+  under 0.2, so an off-topic question gets its fail response without an answer call) and the no-keyword path of a long
+  question (upstream fails every mode). The configuration reference tags `search.global_search.max_map_reduce_tokens`
+  (8,000 against MS GraphRAG's 12,000) and `search.tree_search.summary_top_k` (RAPTOR's 10 nodes include the leaves)
+  `deviation`.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

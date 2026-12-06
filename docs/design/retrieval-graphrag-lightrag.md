@@ -288,17 +288,29 @@ bottom-up, `depth` from the first Leiden pass, parent and children,
 depth `D` plus the leaves that stop above it and the roots that start below
 it (`min_cut_depth <= D <= max_cut_depth`: a leaf's `max_cut_depth` is
 unbounded, a root's `min_cut_depth` too, and any other community's is one
-below its parent's depth), MS GraphRAG's roll-up that covers every entity
-once. The depth counts as MS GraphRAG's `community_level`: from the first
-Leiden pass over the whole graph (upstream's level 0,
-`graphrag/graphs/hierarchical_leiden.py:29-40`; `read_indexer_reports`
-keeps `level <= community_level`, `query/indexer_adapters.py:87-89,219-225`),
+below its parent's depth): the roll-up `read_indexer_reports`' docstring
+describes ("the max community level that an entity belongs to"), which
+covers every entity once. Upstream's code at the pin does not compute it:
+it groups the exploded communities by `title`, which `create_communities`
+writes as `Community <id>`, one per community
+(`query/indexer_adapters.py:74-103`, `index/workflows/create_communities.py:161`),
+so the roll-up is a no-op and static global search maps every report at a
+level up to `community_level`, each entity in up to `community_level` + 1
+of them (a listed deviation, §6.1.2; the recorded selection is in
+`tests/fixtures/graphrag_lightrag/`). The depth counts as MS GraphRAG's
+`community_level`: from the first Leiden pass over the whole graph
+(upstream's level 0, `graphrag/graphs/hierarchical_leiden.py:29-40`;
+`read_indexer_reports` keeps `level <= community_level`,
+`query/indexer_adapters.py:87-89,219-225`),
 and the coarser levels built above that pass (§4.3) have negative depths, in
 no cut at a depth of 0 or more. A cut at a negative depth, which only the
 cap's step-down below reaches, holds a coarser level's communities and the
 first-pass communities no coarser one groups (an isolated component). On LFR graphs of 500, 1,000 and 2,000 entities the depth-0 cut held
 13/17/39 reports (upstream's level 0: 13/17/37) and the depth-1 cut
-72/116/230 (upstream's level 1: 75/126/235, at its `max_cluster_size` 10);
+72/116/230 (upstream's hierarchy rolled up to level 1: 75/126/235, at its
+`max_cluster_size` 10; upstream itself maps its level-0 and level-1 reports
+together, 95-173 on graphs of 500 and 1,000 entities where the roll-up
+holds 75-136);
 the default depth 2, capped at 99 reports, maps 72/17/39, as it did when the
 depth counted from the coarser root
 (`tests/unit/test_community_hierarchy_quality.py` pins depth 0 to
@@ -424,10 +436,13 @@ The deliberate differences (a file is relative to the `graphrag/` package):
 | Local: the question embedded against entity descriptions, 10 oversampled to 20 entities, no model call (`query/context_builder/entity_extraction.py`) | a fast-model call extracts the entity names, each looked up on its own; the raw question only when none | multi-entity questions seed each entity | unmeasured |
 | Local: no walk past the entities' relationships | graph expansion to `search.graph_expansion.max_hops` (3) | multi-hop chains | unmeasured |
 | Local: 20 entities, every in-network relationship plus 10 per entity of the others (`query/context_builder/local_context.py`), shares of 12,000 tokens (`text_unit_prop` 0.5, `community_prop` 0.15) | type quotas (10 entities, 10 relationships at `top_k` 10) and type shares of 30,000 tokens (§7) | one budget model for every strategy | unmeasured |
-| Local reports: the entities' communities at `community_level` | the reports most similar to the query entities | answers | [measured](../concepts/defaults-and-evidence.md#local-report-selection) |
-| Global: the whole cut, shuffled | at most 99 reports in rank order: a larger cut gives way to the deepest shallower cut that fits (into the coarser levels above the first pass), and only when none fits, or under a report-key filter, to the 99 of the configured cut most similar to the query | bounded map calls; repeatable | unmeasured |
+| Local reports: the entities' communities at every level up to `community_level` (`read_indexer_entities`, `read_indexer_reports`) | the reports most similar to the query entities | answers | [measured](../concepts/defaults-and-evidence.md#local-report-selection) |
+| Global (static): every report at a level up to `community_level` (2), shuffled: `read_indexer_reports`' roll-up groups by the community title, one per community, so it keeps every level (`query/indexer_adapters.py:74-103`) | one cut, each entity in one report | the map calls cover each entity once, not up to three times at broad and fine levels | recorded answer (`tests/fixtures/graphrag_lightrag/`); unmeasured on answers |
+| Global: the whole selection, shuffled | at most 99 reports in rank order: a larger cut gives way to the deepest shallower cut that fits (into the coarser levels above the first pass), and only when none fits, or under a report-key filter, to the 99 of the configured cut most similar to the query | bounded map calls; repeatable | unmeasured |
 | Global: a reduce call over the key points | the key points and up to 4,000 tokens of the reports they cite, no reduce call | answers | [measured](../concepts/defaults-and-evidence.md#global-evidence-cap) |
+| Global: the reduce packs the key points into `data_max_tokens` 12,000 (`query/factory.py:158`, `config/defaults.py:201`) | `max_map_reduce_tokens` 8,000 | cost | unmeasured |
 | Dynamic selection stops at `community_level` | follows relevant reports to the leaves | — | unmeasured |
+| DRIFT: the reports of every level up to `community_level` (`api/query.py:432`) | reports of any depth | — | unmeasured |
 | DRIFT: 20 follow-ups, 3 rounds; a random primer template; open follow-ups shuffled | 10 and 2; the most important report; best-scored first | cost (27 calls at most, not 67); repeatable | unmeasured |
 
 ### 6.2 LightRAG Methodology (`lightrag_search.py`)
@@ -534,6 +549,8 @@ file is relative to the `lightrag/` package):
 | An edge keyed by its sorted endpoint pair | typed, directed relationships | as GraphRAG's row above | design |
 | Fixed 1,200-token chunks with 100 tokens of overlap (`lightrag.py`) | the `intelligent` chunker by default | semantic boundaries | unmeasured |
 | No multi-hop traversal | opt-in graph expansion | upstream has none, so it is off by default | — |
+| A vector hit under cosine 0.2 is dropped (`cosine_better_than_threshold`, `constants.py:57`, `lightrag.py:735`, applied in the store query), so an off-topic question finds nothing and gets the fail response without an answer call | no similarity floor: BM25 and vector hits fused, every quota filled; an off-topic question gets ~200 sections and an answer call (~3.3x `naive`'s cost) that declines in prose | fusion scores are not cosines; a floor would apply to the raw kNN leg before fusion | unmeasured on answers and abstention (off-topic contexts measured, n = 3 questions x 2) |
+| No keywords and a query of 50 characters or more: the fail response for every mode, `mix` too, before any store is read (`operate.py:3845-3854`) | `hybrid`: no graph sections; `mix`: the naive chunks | a long question still gets its chunk answer | unmeasured |
 
 ### 6.3 Iterative bridge follow-up (`iterative_search.py`, opt-in)
 
