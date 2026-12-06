@@ -264,7 +264,8 @@ the EC2 launch type an unset `stopTimeout` takes the container agent's
 and lets the calls in flight run for 60 s, then cuts them: a cut call's query ends `ERROR`, recorded `stopped`
 ([Spans of a stopped query](../reference/telemetry.md#spans-of-a-stopped-query)),
 and its client gets `503` with a JSON-RPC error (code `-32000`) saying the
-server is shutting down, a call to make again.
+server is shutting down, a call to make again. No model call is retried
+while the server drains: a retry would be cut by the stop.
 Set the container's `stopTimeout` to 120 s (Fargate's maximum), which
 leaves the rest for the spans to flush; at the default 30 s a call still
 running is killed with no span and no audit record. A call may run for

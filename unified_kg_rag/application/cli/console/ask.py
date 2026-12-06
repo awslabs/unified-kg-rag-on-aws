@@ -765,6 +765,20 @@ def _failed_outcome(error_class: ErrorClass, failed: str) -> str:
     return "refused" if error_class.is_caller_error else failed
 
 
+# What an Ask stopped by the server's shutdown before its result says, as the
+# MCP server's 503 says it of a call (mcp_server._answer_shutdown).
+SHUTDOWN_MESSAGE = (
+    "The server is shutting down: the question was stopped before it "
+    "answered; ask again once it is back"
+)
+
+
+def shutdown_event() -> dict[str, Any]:
+    """The error event an Ask's stream ends with when the server's shutdown
+    cancels it (``error_kind`` ``shutdown``: no error of the question's)."""
+    return {"kind": "error", "error_kind": "shutdown", "message": SHUTDOWN_MESSAGE}
+
+
 def _error_kind(error: Exception) -> str:
     """The page's error kind of ``error``: its ``ErrorClass`` value."""
     return classify(error).value

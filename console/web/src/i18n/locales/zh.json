@@ -669,6 +669,8 @@
   "job.status.lost": "已丢失",
   "ask.incomplete": "回答流在返回结果前就结束了。请再问一次。",
   "ask.error.incomplete": "回答未完成",
+  "ask.shutdown": "回答完成前服务器已停止。请在服务器恢复后再问一次。",
+  "ask.error.shutdown": "服务器已停止",
   "ingest.confirmIntegrity": "继续已变更的运行",
   "ingest.confirmIntegrityHelp": "如果自该语料库上次运行以来语料库或设置发生了变化，则回答“是”：受影响的阶段会重新运行。",
   "ingest.question.integrity": "自上次运行以来输入已变更",

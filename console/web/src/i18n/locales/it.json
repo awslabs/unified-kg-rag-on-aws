@@ -719,6 +719,8 @@
   "job.status.lost": "Perso",
   "ask.incomplete": "Il flusso della risposta è terminato prima del risultato. Chiedi di nuovo.",
   "ask.error.incomplete": "La risposta non è stata completata",
+  "ask.shutdown": "Il server si è fermato prima che la risposta fosse completata. Chiedi di nuovo quando sarà di nuovo attivo.",
+  "ask.error.shutdown": "Il server si è fermato",
   "ingest.confirmIntegrity": "Continua un'esecuzione modificata",
   "ingest.confirmIntegrityHelp": "Risponde sì se il corpus o le impostazioni sono cambiati dall'ultima esecuzione di questo corpus: le fasi interessate vengono rieseguite.",
   "ingest.question.integrity": "Gli input sono cambiati dall'ultima esecuzione",

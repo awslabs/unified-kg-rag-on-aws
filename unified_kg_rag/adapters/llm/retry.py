@@ -38,6 +38,7 @@ from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.query_stop import (
     abackoff_wait,
     backoff_wait,
+    process_stopping,
     raise_if_stopped,
     share_with_waiters,
 )
@@ -571,6 +572,16 @@ def next_transient_retry_delay(
 ) -> float | None:
     """Return the backoff before the next attempt, or None to give up on ``exc``."""
     if never_retried(exc) or not is_transient(exc) or attempt >= policy.max_attempts:
+        return None
+    if process_stopping():
+        # A signal stops the process (a server drains its requests): a new
+        # attempt would be cut by the stop, a model call nobody reads.
+        logger.warning(
+            "Giving up on '%s' after %s attempts (the process is stopping): %s",
+            operation,
+            attempt,
+            error_name(exc),
+        )
         return None
     delay = backoff_delay(attempt, policy)
     deadline = _deadline_in_force()

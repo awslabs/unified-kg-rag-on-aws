@@ -694,6 +694,8 @@
   "job.status.lost": "Verloren",
   "ask.incomplete": "Der Antwortstrom endete vor seinem Ergebnis. Bitte erneut fragen.",
   "ask.error.incomplete": "Die Antwort wurde nicht fertig",
+  "ask.shutdown": "Der Server wurde beendet, bevor die Antwort fertig war. Fragen Sie erneut, sobald er wieder läuft.",
+  "ask.error.shutdown": "Der Server wurde beendet",
   "ingest.confirmIntegrity": "Geänderten Lauf fortsetzen",
   "ingest.confirmIntegrityHelp": "Bestätigt, wenn sich Korpus oder Einstellungen seit dem letzten Lauf dieses Korpus geändert haben: Die betroffenen Stufen laufen erneut.",
   "ingest.question.integrity": "Die Eingaben haben sich seit dem letzten Lauf geändert",

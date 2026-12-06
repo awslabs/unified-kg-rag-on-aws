@@ -134,6 +134,18 @@ describe("a failure inside the server", () => {
     expect(turnErrorText(t, { error: { kind: "index_not_found", message: "no index" } })).toBe("no index");
   });
 
+  it("says a question the server's shutdown stopped in the page's language", async () => {
+    // av1 L5-4: the stream ended with the start event only.
+    serveStream([
+      { kind: "start", query_id: "0a1b2c3d4e5f", trace_id: null, trace_url: null },
+      { kind: "error", error_kind: "shutdown", message: "The server is shutting down: the question was stopped before it answered; ask again once it is back" },
+    ]);
+    renderAsk("ko");
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    expect(await screen.findByText("서버가 중지되었습니다")).toBeInTheDocument();
+    expect(screen.getByText("답변이 끝나기 전에 서버가 중지되었습니다. 서버가 다시 시작되면 다시 질문하세요.")).toBeInTheDocument();
+  });
+
   it("of another request is not called a query's", () => {
     const t = (key: string, vars?: Record<string, string | number>) =>
       key === "common.sentenceSeparator" ? " " : `${key}${vars ? JSON.stringify(vars) : ""}`;
