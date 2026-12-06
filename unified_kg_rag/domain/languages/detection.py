@@ -106,7 +106,7 @@ def dense_language(
 # words are the evidence the words of a text give.
 _WORDED: dict[str, list[LanguageProfile]] = {}
 for _profile in PROFILES.values():
-    if _profile.function_words:
+    if _profile.function_words and _profile.script is not None:
         _WORDED.setdefault(_profile.script, []).append(_profile)
 # Their function words and articles: a capitalised one opens no name
 # ("Why", "Wie", "Quién"), but an article directly before a capitalised
@@ -412,7 +412,12 @@ def language_in_script(
     one script (Latin) the one whose function words and owned elisions
     ("dell'" is Italian, "qu'" French, "d'" neither) occur most,
     ``fallback`` (the index language) among those tied, else the one of
-    them whose own articles occur most, else none."""
+    them whose own articles occur most, else none. Against a ``fallback``
+    without a profile (``fa``, ``uk``, ``yue``), whose script is unknown,
+    the script alone tells nothing (a Persian text is no Arabic one, a
+    Ukrainian one no Russian): only words decide."""
+    if script not in _WORDED and _unprofiled(fallback):
+        return None
     if script == "dense":
         return dense_language(evidence.counts, fallback)
     if script in _WORDED:
@@ -425,6 +430,11 @@ def language_in_script(
         return _by_words(written, hits, list(evidence.words), fallback)
     written = [p for p in PROFILES.values() if p.script == script]
     return written[0].code if len(written) == 1 else None
+
+
+def _unprofiled(code: LanguageCode | None) -> bool:
+    """Whether ``code`` is a language without a profile."""
+    return code is not None and code not in PROFILES
 
 
 def _by_words(
@@ -475,7 +485,8 @@ def text_language(text: str, fallback: LanguageCode | str) -> LanguageCode:
     quoting an English name is Korean, an English one quoting a Korean name
     English); ``fallback`` (the index language) when they do not and it is
     written in the text's script (a Latin one for a Latin-script text),
-    else English."""
+    else English (a ``fallback`` without a profile has no reply of its own,
+    and its script is unknown)."""
     fallback = _code(fallback)
     evidence = text_evidence([text])
     found = script_language(evidence, fallback)
@@ -483,7 +494,7 @@ def text_language(text: str, fallback: LanguageCode | str) -> LanguageCode:
         return found
     script = evidence.counts.dominant()
     if script == "dense":
-        return fallback
+        return LanguageCode.EN if _unprofiled(fallback) else fallback
     return (
         fallback
         if fallback in {p.code for p in _candidates(script)}

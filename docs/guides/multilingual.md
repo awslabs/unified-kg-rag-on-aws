@@ -138,7 +138,14 @@ unit holds any more are deleted by the next full build
   built-in analyzer of the language where it has one (`nl`: `dutch`, `sv`:
   `swedish`, `tr`: `turkish`, ...; the default `language_analyzers` lists
   them), else the `default_analyzer`, English declines, and prompts that
-  name the language by its code. `nn` (Nynorsk) gets `norwegian`, whose
+  name the language by its code. Its script is not known either, so the
+  script of a text says nothing of it: a Persian corpus under `fa` is not
+  warned of as Arabic text, and on a Persian index a Persian question is
+  not read as Arabic (nor a Ukrainian one as Russian on a `uk` index) and
+  is searched as written. Only function words then tell a query's or a
+  corpus's language (an English corpus under `fa` is warned of); a
+  question in another script than the index language's, such as a
+  Russian one on a Persian index, is searched untranslated too. `nn` (Nynorsk) gets `norwegian`, whose
   stemmer and stop words are Bokmål's. An index built before the default
   named its language keeps the `default_analyzer` its fields were built
   with (one WARNING per run) until an `indexing.reset: true` run, also

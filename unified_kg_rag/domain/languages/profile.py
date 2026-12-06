@@ -33,8 +33,10 @@ class LanguageProfile:
     code: LanguageCode
     # The English name prompts use ("Write in Korean").
     name: str
-    # The script its letters are in, a name of shared.utils.scripts.SCRIPTS.
-    script: str
+    # The script its letters are in, a name of shared.utils.scripts.SCRIPTS;
+    # None for a code without a profile, whose script the package does not
+    # know (Persian, Ukrainian and Kannada share no default).
+    script: str | None
     # The OpenSearch analyzer of its text fields (built in, or a plugin's).
     analyzer: str
     # The fixed reply of a query declined without a model call.
