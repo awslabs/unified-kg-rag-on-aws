@@ -82,8 +82,9 @@ BM25는 단어가 일치해야 하므로 번역문만으로는 질문과 같은 
   "首都"가 "日本の首都は" 안에서 맞음), `ko: nori`이며, `he: standard`와
   `vi: standard`는 OpenSearch에 히브리어·베트남어 기본 분석기가 없어서입니다(플러그인
   분석기를 대신 지정할 수 있음). 항목이 없는 언어는 `default_analyzer`를 씁니다.
-  `backend: local`의 내장 엔진은 어간 추출 언어를 Snowball(`[local]` extra)로 처리하고
-  태국어 연속 문자열을 두 글자 단위로 나누며, 불용어는 OpenSearch와 같은 체인을 따르는
+  `backend: local`의 내장 엔진은 어간 추출 언어를 Snowball(`[local]` extra)로, 아랍어·힌디어·페르시아어는
+  OpenSearch 분석기가 쓰는 Lucene 필터를 옮긴 구현으로 처리하고("الأرض"가 "والأرض"를, "चंद्रमा"가 "चन्द्रमा"를
+  두 엔진에서 모두 찾음) 태국어 연속 문자열을 두 글자 단위로 나누며, 불용어는 OpenSearch와 같은 체인을 따르는
   `english`와 `cjk`에서만 뺍니다(`cjk`와 `cjk_script_split`은 전각 라틴 문자와 반각 가나도 OpenSearch처럼
   바꿔서 "ＡＢＣ"가 "abc"와 맞음). 청크 `text`는 `source_language`로, 그래프 인덱스는 색인 언어로
   분석하므로 번역하지 않더라도 코퍼스 언어로 지정하세요. `source_language: en`이면 한국어

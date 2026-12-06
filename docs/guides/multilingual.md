@@ -103,7 +103,9 @@ unit holds any more are deleted by the next full build
   and `vi: standard` (OpenSearch has no built-in Hebrew or Vietnamese
   analyzer; a plugin's can be named instead). A language without an entry
   uses `default_analyzer`. The embedded engine of `backend: local` stems the
-  stemming languages with Snowball (from the `[local]` extra) and splits a
+  stemming languages with Snowball (from the `[local]` extra), Arabic, Hindi
+  and Persian with ports of the Lucene filters OpenSearch's analyzers use (so
+  "الأرض" finds "والأرض" and "चंद्रमा" finds "चन्द्रमा" on both), and splits a
   Thai run into character pairs; it drops stop words only under `english` and
   `cjk`, whose chain it follows as OpenSearch's does (`cjk`, and
   `cjk_script_split` too, folds fullwidth Latin and halfwidth Kana: "ＡＢＣ"

@@ -20,7 +20,9 @@ apart. Hybrid queries include common words that match far more documents
 than the search returns: OpenSearch 2.13's own ``hybrid`` query normalized
 such a lexical sub-query over a document outside its hits (the last-indexed
 match), which the retriever's client-side fusion does not depend on.
-Skipped unless
+Arabic and Hindi corpora run the lexical comparison under their language
+analyzers, whose stems (Lucene's light stemmers, ported) conflate the same
+inflected forms on both engines. Skipped unless
 ``LOCAL_STORES=1``.
 """
 
@@ -148,6 +150,54 @@ def _english_corpus() -> tuple[list[TextUnit], list[str]]:
     return units, queries
 
 
+# Inflected forms of one stem each under Lucene's Arabic and Hindi light
+# stemmers (a conjunction or preposition before the article, a plural or
+# feminine suffix; a nasal half-letter, an oblique plural), the stems at
+# least three edits apart; synthetic words, no stop words (the embedded
+# language analyzers keep them, OpenSearch drops them).
+_ARABIC_WORDS = [
+    ["المستودع", "والمستودع", "بالمستودع", "المستودعات"],
+    ["الطرود", "والطرود", "بالطرود"],
+    ["الفاتورة", "والفاتورة", "فاتورة"],
+    ["الشحنة", "والشحنة", "شحنات"],
+    ["المورد", "والمورد", "الموردون"],
+    ["القمر", "والقمر", "بالقمر"],
+    ["الكوكب", "والكوكب", "كوكب"],
+    ["السفينة", "والسفينة", "بالسفينة"],
+]
+_HINDI_WORDS = [
+    ["आपूर्तिकर्ता", "आपूर्तिकर्ताओं"],
+    ["चंद्रमा", "चन्द्रमा"],
+    ["गोदाम", "गोदामों"],
+    ["सामान", "सामानों"],
+    ["जहाज़", "जहाज"],
+    ["पृथ्वी", "पृथ्वी"],
+    ["किताब", "किताबें"],
+    ["अनुबंध", "अनुबन्ध"],
+]
+
+
+def _inflected_corpus(
+    forms: list[list[str]], seed: int, prefix: str
+) -> tuple[list[TextUnit], list[str]]:
+    rng = random.Random(seed)
+    weights = [1.0 / (rank + 1) for rank in range(len(forms))]
+    units = [
+        TextUnit(
+            id=f"{prefix}{i:03d}",
+            text=" ".join(
+                rng.choice(word)
+                for word in rng.choices(forms, weights, k=rng.randint(4, 12))
+            ),
+        )
+        for i in range(120)
+    ]
+    queries = [word[0] for word in forms] + [
+        " ".join(rng.choice(word) for word in rng.sample(forms, k=2)) for _ in range(6)
+    ]
+    return units, queries
+
+
 def _analyzer(name: str) -> Callable[[Config], None]:
     def configure(config: Config) -> None:
         config.indexing.opensearch.language_analyzers = {}
@@ -226,6 +276,26 @@ def test_lexical_ranking_matches_opensearch(
 def test_english_analyzer_ranking_matches_opensearch(tmp_path: Path) -> None:
     units, queries = _english_corpus()
     with _indexed_pair(tmp_path, units, "english") as (sqlite, container):
+        _assert_same_lexical_ranking(sqlite, container, queries)
+
+
+@pytest.mark.parametrize(
+    ("analyzer", "forms", "seed"),
+    [("arabic", _ARABIC_WORDS, 11), ("hindi", _HINDI_WORDS, 12)],
+)
+def test_arabic_and_hindi_ranking_matches_opensearch(
+    tmp_path: Path, analyzer: str, forms: list[list[str]], seed: int
+) -> None:
+    # The light stemmers conflate every form of a stem on both engines: a
+    # query of "المستودع" ranks "والمستودع" and "بالمستودع", one of
+    # "चंद्रमा" ranks "चन्द्रमा", alike.
+    stems = [get_analyzer(analyzer)(word[0]) for word in forms]
+    for word, stem in zip(forms, stems, strict=True):
+        assert all(get_analyzer(analyzer)(form) == stem for form in word), word
+    for a, b in zip(stems, stems[1:], strict=False):
+        assert _distance(a[0], b[0]) >= 3
+    units, queries = _inflected_corpus(forms, seed, analyzer[:2])
+    with _indexed_pair(tmp_path, units, analyzer) as (sqlite, container):
         _assert_same_lexical_ranking(sqlite, container, queries)
 
 
@@ -358,6 +428,45 @@ _ANALYZED = [
     "x² H₂O ½ ① Ⓐb 𝐀b ﬁx pant-'s Exc.'s S&P500 us os Ds trekking contractibly",
     "١٢٣٫٤٥ ۳٫۵ ג׳ורג׳ İstanbul ΟΔΟΣ क:̪ a:́b",
 ]
+
+
+# Synthetic Arabic, Hindi and Persian text: prefixes before the article,
+# plural and feminine suffixes, harakat and alef forms; a nasal half-letter,
+# a candrabindu, a nukta and native digits; a zero-width non-joiner, Farsi
+# yeh and keheh.
+_LANGUAGE_ANALYZED = {
+    "arabic": [
+        "والأرض بالقمر كالكوكب فالسفينة للمستودع وَلَدٌ المستودعات الموردون",
+        "مُحَمَّد إبراهيم آمنة مستشفى الفاتورة شحنات ١٢٣ ولد",
+    ],
+    "hindi": [
+        "चन्द्रमा चंद्रमा पहुँचाईं ज़मीन आपूर्तिकर्ताओं गोदामों किताबें १२३",
+        "अनुबन्ध अनुबंध जहाज़ पृथ्वी लड़कियाँ खाएंगे",
+    ],
+    "persian": [
+        "کتاب‌ها می‌خواهم یک کتاب نوشته‌ام ۱۲۳",
+        "خانه‌ای کوچک ڪتابخانه",
+    ],
+}
+
+
+@pytest.mark.parametrize("analyzer", sorted(_LANGUAGE_ANALYZED))
+def test_language_analyzers_find_opensearch_s_tokens(
+    tmp_path: Path, analyzer: str
+) -> None:
+    # Every token OpenSearch's analyzer makes, in order, is the embedded
+    # one's: the same normalization and stems. The embedded one also keeps
+    # the stop words OpenSearch drops (the only tokens it adds).
+    opened = open_harness("container", tmp_path)
+    try:
+        client = next(opened).vector_indexer.opensearch_client.client
+        for text in _LANGUAGE_ANALYZED[analyzer]:
+            response = client.indices.analyze(body={"analyzer": analyzer, "text": text})
+            expected = [token["token"] for token in response["tokens"]]
+            ours = iter(get_analyzer(analyzer)(text))
+            assert expected and all(token in ours for token in expected), text
+    finally:
+        opened.close()
 
 
 @pytest.mark.parametrize("analyzer", ["standard", "english"])

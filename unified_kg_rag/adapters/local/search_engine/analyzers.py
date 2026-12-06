@@ -33,18 +33,24 @@ with it. Approximations of the OpenSearch analyzers of the same names:
   (no Snowball stemmer: OpenSearch's stem, these do not).
   The bigrams stand in for their morphological analysis: recall on a
   word-in-compound query is comparable, ranking is not identical.
-- ``german``, ``french``, ``spanish``, ``italian``, ``portuguese``,
-  ``russian``, ``arabic`` and ``hindi`` (the default ``language_analyzers``
-  of those languages), and the other OpenSearch built-in language analyzers
-  Snowball has a stemmer for (``dutch``, ``swedish``, ``turkish``, ...: the
-  default of codes without a profile): ``standard`` with each word of three letters or more
+- ``german``, ``french``, ``spanish``, ``italian``, ``portuguese`` and
+  ``russian`` (the default ``language_analyzers`` of those languages), and
+  the other OpenSearch built-in language analyzers Snowball has a stemmer
+  for (``dutch``, ``swedish``, ``turkish``, ...: the default of codes
+  without a profile): ``standard`` with each word of three letters or more
   stemmed by Snowball's stemmer of the language (``snowballstemmer``, from
   the ``[local]`` extra; without it no stemming, with one warning), where
   OpenSearch stems with Lucene's light stemmers: an inflected query word
   matches its other forms, the stems are not identical. No stop words.
-  ``arabic`` first normalizes as Lucene's ``ArabicNormalizer`` does (no
-  short vowels or tatweel, one alef, yeh for alef maksura, heh for teh
-  marbuta).
+- ``arabic``, ``hindi`` and ``persian``: ``standard`` with Lucene's own
+  filters of those analyzers, ported (``lucene_filters``): decimal digits,
+  ``ArabicNormalizer`` and ``ArabicStemmer`` (the article and the
+  conjunction or preposition before it: "والأرض" is "الأرض"),
+  ``HindiNormalizer`` and ``HindiStemmer`` ("चन्द्रमा" is "चंद्रमा"),
+  ``PersianCharFilter`` (a zero-width non-joiner splits a word) and the
+  Arabic and Persian normalizers, so a word's stem is OpenSearch's; without
+  the stop words and Hindi's ``IndicNormalizer``. ``arabic`` and
+  ``persian`` also fold presentation forms (NFKC) and every optional mark.
 - ``thai``: ``standard`` with each Thai (or other spaceless-script) run as
   overlapping character bigrams, standing in for OpenSearch's dictionary
   word segmentation as the bigrams do for Han, Hangul and Kana.
@@ -68,6 +74,15 @@ import unicodedata
 from collections.abc import Callable
 from functools import cache, lru_cache
 
+from unified_kg_rag.adapters.local.search_engine.lucene_filters import (
+    decimal_digits,
+    lucene_arabic_stem,
+    lucene_hindi_normalize,
+    lucene_hindi_stem,
+    normalize_arabic_token,
+    normalize_persian_token,
+    persian_char_filter,
+)
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.logging import warn_once
 from unified_kg_rag.shared.registry import Registry
@@ -504,19 +519,6 @@ def _stemming_analyzer(
     return analyzer
 
 
-# Lucene's ArabicNormalizer: no tatweel or short vowels (the optional marks),
-# one alef for its hamza and madda forms, yeh for alef maksura, heh for teh
-# marbuta.
-_ARABIC_FOLDS = str.maketrans({"آ": "ا", "أ": "ا", "إ": "ا", "ى": "ي", "ة": "ه"})
-
-
-def _normalize_arabic(text: str) -> str:
-    # NFKC first: it folds the presentation forms to the letters.
-    return drop_optional_marks(unicodedata.normalize("NFKC", text)).translate(
-        _ARABIC_FOLDS
-    )
-
-
 for _language in (
     "german",
     "french",
@@ -540,14 +542,50 @@ for _language in (
     "irish",
     "lithuanian",
     "norwegian",
-    "persian",
     "romanian",
     "swedish",
     "turkish",
 ):
     register_analyzer(_language)(_stemming_analyzer(_language))
-register_analyzer("arabic")(_stemming_analyzer("arabic", _normalize_arabic))
-register_analyzer("hindi")(_stemming_analyzer("hindi"))
+
+
+def _arabic_presentation_forms(text: str) -> str:
+    # NFKC folds the presentation forms (U+FB50-FDFF, U+FE70-FEFF) to the
+    # letters and drop_optional_marks the Quranic marks and the superscript
+    # alef beside the harakat ArabicNormalizer deletes: a search fold the
+    # embedded engine always made.
+    return drop_optional_marks(unicodedata.normalize("NFKC", text))
+
+
+@register_analyzer("arabic")
+def arabic_analyzer(text: str) -> list[str]:
+    # Lucene's ArabicAnalyzer: decimal digits, ArabicNormalizer, ArabicStemmer
+    # (lucene_filters), without its stop words.
+    return _tokens(
+        _arabic_presentation_forms(text),
+        lambda word: lucene_arabic_stem(normalize_arabic_token(decimal_digits(word))),
+    )
+
+
+@register_analyzer("persian")
+def persian_analyzer(text: str) -> list[str]:
+    # Lucene's PersianAnalyzer: a zero-width non-joiner splits the word,
+    # decimal digits, ArabicNormalizer and PersianNormalizer; no stemming,
+    # and no stop words here.
+    return _tokens(
+        persian_char_filter(_arabic_presentation_forms(text)),
+        lambda word: normalize_persian_token(decimal_digits(word)),
+    )
+
+
+@register_analyzer("hindi")
+def hindi_analyzer(text: str) -> list[str]:
+    # Lucene's HindiAnalyzer: decimal digits, HindiNormalizer, HindiStemmer,
+    # without its stop words or IndicNormalizer (lucene_filters).
+    return _tokens(
+        text,
+        lambda word: lucene_hindi_stem(lucene_hindi_normalize(decimal_digits(word))),
+    )
 
 
 @register_analyzer("thai")

@@ -25,6 +25,14 @@ MIT License — Copyright (c) 2025 OSU Natural Language Processing
 parthsarthi03/raptor (RAPTOR)
 https://github.com/parthsarthi03/raptor
 MIT License — Copyright (c) Parth Sarthi
+
+--------------------------------------------------------------------------------
+apache/lucene (the Arabic, Hindi and Persian analysis filters, ported to
+unified_kg_rag/adapters/local/search_engine/lucene_filters.py)
+https://github.com/apache/lucene
+Apache License 2.0 — Copyright The Apache Software Foundation.
+This product includes software developed at The Apache Software Foundation
+(http://www.apache.org/).
 --------------------------------------------------------------------------------
 
 Third-party files the repository redistributes (the console's fonts) are
