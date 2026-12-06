@@ -461,11 +461,44 @@ baselines](#noise-floor-and-baselines)), measured against the PPR-ranked
 `local`, point the same way, without a paired interval of the
 pair: `answer_contains` 0.745 against 0.808, recall@5 0.722 against 0.741.
 
-So `ppr` is the cheap, fast option: about half the cost of `local` and a
-lower median latency, with retrieval below it since `local` gained the PPR
-ranking, and answers lower by about 7 points of `answer_contains`, short
-of significance at n = 70 (70 questions show effects of about this size,
-not smaller); weaker on the longest chains than `mix`. `auto` does not route
+**At tier L, on AWS.** One `run-eval` invocation on 2026-12-06 (package
+at `f8a0868e0`) answered the test half of a larger MuSiQue sample
+(`prepare-benchmark musique --limit 400 --unanswerable 100`: 7,523
+paragraphs; 205 answerable and 54 unanswerable test questions) on the
+project's CDK dev stack (Neptune and OpenSearch Service, us-west-2, the
+Bedrock guardrail on), the default models, the rerank on, two repeats,
+the strategies interleaved (`run-eval --split test --search-strategy
+ppr,local --repeats 2 --arm support=<text_unit_ranking: support>`,
+2,072 answers). One condition differs from the defaults: the index was
+built with `processing.gleaning.enabled: false` (the build's cost cap), so
+both strategies read a graph with no gleaning round. Means over the 205
+answerable questions, each question's two repeats averaged, paired
+bootstrap intervals (95%):
+
+| Measure | `ppr` against `local` | `ppr` against `local` with `text_unit_ranking: support` |
+|---|---|---|
+| `answer_contains` | -2.7 [-7.3, +2.0], Holm p 0.32 (0.585 against 0.612) | +7.3 [+1.7, +12.9] (against 0.512) |
+| EM | -1.2 [-5.6, +3.2] | +3.4 [-2.2, +8.3] |
+| recall@5 | -1.1 [-3.6, +1.2] (0.694 against 0.706) | +8.4 [+4.2, +12.5] (against 0.611) |
+| Latency and cost | p50 3.2 s against 6.4 s, one query at a time (32 tune-half questions); $0.015 against $0.032 an answer | |
+
+`local` with `support` lost 10.0 points of `answer_contains` to today's
+`local` [-14.4, -5.4] (Holm p 0.001); a copy of
+`ppr` with `support` (which `ppr` does not read) moved it by +1.0 [-0.7,
++2.7], the run's noise. The test questions share MuSiQue sub-questions
+(85 of the 205 are in groups of linked questions); resampling those groups
+instead of the questions moves each interval bound by at most 0.3 points
+([Benchmarks: Tune and test halves](../guides/benchmarks.md#tune-and-test-halves)).
+At three times the smaller index's questions, the answers and the
+retrieval of `ppr` and today's `local` differ by no more than about 7
+points either way and every interval spans zero; `ppr`'s gain is against
+the earlier `support` ranking only.
+
+So `ppr` is the cheap, fast option: about half the cost of `local` and
+half its median latency (one model call fewer), with answers and retrieval
+no different from `local`'s within about 7 points at n = 205 (gleaning
+off; the 70-question run above read about 7 points lower, short of
+significance); weaker on the longest chains than `mix`. `auto` does not route
 to it by default: select it explicitly, or add it to
 `search.auto_routable_strategies`, which loads with a WARNING citing these
 numbers. A variant closer to HippoRAG 2's

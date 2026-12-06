@@ -185,6 +185,13 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
+- [Defaults and evidence: The ppr strategy](docs/concepts/defaults-and-evidence.md#the-ppr-strategy) adds the tier L
+  measurement on AWS (205 answerable MuSiQue test questions, two repeats, gleaning off): `ppr` against today's `local`
+  -2.7 [-7.3, +2.0] `answer_contains` and -1.1 recall@5, n.s., at half the cost and median latency; +7.3 [+1.7, +12.9]
+  against `local` with the earlier `support` ranking. The page read the 70-question run's -6.7 as `ppr`'s answer gap.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
