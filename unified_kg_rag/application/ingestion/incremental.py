@@ -28,7 +28,7 @@ stays storage-focused and is exercised end-to-end with in-memory fakes.
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -2271,6 +2271,46 @@ def _confirm_reset_of_seed_scopes(
     return records
 
 
+def _dropped_on_reset(
+    records: Iterable[DocStatusRecord],
+    fingerprints: Mapping[str, str],
+    namespace: str,
+    source_scope: str,
+) -> list[str]:
+    """The doc ids of ``records`` (the namespace's, as the reset listed
+    them) the reset drops: every record of a document not in the corpus
+    (``fingerprints``), the run's own scope's and every other scope's alike,
+    as ``clear_registry_namespaces`` deletes them once the rebuild is
+    recorded. They are the reset's ``DocumentDelta.deleted``, so the run
+    counts what it removes.
+
+    A reset rebuilds the namespace from this run's corpus, so another
+    scope's documents go with it; the run asks only for another scope's
+    seed graph documents (``_confirm_reset_of_seed_scopes``), and logs a
+    WARNING naming the other scopes whose documents it drops: their
+    corpora must be ingested again to be answered from.
+    """
+    dropped = [r for r in records if r.doc_id not in fingerprints]
+    others = Counter(
+        _source_scope_of(r.scope, namespace)
+        for r in dropped
+        if not _same_source(r.scope, namespace, source_scope)
+    )
+    if others:
+        logger.warning(
+            "The reset rebuilds index namespace %r from this run's corpus "
+            "alone and drops %d documents of other source scopes (%s): what "
+            "only they stated is no longer answered from. Run each of those "
+            "corpora again (without indexing.reset) to index them again, or "
+            "give each corpus its own namespace "
+            "(processing.document_parsing.namespace)",
+            namespace,
+            sum(others.values()),
+            ", ".join(f"{scope}: {n}" for scope, n in sorted(others.items())),
+        )
+    return [r.doc_id for r in dropped]
+
+
 def _seed_scope_records(
     store: DocStatusPort, delta: DocumentDelta, scope: str
 ) -> list[DocStatusRecord]:
@@ -2462,7 +2502,8 @@ def filter_to_delta(
             ]
         documents = _read_unparsed(documents, fingerprints, read_unparsed)
         context.incremental_delta = DocumentDelta(
-            new=[doc_id for doc_id in fingerprints if doc_id not in quarantined]
+            new=[doc_id for doc_id in fingerprints if doc_id not in quarantined],
+            deleted=_dropped_on_reset(records, fingerprints, namespace, source_scope),
         )
         # The quarantined documents' records are kept (clear_registry_namespaces).
         context.incremental_fingerprints = fingerprints

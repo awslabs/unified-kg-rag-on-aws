@@ -79,11 +79,11 @@ def _context(**fields) -> PipelineContext:
 def test_reset_keeps_every_document_for_extraction() -> None:
     unchanged, edited = _doc("/a.txt", "Vendor ships."), _doc("/b.txt", "Buyer pays.")
     store = FakeDocStatusStore()
+    # Keyed by the document's id before the run assigns its registry
+    # identity: no document of the corpus, so the reset drops it.
+    stale = document_doc_id(unchanged)
     store.put(
-        DocStatusRecord(
-            doc_id=document_doc_id(unchanged),
-            content_hash=compute_content_hash(unchanged),
-        )
+        DocStatusRecord(doc_id=stale, content_hash=compute_content_hash(unchanged))
     )
     stage = _loading_stage(_reset_config(), store)
     context = _context()
@@ -97,7 +97,9 @@ def test_reset_keeps_every_document_for_extraction() -> None:
     assert sorted(delta.new) == sorted(
         [document_doc_id(unchanged), document_doc_id(edited)]
     )
-    assert delta.changed == delta.unchanged == delta.deleted == []
+    assert delta.changed == delta.unchanged == []
+    # What the reset drops is counted (clear_registry_namespaces deletes it).
+    assert delta.deleted == [stale]
     assert set(context.incremental_fingerprints) == set(delta.new)
 
 

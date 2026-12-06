@@ -105,6 +105,16 @@ without taking the namespace offline. Quarantined documents are skipped and keep
 their records. A failed reset drops nothing, so it is safe to re-run. **Set
 `indexing.reset` back to `false` afterwards**, or every run rebuilds.
 
+A reset rebuilds the namespace from this run's corpus alone: the documents it
+does not hold are dropped, those of the run's own source scope and those of
+every other [source scope](../concepts/scopes-and-namespaces.md#source-scope)
+indexed into the namespace (another corpus folder, another host's corpus).
+The run counts them in its result's `delta.deleted` and logs a WARNING
+naming the other scopes and how many documents each lost; it asks first
+(`--confirm-reset`) only when another scope's seed graph documents would go.
+Run those corpora again afterwards to index them again, or give each corpus
+its own namespace so a reset rebuilds one alone.
+
 During a reset, vector queries read the previous indices until each new one
 swaps in, and graph queries see previous and rebuilt items mixed until the
 final drop. A reset whose graph writes partly failed (even within
@@ -329,15 +339,17 @@ When the files are really gone, check the corpus first (sync, prefix, mount),
 then confirm once; on a deployed task, re-run with `UKR_CONFIRM_DELETIONS=1`
 as an environment override
 ([Operator Runbook: Run a one-off ingestion task](../operations.md#run-a-one-off-ingestion-task)
-shows how). `total_documents_deleted` counts what a run removed. From
+shows how). `total_documents_deleted` counts what an incremental run removed (a
+reset's drops are in `delta.deleted`). From
 Python, pass `DataIngestionPipeline(..., confirm_deletions=callable)`;
 without it, or on a no, `run` raises `ConfirmationDeclinedError`.
 
 ### Moving a corpus
 
-Moving a corpus with the default scope changes its scope, and no run deletes
-another scope's documents (a directory missing here may be another host's
-corpus), so the old content stays indexed. Either:
+Moving a corpus with the default scope changes its scope, and no incremental
+run deletes another scope's documents (a directory missing here may be another
+host's corpus; a [reset](#rebuild-indexingreset) drops them all), so the old
+content stays indexed. Either:
 
 - set `document_parsing.source_scope` to a stable name before moving it; or
 - run once from the new location with

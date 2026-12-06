@@ -56,6 +56,12 @@ From 0.4.0.
 
 ### Fixed
 
+- An `indexing.reset` run counts the documents it drops in its result's `delta.deleted` (and the
+  `kg_rag.delta.deleted` span attribute), those of its own source scope and of every other source scope of the
+  namespace, where it reported 0, and logs a WARNING naming the other scopes and how many documents each loses: a
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

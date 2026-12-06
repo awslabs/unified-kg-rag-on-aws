@@ -88,6 +88,14 @@ SQLite 파일입니다(`providers.doc_status.kind: sqlite`. [로컬 모드](./lo
 아무것도 지우지 않으므로 다시 실행해도 안전합니다. **끝나면 `indexing.reset`을 `false`로
 되돌리세요.** 그러지 않으면 매번 재구축합니다.
 
+재구축은 이번 실행의 코퍼스만으로 네임스페이스를 다시 빌드합니다. 코퍼스에 없는 문서는 실행의
+소스 범위 것이든, 같은 네임스페이스에 인덱싱된 다른
+[소스 범위](../concepts/scopes-and-namespaces.ko.md#소스-범위)(다른 코퍼스 폴더, 다른 호스트의
+코퍼스) 것이든 모두 삭제됩니다. 실행 결과의 `delta.deleted`가 이 문서를 세고, WARNING이 다른
+범위와 범위별로 삭제된 문서 수를 알려 줍니다. 미리 묻는 경우(`--confirm-reset`)는 다른 범위의
+시드 그래프 문서가 삭제될 때뿐입니다. 그 코퍼스들은 재구축 뒤 다시 실행해 인덱싱하거나,
+코퍼스마다 네임스페이스를 따로 두어 재구축이 하나만 다시 빌드하게 하세요.
+
 재구축 중 벡터 질의는 새 인덱스가 하나씩 교체될 때까지 이전 인덱스를 읽고, 그래프 질의는
 마지막 삭제 전까지 이전 항목과 재구축한 항목을 섞어서 봅니다. 그래프 쓰기가 일부라도
 실패한 재구축은 `indexing.max_failure_rate` 이내여도 실패로 끝나고(인덱싱 결과의
@@ -276,14 +284,16 @@ deletes N of the M documents ...; continue?`). 일부만 동기화된 S3, 만료
 주세요. 배포된 태스크에서는 `UKR_CONFIRM_DELETIONS=1`을 환경 변수 재정의로 넣어 다시
 실행합니다(방법은
 [운영 런북: 일회성 수집 태스크 실행](../operations.md#run-a-one-off-ingestion-task)(영문)에
-있음). `total_documents_deleted`는 실행이 제거한 문서 수입니다. Python에서는
+있음). `total_documents_deleted`는 증분 실행이 제거한 문서 수입니다(재구축이 삭제한 문서는
+`delta.deleted`에 있음). Python에서는
 `DataIngestionPipeline(..., confirm_deletions=callable)`을 넘기세요. 넘기지 않거나
 '아니요'로 답하면 `run`이 `ConfirmationDeclinedError`를 발생시킵니다.
 
 ### 코퍼스 옮기기
 
-범위가 기본값인 코퍼스를 옮기면 범위가 바뀌는데, 어떤 실행도 다른 범위의 문서를
-삭제하지 않으므로(이 호스트에 없는 디렉터리가 다른 호스트의 코퍼스일 수 있음) 이전
+범위가 기본값인 코퍼스를 옮기면 범위가 바뀌는데, 어떤 증분 실행도 다른 범위의 문서를
+삭제하지 않으므로(이 호스트에 없는 디렉터리가 다른 호스트의 코퍼스일 수 있음.
+[재구축](#재구축-indexingreset)은 모두 삭제함) 이전
 내용이 인덱스에 남습니다. 다음 중 하나를 따르세요.
 
 - 옮기기 전에 `document_parsing.source_scope`를 고정된 이름으로 지정합니다.

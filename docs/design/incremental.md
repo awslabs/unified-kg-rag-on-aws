@@ -347,7 +347,10 @@ aliases swap when each is built; the graph is rebuilt in place
 tag). The writes upsert in place, so graph queries see previous and rebuilt
 items mixed until that final drop. Only after every
 document is recorded again are the namespace's other records deleted, so a
-failed rebuild drops nothing. A rebuild whose graph writes partly failed
+failed rebuild drops nothing. Those records, of the run's scope and of every
+other source scope of the namespace, are the reset's `DocumentDelta.deleted`
+(the run result's `delta.deleted`), and a WARNING names the other scopes
+whose documents go (`incremental._dropped_on_reset`). A rebuild whose graph writes partly failed
 (within `indexing.max_failure_rate`) skips the drop, so a retry still finds the
 previous copies, and is reported failed (`graph_sweep`) rather than recorded:
 clearing the replaced documents' records would orphan their vertices and edges.
