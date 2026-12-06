@@ -56,6 +56,14 @@ From 0.4.0.
 
 ### Fixed
 
+- The embedded (SQLite) doc-status registry is closed with its pipeline (`DataIngestionPipeline.close`, which
+  `run-ingestion` and `with DataIngestionPipeline(...)` call), so a finished run's records are in its database file:
+  they stayed in its `-wal` file, and a copy of the `*.sqlite3` files had an empty registry, over which the next run
+  indexed every document as new and kept what a document deleted since stated. An incremental run whose registry holds
+  none of the namespace's documents while the stores hold its items now stops before its first model call (exit 2,
+  `ConfigurationError`; re-run with `indexing.reset: true`, or restore the registry), as one over indices built
+  without the registry does. The SQLite registry's writes check the write fence, as the embedded stores' and the
+  DynamoDB registry's do: a run that lost its namespace lease no longer writes records after the next holder started.
 - An `indexing.reset` run counts the documents it drops in its result's `delta.deleted` (and the
   `kg_rag.delta.deleted` span attribute), those of its own source scope and of every other source scope of the
   namespace, where it reported 0, and logs a WARNING naming the other scopes and how many documents each loses: a

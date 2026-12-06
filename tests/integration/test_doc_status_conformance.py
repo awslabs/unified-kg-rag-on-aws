@@ -41,6 +41,8 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.ports import DocStatusPort
 from unified_kg_rag.shared import DocStatusRegistryError
+from unified_kg_rag.shared.exceptions import NamespaceLeaseError
+from unified_kg_rag.shared.write_fence import install_write_fence, remove_write_fence
 
 pytestmark = pytest.mark.integration
 
@@ -369,6 +371,58 @@ def test_annotation_digests_are_kept_per_namespace_and_are_no_record(
     assert [r.doc_id for r in store.list_namespace("ns")] == ["ns#d1"]
     assert [r.doc_id for r in all_records(store)] == ["ns#d1"]
     assert store.diff({}, scope="ns|corpus-a").deleted == ["ns#d1"]
+
+
+class _LostLease:
+    """A write fence of a run that lost its namespace lease."""
+
+    def check(self) -> None:
+        raise NamespaceLeaseError("lease lost")
+
+    def check_held(self) -> None:
+        raise NamespaceLeaseError("lease lost")
+
+
+@pytest.mark.parametrize("kind", ["sqlite", "dynamodb"])
+def test_a_registry_refuses_its_writes_once_the_run_lost_its_lease(
+    kind: str, tmp_path: Path
+) -> None:
+    # Every registry write of a run that lost its lease is refused, as the
+    # stores' writes are, so the next holder's records are not overwritten;
+    # the lease's own writes are not fenced (they are how a run holds it).
+    # The in-memory fake is the port's reference for what a write does, not
+    # a fenced store.
+    stores = STORES[kind](tmp_path)
+    store = next(stores)
+    try:
+        store.put(_record("ns#d1", scope="ns|corpus"))
+        token = install_write_fence(_LostLease())
+        try:
+            writes = {
+                "put_many": lambda: store.put_many(
+                    [_record("ns#d2", scope="ns|corpus")]
+                ),
+                "delete": lambda: store.delete("ns#d1"),
+                "put_extraction_settings": lambda: store.put_extraction_settings(
+                    "ns|corpus", "fp", ExtractionSettings(version=1)
+                ),
+                "put_annotation_digest": lambda: store.put_annotation_digest(
+                    "ns", "d-1"
+                ),
+            }
+            for name, write in writes.items():
+                with pytest.raises(NamespaceLeaseError):
+                    write()
+                    pytest.fail(f"{name} wrote past the fence")
+            assert store.try_acquire_lease("ns", "run-a", 60)
+            store.release_lease("ns", "run-a")
+        finally:
+            remove_write_fence(token)
+        assert [r.doc_id for r in all_records(store)] == ["ns#d1"]
+        assert store.get_extraction_settings("ns|corpus") is None
+        assert store.get_annotation_digest("ns") is None
+    finally:
+        stores.close()
 
 
 def test_namespaces_partition_the_registry(store: DocStatusPort) -> None:

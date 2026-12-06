@@ -15,10 +15,11 @@ from __future__ import annotations
 import errno
 import sqlite3
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from unified_kg_rag.shared import GraphRAGException
+from unified_kg_rag.shared.write_fence import check_fences_held, check_write_fence
 
 # SQLITE_BUSY / SQLITE_LOCKED (the primary codes of their extended ones).
 _LOCKED_CODES = {5, 6}
@@ -128,6 +129,26 @@ def write_transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connec
         if connection.in_transaction:
             connection.execute("ROLLBACK")
         raise
+
+
+@contextmanager
+def fenced_write_transaction(
+    lock: AbstractContextManager[object],
+    errors: AbstractContextManager[None],
+    connection: Callable[[], sqlite3.Connection],
+) -> Iterator[sqlite3.Connection]:
+    """A :func:`write_transaction` on ``connection()`` under ``lock`` with
+    its errors typed by ``errors``, fenced like a store request
+    (``shared.write_fence``): the takeover wait before the lock, the fence
+    once the database's write lock is held, so a write of a run that gave
+    its lease up stops, and one past the check commits before the next
+    holder's first write can begin. Every embedded store's data writes take
+    it; the namespace lease's own writes do not (they are how a run holds
+    the right to write)."""
+    check_write_fence()
+    with lock, errors, write_transaction(connection()) as held:
+        check_fences_held()
+        yield held
 
 
 @contextmanager

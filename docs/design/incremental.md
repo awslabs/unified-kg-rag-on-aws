@@ -717,9 +717,11 @@ second run fails with `NamespaceLeaseError` before it reads or writes.
   writes cannot be conditioned on the registry, so the margin is the fence.
   The DynamoDB registry checks it before every attempt of a write request
   (a botocore before-send hook), not once per call, so its re-sends and
-  retries stop with the lease too; an embedded (SQLite) write transaction
-  checks it before it waits for the database's write lock and again once it
-  holds it.
+  retries stop with the lease too; an embedded (SQLite) write transaction,
+  of the registry and of either store, checks it before it waits for the
+  database's write lock and again once it holds it
+  (`sqlite_util.fenced_write_transaction`; the lease's own writes are not
+  fenced).
 - **Takeover wait.** A write past the fence lands by the holder's expiry plus
   the longest request (its attempts are bounded by the request timeout), so
   a run that takes over an expired, unreleased lease holds its first write

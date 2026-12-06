@@ -71,9 +71,9 @@ from unified_kg_rag.adapters.local.search_engine.query import (
 from unified_kg_rag.adapters.local.sqlite_util import (
     DISK_HINT,
     connect,
+    fenced_write_transaction,
     read_snapshot,
     typed_errors,
-    write_transaction,
 )
 from unified_kg_rag.shared import AWSServiceError, get_logger
 from unified_kg_rag.shared.exceptions import (
@@ -82,7 +82,6 @@ from unified_kg_rag.shared.exceptions import (
     StoreTimeoutError,
 )
 from unified_kg_rag.shared.utils.common import error_name
-from unified_kg_rag.shared.write_fence import check_fences_held, check_write_fence
 
 logger = get_logger(__name__)
 
@@ -428,14 +427,11 @@ class SQLiteSearchEngine:
 
     @contextmanager
     def _transaction(self, operation: str) -> Iterator[sqlite3.Connection]:
-        """A write transaction, fenced as ``SQLiteGraphStore.transaction``."""
-        check_write_fence()
-        with (
-            self._lock,
-            self._errors(operation),
-            write_transaction(self.connection) as connection,
-        ):
-            check_fences_held()
+        """A write transaction, fenced
+        (``sqlite_util.fenced_write_transaction``)."""
+        with fenced_write_transaction(
+            self._lock, self._errors(operation), lambda: self.connection
+        ) as connection:
             yield connection
 
     @contextmanager

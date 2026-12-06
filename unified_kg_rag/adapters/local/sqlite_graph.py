@@ -37,9 +37,9 @@ from typing import Any
 from unified_kg_rag.adapters.local.sqlite_util import (
     DISK_HINT,
     connect,
+    fenced_write_transaction,
     read_snapshot,
     typed_errors,
-    write_transaction,
 )
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.shared import get_logger
@@ -52,7 +52,6 @@ from unified_kg_rag.shared.exceptions import (
 )
 from unified_kg_rag.shared.logging import log_error
 from unified_kg_rag.shared.utils.common import error_name
-from unified_kg_rag.shared.write_fence import check_fences_held, check_write_fence
 
 logger = get_logger(__name__)
 
@@ -221,18 +220,11 @@ class SQLiteGraphStore:
 
     @contextmanager
     def transaction(self, operation: str) -> Iterator[sqlite3.Connection]:
-        """A write transaction, rolled back when the block raises. Fenced
-        like a store request (``shared.write_fence``): the takeover wait
-        before the lock, the fence once the database's write lock is held,
-        so a write of a run that gave its lease up stops, and one past the
-        check commits before the next holder's first write can begin."""
-        check_write_fence()
-        with (
-            self._lock,
-            self.errors(operation),
-            write_transaction(self.connection) as connection,
-        ):
-            check_fences_held()
+        """A write transaction, rolled back when the block raises, fenced
+        (``sqlite_util.fenced_write_transaction``)."""
+        with fenced_write_transaction(
+            self._lock, self.errors(operation), lambda: self.connection
+        ) as connection:
             yield connection
 
     # --- structured queries (docs/design.md §6.6) ------------------------------

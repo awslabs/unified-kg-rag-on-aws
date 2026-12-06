@@ -44,6 +44,7 @@ from unified_kg_rag.application.ingestion.cache_manager import (
 )
 from unified_kg_rag.application.ingestion.incremental import (
     changes_source_scopes,
+    check_registry_holds_stores,
     close_attempts,
     open_attempts,
     other_source_scopes,
@@ -694,14 +695,26 @@ class DataIngestionPipeline:
         (``with DataIngestionPipeline(...) as pipeline:`` calls it).
 
         Only the indexing stage holds long-lived Neptune/OpenSearch connections;
-        every other stage's ``close`` is a no-op. Best-effort: never raises, so
-        the CLI can call it from a ``finally`` regardless of run outcome.
+        every other stage's ``close`` is a no-op. The doc-status registry the
+        pipeline built is closed too when its adapter has a ``close`` (the
+        port has none: DynamoDB holds no connection): the SQLite registry's
+        records stay in its write-ahead log until its connection closes, so
+        a copy of the store files without the ``-wal`` file has an empty
+        registry. A closed SQLite registry opens again on next use.
+        Best-effort: never raises, so the CLI can call it from a ``finally``
+        regardless of run outcome.
         """
         for stage in self.stages:
             try:
                 stage.close()
             except Exception as e:  # noqa: BLE001 - teardown must never raise
                 logger.debug("Error closing stage '%s': %s", stage.name, e)
+        close = getattr(self._doc_status, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception as e:  # noqa: BLE001 - teardown must never raise
+                logger.debug("Error closing the doc-status registry: %s", e)
 
     def run(
         self,
@@ -2332,6 +2345,45 @@ class DataIngestionPipeline:
                 "(--namespace) or a reset (--reset)."
             )
 
+    def _check_registry_holds_stores(self, context: PipelineContext) -> None:
+        """Refuse an incremental run, before its first model call, whose
+        registry lost the namespace's documents while the stores hold them
+        (``incremental.check_registry_holds_stores``): it would extract the
+        whole corpus again and then keep what a deleted document stated.
+
+        Raises:
+            ConfigurationError: Such a registry.
+        """
+        if not self._incremental_delta(context):
+            return
+        assert context.incremental_delta is not None and self._doc_status is not None
+        suffix = resolve_namespace(self.config, None)
+
+        def stores_hold_items() -> bool | None:
+            """Whether the vector store holds an entity, relationship or
+            text unit of the suffix; ``None`` when it cannot tell. The
+            vector store alone: it holds every build's text units, and a
+            graph store's file is not opened (created) before a first
+            build's first write."""
+            vector = self.providers.build_vector_indexer()
+            try:
+                answers = [
+                    vector.holds_any_item(suffix),
+                    vector.holds_any_text_unit(suffix),
+                ]
+            finally:
+                vector.close()
+            if any(answers):
+                return True
+            return None if None in answers else False
+
+        check_registry_holds_stores(
+            self._doc_status,
+            context.incremental_delta,
+            context.incremental_scope,
+            stores_hold_items,
+        )
+
     def _check_index_creation(
         self, context: PipelineContext, *, rebuilds: bool = True
     ) -> None:
@@ -2349,8 +2401,12 @@ class DataIngestionPipeline:
         failure of the check is logged: the stages then meet the store's
         error themselves.
 
+        An incremental run's registry is checked against them too
+        (:meth:`_check_registry_holds_stores`).
+
         Raises:
-            ConfigurationError: The live indices do not match, or the store
+            ConfigurationError: The live indices do not match, the registry
+                lost the documents they hold, or the store
                 refused the settings or the caller (``StoreRequestRejectedError``,
                 ``StoreAccessDeniedError``: HTTP 400, 401/403).
             StoreConnectionError: The store is unreachable (after the
@@ -2373,6 +2429,9 @@ class DataIngestionPipeline:
                     )
             finally:
                 indexer.close()
+            # Over live indices the registry tracks: does the registry still
+            # hold their documents?
+            self._check_registry_holds_stores(context)
         except (ConfigurationError, NamespaceLeaseError, StoreConnectionError):
             raise
         except Exception as e:  # noqa: BLE001 - the stages report the store
