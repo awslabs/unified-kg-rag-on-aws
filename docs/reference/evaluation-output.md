@@ -841,7 +841,13 @@ list, top level or under `metadata`, which wins), taking the maximum.
     (`ragas`) in the same run. A dot groups no thousands
     (German `3.000` reads as 3), and a gold's digits before a scale word
     are read without it (the gold `2 million` is 2, so `2 billion` matches
-    it).
+    it). Digits grouped in threes by a space, as SI and ISO 80000-1 write
+    them, are one number: with a thin, no-break or narrow no-break space
+    only that (French typography's narrow no-break space reads as a
+    comma does), with a plain space also each group (`3 500` states 3500,
+    3 and 500, since a plain space separates two numbers too). A Han
+    numeral without a counter after it is no number (`答案是二十一。` states none;
+    `共有二十一家。` states 21).
 
   `set` scores 1.0 when every one of `metadata.answer_items` appears in the
   answer, in any order or layout (a numbered list too); with

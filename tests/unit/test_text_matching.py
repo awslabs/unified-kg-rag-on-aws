@@ -281,6 +281,17 @@ class TestStatedNumbers:
             ("It supplies no buyers.", {0}),
             ("None.", {0}),
             ("The largest has 4,486 employees.", {4486}),
+            # Digits grouped in threes by a space (SI, ISO 80000-1): a
+            # typographic one (thin, no-break, narrow no-break) joins them,
+            # a plain one also reads each group.
+            ("La population est de 3\u202f500 habitants.", {3500}),
+            ("Население 3\u00a0500 человек.", {3500}),
+            ("Il y a 1\u2009250\u2009000 habitants.", {1250000}),
+            ("La population est de 3 500 habitants.", {3, 500, 3500}),
+            ("La población es de 12 345 678 habitantes.", {12, 345, 678, 12345678}),
+            # A group of other than three digits is two numbers.
+            ("In 1990 2000 vendors and 3 50 plants.", {1990, 2000, 3, 50}),
+            ("3\u00a05 vendors", {3, 5}),
             ("# 2 headings\nIt has 5 vendors.", {5}),
             ("세 곳의 벤더가 공급합니다.", {3}),
             ("총 4곳이며, 그중 3곳은 국내입니다.", {3, 4}),

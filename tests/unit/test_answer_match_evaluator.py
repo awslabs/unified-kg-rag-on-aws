@@ -26,6 +26,7 @@ from unified_kg_rag.evaluation.answer_match_evaluator import (
     first_answer_block,
     first_answer_line,
     normalize_answer,
+    number_matches,
     token_f1,
 )
 from unified_kg_rag.shared import EvaluationException
@@ -75,6 +76,25 @@ class TestNormalization:
     )
     def test_squad_equivalences(self, prediction: str, reference: str) -> None:
         assert exact_match(prediction, reference) == 1.0
+
+    @pytest.mark.parametrize(
+        ("answer", "language"),
+        [
+            ("La population est de 3 500 habitants.", "fr"),
+            ("La population est de 3\u202f500 habitants.", "fr"),
+            ("Население 3\u00a0500 человек.", "ru"),
+        ],
+    )
+    def test_space_grouped_number_matches(self, answer: str, language: str) -> None:
+        assert number_matches(answer, "3500", language) == 1.0
+
+    def test_digit_group_space_is_a_thousands_separator(self) -> None:
+        # As "3,500" is: exact match, token F1 and the phrase match read
+        # "3\u202f500" as one token.
+        assert exact_match("3\u202f500", "3500") == 1.0
+        assert answer_contains("Il y a 3\u00a0500 habitants.", "3500", "fr") == 1.0
+        # A plain space separates two numbers there.
+        assert exact_match("3 500", "3500") == 0.0
 
     @pytest.mark.parametrize(
         ("answer", "language"),
