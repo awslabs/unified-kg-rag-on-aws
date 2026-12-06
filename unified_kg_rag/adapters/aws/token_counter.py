@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import weakref
 from functools import lru_cache
 from typing import Any
 
@@ -37,10 +38,23 @@ _VALIDATION_UNSUPPORTED_MARKERS: tuple[str, ...] = (
     "unsupported",
 )
 
-# Process-wide negative cache of model ids whose CountTokens call failed with a
+# Of those, the codes that say something of the client's credentials or
+# region, not of the model: a denial is the role's (another profile may
+# hold bedrock:CountTokens), a missing resource the region's or the
+# profile's. They turn the API off for that client only.
+_CLIENT_SCOPED_ERROR_CODES: frozenset[str] = frozenset(
+    {"AccessDeniedException", "ResourceNotFoundException"}
+)
+
+# Negative caches of model ids whose CountTokens call failed with a
 # non-transient error. ``lru_cache`` does not memoize exceptions, so without
-# this every count for such a model paid a failing network round trip.
+# them every count for such a model paid a failing network round trip.
+# Process-wide for an error of the model or the SDK (no client counts it);
+# per client for one of its credentials or region (_CLIENT_SCOPED_ERROR_CODES).
 _unsupported_model_ids: set[str] = set()
+_unsupported_by_client: weakref.WeakKeyDictionary[Any, set[str]] = (
+    weakref.WeakKeyDictionary()
+)
 _unsupported_lock = threading.Lock()
 
 
@@ -65,23 +79,62 @@ def is_count_tokens_unsupported_error(error: BaseException) -> bool:
     return isinstance(error, (ParamValidationError, AttributeError))
 
 
-def is_count_tokens_known_unsupported(model_id: str) -> bool:
-    with _unsupported_lock:
-        return model_id in _unsupported_model_ids
+def _is_client_scoped(error: BaseException) -> bool:
+    """Whether a CountTokens failure is the client's (its credentials or
+    region), not the model's."""
+    from botocore.exceptions import ClientError
+
+    return (
+        isinstance(error, ClientError)
+        and str(error.response.get("Error", {}).get("Code", ""))
+        in _CLIENT_SCOPED_ERROR_CODES
+    )
 
 
-def mark_count_tokens_unsupported(model_id: str, reason: object) -> None:
-    """Record that ``model_id`` rejects CountTokens; logs only the first time."""
+def _client_marks(client: Any) -> set[str] | None:
+    """The model ids ``client`` was refused CountTokens for (None for a
+    client that cannot be weakly referenced: nothing is recorded for it)."""
+    try:
+        return _unsupported_by_client.get(client)
+    except TypeError:
+        return None
+
+
+def is_count_tokens_known_unsupported(model_id: str, client: Any = None) -> bool:
+    """Whether ``model_id`` is known to reject CountTokens, for any client
+    or (given) for ``client``."""
     with _unsupported_lock:
         if model_id in _unsupported_model_ids:
-            return
-        _unsupported_model_ids.add(model_id)
+            return True
+        marks = None if client is None else _client_marks(client)
+        return marks is not None and model_id in marks
+
+
+def mark_count_tokens_unsupported(
+    model_id: str, reason: object, client: Any = None
+) -> None:
+    """Record that ``model_id`` rejects CountTokens, process-wide or (given)
+    for ``client``; logs only the first time."""
+    with _unsupported_lock:
+        if client is None:
+            if model_id in _unsupported_model_ids:
+                return
+            _unsupported_model_ids.add(model_id)
+        else:
+            try:
+                marks = _unsupported_by_client.setdefault(client, set())
+            except TypeError:
+                return
+            if model_id in marks:
+                return
+            marks.add(model_id)
     # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - LLM token counts, not credentials
     logger.info(
         "Bedrock count_tokens is unsupported for model '%s' (%s); using the "
-        "script-aware estimate for the rest of this process.",
+        "script-aware estimate for the rest of this process%s.",
         model_id,
         reason,
+        "" if client is None else " with these credentials and region",
     )
 
 
@@ -94,7 +147,10 @@ class BedrockTokenCounter:
     third-party tokenizer is used, so counting stays consistent with the model.
 
     A non-transient failure (see ``is_count_tokens_unsupported_error``) marks the
-    model unsupported process-wide, so later counts skip the API entirely.
+    model unsupported, so later counts skip the API entirely: process-wide
+    for a failure of the model or the SDK, for this client only for a denial
+    or a missing resource (its credentials' or region's: a counter with
+    another client still calls the API).
     Callers that already know the model cannot be counted (embedding and rerank
     models do not accept the Converse input this counter sends) pass
     ``api_supported=False`` and may pass ``client=None``.
@@ -144,7 +200,7 @@ class BedrockTokenCounter:
         the model is known to reject CountTokens.
         """
         return self._api_supported and not is_count_tokens_known_unsupported(
-            self.model_id
+            self.model_id, self._client
         )
 
     def count_tokens(self, text: str) -> int:
@@ -166,7 +222,9 @@ class BedrockTokenCounter:
             return self._cached_count(text)
         except Exception as e:  # noqa: BLE001 - the count falls back to the estimate
             if is_count_tokens_unsupported_error(e):
-                mark_count_tokens_unsupported(self.model_id, e)
+                mark_count_tokens_unsupported(
+                    self.model_id, e, self._client if _is_client_scoped(e) else None
+                )
                 return self._estimate(text)
             # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - LLM token counts, not credentials
             logger.debug(

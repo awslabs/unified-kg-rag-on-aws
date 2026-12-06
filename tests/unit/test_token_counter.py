@@ -9,6 +9,7 @@ import logging
 import os
 import tempfile
 import threading
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,9 @@ pytestmark = pytest.mark.unit
 def _isolate_unsupported_cache(monkeypatch) -> None:
     # The negative cache is process-wide; give every test a fresh one.
     monkeypatch.setattr(token_counter, "_unsupported_model_ids", set())
+    monkeypatch.setattr(
+        token_counter, "_unsupported_by_client", weakref.WeakKeyDictionary()
+    )
 
 
 class TestEstimateTokenCount:
@@ -259,6 +263,26 @@ def test_negative_cache_is_shared_across_instances_of_same_model() -> None:
     BedrockTokenCounter("shared-model", second).count_tokens("beta")
     assert first.calls == 1
     assert second.calls == 0
+
+
+@pytest.mark.parametrize("code", ["AccessDeniedException", "ResourceNotFoundException"])
+def test_a_denial_turns_the_api_off_for_its_client_only(code: str) -> None:
+    # av1 L11-4: a denial (one profile lacks bedrock:CountTokens) or a
+    # missing resource (one region) is the client's, not the model's: a
+    # counter with another client must still call the API.
+    denied = ErrorClient(_client_error(code))
+    first = BedrockTokenCounter("shared-model", denied)
+    first.count_tokens("alpha")
+    first.count_tokens("beta")
+    assert denied.calls == 1 and not first.counts_via_api
+    # Another counter on the denied client skips it too.
+    assert not BedrockTokenCounter("shared-model", denied).counts_via_api
+    works = FakeBedrockClient(chars_per_token=4)
+    second = BedrockTokenCounter("shared-model", works)
+    assert second.counts_via_api
+    assert second.count_tokens("a" * 40) == 10
+    assert works.calls == 1
+    assert not is_count_tokens_known_unsupported("shared-model")
 
 
 def test_negative_cache_is_per_model_id() -> None:

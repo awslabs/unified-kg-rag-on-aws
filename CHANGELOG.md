@@ -96,6 +96,11 @@ From 0.4.0.
   (ConverseStream, InvokeModelWithResponseStream) under `ainvoke` too, so the stop closes the response. The
   unstreamed call ran on a worker thread the cancellation does not reach and generated to its end, billed, while the
   query recorded it as stopped with 0 output tokens. Ingestion and evaluation calls are unchanged.
+- A CountTokens call Bedrock refuses for the caller's credentials or region (`AccessDeniedException`,
+  `ResourceNotFoundException`) turns the API off for that client only: a counter with another client (after a
+  profile or region change in the console, or a permission fix) calls it again. It turned the API off for that model
+  id for the rest of the process, so token budgets stayed on the estimate until a restart. A model that does not
+  support CountTokens is still known process-wide.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
