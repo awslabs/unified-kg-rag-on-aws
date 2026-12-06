@@ -57,6 +57,12 @@ class TestNormalization:
             ("1,000", "1000"),  # punctuation deleted, not replaced by a space
             ("USD 1,000.", "usd 1000"),
             ("\uff11\uff10\uff10\uff10", "1000"),  # fullwidth digits (NFKC)
+            # The decimal digits of every script read as ASCII, as the
+            # number rule reads them (NFKC folds only the fullwidth ones).
+            ("\u0661\u0668\u0661\u0665", "1815"),  # Arabic-Indic
+            ("\u06f1\u06f8\u06f1\u06f5", "1815"),  # Extended Arabic-Indic
+            ("\u09e7\u09ee\u09e7\u09eb", "1815"),  # Bengali
+            ("\u0967\u096e\u0967\u096b", "1815"),  # Devanagari
             ("Vendor\u2019s", "Vendors"),
             ("the U.S.", "US"),
             ("2,000", "2000"),
@@ -69,6 +75,27 @@ class TestNormalization:
     )
     def test_squad_equivalences(self, prediction: str, reference: str) -> None:
         assert exact_match(prediction, reference) == 1.0
+
+    @pytest.mark.parametrize(
+        ("answer", "language"),
+        [
+            (
+                "\u0622\u062f\u0627 \u0644\u0627\u0648\u0644\u06cc\u0633 \u062f\u0631 \u0633\u0627\u0644 \u06f1\u06f8\u06f1\u06f5 \u0628\u0647 \u062f\u0646\u06cc\u0627 \u0622\u0645\u062f.",
+                "fa",
+            ),
+            (
+                "\u0985\u09cd\u09af\u09be\u09a1\u09be \u09e7\u09ee\u09e7\u09eb \u09b8\u09be\u09b2\u09c7 \u099c\u09a8\u09cd\u09ae\u0997\u09cd\u09b0\u09b9\u09a3 \u0995\u09b0\u09c7\u09a8\u0964",
+                "bn",
+            ),
+        ],
+        ids=["persian", "bengali"],
+    )
+    def test_native_digit_answer_contains_ascii_gold(
+        self, answer: str, language: str
+    ) -> None:
+        # A correct answer written in its script's digits contains the
+        # ASCII gold year, as number_matches already reads it.
+        assert answer_contains(answer, "1815", language) == 1.0
 
     @pytest.mark.parametrize(
         ("text", "normalized"),

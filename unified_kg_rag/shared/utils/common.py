@@ -490,6 +490,12 @@ def _ascii_digit(match: re.Match[str]) -> str:
     return str(unicodedata.decimal(match[0]))
 
 
+def ascii_digits(text: str) -> str:
+    """``text`` with the decimal digits of every script read as ASCII
+    ("১৮১৫" and "۱۸۱۵" are "1815"); NFKC folds only the full-width ones."""
+    return text if text.isascii() else _RE_DIGIT.sub(_ascii_digit, text)
+
+
 def _key_dash(match: re.Match[str]) -> str:
     return "-" if match["sign"] is not None else " "
 
@@ -560,8 +566,7 @@ def entity_key(name: str | None) -> str:
         "NFKC",
         unicodedata.normalize("NFKC", name.translate(_KEY_BEFORE_NFKC)).casefold(),
     )
-    if not folded.isascii():
-        folded = _RE_DIGIT.sub(_ascii_digit, folded)
+    folded = ascii_digits(folded)
     key = _RE_KEY_DROP_CHARS.sub("", drop_optional_marks(folded))
     key = join_dense_middle_dots(_RE_KEY_DASHES.sub(_key_dash, key))
     key = strip_trailing_punctuation(" ".join(key.split()))

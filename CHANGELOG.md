@@ -127,6 +127,13 @@ From 0.4.0.
   alias, mapping and settings reads before a search included): a query whose role may not read the namespace's
   indices failed with `Async transport error in 'aindex_exists' on '<index>': status=403, error=`, a text no
   troubleshooting row matched.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
+- `answer_contains`, exact match and token F1 read the decimal digits of every script as ASCII, as the number rule
+  and entity keys already did: a correct answer written in Persian, Bengali, Arabic-Indic, Devanagari or Thai digits
+  (`১৮১৫ সালে`) scored 0 against the gold `1815`, because NFKC folds only full-width digits. Scores of such answers
+  rise (or a native-digit gold now matches an ASCII answer); text without non-ASCII digits scores as before.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
