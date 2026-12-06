@@ -425,6 +425,28 @@ def strip_invisible(text: str) -> str:
     return text[start:end]
 
 
+# The full-width ASCII forms and the half-width Katakana and CJK
+# punctuation forms (U+FF01-FF5E, U+FF61-FF9F), what OpenSearch's
+# cjk_width filter folds to their usual width, and the ideographic space
+# (U+3000) a CJK IME types for a space.
+_WIDTH_FORMS = re.compile("[\u3000\uff01-\uff5e\uff61-\uff9f]+")
+_INVISIBLE_FORMAT = str.maketrans(dict.fromkeys(INVISIBLE_FORMAT_CHARS))
+
+
+def search_text(text: str) -> str:
+    """``text`` as a search reads it: NFC, without the invisible format
+    characters anywhere in it (a zero-width space or soft hyphen pasted
+    from a web page, direction marks: ``INVISIBLE_FORMAT_CHARS``; the
+    zero-width joiners, which spell Persian and Indic words, stay), and its
+    full-width ASCII and half-width Katakana in their usual width, as a CJK
+    analyzer's ``cjk_width`` folds them ("ＡＷＳ" is "AWS", "ｶﾞｽ"
+    "ガス"), and an ideographic space as a space. What a query typed with an IME or pasted from a page is
+    searched as: the stored text is the documents' own."""
+    text = text.translate(_INVISIBLE_FORMAT)
+    text = _WIDTH_FORMS.sub(lambda m: unicodedata.normalize("NFKC", m.group()), text)
+    return unicodedata.normalize("NFC", text)
+
+
 def normalize_name(name: str | None) -> str:
     """Normalize a name for token-level fuzzy similarity (not identity).
 

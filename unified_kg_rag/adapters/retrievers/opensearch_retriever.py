@@ -94,6 +94,7 @@ from unified_kg_rag.shared.logging import log_error, warn_once
 from unified_kg_rag.shared.utils import (
     EMBEDDING_FIELD_SUFFIX,
     interleave,
+    search_text,
     strip_embedding_fields,
     text_digest,
 )
@@ -176,7 +177,10 @@ def _lexical_query_text(text: str, max_terms: int) -> tuple[str, int]:
     as the analyzers' tokenizers keep it: "हिन्दी" is one term, not three,
     and a cut falls between words. In the spaceless scripts (Thai, Lao,
     Myanmar, Khmer), whose words no space ends, a mark still ends a term:
-    their analyzers split a run into many words, which the count bounds."""
+    their analyzers split a run into many words, which the count bounds.
+    The text is searched as ``search_text`` reads it (no zero-width space
+    inside a word, full-width ASCII as ASCII)."""
+    text = search_text(text)
     terms = 0
     in_word = False
     for i, ch in enumerate(text):
@@ -923,7 +927,10 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             and search_type in [SearchType.VECTOR, SearchType.HYBRID]
             and vector_fields
         ):
-            return await self._embed_query_cached(query_text)
+            # Embedded as the lexical side searches it (search_text), so a
+            # query pasted with zero-width spaces or typed in full width
+            # finds what the plain one does.
+            return await self._embed_query_cached(search_text(query_text))
         return None
 
     async def _embed_query_cached(self, query_text: str) -> list[float]:

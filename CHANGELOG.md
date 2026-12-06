@@ -225,6 +225,17 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+- A query is searched, lexically and by its embedding, without the invisible format characters inside it (zero-width
+  spaces and soft hyphens pasted from a web page, direction marks) and with full-width ASCII, half-width Katakana and
+  ideographic spaces in their usual width, as a CJK analyzer folds them: on a KorQuAD/JSQuAD/CMRC index such a
+  variant of a question retrieved other chunks than the plain one (0 to 50% of top-10 lists identical; half-width
+  Katakana Japanese questions hit@5 1.00 -> 0.93 lexically), and now the same chunks (100% identical, 30 questions
+  per language, every mode). Documents are indexed as before.
+- The lexical half of a search counts a word written with combining marks (a vowel sign or virama in Devanagari,
+  Bengali, Tamil and the other spaced Indic scripts) as one term, as the analyzers' tokenizers do, not two to four:
+  a long question in these scripts was cut at the 150-term budget inside a word, dropping a third or more of it (a
+  600-character Hindi passage counted 212 terms for OpenSearch's 123 tokens, now 124), and a short one lost its
+  fuzziness.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
