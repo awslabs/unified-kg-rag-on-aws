@@ -147,6 +147,17 @@ _BLOCKED_HINT = (
     "set (index.blocks.write, cluster.blocks.read_only); re-run once it is "
     "lifted"
 )
+# What a 401/403 means and what to check (docs/troubleshooting.md, Stores):
+# a call before the search (the index-existence, alias, mapping and settings
+# reads) is denied as the search is.
+_DENIED_HINT = (
+    "OpenSearch denied the request: grant the role the actions it needs on "
+    "the namespace's indices (fine-grained access control: "
+    "indices:admin/get, indices:admin/aliases/get, "
+    "indices:admin/mappings/get, indices:monitor/settings/get and "
+    "indices:data/read/search to query) and let the domain's access policy "
+    "allow it, or check its credentials"
+)
 # How OpenSearch rejects a mapping naming an analyzer the cluster lacks.
 _MISSING_ANALYZER = re.compile(r"analyzer \[([^\]]+)\] has not been configured")
 
@@ -293,7 +304,7 @@ def _typed_transport_error(
     if status in (401, 403):
         if _error_types(exc.info or exc.error) & _BLOCK_TYPES:
             return StoreConnectionError(f"{msg} ({_BLOCKED_HINT})")
-        return StoreAccessDeniedError(msg, reason=reason)
+        return StoreAccessDeniedError(f"{msg} ({_DENIED_HINT})", reason=reason)
     if status == 400 or (
         status == 500 and _error_types(exc.info or exc.error) & _CLAUSE_LIMIT_TYPES
     ):

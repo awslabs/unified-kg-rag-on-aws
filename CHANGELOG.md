@@ -106,6 +106,10 @@ From 0.4.0.
   shows in its language), as `run-mcp-server` answers such a call `503`; the stream was cut in the middle of its
   body after its `start` event. While a server (or any CLI) stops, a model call that fails transiently is no longer
   retried: the call timeout of a hung answer sent a new request 29 s into the drain, cut at its end.
+- An OpenSearch 401/403 on any request says that OpenSearch denied it and which grants to check (the index-existence,
+  alias, mapping and settings reads before a search included): a query whose role may not read the namespace's
+  indices failed with `Async transport error in 'aindex_exists' on '<index>': status=403, error=`, a text no
+  troubleshooting row matched.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
