@@ -94,6 +94,13 @@ a,b`), LLM이 필요 없는 세 개가 기본으로 켜져 있고 데이터셋 �
 - `assertions`(`assertion` 평가기용): 좋은 답변이 뒷받침해야 하는 문장(문자열 또는
   `{"text", "kind": "positive"}`)이나 말하면 안 되는 문장(`"kind": "negative"`, 예: 이미 알려진
   환각)이며, 검토자를 위한 `source`를 붙일 수 있습니다. 답변과 같은 언어로 쓰세요.
+- `answer`와 `metadata.answer_aliases`는 문서의 언어가 아니라 답변의 언어, 곧 질문의 언어로
+  씁니다(답변 프롬프트가 질문의 언어로 답합니다). `answer_match`는 정답을 답변 안의 구절로 읽으므로
+  올바른 답 `The crisis was in 1997.`도 `1997년`에 대해서는 0점입니다. 말뭉치와 다른 언어로 묻는
+  질문에는 정답을 질문의 언어로 주거나 언어별 형태를 별칭으로 나열합니다
+  (`"answer_aliases": ["Yun Chi-ho", "윤치호"]`). `number` 항목(`metadata.answer_type`)은 어느
+  언어에서나 수로 읽습니다. `run-eval`은 정답이 질문과 다른 언어로만 쓰인 항목을 WARNING 한 번으로
+  알립니다(라틴 문자 정답은 제외합니다. 어느 문자로 쓴 답변이든 라틴 문자 이름은 그대로 인용합니다).
 - 항목별 `metadata`(예: `search_strategy`)는 그 질문에 한해 CLI 기본값보다 우선합니다.
   `id`는 `query_id`로 써도 됩니다.
 - `metadata.answer_type`은 `answer_match`가 구조가 있는 정답을 읽는 방식을 정합니다.

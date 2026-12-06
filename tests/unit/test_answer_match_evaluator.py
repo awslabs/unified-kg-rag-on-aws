@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from unified_kg_rag.domain.models import (
@@ -1324,3 +1326,68 @@ class TestSetAnswerBlock:
             "Acme, Beta, Gamma",
         )
         assert _values(report)["answer_contains"] == 1.0
+
+
+class TestGoldInOtherLanguage:
+    """A gold in the documents' script, asked in another: the answer is in
+    the question's language, so the phrase match cannot score it."""
+
+    @pytest.mark.parametrize(
+        ("language", "references", "other"),
+        [
+            ("en", ["1997년"], True),
+            ("en", ["エチオピア"], True),
+            ("ko", ["東京"], True),
+            # An alias in the question's language, or a gold without letters.
+            ("en", ["윤치호", "Yun Chi-ho"], False),
+            ("en", ["1815"], False),
+            ("ja", ["東京"], False),
+            # A Latin gold: quoted as written in any language.
+            ("ko", ["AWS"], False),
+        ],
+    )
+    def test_gold_in_other_language(
+        self, language: str, references: list[str], other: bool
+    ) -> None:
+        assert (
+            answer_match_evaluator.gold_in_other_language(language, references) is other
+        )
+
+    async def test_run_warns_once_per_item(
+        self, config: Config, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        evaluator = AnswerMatchEvaluator(config)
+
+        def item(query_id: str, question: str, gold: str, **metadata: object):
+            result = EvaluationResult(
+                query_id=query_id,
+                question=question,
+                generated_answer="The crisis was in 1997.",
+                ground_truth=gold,
+                metadata=metadata,
+            )
+            return EvaluationQuery(query_id=query_id, question=question), result
+
+        items = [
+            item("x1", "When was the crisis?", "1997년"),
+            item("x2", "When was the crisis?", "1997년", answer_type="number"),
+            item("s1", "When was the crisis?", "1997"),
+        ]
+        queries = [q for q, _ in items]
+        results = [r for _, r in items]
+        golds = [r.ground_truth for r in results]
+        with caplog.at_level(logging.WARNING):
+            reports = await evaluator.aevaluate_batch(queries, results, golds)
+            # A second strategy's answers to the same items: named once.
+            await evaluator.aevaluate_batch(queries, results, golds)
+        warnings = [
+            r.getMessage()
+            for r in caplog.records
+            if "another language" in r.getMessage()
+        ]
+        assert len(warnings) == 1
+        assert "1 of 3 items" in warnings[0] and "'x1'" in warnings[0]
+        # The number item is read as a number in any language.
+        by_id = {r.query_id: _values(r) for r in reports}
+        assert by_id["x1"]["answer_contains"] == 0.0
+        assert by_id["x2"]["answer_contains"] == 1.0

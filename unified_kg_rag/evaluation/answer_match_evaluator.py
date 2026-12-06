@@ -117,7 +117,7 @@ from unified_kg_rag.adapters.evaluators.base import (
 from unified_kg_rag.adapters.llm.chain_factory import setup_chain
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
-from unified_kg_rag.domain.languages import profiles
+from unified_kg_rag.domain.languages import profile, profiles, text_language
 from unified_kg_rag.domain.models import (
     Config,
     EvaluationMetric,
@@ -135,6 +135,7 @@ from unified_kg_rag.domain.retrieval.no_context import answer_language
 from unified_kg_rag.shared import EvaluationException, get_logger
 from unified_kg_rag.shared.exceptions import result_error_text
 from unified_kg_rag.shared.logging import log_failure
+from unified_kg_rag.shared.utils.common import first_names
 
 from .text_matching import (
     normalize_answer,
@@ -192,6 +193,19 @@ ANSWER_TYPES = frozenset({"number", "set"})
 # Dataset metadata: the other forms a gold answer may take (one string or a
 # list of them), each matched as the answer is.
 ANSWER_ALIASES_KEY = "answer_aliases"
+
+
+def gold_in_other_language(language: str, references: list[str]) -> bool:
+    """Whether the references are in another language than ``language``
+    (the answer's, which is the question's): at least one reads as a
+    language written in a script other than Latin (``text_language``), and
+    none as ``language``. Then the gold is in the documents' language and
+    the answer, written in the question's, cannot contain it as a phrase
+    ("It was 1997." for ``1997년``). A Latin gold is left out: an answer in
+    any script quotes a name in Latin letters as written."""
+    read = [text_language(ref, language) for ref in references]
+    foreign = [code for code in read if profile(code).script != "latin"]
+    return bool(foreign) and language not in read
 
 
 def answer_aliases(metadata: Mapping[str, Any]) -> list[str]:
@@ -530,6 +544,8 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
         # Extracted spans by (question, answer): repeats and strategies that
         # give the same answer reuse it.
         self._spans: dict[str, str] = {}
+        # The items a gold-script warning already named.
+        self._script_warned: set[str] = set()
         self._span_chain: Runnable[Any, Any] | None = None
         if self.answer_span == "extracted":
             providers = Providers.resolve(self.config, providers)
@@ -550,6 +566,53 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             EvaluationMetricType.EXACT_MATCH,
             EvaluationMetricType.TOKEN_F1,
         ]
+
+    async def aevaluate_batch(
+        self,
+        queries: list[EvaluationQuery],
+        results: list[EvaluationResult],
+        ground_truths: list[str],
+        **kwargs: Any,
+    ) -> list[EvaluationReport]:
+        self._warn_golds_in_other_language(results, ground_truths)
+        return await super().aevaluate_batch(queries, results, ground_truths, **kwargs)
+
+    def _warn_golds_in_other_language(
+        self, results: list[EvaluationResult], ground_truths: list[str]
+    ) -> None:
+        """One WARNING when items' golds are in another language than their
+        questions (``gold_in_other_language``): ``answer_contains``, exact
+        match and token F1 under-score a correct cross-lingual answer there.
+        A number item is read as a number in any language, so it is left
+        out. Each item is counted once, over repeats and strategies, and
+        named in one warning only."""
+        items = {result.query_id for result in results}
+        mismatched = sorted(
+            {
+                result.query_id
+                for result, ground_truth in zip(results, ground_truths, strict=True)
+                if result.query_id not in self._script_warned
+                and result.metadata.get(ANSWER_TYPE_KEY) != "number"
+                and gold_in_other_language(
+                    answer_language(result.question, index_language(self.config)).value,
+                    self._references(ground_truth, result.metadata),
+                )
+            }
+        )
+        if not mismatched:
+            return
+        self._script_warned.update(mismatched)
+        logger.warning(
+            "answer_match: %s of %s items have a gold answer in another language "
+            "than the question (%s). The answer is written in the "
+            "question's language, so a correct answer that translates the gold "
+            "scores 0 on answer_contains, exact match and token F1: give the "
+            "gold, or metadata.answer_aliases, in the question's language, or "
+            "read the LLM judges for these items",
+            len(mismatched),
+            len(items),
+            first_names(f"'{q}'" for q in mismatched),
+        )
 
     @staticmethod
     def _references(ground_truth: str, metadata: dict[str, Any]) -> list[str]:

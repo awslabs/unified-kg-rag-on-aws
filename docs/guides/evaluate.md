@@ -104,6 +104,17 @@ A JSON array of objects. Only `question` is required; `expected_entities` /
   supports (a string, or `{"text", "kind": "positive"}`) or must not state
   (`"kind": "negative"`, a known hallucination, say), each with an optional
   `source` for a reviewer. Write them in the language the answers are in.
+- Write `answer` and `metadata.answer_aliases` in the language the answer is
+  in, which is the question's (the answer prompt answers in it), not the
+  documents': `answer_match` reads the gold as a phrase in the answer, so the
+  correct `The crisis was in 1997.` scores 0 against `1997년`. For a
+  question asked in another language than the corpus, give the gold in the
+  question's language or list each language's form as an alias
+  (`"answer_aliases": ["Yun Chi-ho", "윤치호"]`); a `number` item
+  (`metadata.answer_type`) is read as a number in any language. `run-eval`
+  logs one WARNING naming the items whose golds are in another language
+  than their question and none in its language (a Latin gold is left out:
+  an answer in any script quotes a Latin name as written).
 - Per-item `metadata` (e.g. `search_strategy`) overrides the CLI defaults for
   that question. `id` may also be given as `query_id`.
 - `metadata.answer_type` says how `answer_match` reads a structured gold:

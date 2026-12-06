@@ -135,6 +135,14 @@ From 0.4.0.
   and entity keys already did: a correct answer written in Persian, Bengali, Arabic-Indic, Devanagari or Thai digits
   (`১৮১৫ সালে`) scored 0 against the gold `1815`, because NFKC folds only full-width digits. Scores of such answers
   rise (or a native-digit gold now matches an ASCII answer); text without non-ASCII digits scores as before.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
+  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
+  so, where they said no run deletes another scope's documents.
+- `run-eval` warns once when `answer_match` items have golds in another language than their questions (`1997년`
+  asked in English): the answer is in the question's language, so `answer_contains`, exact match and token F1 scored
+  a correct cross-lingual answer 0 without a word.
+  [Evaluation: Eval data format](docs/guides/evaluate.md#eval-data-format) says to write golds and aliases in the
+  question's language.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
