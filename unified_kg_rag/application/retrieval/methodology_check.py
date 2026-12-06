@@ -248,10 +248,18 @@ def not_indexed_message(
     elif source_scopes and len(source_scopes) > 1:
         how = rebuild_advice(f"what {methodology.value} adds", source_scopes)
     elif _EXTRACTION not in stages_for(artifacts):
-        # Nothing extracted yet: the graph costs a first build.
+        # The build record names no extraction: the namespace was never
+        # extracted (a first build's cost), or its last run left extraction
+        # out of its enabled stages, which keeps the stored graph and
+        # extraction records (the next run reuses them). The record cannot
+        # tell the two apart.
         how = (
-            "re-run ingestion: the namespace holds no graph, so every text "
-            "unit is extracted (the cost of a first build)."
+            "re-run ingestion. Its build record names no extracted graph: in a "
+            "namespace whose text units were never extracted, every text unit "
+            "is extracted (the cost of a first build); one whose last run left "
+            "graph extraction out of its enabled stages still holds its graph "
+            "and stored extractions, which the run reuses, so only the text "
+            "units changed since are extracted."
         )
     else:
         how = rebuild_advice(f"what {methodology.value} adds", source_scopes)
