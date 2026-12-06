@@ -240,6 +240,14 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+- The CDK stacks grant the task and query roles Bedrock's application inference profiles of the account
+  (`application-inference-profile/*`), so a model id given as such an ARN is no longer denied unless
+  `bedrock_model_arns` lists it, and drop the account-less `inference-profile/*` ARN, which matched no profile
+  (system-defined profiles, global ones too, carry the account and were granted by the other ARN). The Step
+  Functions role's `ecs:StopTask` and `ecs:DescribeTasks`, which CDK grants on every task of the account, are kept to
+  the tasks of the deployment's cluster by an explicit Deny. The OpenSearch access policy's comment and the nag
+  suppressions say what each grant does (its `aws:SourceVpc` condition is absent from requests to a VPC domain, so
+  the callers' identity policies authorize them), and a networking suppression that matched no finding is removed.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

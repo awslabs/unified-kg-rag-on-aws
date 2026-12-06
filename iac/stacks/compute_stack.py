@@ -478,10 +478,12 @@ class ComputeStack(Stack):
         # Bedrock model invocation (LLM/embedding/rerank). Cross-region and
         # global inference profiles fan a single InvokeModel out to foundation
         # models in *several* regions, so the foundation-model resource must span
-        # regions (`:*:`) for the call to authorize. Inference-profile ARNs come
-        # in two shapes: account-scoped application profiles
-        # (`:<account>:inference-profile/*`) and account-less system-defined
-        # profiles (`::inference-profile/global.*`), so allow both. Explicit ARNs
+        # regions (`:*:`) for the call to authorize; a global profile's
+        # foundation-model ARN has no region, which `*` matches. Inference
+        # profiles have two resource types, both account-scoped: system-defined
+        # profiles (`:<region>:<account>:inference-profile/global.*`, `us.*`)
+        # and application profiles (`:<account>:application-inference-profile/*`,
+        # a model id the app invokes as given), so allow both. Explicit ARNs
         # replace the foundation-model grant. When they name no inference
         # profile, the profile grants are kept: models that are offered only
         # through a profile (resolved at runtime) would otherwise be denied,
@@ -495,7 +497,7 @@ class ComputeStack(Stack):
         partition = self.partition
         profile_resources = [
             f"arn:{partition}:bedrock:*:{self.account}:inference-profile/*",
-            f"arn:{partition}:bedrock:*::inference-profile/*",
+            f"arn:{partition}:bedrock:*:{self.account}:application-inference-profile/*",
         ]
         explicit = self.config.bedrock_model_arns
         if not explicit:
