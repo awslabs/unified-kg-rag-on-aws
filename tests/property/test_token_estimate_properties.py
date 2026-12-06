@@ -7,10 +7,13 @@
 every query; it scans with one compiled class per cost instead of a
 per-character Python loop. The reference below is that loop over the
 script table (``shared.utils.scripts``): each character costs its script's
-twelfths of a token, a CJK symbol or full-width form one token.
+twelfths of a token, a CJK symbol or full-width form one token, a letter
+or mark of no script of the table the unmeasured rate's.
 """
 
 from __future__ import annotations
+
+import unicodedata
 
 import pytest
 from hypothesis import given, settings
@@ -23,6 +26,7 @@ from unified_kg_rag.adapters.llm.token_estimate import (
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     SCRIPTS,
+    UNMEASURED_CHARS_PER_TOKEN,
     script_of,
 )
 
@@ -43,6 +47,8 @@ def _reference_units(text: str) -> int:
             units += 12
         elif (script := script_of(ch)) is not None:
             units += round(12 / script.chars_per_token)
+        elif unicodedata.category(ch)[0] in "LM":
+            units += round(12 / UNMEASURED_CHARS_PER_TOKEN)
         else:
             units += 3
     return units
@@ -56,7 +62,8 @@ def _reference_estimate(text: str) -> int:
 
 def test_every_rate_is_a_whole_number_of_twelfths() -> None:
     for script in SCRIPTS:
-        assert (12 / script.chars_per_token).is_integer(), script.name
+        units = 12 / script.chars_per_token
+        assert abs(units - round(units)) < 1e-9, script.name
         # The chunk-size bound (chunk_length.max_chars) holds for rates of
         # at most four characters a token.
         assert script.chars_per_token <= 4

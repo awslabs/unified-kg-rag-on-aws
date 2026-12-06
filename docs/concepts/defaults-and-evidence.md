@@ -1193,6 +1193,52 @@ estimate / its tokens: en 1.30, es 0.92, de 0.82, vi 0.58, hi 0.56, he 0.63);
 its truncation at 8,192 tokens keeps the script estimate, which chunk sizes
 stay far under.
 
+The language matrix has no sentence in the other scripts the table lists,
+and those were counted at the Latin rate, a quarter token a character,
+which Claude and Titan put 2.6 to 8.4 times under their counts of real
+text: default-sized chunks (1,200 to 2,000 estimated tokens) went over
+Titan's 8,192-token input and were refused, with no truncation first. On
+2026-12-06 three tokenizers counted Wikipedia text in each of these scripts
+(the "Moon" and "Sun" articles, first 12,000 characters each, cut into
+2,000-character windows): Claude Haiku 5.5 (Converse `inputTokens`, the
+message template's tokens taken off), Titan Text Embeddings v2
+(`inputTextTokenCount`) and Cohere Embed v4 (the input token count Bedrock
+returns). Each script's rate is the fewest twelfths of a token per
+character of the script that put every window's estimate at or over all
+three counts, the window's other characters (spaces, digits, punctuation,
+Latin names) at their own rates; `tests/fixtures/script_token_rates.py`
+records every window's counts and a unit test checks the rates against
+them. Tokens per character below are over all of a window's characters:
+
+| Script (language) | Windows | Claude | Titan | Cohere | Rate, twelfths of a token per character |
+|---|---|---|---|---|---|
+| Armenian (hy) | 10 | 0.66 | 1.73 | 0.96 | 29 |
+| Bengali (bn) | 12 | 0.90 | 1.23 | 1.07 | 19 |
+| Ethiopic (am) | 3 | 1.25 | 2.26 | 1.24 | 36 |
+| Georgian (ka) | 12 | 0.71 | 1.79 | 0.99 | 27 |
+| Gujarati (gu) | 7 | 0.94 | 1.63 | 1.46 | 25 |
+| Gurmukhi (pa) | 6 | 1.86 | 1.47 | 1.37 | 33 |
+| Kannada (kn) | 12 | 1.73 | 1.71 | 1.37 | 26 |
+| Khmer (km) | 11 | 1.09 | 1.59 | 1.20 | 21 |
+| Lao (lo) | 2 | 1.34 | 1.97 | 1.22 | 27 |
+| Malayalam (ml) | 12 | 1.13 | 1.58 | 1.31 | 23 |
+| Myanmar (my) | 12 | 1.06 | 1.87 | 1.46 | 26 |
+| Odia (or) | 8 | 1.41 | 2.13 | 1.72 | 37 |
+| Sinhala (si) | 12 | 0.97 | 1.75 | 1.42 | 27 |
+| Syriac (arc) | 1 | 1.92 | 1.66 | 0.99 | 31 |
+| Tamil (ta) | 10 | 0.82 | 1.31 | 1.07 | 19 |
+| Telugu (te) | 5 | 0.89 | 1.67 | 1.44 | 25 |
+| Thaana (dv) | 2 | 1.03 | 1.85 | 1.73 | 26 |
+| Tibetan (bo) | 2 | 1.27 | 1.87 | 1.28 | 26 |
+
+Titan counts most for all but Gurmukhi, Kannada and Syriac, where Claude
+does, so a rate over-counts Claude by up to 2.6 times (Armenian, Georgian):
+a context budget for these scripts is smaller than it could be, never over
+the window. Lao, Tibetan, Thaana and Syriac had little text (one or two
+windows). A script no tokenizer was measured on (the Tai scripts) and a
+letter or mark of no script of the table count at Odia's rate, the
+costliest measured, not at the Latin one.
+
 ## Fixed values in code
 
 A number that changes what is retrieved, extracted or answered is a

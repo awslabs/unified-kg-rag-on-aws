@@ -201,7 +201,9 @@ incremental run re-extracts every document of the scope).
 The `text_chunking` stage warns in two cases, and neither stops the run:
 when the sizes count characters and the corpus's characters cost at least
 twice English text's estimated tokens (Han, Hangul, Kana, Thai, Greek,
-Hebrew, Devanagari, Arabic), and when text units are estimated over the
+Hebrew, Devanagari, Arabic, and the other Indic, Southeast Asian, Caucasian
+and Ethiopic scripts, whose characters cost one to three tokens each:
+[token estimate](../concepts/defaults-and-evidence.md#token-estimate)), and when text units are estimated over the
 embedding model's input (the count and the longest), which embeds only the
 start of a longer one. Each names the size setting that made the units.
 

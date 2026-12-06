@@ -4,15 +4,20 @@
 
 Each character costs its script's share of a token
 (``Script.chars_per_token`` of ``shared.utils.scripts``): a quarter for
-Latin, digits, punctuation and every script not measured, one for Han,
-Hangul and Kana (and CJK punctuation and full-width forms), and in between
-for the scripts a BPE vocabulary splits finer than Latin (Cyrillic, Greek,
-Arabic, Hebrew, Devanagari, Thai). Costs are counted in twelfths of a token
+Latin, digits and punctuation, one for Han, Hangul and Kana (and CJK
+punctuation and full-width forms), in between for the scripts a BPE
+vocabulary splits finer than Latin (Cyrillic, Greek, Arabic, Hebrew,
+Devanagari, Thai), and one to three for the scripts the model tokenizers
+split finer still (the other Indic scripts, Sinhala, Tibetan, Georgian,
+Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana); a letter or mark
+of no script of the table costs what the costliest measured script's does
+(``UNMEASURED_CHARS_PER_TOKEN``). Costs are counted in twelfths of a token
 (:data:`UNITS_PER_TOKEN`), so the estimate is exact integer arithmetic.
 """
 
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Iterable
 from functools import cache
 
@@ -22,6 +27,7 @@ from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     LATIN_CHARS_PER_TOKEN,
     SCRIPTS,
+    UNMEASURED_CHARS_PER_TOKEN,
     Spacing,
     script_named,
 )
@@ -35,9 +41,10 @@ _BASE_UNITS = UNITS_PER_TOKEN // LATIN_CHARS_PER_TOKEN
 
 def _units(chars_per_token: float) -> int:
     units = UNITS_PER_TOKEN / chars_per_token
-    if units != int(units):
+    # A rate written as twelfths (12 / 29) inverts within a rounding error.
+    if not math.isclose(units, round(units)):
         raise ValueError(f"{chars_per_token} characters per token is no twelfth")
-    return int(units)
+    return round(units)
 
 
 def _body(ranges: Iterable[tuple[int, int]]) -> str:
@@ -70,6 +77,24 @@ def _cost_classes() -> tuple[tuple[int, re.Pattern[str]], ...]:
 
 _COST_CLASSES = _cost_classes()
 
+# The characters outside ASCII, the script table and the dense token ranges:
+# what :func:`token_units` checks for letters and marks of no listed script.
+_UNLISTED = re.compile(
+    "[^\\x00-\\x7f"
+    + _body(
+        [
+            *DENSE_SCRIPT_TOKEN_RANGES,
+            *(span for script in SCRIPTS for span in script.ranges),
+        ]
+    )
+    + "]"
+)
+_UNLISTED_EXTRA = _units(UNMEASURED_CHARS_PER_TOKEN) - _BASE_UNITS
+
+
+def _is_letter_or_mark(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in "LM"
+
 
 def token_units(text: str) -> int:
     """What ``text`` costs in :data:`UNITS_PER_TOKEN` ths of a token: each
@@ -80,6 +105,9 @@ def token_units(text: str) -> int:
         return units
     for extra, pattern in _COST_CLASSES:
         units += extra * len(pattern.findall(text))
+    unlisted = _UNLISTED.findall(text)
+    if unlisted:
+        units += _UNLISTED_EXTRA * sum(map(_is_letter_or_mark, unlisted))
     return units
 
 
@@ -93,9 +121,10 @@ def estimate_token_count(text: str) -> int:
     under-counts space-less dense scripts (CJK, kana, Hangul) ~4x — a whole
     Korean/Japanese sentence is few "words" and few chars-over-4 but many tokens
     — which let over-limit chunks slip past truncation and fail the embedding
-    call — and Hindi, Thai or Hebrew 2-4x. We count each character at its
-    script's rate (see the module), then floor with the whitespace word count
-    so space-delimited text is never under-counted.
+    call — Hindi, Thai or Hebrew 2-4x, and Tamil, Kannada, Georgian or
+    Amharic 3-8x. We count each character at its script's rate (see the
+    module), then floor with the whitespace word count so space-delimited
+    text is never under-counted.
     """
     if not text:
         return 0
