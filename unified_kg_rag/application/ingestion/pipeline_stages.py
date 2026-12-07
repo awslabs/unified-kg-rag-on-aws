@@ -90,6 +90,10 @@ from unified_kg_rag.domain.ingestion.community_drift import (
     commit_identity,
     with_level0_community_ids,
 )
+from unified_kg_rag.domain.ingestion.community_hierarchy import (
+    placed_apart_from_stored,
+    renamed_communities,
+)
 from unified_kg_rag.domain.ingestion.contributions import (
     claims_from_payload,
     claims_payload,
@@ -1820,6 +1824,13 @@ class GleaningStage(PipelineStage):
         return input_count, output_count, metrics
 
 
+# Reads of the stored communities a delta's communities' new ids may name
+# (``CommunityDetectionStage._apart_from_stored``): a new id is stored only
+# if an earlier delta wrote a community of the same members under the same
+# parent and children, elsewhere since.
+_PLACEMENT_ROUNDS = 4
+
+
 def _graph_is_corpus(config: Config, context: PipelineContext) -> bool:
     """Whether the run's graph is the whole corpus's, as a full build's:
     without the registry, on a reset, or with no document left unchanged
@@ -2820,6 +2831,66 @@ class CommunityDetectionStage(_RegistryStage):
         descriptions.update({m.id: m.description for m in merged if m.description})
         return descriptions
 
+    def _apart_from_stored(
+        self, context: PipelineContext, communities: list[Community]
+    ) -> list[Community]:
+        """On an incremental run, ``communities`` with a new id for each
+        that would overwrite a stored community at another place in the
+        hierarchy (``placed_apart_from_stored``): one read of the stored
+        communities of their ids per suffix, and of the new ids, until none
+        is stored elsewhere (a few rounds at most). A store that cannot read
+        communities keeps the ids; a failed read keeps them with a WARNING
+        (the hierarchy may then hold a community two parents name, as
+        before)."""
+        if (
+            not communities
+            or context.incremental_delta is None
+            or self.config.indexing.reset
+        ):
+            return communities
+        stored: dict[str, Community] = {}
+        renamed: dict[str, str] = {}
+        wanted = {c.id: BaseIndexer.get_suffix(c) for c in communities}
+        try:
+            graph = self.providers.build_graph_indexer()
+            try:
+                for _ in range(_PLACEMENT_ROUNDS):
+                    by_suffix: dict[str, list[str]] = defaultdict(list)
+                    for community_id, suffix in sorted(wanted.items()):
+                        by_suffix[suffix].append(community_id)
+                    for suffix, ids in sorted(by_suffix.items()):
+                        found = graph.read_communities(ids, suffix)
+                        if found is None:
+                            return communities
+                        stored.update((c.id, c) for c in found)
+                    renamed = placed_apart_from_stored(communities, stored)
+                    suffixes = {c.id: BaseIndexer.get_suffix(c) for c in communities}
+                    wanted = {
+                        new: suffixes[old]
+                        for old, new in renamed.items()
+                        if new not in stored and new not in wanted
+                    }
+                    if not wanted:
+                        break
+            finally:
+                graph.close()
+        except Exception as e:  # noqa: BLE001 - the ids are kept, as before
+            log_error(
+                logger,
+                logging.WARNING,
+                "Could not read the stored communities the delta's communities "
+                "may overwrite; keeping their ids: %s",
+                error=e,
+            )
+            return communities
+        if renamed:
+            logger.info(
+                "%s delta communities have the members of a stored community at "
+                "another place in the hierarchy: written under ids of their own",
+                len(renamed),
+            )
+        return renamed_communities(communities, renamed)
+
     @staticmethod
     def _get_detection_stats_dict(metrics_obj: CommunityMetrics) -> dict[str, Any]:
         return {
@@ -2853,7 +2924,9 @@ class CommunityDetectionStage(_RegistryStage):
             self._whole_graph(context),
             empty_expected=_nothing_to_index(context),
         )
-        community_objects = self.detector.generate_community_objects()
+        community_objects = self._apart_from_stored(
+            context, self.detector.generate_community_objects()
+        )
         # A community no document evidences (every member stated by a seed
         # graph only) is stored without a report: the corpus says nothing
         # about it, and global search answers from the corpus. A parent

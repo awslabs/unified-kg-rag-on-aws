@@ -31,6 +31,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from unified_kg_rag.domain.ingestion.base_processor import merge_attributes
+from unified_kg_rag.domain.ingestion.community_clustering import (
+    community_label,
+    community_name,
+)
 from unified_kg_rag.domain.models import (
     Community,
     CommunityReport,
@@ -50,6 +54,76 @@ def community_report_id(community_id: str) -> str:
     """The id of the report of the community ``community_id``: one report
     per community, so a report written again replaces it."""
     return generate_stable_id(f"report:{community_id}")
+
+
+def placed_apart_from_stored(
+    communities: list[Community], stored: Mapping[str, Community]
+) -> dict[str, str]:
+    """``{id: new id}`` for the delta ``communities`` that would overwrite a
+    ``stored`` community at another place in the hierarchy.
+
+    A community's id is its content (level and members), so a delta run's
+    community whose members a stored one has takes its id; written over it
+    with the delta's parent and children, while the stored parent still
+    lists it as a child (and its stored children still name it), the
+    hierarchy stopped being a tree: a refresh of the old parent's report
+    read the moved child's members as its own. Such a community gets an id
+    of its own (``community_report_id`` follows), so the delta's tree is
+    written next to the stored one, as a delta's communities are; one in the
+    same place (the same parent and children, after these renames) keeps
+    its id. A new id ``stored`` names at another place is changed again.
+    ``stored``: the stored communities among the delta's ids, and among the
+    new ids this returns (read them and call again until none is new).
+    """
+    renamed: dict[str, str] = {}
+    by_id = {c.id: c for c in communities}
+
+    def final(community_id: str) -> str:
+        return renamed.get(community_id, community_id)
+
+    changed = True
+    while changed:
+        changed = False
+        for community in communities:
+            current = final(community.id)
+            twin = stored.get(current)
+            if twin is None:
+                continue
+            parent = final(community.parent) if community.parent in by_id else ""
+            children = sorted(final(c) for c in community.children)
+            if (twin.parent or "", sorted(twin.children)) == (parent, children):
+                continue
+            renamed[community.id] = generate_stable_id(
+                f"community:{community.id}:placed:{current}:"
+                f"{parent}:{','.join(children)}"
+            )
+            changed = True
+    return renamed
+
+
+def renamed_communities(
+    communities: list[Community], renamed: Mapping[str, str]
+) -> list[Community]:
+    """``communities`` with the ids ``renamed`` (their own, their parents'
+    and their children's) and the labels and names that follow an id."""
+    if not renamed:
+        return communities
+    out = []
+    for community in communities:
+        new_id = renamed.get(community.id, community.id)
+        update: dict[str, object] = {
+            "parent": renamed.get(community.parent, community.parent),
+            "children": [renamed.get(c, c) for c in community.children],
+        }
+        if new_id != community.id:
+            label = community_label(int(community.level), new_id)
+            update |= {
+                "id": new_id,
+                "short_id": label,
+                "name": community_name(int(community.level), label),
+            }
+        out.append(community.model_copy(update=update))
+    return out
 
 
 def community_depths(communities: list[Community]) -> dict[str, int]:
