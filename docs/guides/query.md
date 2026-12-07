@@ -111,8 +111,9 @@ needs the relationship vector index and the graph, not community reports.
 Its settings are `search.ppr_search`, and its fusion buckets
 (`ppr_passages`, `ppr_seed_text_units`, `ppr_facts`) take
 `search.fusion.fusion_weights`. It is the cheap, fast option: about half
-the cost of `local`, with retrieval below it and answers lower but short of
-significance on multi-hop questions in the last measurement
+the cost of `local`, with answers and retrieval no different from
+`local`'s within about 7 points on 205 multi-hop MuSiQue questions
+(gleaning off)
 ([evidence](../concepts/defaults-and-evidence.md#the-ppr-strategy)).
 `auto` never picks it until a measurement shows where it wins: select it
 explicitly. `local` orders its text units the same way by default
