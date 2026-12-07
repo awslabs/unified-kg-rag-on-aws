@@ -268,7 +268,15 @@ strategies, or `--repeats`) saves every run's files and adds
   per-query deltas, `unpaired` and `p_value` (a two-sided sign-flip
   randomization test of the mean delta: exact over every sign pattern up to
   10 non-zero deltas, else 2,000 random patterns, seed 0; zero deltas carry
-  no sign). `multiplicity` sorts the deltas into families, each
+  no sign). When the results' rows carry `metadata.question_group` and a
+  group holds two of the queries (`prepare-benchmark musique`: questions
+  sharing a sub-question), the interval resamples the groups instead of the
+  queries (each resample's mean over its queries, so each query weighs the
+  same), the sign-flip test flips each group's sum, the delta records
+  `groups` (the groups among its pairs), and `bootstrap.question_groups`
+  maps each query to its group; the adjusted intervals and p-values
+  resample the same groups. `abstention/precision` and the pairwise
+  judge's intervals resample queries. `multiplicity` sorts the deltas into families, each
   Holm-adjusted over its tests: `primary` (`primary_metric`:
   `evaluation.primary_metric` / `--primary-metric`, default
   `answer_match/answer_contains` when scored; its tests are the compared

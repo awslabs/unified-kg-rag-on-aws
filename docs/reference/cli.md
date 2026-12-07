@@ -223,7 +223,7 @@ Prepare MuSiQue (downloaded at run time, or a local copy) as a corpus directory 
 | `--limit` | — | Number of answerable questions to sample (default: all 2,417 of dev). |
 | `--unanswerable` `N` | — | Also write N unanswerable questions of the full split (metadata.answerable: false), leaving out any whose answerable twin is sampled or whose removed supporting paragraph's exact text is in the pooled corpus; the counts are reported (default: none). |
 | `--hops` `HOPS` | — | Hop counts to sample from: a list (3,4) filters both answerable and unanswerable questions; quotas (2=50,3=50,4=100) draw exactly that many answerable questions per hop count, instead of --limit (default: every hop count, sampled as one pool). |
-| `--split` | — | Draw every question from one half of MuSiQue: tune or test, by the parity of the SHA-256 of the question id (an unanswerable question shares its twin's), so the two halves never share a question. Without it the sample spans both, and each row's metadata.split still names its half for run-eval --split (default: both halves). |
+| `--split` | — | Draw every question from one half of MuSiQue: tune or test, by the parity of the SHA-256 of the smallest question id of its group of questions linked by a shared sub-question (an unanswerable question shares its twin's), so the two halves never share a question or a sub-question. Without it the sample spans both, and each row's metadata.split still names its half for run-eval --split (default: both halves). |
 
 ### `prepare-benchmark assertions`
 

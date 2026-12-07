@@ -32,6 +32,10 @@ From 0.4.0.
    answer sentence with the line after it, so its `answer_contains`, and its `exact_match` and `token_f1` under a
    `first_line` or `extracted` `answer_span`, read other text. Score its saved answers again:
    `run-eval --from-results <its results> --rescore`.
+3. `prepare-benchmark musique` assigns the tune and test halves by groups of questions that share a sub-question
+   (*Changed*), so a MuSiQue dataset prepared before holds some questions in the other half: on the full dev set
+   925 of 2,417 move (a question linked to no other keeps its half). Prepare it again for `--split`, and read
+   tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
 
 ### Added
 
@@ -55,6 +59,14 @@ From 0.4.0.
 - `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
   400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
   for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
+- `prepare-benchmark musique` hashes a question's half by its group of questions linked by a shared sub-question
+  (the smallest question id of the group, over every question of the source files), so no sub-question is in both
+  halves: 983 of the 1,192 test questions of the full MuSiQue-Ans dev set shared one with a tune question, 0 now
+  (at `--limit 400`, 93 of 205 before). Each row records its group as `metadata.question_group` and `prepared.json`
+  the rule (`split_rule`). A comparison of rows that carry groups resamples the groups for its intervals and flips
+  each group's sum in its sign-flip test, as linked questions are not independent; each such delta records `groups`
+  and the `bootstrap` block `question_groups`
+  ([Benchmarks: Tune and test halves](docs/guides/benchmarks.md#tune-and-test-halves)).
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,

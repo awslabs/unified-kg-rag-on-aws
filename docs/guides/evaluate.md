@@ -259,7 +259,10 @@ How to read it:
 - **Paired deltas.** `deltas_vs_baseline.<s>.<metric>` pairs each strategy
   against the first one listed, over the queries both scored: `mean_delta`,
   a 95% paired bootstrap interval (`ci_low`/`ci_high`) and
-  `wins`/`ties`/`losses`, each query averaged over its repeats first. A
+  `wins`/`ties`/`losses`, each query averaged over its repeats first.
+  Questions linked by a shared sub-question (`metadata.question_group`,
+  written by `prepare-benchmark musique`) are resampled as groups, since
+  they are not independent ([Benchmarks: Tune and test halves](benchmarks.md#tune-and-test-halves)). A
   failed answer scores 0 where the other side scored, so failing cannot
   help a strategy. The tables print each delta's `pairs` and `unpaired`
   queries: a judge that could not score a query leaves it unpaired, and

@@ -8,7 +8,11 @@ committed to this repository.
 Every prepared row carries ``metadata.split`` (:func:`split_of`): ``tune`` or
 ``test``, from a hash of its question id, so settings chosen on the ``tune``
 half are reported on the ``test`` half (``run-eval --split``) without a
-second sample. ``prepared.json`` (:data:`PREPARED_FILE`) next to
+second sample. Where questions are linked (MuSiQue's share sub-questions),
+the hash is of the smallest id of the linked group
+(:func:`linked_groups`), so the halves share no link either, and each row
+carries the group as ``metadata.question_group``: the comparison resamples
+groups, not questions, for its intervals. ``prepared.json`` (:data:`PREPARED_FILE`) next to
 ``eval_data.json`` records how the dataset was prepared, and the dataset it
 describes (its file name and :func:`content_sha256`); ``run-eval`` copies it
 into its run manifest (``dataset.prepared``) for that dataset alone, not
@@ -19,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -41,6 +46,9 @@ SPLITS: tuple[Split, Split] = ("tune", "test")
 PREPARED_FILE = "prepared.json"
 # The dataset every benchmark writes next to it.
 DATASET_FILE = "eval_data.json"
+# Row metadata: the group of linked questions a row is in (its smallest
+# question id, ``linked_groups``); the comparison resamples these groups.
+QUESTION_GROUP_KEY = "question_group"
 
 
 def content_sha256(data: Any) -> str:
@@ -58,6 +66,35 @@ def split_of(question_id: str) -> Split:
     preparation and the two halves never share a question."""
     digest = hashlib.sha256(question_id.encode("utf-8")).digest()
     return SPLITS[digest[-1] % 2]
+
+
+def linked_groups(
+    question_ids: Iterable[str], links: Callable[[str], Iterable[str]]
+) -> dict[str, str]:
+    """Each question id's group: the smallest id (string order) of the
+    connected component of the questions that share a link (``links``,
+    each id's link keys; union-find). A question linked to none is a group
+    of its own. A pure function of the ids, so a group, and the half of its
+    smallest id (:func:`split_of`), are the same in every sample drawn from
+    the same ids."""
+    ids = sorted(set(question_ids))
+    parent = {question: question for question in ids}
+
+    def root(question: str) -> str:
+        while parent[question] != question:
+            parent[question] = parent[parent[question]]
+            question = parent[question]
+        return question
+
+    owner: dict[str, str] = {}
+    for question in ids:
+        for link in links(question):
+            if link in owner:
+                first, second = root(question), root(owner[link])
+                parent[max(first, second)] = min(first, second)
+            else:
+                owner[link] = question
+    return {question: root(question) for question in ids}
 
 
 def file_sha256(path: Path) -> str:
