@@ -73,6 +73,10 @@ From 0.4.0.
 
 ### Fixed
 
+- `number_matches` reads digits grouped in threes by a space, the SI grouping French, Russian and Spanish text uses
+  (`3 500 habitants`), as the number: it read 3 and 500, so the gold `3500` scored 0. A thin, no-break or narrow
+  no-break space between the groups is also a thousands separator for exact match, token F1 and `answer_contains`, as
+  a comma is. The reference lists a bare Han numeral without a counter as a known limit.
 - The local-mode guide said a wrong local embedding dimension is not checked at start and fails at the first vector
   write or search; ingestion probes it and a query checks the index's, both before any model call (exit 2), and the
   guide now says so. The scopes and namespaces page says a document's registry key and ids take its path as the file
@@ -127,17 +131,6 @@ From 0.4.0.
   alias, mapping and settings reads before a search included): a query whose role may not read the namespace's
   indices failed with `Async transport error in 'aindex_exists' on '<index>': status=403, error=`, a text no
   troubleshooting row matched.
-- `answer_contains`, exact match and token F1 read the decimal digits of every script as ASCII, as the number rule
-  and entity keys already did: a correct answer written in Persian, Bengali, Arabic-Indic, Devanagari or Thai digits
-  (`১৮১৫ সালে`) scored 0 against the gold `1815`, because NFKC folds only full-width digits. Scores of such answers
-  rise (or a native-digit gold now matches an ASCII answer); text without non-ASCII digits scores as before.
-  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
-  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
-  so, where they said no run deletes another scope's documents.
-- `number_matches` reads digits grouped in threes by a space, the SI grouping French, Russian and Spanish text uses
-  (`3 500 habitants`), as the number: it read 3 and 500, so the gold `3500` scored 0. A thin, no-break or narrow
-  no-break space between the groups is also a thousands separator for exact match, token F1 and `answer_contains`, as
-  a comma is. The reference lists a bare Han numeral without a counter as a known limit.
 - `answer_contains`, exact match and token F1 read the decimal digits of every script as ASCII, as the number rule
   and entity keys already did: a correct answer written in Persian, Bengali, Arabic-Indic, Devanagari or Thai digits
   (`১৮১৫ সালে`) scored 0 against the gold `1815`, because NFKC folds only full-width digits. Scores of such answers
