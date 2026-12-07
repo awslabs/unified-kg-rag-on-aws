@@ -78,6 +78,10 @@ From 0.4.0.
 
 ### Fixed
 
+- [Benchmarks: Tune and test halves](docs/guides/benchmarks.md#tune-and-test-halves) says the halves are held out by
+  question, not by hop: a MuSiQue test question can share a sub-question and its supporting paragraph with a tune
+  question (45% of the test questions at `--limit 400`, 82.5% on the full dev set), and gives the measured effect of
+  linked questions on the comparison's intervals (each bound moves at most 0.3 points at `--limit 400`).
 - A `run-eval --pairwise-repeats all` comparison records `evaluation.pairwise_repeats: all` in its run manifest's
   `answer_settings` (and so in its fingerprint), as `--pairwise-mode` is recorded: the flag was read only when the
   judge ran, so the manifest said `first` for a comparison that judged every repeat.

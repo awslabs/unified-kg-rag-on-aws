@@ -75,7 +75,8 @@ better than they are: picking the best of many runs also picks the noise
 that favoured it. Every prepared row carries `metadata.split`, `tune` or
 `test`: the parity of the SHA-256 of its question id (the MuSiQue id, which
 an unanswerable question shares with its twin), so a question is in the same
-half in every sample, seed and size, and the halves never share one. The
+half in every sample, seed and size, and the halves never share one (they
+can share a sub-question, below). The
 `structural` and `assertions` benchmarks label their rows the same way, by
 their query ids.
 
@@ -94,6 +95,25 @@ run-eval --data-path bench/musique/eval_data.json --namespace musique --split te
 
 - Read the test half once, for the setting the tune half chose; choosing
   again after reading it turns it into a second tune half.
+- The halves are held out by question, not by hop. MuSiQue builds its 3-
+  and 4-hop questions from the single-hop sub-questions of its 2-hop ones
+  (the id `3hop1__109196_720914_27537` lists them), and a question's half
+  does not follow its sub-questions', so a test question can share a hop,
+  and its supporting paragraph, with a tune question: 983 of the 1,192
+  test questions of the full MuSiQue-Ans dev set (82.5%) share a
+  sub-question id with a tune question, 93 of 205 (45%) at `--limit 400`,
+  2 of 38 at `--limit 70`. A setting chosen on the tune half has seen part
+  of those hops, so the test half confirms it less independently than
+  separate questions would, more so at larger samples.
+- Questions of one half that share sub-questions are not independent
+  either, while the comparison's intervals resample questions as if they
+  were. Measured on the 205 answerable test questions at `--limit 400`
+  (153 components of linked questions, the largest 5; `ppr` against
+  `local`, 2 repeats): resampling the components instead of the questions
+  moves each bound of the 95% intervals by at most 0.3 points (answer
+  containment -2.7, by question [-7.6, +2.0], by component [-7.4, +1.9];
+  recall@k +8.4 against `local@support`, [+4.3, +12.5] and [+4.0,
+  +12.7]), so the question-level intervals stand at that size.
 - The halves share the index, so a test question's paragraphs are in the
   corpus while you tune (as distractors are in MuSiQue's own setting); its
   gold answer and references are not read. For corpora that share nothing,
