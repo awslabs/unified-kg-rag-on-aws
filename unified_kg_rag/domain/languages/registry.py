@@ -87,8 +87,8 @@ def profiles() -> Iterator[LanguageProfile]:
 
 def profile(code: LanguageCode | str) -> LanguageProfile:
     """The profile of ``code``: for a code without one (another BCP-47 tag,
-    ``LanguageCode``), the defaults, named by the code; English's for text
-    that is no code."""
+    ``LanguageCode``), the defaults, named by the code, in no known script;
+    English's for text that is no code."""
     try:
         language = LanguageCode(code)
     except ValueError:
@@ -102,7 +102,9 @@ def _default_profile(code: LanguageCode) -> LanguageProfile:
     return LanguageProfile(
         code=code,
         name=code.value,
-        script="latin",
+        # Its script is unknown: a Persian, Ukrainian or Kannada text is no
+        # sign of a wrong code, nor is it Arabic, Russian or Latin text.
+        script=None,
         analyzer=BUILT_IN_ANALYZERS.get(code.value, "standard"),
         decline=english.decline,
     )

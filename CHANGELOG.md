@@ -102,6 +102,15 @@ From 0.4.0.
 
 ### Fixed
 
+- A language code without a profile (`fa`, `ur`, `uk`, `bg`, `kn`, `el`, `yue`, ...) no longer claims the Latin
+  script, and its text is no longer read as the profiled language of its script: a corpus in it under its own
+  `source_language` was warned of at every build ("only 0% of the sampled text is Latin ... set it to 'ar'" for
+  Persian, `'ru'` for Ukrainian), a question in it on its own index was read as Arabic, Russian, Hindi or Chinese
+  and translated into its own language (one wasted model call per query), and the fixed decline of a Persian or
+  Ukrainian question was Arabic or Russian. Only function words now tell such a text's language: it is searched as
+  written and declined in English, and a corpus whose words read as a profiled language is still warned of. A question
+  in another script than the index language's (Russian on a Persian index) is no longer translated either
+  (`docs/guides/multilingual.md`, "Other languages").
 - The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
   Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
   Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:

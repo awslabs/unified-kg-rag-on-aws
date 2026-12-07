@@ -107,9 +107,12 @@ def sample_split(read: int, unread: int) -> tuple[int, int]:
     return of_read, min(unread, SAMPLE_DOCUMENTS - of_read)
 
 
-def _group(script: str) -> str:
+def _group(script: str | None) -> str | None:
     """``script`` as ``ScriptCounts.dominant`` groups it: the dense ones
-    as ``"dense"``."""
+    as ``"dense"``; ``None`` for no known script (a language without a
+    profile)."""
+    if script is None:
+        return None
     return "dense" if script_named(script).spacing is Spacing.DENSE else script
 
 
@@ -192,12 +195,13 @@ def source_language_mismatch(
     """Why ``sample`` disagrees with ``source_language``, or ``None``: little
     of its text is in that language's script, or it reads as another
     language; never when it reads as ``source_language`` (a Korean text
-    that is mostly code)."""
+    that is mostly code). A language without a profile has no known
+    script, so only the words of a profiled one (an English corpus under
+    ``sw``) show it wrong (``detection.language_in_script``)."""
     counts = sample.counts
     if counts.carried < _MIN_TOKENS:
         return None
     group = _group(profile(source_language).script)
-    share = counts.share(group)
     detected = corpus_language(sample, source_language)
     if detected is source_language:
         return None
@@ -205,6 +209,14 @@ def source_language_mismatch(
         "processing.translation.source_language is "
         f"'{source_language.value}' ({language_name(source_language.value)})"
     )
+    if group is None:
+        if detected is None:
+            return None
+        return (
+            f"the sampled text reads as {language_name(detected.value)}, but "
+            f"{setting}: set it to '{detected.value}'{_INDEX_LANGUAGE_FIX}"
+        )
+    share = counts.share(group)
     if share < _MINORITY:
         fix = (
             f"set it to '{detected.value}'"

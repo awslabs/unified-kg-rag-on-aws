@@ -57,7 +57,8 @@ logger = get_logger(__name__)
 _CHARACTER_LANGUAGES = frozenset(
     language.code
     for language in profiles()
-    if script_named(language.script).spacing is not Spacing.SPACED
+    if language.script is not None
+    and script_named(language.script).spacing is not Spacing.SPACED
 )
 
 # The share of max_summary_tokens the length hint asks for: a model's length

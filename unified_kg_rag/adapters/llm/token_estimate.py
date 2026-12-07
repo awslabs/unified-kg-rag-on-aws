@@ -189,7 +189,7 @@ def budget_token_count(
         or LanguageCode.EN
     )
     rate = language.chars_per_token.get(tokenizer)
-    if rate is None:
+    if rate is None or language.script is None:
         return estimate
     other_rate = profile(LanguageCode.EN).chars_per_token.get(tokenizer, rate)
     own_letters, other_letters = _script_letters(language.script)
