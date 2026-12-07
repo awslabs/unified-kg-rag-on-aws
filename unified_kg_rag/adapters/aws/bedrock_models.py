@@ -68,11 +68,24 @@ _EMBEDDING_MODEL_INFO: dict[EmbeddingModelId, EmbeddingModelInfo] = {
         # fallback; scaled from the token budget at ~4 chars/token. Under-stating
         # this (the old 512) would clamp every input to 512 tokens — far worse
         # than Titan's 8192 — silently truncating most documents.
-        dimensions=1024,
+        # Output dimensions 256 to 1536 (model-parameters-embed-v4.html;
+        # each returned by a live InvokeModel), 1536 when none is asked for:
+        # unset, the index takes that default (the largest).
+        dimensions=[256, 512, 1024, 1536],
         max_sequence_length=512000,
         max_sequence_tokens=128000,
     ),
     # NOTE: add new models here
+}
+
+# The request-body key each embedding model with a choice of dimensions
+# reads its output dimension from (the provider's own name: Titan v2
+# ``dimensions``, Cohere Embed v4 ``output_dimension``, which refuses
+# Titan's key as a malformed request). Every model whose record lists
+# several dimensions has one.
+_EMBEDDING_DIMENSION_PARAMETERS: dict[EmbeddingModelId, str] = {
+    EmbeddingModelId.TITAN_EMBED_V2: "dimensions",
+    EmbeddingModelId.EMBED_V4: "output_dimension",
 }
 
 # Regions where an embedding model has on-demand (In-Region) throughput, for
@@ -659,6 +672,12 @@ def get_embedding_model_info(model_id: str) -> EmbeddingModelInfo | None:
     except ValueError:
         return None
     return _EMBEDDING_MODEL_INFO.get(catalog_id)
+
+
+def embedding_dimension_parameter(model_id: EmbeddingModelId) -> str | None:
+    """The request-body key ``model_id`` takes its output dimension under,
+    or None for a model with one dimension (nothing to send)."""
+    return _EMBEDDING_DIMENSION_PARAMETERS.get(model_id)
 
 
 def get_rerank_model_info(model_id: str) -> RerankModelInfo | None:

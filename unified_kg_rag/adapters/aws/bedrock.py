@@ -35,6 +35,7 @@ from pydantic import Field, PrivateAttr
 
 from unified_kg_rag.adapters.aws.bedrock_models import (
     base_model_id,
+    embedding_dimension_parameter,
     get_embedding_model_info,
     get_language_model_info,
     get_rerank_model_info,
@@ -1002,8 +1003,10 @@ class BedrockEmbeddingModelFactory(
                     f"Dimension {dimensions} is not supported by model '{model_id.value}'. "
                     f"Supported dimensions: {supported_dims}"
                 )
-            if isinstance(supported_dims, list):
-                model_kwargs["dimensions"] = dimensions
+            # Under the provider's own key; a model with one dimension
+            # takes none.
+            if parameter := embedding_dimension_parameter(model_id):
+                model_kwargs[parameter] = dimensions
 
         # CountTokens takes a Converse-shaped input, which embedding models do
         # not accept: without a client the counter uses the script-aware
