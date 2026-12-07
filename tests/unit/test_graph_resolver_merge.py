@@ -101,6 +101,65 @@ def test_merge_type_is_a_members_known_type_when_the_canonical_is_unknown(
     assert (merged.name, merged.type) == ("Acme", "organization")
 
 
+def test_merge_type_is_the_canonical_members_own_when_it_has_one(
+    resolver: GraphResolver,
+) -> None:
+    # The common merge: the canonical member is typed. Its type stands, even
+    # against members of another type that more units cite.
+    canonical = _ent("e1", "Acme", type="organization", text_unit_ids=["t1", "t2"])
+    other = _ent("e2", "ACME", type="person", text_unit_ids=["t3"])
+    for ordering in ([canonical, other], [other, canonical]):
+        merged = resolver.entity_resolver._merge_entities(ordering)
+        assert (merged.name, merged.type) == ("Acme", "organization")
+    louder = _ent("e3", "Acme Inc", type="location", text_unit_ids=["t4"])
+    merged = resolver.entity_resolver._merge_entities([louder, other, canonical])
+    assert (merged.name, merged.type) == ("Acme", "organization")
+
+
+class _ScoredMatcher:
+    """A name matcher with fixed scores for the given pairs."""
+
+    def __init__(self, scores: dict[tuple[str, str], float]) -> None:
+        self.scores = scores
+
+    def find_all_matches(self, name: str) -> list[tuple[str, float]]:
+        return [
+            (b if a == name else a, score)
+            for (a, b), score in self.scores.items()
+            if name in (a, b)
+        ]
+
+
+def test_fuzzy_links_are_unioned_strongest_first(
+    resolver: GraphResolver, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # "Acme" (untyped) links to "Acme Corp" (an organization) at 0.95 and to
+    # "Acme Bank" (a person) at 0.85; the two typed names cannot share a
+    # group, so the order decides which link is rejected: the stronger one
+    # is kept, though the weaker pair comes first by name.
+    entity_resolver = resolver.entity_resolver
+    matcher = _ScoredMatcher({("Acme", "Acme Corp"): 0.95, ("Acme", "Acme Bank"): 0.85})
+    monkeypatch.setattr(entity_resolver, "_create_fuzzy_matcher", lambda **_: matcher)
+    entity_resolver.config.processing.fuzzy_entity_resolution = False
+    entities = [
+        _ent("e1", "Acme", text_unit_ids=["t1"]),
+        _ent("e2", "Acme Corp", type="organization", text_unit_ids=["t2"]),
+        _ent("e3", "Acme Bank", type="person", text_unit_ids=["t3"]),
+    ]
+    groups = entity_resolver._group_similar_entities(entities)
+    assert sorted(sorted(e.name for e in group) for group in groups) == [
+        ["Acme", "Acme Corp"],
+        ["Acme Bank"],
+    ]
+    # Swapping the scores swaps the groups.
+    matcher.scores = {("Acme", "Acme Corp"): 0.85, ("Acme", "Acme Bank"): 0.95}
+    groups = entity_resolver._group_similar_entities(entities)
+    assert sorted(sorted(e.name for e in group) for group in groups) == [
+        ["Acme", "Acme Bank"],
+        ["Acme Corp"],
+    ]
+
+
 def test_merge_type_votes_by_support_then_documents_then_name(
     resolver: GraphResolver,
 ) -> None:
