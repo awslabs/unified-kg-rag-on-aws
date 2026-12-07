@@ -844,7 +844,7 @@ async def test_a_baseline_is_checked_against_the_dataset_before_any_answer(
         stamp="20260101_090000_aaaaaaaa",
         order=["local"],
         started=_T0,
-        scoring={**_SCORING, "answer_contains_reads": "first_line_v2"},
+        scoring={**_SCORING, "answer_contains_reads": "first_line_v3"},
     )
     data = tmp_path / "eval.json"
     data.write_text(
@@ -1599,7 +1599,7 @@ def test_a_run_of_the_earlier_first_line_rule_is_not_compared() -> None:
         "token_f1_tokens": "whitespace",
         "answer_contains_reads": "first_line",
     }
-    now = {**earlier, "answer_contains_reads": "first_line_v2"}
+    now = {**earlier, "answer_contains_reads": "first_line_v3"}
     pair = [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})]
     with pytest.raises(EvaluationException) as refused:
         check_answer_scoring(pair, dense_script=False)
@@ -1623,6 +1623,24 @@ def test_a_run_of_the_earlier_first_line_rule_is_not_compared() -> None:
             [("old", {"answer_scoring": unrecorded}), pair[1]], dense_script=False
         )
     assert str(refused.value).startswith("the runs scored exact_match, token_f1")
+
+
+def test_a_run_of_the_v2_first_line_rule_is_not_compared() -> None:
+    """A run that records 'first_line_v2' read an emphasized sentence as a
+    lead-in joined with the line after it: refused beside one of now."""
+    earlier = {
+        "answer_span": "first_line",
+        "answer_normalization": "default",
+        "token_f1_tokens": "script_aware_v2",
+        "answer_contains_reads": "first_line_v2",
+    }
+    now = {**earlier, "answer_contains_reads": "first_line_v3"}
+    with pytest.raises(EvaluationException) as refused:
+        check_answer_scoring(
+            [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})],
+            dense_script=False,
+        )
+    assert "one that records 'first_line_v2' before" in str(refused.value)
 
 
 def test_a_run_of_the_earlier_korean_particle_rule_is_not_compared() -> None:

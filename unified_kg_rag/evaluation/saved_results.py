@@ -362,10 +362,10 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
         else None
     )
     contains = keys is None or CONTAINS_READS_KEY in keys
-    # The first line before "first_line_v2" ("full" and "first_line" runs
-    # read it) is also the span exact_match and token_f1 score under a
-    # first_line or extracted answer_span (its fallback): a run of either
-    # beside a "first_line_v2" one differs on those too.
+    # A first line read by an earlier rule ("full", "first_line" and
+    # "first_line_v2" runs read one) is also the span exact_match and
+    # token_f1 score under a first_line or extracted answer_span (its
+    # fallback): a run of either beside one of now differs on those too.
     first_line_rules = {
         sc.get(CONTAINS_READS_KEY) == CONTAINS_READS
         for sc in scorings
@@ -394,6 +394,9 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
             "line (a bold title, 'Answer:') with the line after it and kept "
             "the line break before a support line opening with a citation "
             "marker",
+            "one that records 'first_line_v2' before an emphasized sentence "
+            "('**It was in 1997.**') was read as the answer, not as a lead-in "
+            "joined with the line after it",
         ]
     return (
         f"the runs scored {metrics} with different answer_scoring settings "

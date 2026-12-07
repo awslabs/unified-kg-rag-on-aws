@@ -1089,6 +1089,17 @@ class TestContainsReadsTheAnswerProper:
             ),
             # Emphasis inside a line, or text after it, is no lead-in.
             ("**Answer:** EMI.\nApple Corps Ltd.", "Apple Corps", 0.0),
+            # An emphasized sentence is the answer, not a lead-in: the
+            # support bullet after it, quoting the context, is not read.
+            (
+                "**The context names only the label's founders.**\n"
+                "- Apple Corps Ltd. owns it [1].",
+                "Apple Corps",
+                0.0,
+            ),
+            ("**Il a été fondé en 1968.**\n- Apple Corps Ltd.", "Apple Corps", 0.0),
+            ("**它由披头士创立。**\n- Apple Corps Ltd.", "Apple Corps", 0.0),
+            ('*"The parent is EMI."*\n- Apple Corps Ltd.', "Apple Corps", 0.0),
         ],
     )
     def test_a_lead_in_reads_one_line_more_and_no_more(
@@ -1105,7 +1116,7 @@ class TestContainsReadsTheAnswerProper:
     def test_the_manifest_records_it(self, config: Config) -> None:
         assert answer_match_evaluator.answer_scoring(config)[
             "answer_contains_reads"
-        ] == ("first_line_v2")
+        ] == ("first_line_v3")
 
 
 class TestHotpotQARule:
