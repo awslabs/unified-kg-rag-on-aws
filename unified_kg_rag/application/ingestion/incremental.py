@@ -398,7 +398,10 @@ class IncrementalIndexer:
         and the entities citing them in the graph store
         (``GraphIndexer.find_ids_citing``) against those the vector store
         holds; when a store holds none, raises :class:`DataProcessingError`.
-        A backend that cannot tell skips its probe.
+        A backend that cannot tell skips its probe. The reverse, a registry
+        that lost the namespace's documents over stores that hold them, is
+        refused before the run's first model call
+        (:func:`check_registry_holds_stores`).
         """
         stored = [*delta.unchanged, *delta.changed]
         text_unit_ids: dict[str, list[str]] = defaultdict(list)
@@ -3588,6 +3591,76 @@ def annotations_due(incremental: IncrementalIndexer, delta: DocumentDelta) -> bo
     if recorded != REANNOTATING_DIGEST:
         store.put_annotation_digest(namespace, REANNOTATING_DIGEST)
     return True
+
+
+def check_registry_holds_stores(
+    doc_status: DocStatusPort,
+    delta: DocumentDelta,
+    scope: str | None,
+    stores_hold_items: Callable[[], bool | None],
+) -> None:
+    """Raise before the run's first model call when the registry holds no
+    document of the run's namespace (``delta``, its diff, read none, and
+    every record it holds is one of the run's new documents, which
+    ``open_attempts`` recorded) while the stores hold items of it
+    (``stores_hold_items``: ``None`` when they cannot tell).
+
+    An incremental run reaches here only over indices a run with the
+    registry built (``VectorIndexer.check_index_settings``), so the
+    registry was emptied or replaced: its database file deleted, or copied
+    without its ``-wal`` file, or ``providers.doc_status`` pointing at
+    another one. The run would extract the whole corpus as new over the
+    stored documents, and a document deleted from the corpus would never be
+    deleted: nothing records what it stated. The reverse, stores that lost
+    the registry's documents, is
+    :meth:`IncrementalIndexer.check_graph_holds_registry`. A probe that
+    fails reads as unknown, and the run goes on.
+
+    Raises:
+        ConfigurationError: Such a registry (exit 2, as a run over indices
+            built without the registry is refused).
+    """
+    namespace = scope_namespace(scope)
+    if namespace is None or (
+        delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
+    ):
+        return
+    new = set(delta.new)
+    records = doc_status.list_namespace(namespace)
+    # A record the diff did not read, or one a run indexed (a run of this
+    # pipeline id resumed over its committed first build): the registry
+    # holds the namespace's documents. The run's own new documents hold
+    # only their open attempts.
+    if any(
+        r.doc_id not in new or r.status is DocStatus.PROCESSED or r.text_unit_ids
+        for r in records
+    ):
+        return
+    try:
+        held = stores_hold_items()
+    except NamespaceLeaseError:
+        raise
+    except Exception as e:  # noqa: BLE001 - unknown: the run goes on
+        log_error(
+            logger,
+            logging.WARNING,
+            "Could not tell whether the stores hold items of index namespace "
+            "'%s' (%s)",
+            namespace,
+            error=e,
+        )
+        return
+    if held:
+        raise ConfigurationError(
+            f"The doc-status registry holds no document of index namespace "
+            f"{namespace!r}, but the stores hold its items, written by runs "
+            "that kept the registry: the registry was emptied or replaced "
+            "(its database file deleted, or copied without its -wal file, "
+            "or providers.doc_status points at another registry). Indexed "
+            "as new, the corpus would leave what a document since deleted "
+            "stated in the stores. Restore the registry, or re-run with "
+            "indexing.reset: true to rebuild the stores and the registry."
+        )
 
 
 def _namespace_was_empty(

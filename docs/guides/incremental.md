@@ -34,7 +34,12 @@ each document key), so a run reads only its own namespace's records. A table
 of the earlier `doc_id`-only key schema is rejected at first use: switch to a
 new table and run once with `indexing.reset: true`. A registry the run cannot
 read stops it before anything is indexed
-([Operator Runbook: Incremental runs](../operations.md#incremental-runs)).
+([Operator Runbook: Incremental runs](../operations.md#incremental-runs)),
+and one that holds none of the namespace's documents while the stores hold
+its items (the registry deleted or replaced, a DynamoDB table name changed)
+stops it before its first model call (exit 2): indexed as new, the corpus
+would keep what a document deleted since stated. Restore the registry, or
+re-run with `indexing.reset: true`.
 
 ## Workflows
 

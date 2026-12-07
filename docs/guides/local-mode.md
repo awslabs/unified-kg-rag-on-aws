@@ -53,6 +53,13 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   (a relative `sqlite_path` resolves against the config file's directory,
   or the working directory without a config file); the
   `indexing.neptune` and `indexing.opensearch` settings apply to them.
+  Each is in SQLite's WAL mode: until a run closes it, recent writes are in
+  the `-wal` file beside it, and a finished run leaves them in the database
+  file. Copy or back up the three files together, with no run going. A
+  registry that lost the namespace's documents while the stores hold them
+  (deleted, or copied without its `-wal` file during a run) stops the next
+  incremental run before its first model call (exit 2); re-run with
+  `indexing.reset: true`, or restore the registry.
 - **Token counting** uses the script-aware estimate
   (`providers.llm.tokenizer: tiktoken` for a BPE encoding).
 - **Custom kinds** register a builder with

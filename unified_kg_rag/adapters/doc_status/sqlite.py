@@ -32,6 +32,7 @@ from typing import ClassVar
 from unified_kg_rag.adapters.local.sqlite_util import (
     DISK_HINT,
     connect,
+    fenced_write_transaction,
     typed_errors,
     write_transaction,
 )
@@ -180,6 +181,19 @@ class SQLiteDocStatusStore:
 
     @contextmanager
     def _transaction(self, operation: str) -> Iterator[sqlite3.Connection]:
+        """A registry write transaction, fenced as every embedded store's
+        data writes are (``sqlite_util.fenced_write_transaction``; the
+        DynamoDB registry checks the fence before every write request)."""
+        with fenced_write_transaction(
+            self._lock, self._registry_errors(operation), lambda: self.connection
+        ) as connection:
+            yield connection
+
+    @contextmanager
+    def _lease_transaction(self, operation: str) -> Iterator[sqlite3.Connection]:
+        """A write transaction of the namespace lease, unfenced: taking,
+        renewing and releasing the lease is how a run holds the right to
+        write (the DynamoDB registry's lease client is unfenced too)."""
         with (
             self._lock,
             self._registry_errors(operation),
@@ -260,7 +274,7 @@ class SQLiteDocStatusStore:
         its holders are mostly this host's processes. (DynamoDB's lease
         waits for its expiry: its holders run on other hosts.)"""
         now = time.time()
-        with self._transaction("take the namespace lease") as connection:
+        with self._lease_transaction("take the namespace lease") as connection:
             row = connection.execute(
                 "SELECT owner, expires_at FROM leases WHERE namespace = ?",
                 (namespace,),
@@ -292,7 +306,7 @@ class SQLiteDocStatusStore:
         return (row[0], row[1]) if row else None
 
     def release_lease(self, namespace: str, owner: str) -> None:
-        with self._transaction("release the namespace lease") as connection:
+        with self._lease_transaction("release the namespace lease") as connection:
             connection.execute(
                 "DELETE FROM leases WHERE namespace = ? AND owner = ?",
                 (namespace, owner),
