@@ -894,9 +894,11 @@ list, top level or under `metadata`, which wins), taking the maximum.
   - `full`: the whole answer.
 
   Each report records `answer_span` and the `scored_span`. The normalization
-  is SQuAD v1.1's (NFKC, lowercase, punctuation and English articles
-  removed, whitespace collapsed; for an answer in German, Spanish, French,
-  Italian or Portuguese that language's articles too, every French and
+  is SQuAD v1.1's (NFKC, the decimal digits of every script read as ASCII
+  (`১৮১৫` and `۱۸۱۵` are `1815`, as the number rule reads them), lowercase,
+  punctuation and English articles removed, whitespace collapsed; for an
+  answer in German, Spanish, French, Italian or Portuguese that
+  language's articles too, every French and
   Italian elided word split off first (`d'Avignon` is `d avignon`), and in
   those languages and Russian its written numbers read as numbers
   (`vingt-quatre`, `treinta y dos`, `vierundzwanzig`, `Zwei Millionen`,

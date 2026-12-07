@@ -18,6 +18,7 @@ from unified_kg_rag.domain.languages import (
     profile,
     profiles,
 )
+from unified_kg_rag.shared.utils.common import ascii_digits
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_LETTERS,
     SPACELESS_SCRIPT_LETTERS,
@@ -138,7 +139,9 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     """SQuAD-style answer normalization, preceded by Unicode NFKC.
 
     NFKC folds compatibility forms (fullwidth digits/letters, ligatures, the
-    "…" ellipsis) to their canonical characters; then: lowercase, delete
+    "…" ellipsis) to their canonical characters, and the decimal digits of
+    every script read as ASCII ("১৮১৫" is "1815", as the number rule reads
+    them); then: lowercase, delete
     punctuation, drop the English articles ``a``/``an``/``the``, and collapse
     whitespace. Unlike the official SQuAD v1.1 script, Unicode punctuation is
     deleted too, and punctuation that changes meaning is kept: a leading
@@ -170,7 +173,7 @@ def _normalized(text: str, language: str | None, *, as_written: bool = False) ->
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"): the same tokens, one
     for one, as each is written (``_written_tokens``)."""
-    text = unicodedata.normalize("NFKC", text)
+    text = ascii_digits(unicodedata.normalize("NFKC", text))
     if not as_written:
         text = text.lower()
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
