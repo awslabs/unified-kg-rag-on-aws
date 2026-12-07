@@ -29,7 +29,7 @@ _PLAIN = "AWS를 쓰는 회사는 어디인가요? ガス会社 Microsoft"
 
 
 def _zero_width(text: str) -> str:
-    return "".join(ch + ("​" if i % 3 == 2 else "") for i, ch in enumerate(text))
+    return "".join(ch + ("\u200b" if i % 3 == 2 else "") for i, ch in enumerate(text))
 
 
 def _full_width(text: str) -> str:
@@ -40,11 +40,11 @@ def _full_width(text: str) -> str:
 
 _VARIANTS = {
     "zero-width spaces": _zero_width(_PLAIN),
-    "soft hyphen": _PLAIN.replace("Microsoft", "Micro­soft"),
+    "soft hyphen": _PLAIN.replace("Microsoft", "Micro\u00adsoft"),
     "full-width ASCII": _full_width(_PLAIN),
     "half-width Katakana": _PLAIN.replace("ガス", "ｶﾞｽ"),
     "ideographic spaces": _PLAIN.replace(" ", "　"),
-    "direction marks": "‏" + _PLAIN.replace(" ", " ‎"),
+    "direction marks": "\u200f" + _PLAIN.replace(" ", " \u200e"),
     "decomposed Hangul": __import__("unicodedata").normalize("NFD", _PLAIN),
 }
 
@@ -56,7 +56,7 @@ def test_a_variant_reads_as_the_plain_query(variant: str) -> None:
 
 def test_joiners_that_spell_words_stay() -> None:
     # The zero-width non-joiner spells Persian words, the joiner Indic ones.
-    for text in ("می‌خواهم", "क्‍ष"):
+    for text in ("می\u200cخواهم", "क्\u200dष"):
         assert search_text(text) == text
 
 
