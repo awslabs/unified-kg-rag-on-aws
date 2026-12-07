@@ -51,14 +51,6 @@ From 0.4.0.
 
 ### Changed
 
-- `indexing.reset` asks before it drops another source scope's documents (`The reset of index namespace '...' rebuilds
-  it from this run's corpus alone, dropping the documents of source scope(s) <scope> (<count>) ...; continue?`),
-  answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for
-  another scope's seed graph documents (*Upgrading* 3). Records without a source scope (written before scopes were
-  recorded) are dropped unasked, as before.
-- `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
-  400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
-  for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
 - `prepare-benchmark musique` hashes a question's half by its group of questions linked by a shared sub-question
   (the smallest question id of the group, over every question of the source files), so no sub-question is in both
   halves: 983 of the 1,192 test questions of the full MuSiQue-Ans dev set shared one with a tune question, 0 now
@@ -67,6 +59,14 @@ From 0.4.0.
   each group's sum in its sign-flip test, as linked questions are not independent; each such delta records `groups`
   and the `bootstrap` block `question_groups`
   ([Benchmarks: Tune and test halves](docs/guides/benchmarks.md#tune-and-test-halves)).
+- `indexing.reset` asks before it drops another source scope's documents (`The reset of index namespace '...' rebuilds
+  it from this run's corpus alone, dropping the documents of source scope(s) <scope> (<count>) ...; continue?`),
+  answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for
+  another scope's seed graph documents (*Upgrading* 3). Records without a source scope (written before scopes were
+  recorded) are dropped unasked, as before.
+- `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
+  400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
+  for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
