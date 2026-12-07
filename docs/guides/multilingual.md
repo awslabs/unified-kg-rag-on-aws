@@ -131,7 +131,14 @@ unit holds any more are deleted by the next full build
   does not make it Korean. Languages of one script are told apart by their
   function words; the run goes on.
 - **Unicode.** Text and queries are NFC-normalized, so decomposed Hangul (NFD)
-  matches its composed form.
+  matches its composed form. A query is also searched (lexically and by its
+  embedding) without the invisible format characters inside it (a zero-width
+  space or soft hyphen pasted from a web page, direction marks; the zero-width
+  joiners that spell Persian and Indic words stay), with full-width ASCII,
+  half-width Katakana and ideographic spaces in their usual width, as a CJK
+  analyzer folds them: "ＡＷＳ" finds what "AWS" does. Documents are indexed
+  as written, so a soft hyphen inside a document's word still keeps it from
+  matching the word typed plainly.
 - **Other languages.** `source_language` and `target_language` take the
   codes with a language profile (`ar`, `de`, `en`, `es`, `fr`, `he`, `hi`,
   `it`, `ja`, `ko`, `pt`, `ru`, `th`, `vi`, `zh`) or any other BCP-47

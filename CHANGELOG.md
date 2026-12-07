@@ -102,6 +102,12 @@ From 0.4.0.
 
 ### Fixed
 
+- A query is searched, lexically and by its embedding, without the invisible format characters inside it (zero-width
+  spaces and soft hyphens pasted from a web page, direction marks) and with full-width ASCII, half-width Katakana and
+  ideographic spaces in their usual width, as a CJK analyzer folds them: on a KorQuAD/JSQuAD/CMRC index such a
+  variant of a question retrieved other chunks than the plain one (0 to 50% of top-10 lists identical; half-width
+  Katakana Japanese questions hit@5 1.00 -> 0.93 lexically), and now the same chunks (100% identical, 30 questions
+  per language, every mode). Documents are indexed as before.
 - The lexical half of a search counts a word written with combining marks (a vowel sign or virama in Devanagari,
   Bengali, Tamil and the other spaced Indic scripts) as one term, as the analyzers' tokenizers do, not two to four:
   a long question in these scripts was cut at the 150-term budget inside a word, dropping a third or more of it (a
