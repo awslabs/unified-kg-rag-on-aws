@@ -130,6 +130,9 @@ def test_a_reset_counts_and_names_the_other_scopes_documents_it_drops(
     assert context.incremental_delta is not None
     assert len(context.incremental_delta.new) == 1
     assert len(context.incremental_delta.deleted) == 3
+    # The run's metrics count them too (they stayed 0 on a reset).
+    assert context.global_metrics is not None
+    assert context.global_metrics.total_documents_deleted == 3
     dropped = [
         r.getMessage()
         for r in caplog.records

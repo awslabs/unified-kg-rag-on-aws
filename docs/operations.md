@@ -206,9 +206,10 @@ Each answer covers one question; keep only the ones the run asks:
 
 - `UKR__INDEXING__RESET=true`: the reset ([Re-ingest](#re-ingest)). Any
   other `UKR__...` variable overrides its configuration key the same way.
-- `UKR_CONFIRM_RESET=1`: a reset when another scope holds seeds or the
-  corpus is seeds alone, and an empty-corpus seed build with the registry
-  off ([Seed graphs in the image or S3](#seed-graphs-in-the-image-or-s3)).
+- `UKR_CONFIRM_RESET=1`: a reset when another source scope holds
+  documents in the namespace (another corpus folder's, or a seed graph's)
+  or the corpus is seeds alone, and an empty-corpus seed build with the
+  registry off ([Seed graphs in the image or S3](#seed-graphs-in-the-image-or-s3)).
 - `UKR_CONFIRM_DELETIONS=1`: an incremental run, without the reset, that
   deletes more than `indexing.max_deletion_share` of its scope's documents
   ([Mass deletions](./guides/incremental.md#mass-deletions)); for that
@@ -995,12 +996,15 @@ UV_EXTRAS="--extra ontology"` as in
 The query and evaluation images load no seed and need no seed kind's
 extra (an `owl` schema source still needs it wherever it is read).
 
-**A reset where another scope holds seeds.** `indexing.reset: true`
+**A reset where another scope holds documents.** `indexing.reset: true`
 rebuilds the namespace from the run's corpus and drops the other source
-scopes' documents, as always. When one of those scopes holds seed graph
-documents (a seed-only scope), or the run's corpus is its seed graphs
-alone (a seed-only scope with seed records of its own) while another
-scope holds documents, `run-ingestion` asks first,
+scopes' documents (counted in the result's `delta.deleted`, and named by
+scope in a WARNING: run those corpora again afterwards, or give each corpus
+its own namespace). When another scope holds documents (another corpus
+folder or prefix indexed into the namespace) or seed graph documents (a
+seed-only scope), or the run's corpus is its seed graphs alone while
+another scope holds documents, `run-ingestion` asks first, naming each
+scope and how many documents it drops,
 and an ECS task has no terminal to ask on: the run stops at
 `document_loading`, before it writes (`... needs confirmation, but stdin
 is not a terminal. Re-run with --confirm-reset (or UKR_CONFIRM_RESET=1)
