@@ -366,3 +366,33 @@ def test_the_library_guides_ingesting_examples_guard_their_entry_point() -> None
         # Only imports, definitions and the guard at module level.
         assert set(top) <= {"ImportFrom", "Import", "FunctionDef", "If"}, block
         assert 'if __name__ == "__main__":' in block, block
+
+
+def test_the_library_guides_root_errors_are_exported_from_the_root() -> None:
+    # Regression (av1 L8-5): the list named ToolArgumentError, an alias the
+    # package root does not export, so a caller could not catch it from there.
+    import builtins
+
+    import unified_kg_rag
+
+    guide = re.sub(
+        r"\s+",
+        " ",
+        (REPO_ROOT / "docs" / "guides" / "python-library.md").read_text(
+            encoding="utf-8"
+        ),
+    )
+    listed = re.search(
+        r"The errors to tell apart are exported from the package root: (.*?)\. "
+        r"`DataIngestionPipeline",
+        guide,
+    )
+    assert listed is not None
+    # Python's own base classes aside (PipelineInterrupted is a KeyboardInterrupt).
+    names = [
+        n
+        for n in re.findall(r"`([A-Z]\w+)`", listed.group(1))
+        if not hasattr(builtins, n)
+    ]
+    assert "ConfigurationError" in names and "PipelineInterrupted" in names
+    assert [n for n in names if n not in unified_kg_rag.__all__] == []
