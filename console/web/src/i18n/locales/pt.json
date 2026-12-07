@@ -719,6 +719,8 @@
   "job.status.lost": "Perdido",
   "ask.incomplete": "O fluxo da resposta terminou antes do resultado. Pergunte novamente.",
   "ask.error.incomplete": "A resposta não terminou",
+  "ask.shutdown": "O servidor parou antes de a resposta terminar. Pergunte novamente quando ele voltar.",
+  "ask.error.shutdown": "O servidor parou",
   "ingest.confirmIntegrity": "Continuar uma execução alterada",
   "ingest.confirmIntegrityHelp": "Responde sim se o corpus ou as configurações mudaram desde a última execução deste corpus: as etapas afetadas são executadas de novo.",
   "ingest.question.integrity": "As entradas mudaram desde a última execução",

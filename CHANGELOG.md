@@ -101,6 +101,11 @@ From 0.4.0.
   profile or region change in the console, or a permission fix) calls it again. It turned the API off for that model
   id for the rest of the process, so token budgets stayed on the estimate until a restart. A model that does not
   support CountTokens is still known process-wide.
+- A console Ask the server's shutdown cuts (past its 60 s drain, or at a second Ctrl-C) ends its stream with an `error`
+  event (`error_kind` `shutdown`, "The server is shutting down ... ask again once it is back", which the Ask page
+  shows in its language), as `run-mcp-server` answers such a call `503`; the stream was cut in the middle of its
+  body after its `start` event. While a server (or any CLI) stops, a model call that fails transiently is no longer
+  retried: the call timeout of a hung answer sent a new request 29 s into the drain, cut at its end.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

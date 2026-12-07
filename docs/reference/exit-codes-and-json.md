@@ -109,7 +109,9 @@ over stdio its stdout carries the MCP messages only
 ([MCP server](../guides/mcp.md)).
 
 `run-console` exits `130` when Ctrl-C stops it (the server finishes running
-requests first, up to 60 s; a second Ctrl-C cuts them short), `143` on
+requests first, up to 60 s, retrying no model call meanwhile; a second
+Ctrl-C cuts them short; an Ask cut either way ends its stream with an
+`error` event, `error_kind` `shutdown`), `143` on
 SIGTERM, as `run-mcp-server` does (a second signal keeps the first one's
 code: SIGTERM and then Ctrl-C exits `143`), `2` for a usage error (the
 `console` extra missing, a non-loopback `--host` without `--allow-remote`,

@@ -669,6 +669,8 @@
   "job.status.lost": "消失",
   "ask.incomplete": "結果が届く前に回答のストリームが終了しました。もう一度質問してください。",
   "ask.error.incomplete": "回答が完了しませんでした",
+  "ask.shutdown": "回答が完了する前にサーバーが停止しました。サーバーが再開してから、もう一度質問してください。",
+  "ask.error.shutdown": "サーバーが停止しました",
   "ingest.confirmIntegrity": "変更された実行を続ける",
   "ingest.confirmIntegrityHelp": "このコーパスの前回の実行以降にコーパスや設定が変わった場合に「はい」と答えます。変更に関わる段階を再実行します。",
   "ingest.question.integrity": "前回の実行以降に入力が変わりました",

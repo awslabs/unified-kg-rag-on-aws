@@ -43,6 +43,7 @@ from unified_kg_rag.application.cli.console.ask import (
     AskRequest,
     AskService,
     ChainFactory,
+    shutdown_event,
 )
 from unified_kg_rag.application.cli.console.jobs import (
     JobConflict,
@@ -107,6 +108,7 @@ from unified_kg_rag.shared.exceptions import (
     shows_error_text,
 )
 from unified_kg_rag.shared.logging import log_error
+from unified_kg_rag.shared.query_stop import process_stopping
 from unified_kg_rag.shared.utils import event_loop, first_names
 from unified_kg_rag.shared.utils.files import open_temporary, replace_together
 
@@ -509,6 +511,55 @@ class _ContainUnexpected:
                 await _classified_error(e)(scope, receive, send)
 
 
+def _sse(event: dict[str, Any]) -> bytes:
+    """One server-sent event of ``event``."""
+    return f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n".encode()
+
+
+class _AnswerShutdown:
+    """The app's outermost ASGI layer: an event stream (an Ask's) the
+    server's shutdown cancels (past its graceful-shutdown limit, or at a
+    second Ctrl-C) ends with the error event naming the shutdown
+    (``ask.shutdown_event``), as the MCP server answers such a call 503,
+    instead of a connection cut in the middle of its body. Sent from here,
+    outside every task group, so the one cancellation is spent."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        streaming = ended = False
+
+        async def watch(message: Any) -> None:
+            nonlocal streaming, ended
+            if message["type"] == "http.response.start":
+                streaming = any(
+                    name.lower() == b"content-type"
+                    and value.startswith(b"text/event-stream")
+                    for name, value in message.get("headers") or []
+                )
+            elif message["type"] == "http.response.body":
+                ended = not message.get("more_body", False)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, watch)
+        except asyncio.CancelledError:
+            if streaming and not ended and process_stopping():
+                with contextlib.suppress(Exception):
+                    await send(
+                        {
+                            "type": "http.response.body",
+                            "body": _sse(shutdown_event()),
+                            "more_body": False,
+                        }
+                    )
+            raise
+
+
 TOKEN_COOKIE = "ukr_console_token"
 TOKEN_HEADER = "X-Console-Token"
 _UNAUTHORIZED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -782,7 +833,7 @@ def create_app(
     async def ask(body: AskRequest) -> StreamingResponse:
         async def events() -> AsyncIterator[bytes]:
             async for event in state.ask.ask(body):
-                yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n".encode()
+                yield _sse(event)
 
         return StreamingResponse(
             events(),
@@ -1162,6 +1213,8 @@ def create_app(
         }
 
     _mount_web(app, options.web_directory)
+    # Last: the outermost layer, over every other middleware.
+    app.add_middleware(_AnswerShutdown)
     return app
 
 

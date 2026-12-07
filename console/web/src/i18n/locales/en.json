@@ -694,6 +694,8 @@
   "job.status.lost": "Lost",
   "ask.incomplete": "The answer stream ended before its result. Ask again.",
   "ask.error.incomplete": "The answer did not finish",
+  "ask.shutdown": "The server shut down before the answer finished. Ask again once it is back.",
+  "ask.error.shutdown": "The server stopped",
   "ingest.confirmIntegrity": "Continue a changed run",
   "ingest.confirmIntegrityHelp": "Answers yes if the corpus or the settings changed since this corpus's last run: the stages they touch run again.",
   "ingest.question.integrity": "The inputs changed since its last run",

@@ -44,6 +44,7 @@ export function turnErrorText(t: Translate, turn: Pick<Turn, "error" | "queryId"
   if (!error) return "";
   if (error.cause !== undefined) return errorMessage(t, error.cause);
   if (error.kind === "incomplete") return t("ask.incomplete");
+  if (error.kind === "shutdown") return t("ask.shutdown");
   if (error.kind === "failure") return failureHelp(t, { query_id: turn.queryId, trace_id: turn.traceId });
   return error.message ?? "";
 }

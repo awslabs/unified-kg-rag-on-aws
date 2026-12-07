@@ -719,6 +719,8 @@
   "job.status.lost": "Perdu",
   "ask.incomplete": "Le flux de la réponse s’est arrêté avant son résultat. Posez à nouveau la question.",
   "ask.error.incomplete": "La réponse n’a pas abouti",
+  "ask.shutdown": "Le serveur s’est arrêté avant la fin de la réponse. Posez à nouveau la question une fois qu’il est revenu.",
+  "ask.error.shutdown": "Le serveur s’est arrêté",
   "ingest.confirmIntegrity": "Poursuivre une exécution modifiée",
   "ingest.confirmIntegrityHelp": "Répond oui si le corpus ou les paramètres ont changé depuis la dernière exécution de ce corpus : les étapes concernées sont relancées.",
   "ingest.question.integrity": "Les entrées ont changé depuis sa dernière exécution",
