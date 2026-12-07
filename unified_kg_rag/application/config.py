@@ -668,6 +668,16 @@ def _set_env_value(
     if not is_secret and annotation is not None:
         is_secret = SecretStr in getattr(annotation, "__args__", (annotation,))
 
+    if (
+        annotation is not None
+        and value.strip() == "null"
+        and type(None) in get_args(annotation)
+    ):
+        # ``null`` is None for a key that takes it, as in the file: a
+        # variable can clear what the file sets (models.fast, a guardrail id).
+        target[final_key] = None
+        return
+
     parsed_value: bool | int | float | str | SecretStr
     if is_secret:
         parsed_value = SecretStr(value)

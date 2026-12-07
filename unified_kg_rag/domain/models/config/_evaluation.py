@@ -72,7 +72,15 @@ def _cutoffs(value: Any) -> Any:
     cutoffs distinct."""
     if isinstance(value, int) and not isinstance(value, bool):
         return [value]
-    if isinstance(value, list | tuple) and len(set(value)) < len(value):
+    if not isinstance(value, list | tuple):
+        return value
+    try:
+        distinct = len(set(value))
+    except TypeError:
+        # An unhashable item (a nested list or mapping) is the schema's to
+        # refuse as not an integer.
+        return value
+    if distinct < len(value):
         raise ValueError("retrieval_k lists a cutoff twice")
     return value
 

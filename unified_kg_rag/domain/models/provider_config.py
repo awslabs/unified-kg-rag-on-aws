@@ -346,7 +346,10 @@ def apply_backend_preset(data: dict[str, Any]) -> dict[str, Any]:
     if backend != Backend.LOCAL.value:
         return data
     preset = copy.deepcopy(LOCAL_PRESET)
-    opensearch = (data.get("aws") or {}).get("opensearch") or {}
+    aws = data.get("aws") or {}
+    # A non-mapping ``aws`` is the schema's to refuse (exit 2), not an
+    # AttributeError here.
+    opensearch = (aws.get("opensearch") if isinstance(aws, dict) else None) or {}
     if isinstance(opensearch, dict) and (
         opensearch.get("username")
         or opensearch.get("password")
