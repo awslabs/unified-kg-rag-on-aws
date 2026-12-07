@@ -32,7 +32,7 @@ From 0.4.0.
    answer sentence with the line after it, so its `answer_contains`, and its `exact_match` and `token_f1` under a
    `first_line` or `extracted` `answer_span`, read other text. Score its saved answers again:
    `run-eval --from-results <its results> --rescore`.
-3. `prepare-benchmark musique` assigns the tune and test halves by groups of questions that share a sub-question
+6. `prepare-benchmark musique` assigns the tune and test halves by groups of questions that share a sub-question
    (*Changed*), so a MuSiQue dataset prepared before holds some questions in the other half: on the full dev set
    925 of 2,417 move (a question linked to no other keeps its half). Prepare it again for `--split`, and read
    tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
