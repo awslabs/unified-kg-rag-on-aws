@@ -102,6 +102,14 @@ From 0.4.0.
 
 ### Fixed
 
+- The embedded search engine (`backend: local`) analyzes Arabic, Hindi and Persian text as OpenSearch's `arabic`,
+  `hindi` and `persian` analyzers do, with ports of their Lucene filters (`ArabicStemmer`, `HindiNormalizer` and
+  `HindiStemmer`, `PersianCharFilter` and `PersianNormalizer`, decimal digits) in place of Snowball's stemmers: a
+  query of "الأرض" (the earth) found 4 of the 28 sentences of an Arabic article that write "والأرض" (and the earth)
+  where OpenSearch found all 28, and "चंद्रमा" did not find "चन्द्रमा". On real Wikipedia text the stems now
+  conflate the same word pairs as OpenSearch's (Arabic recall 0.56 -> 1.00, Persian 0.60 -> 1.00, Hindi 0.87 ->
+  1.00, precision 1.00). Stop words are still kept; a local index is analyzed anew when it is next loaded, no
+  rebuild needed.
 - A language code without a profile (`fa`, `ur`, `uk`, `bg`, `kn`, `el`, `yue`, ...) no longer claims the Latin
   script, and its text is no longer read as the profiled language of its script: a corpus in it under its own
   `source_language` was warned of at every build ("only 0% of the sampled text is Latin ... set it to 'ar'" for
@@ -212,14 +220,6 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
-- The embedded search engine (`backend: local`) analyzes Arabic, Hindi and Persian text as OpenSearch's `arabic`,
-  `hindi` and `persian` analyzers do, with ports of their Lucene filters (`ArabicStemmer`, `HindiNormalizer` and
-  `HindiStemmer`, `PersianCharFilter` and `PersianNormalizer`, decimal digits) in place of Snowball's stemmers: a
-  query of "الأرض" (the earth) found 4 of the 28 sentences of an Arabic article that write "والأرض" (and the earth)
-  where OpenSearch found all 28, and "चंद्रमा" did not find "चन्द्रमा". On real Wikipedia text the stems now
-  conflate the same word pairs as OpenSearch's (Arabic recall 0.56 -> 1.00, Persian 0.60 -> 1.00, Hindi 0.87 ->
-  1.00, precision 1.00). Stop words are still kept; a local index is analyzed anew when it is next loaded, no
-  rebuild needed.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
