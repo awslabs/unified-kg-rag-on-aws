@@ -97,6 +97,10 @@ From 0.4.0.
 
 ### Fixed
 
+- [Defaults and evidence: The ppr strategy](docs/concepts/defaults-and-evidence.md#the-ppr-strategy) adds the tier L
+  measurement on AWS (205 answerable MuSiQue test questions, two repeats, gleaning off): `ppr` against today's `local`
+  -2.7 [-7.3, +2.0] `answer_contains` and -1.1 recall@5, n.s., at half the cost and median latency; +7.3 [+1.7, +12.9]
+  against `local` with the earlier `support` ranking. The page read the 70-question run's -6.7 as `ppr`'s answer gap.
 - The fidelity record ([Design: retrieval](docs/design/retrieval-graphrag-lightrag.md#612-fidelity-to-ms-graphrag))
   no longer calls global search's one-cut selection MS GraphRAG's: at the pinned commit `read_indexer_reports` groups
   by the community title, one per community, so upstream maps every report at a level up to `community_level` (and
