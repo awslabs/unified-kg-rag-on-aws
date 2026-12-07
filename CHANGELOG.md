@@ -56,6 +56,11 @@ From 0.4.0.
 
 ### Changed
 
+- A `UKR__` variable set to `null` sets a key that may be null to null, as `null` does in the config file:
+  `UKR__MODELS__FAST=null` clears the `models.fast` the file sets, and `UKR__AWS__BEDROCK__GUARDRAIL__IDENTIFIER=null`
+  turns the guardrail off where it set the id `"null"` (every query then failed on a guardrail of that name). An
+  integer key that may be null (`UKR__MODELS__EMBEDDING__DIMENSION`) took no `null` at all. On a key that is never null
+  `null` stays the text `null` (`docs/guides/configure.md`).
 - The answer prompts ask for the answer in the query's language as an output rule the model need not announce
   ("do not mention which language it is"). With "Respond in the same language as the user's query" the model opened
   5-7% of its answers to English questions over Korean, Japanese or Chinese context with "The query is in English, so
@@ -79,11 +84,6 @@ From 0.4.0.
 - `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
   400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
   for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
-- A `UKR__` variable set to `null` sets a key that may be null to null, as `null` does in the config file:
-  `UKR__MODELS__FAST=null` clears the `models.fast` the file sets, and `UKR__AWS__BEDROCK__GUARDRAIL__IDENTIFIER=null`
-  turns the guardrail off where it set the id `"null"` (every query then failed on a guardrail of that name). An
-  integer key that may be null (`UKR__MODELS__EMBEDDING__DIMENSION`) took no `null` at all. On a key that is never null
-  `null` stays the text `null` (`docs/guides/configure.md`).
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
@@ -107,6 +107,10 @@ From 0.4.0.
 
 ### Fixed
 
+- A config value of the wrong shape in two places, `aws` set to a scalar or list under `backend: local` (`aws:
+  us-east-1`) and `evaluation.retrieval_k` holding a nested list or mapping, is a configuration error (exit 2,
+  `Configuration validation error`) on every CLI, as any other invalid value is, instead of an `AttributeError` or
+  `TypeError` that exited 1 as "an unexpected error (a store or model error)", which a scheduler retries.
 - A query is searched, lexically and by its embedding, without the invisible format characters inside it (zero-width
   spaces and soft hyphens pasted from a web page, direction marks) and with full-width ASCII, half-width Katakana and
   ideographic spaces in their usual width, as a CJK analyzer folds them: on a KorQuAD/JSQuAD/CMRC index such a
@@ -236,10 +240,6 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
-- A config value of the wrong shape in two places, `aws` set to a scalar or list under `backend: local` (`aws:
-  us-east-1`) and `evaluation.retrieval_k` holding a nested list or mapping, is a configuration error (exit 2,
-  `Configuration validation error`) on every CLI, as any other invalid value is, instead of an `AttributeError` or
-  `TypeError` that exited 1 as "an unexpected error (a store or model error)", which a scheduler retries.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
