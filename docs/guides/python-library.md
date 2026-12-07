@@ -126,6 +126,10 @@ if __name__ == "__main__":
   document attributes (queries filter on `attr_<key>`), beside the path
   filters ingestion adds from the id (`file`, `folder`; a key `filters`
   gives keeps its value: [Path filters](../reference/filters.md#path-filters)).
+  A mapping that is no valid document (an id that is no relative path, a
+  misspelled key) raises `InvalidArgumentError` before anything runs,
+  naming its index and each invalid field (`documents[1].txt: Extra inputs
+  are not permitted`), as a refused query's fields are.
 - The documents belong to the source scope `"api"` unless `source_scope=`
   names another; a directory corpus's documents are deleted by their
   relative paths with `source_scope=` its scope (its `source_scope`, or
