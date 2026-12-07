@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Where each community report sits in the community hierarchy.
 
-Global search maps over the reports of one *cut* of the hierarchy, as MS
-GraphRAG does (``read_indexer_reports``): the communities at depth ``D``,
-plus the leaves that stop above ``D``, so every entity is covered once. The
+Global search maps over the reports of one *cut* of the hierarchy: the
+communities at depth ``D``, plus the leaves that stop above ``D``, so every
+entity is covered once. That is the roll-up MS GraphRAG's
+``read_indexer_reports`` describes (each entity's deepest community up to
+``community_level``), not what its code at the pinned commit does: it
+groups the communities by title, one per community, so static global
+search there maps every report at a level up to ``community_level``, each
+entity in up to ``community_level`` + 1 of them (a listed deviation,
+docs/design/retrieval-graphrag-lightrag.md). The
 hierarchy is built bottom-up (``Community.level`` 0 is the finest), while MS
 GraphRAG counts its ``community_level`` down from the first Leiden pass over
 the whole graph, so each community's depth is counted that way when the
