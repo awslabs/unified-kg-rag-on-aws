@@ -119,14 +119,16 @@ class GlobalSearchConfig(ConfigSection):
         ge=128,
         description=(
             "Report tokens packed into one map-step LLM call (MS GraphRAG's "
-            "data_max_tokens, 12000). Reports are packed in the order the "
+            "max_context_tokens, 12000). Reports are packed in the order the "
             "selection gives them (rank for the fixed cut, rating for dynamic "
             "selection, similarity for the similarity fallback; MS GraphRAG "
             "shuffles them first) until the next one would exceed it; "
             "a longer report gets a call of its own. "
             "Map calls run search.max_concurrency at a time."
         ),
-        json_schema_extra=evidence("upstream", "MS GraphRAG's data_max_tokens, 12000"),
+        json_schema_extra=evidence(
+            "upstream", "MS GraphRAG's max_context_tokens, 12000"
+        ),
     )
     map_relevance_threshold: int = Field(
         default=0,
@@ -144,8 +146,12 @@ class GlobalSearchConfig(ConfigSection):
         description="Token budget for the ranked key points handed to the "
         "answer model; the highest-scored points are taken until this budget is "
         "reached, so the answer is written from focused, ranked evidence. "
-        "The reports the points cite follow them in the context.",
-        json_schema_extra=evidence("unmeasured"),
+        "The reports the points cite follow them in the context. MS "
+        "GraphRAG's reduce packs the key points into data_max_tokens, 12000.",
+        json_schema_extra=evidence(
+            "deviation",
+            "MS GraphRAG's reduce packs key points into data_max_tokens, 12000",
+        ),
     )
     text_unit_slots: int = Field(
         default=0,
@@ -854,8 +860,12 @@ class TreeSearchConfig(ConfigSection):
         ge=1,
         le=100,
         description="Summaries the summary buckets search for, and the most "
-        "the fused result keeps (RAPTOR's collapsed tree takes top_k 10).",
-        json_schema_extra=evidence("upstream", "RAPTOR's collapsed tree top_k, 10"),
+        "the fused result keeps, on top of the text_top_k leaves (RAPTOR's "
+        "collapsed tree takes top_k 10 nodes of every layer, leaves included).",
+        json_schema_extra=evidence(
+            "deviation",
+            "RAPTOR's collapsed tree keeps top_k 10 nodes, leaves included",
+        ),
     )
     max_nodes_per_level: int = Field(
         default=3,

@@ -20,7 +20,10 @@ function executed on its own from the checkout, never installed:
   relationships in;
 - `report_edges`: MS GraphRAG
   `graph_context/context_builder._prepare_reports_at_level` on the same
-  communities, the relationships it hands `sort_context`.
+  communities, the relationships it hands `sort_context`;
+- `global_reports`: MS GraphRAG `query/indexer_adapters.read_indexer_reports`
+  (static selection) on a three-level hierarchy of 11 communities over 24
+  entities, the communities it keeps at `community_level` 0, 1 and 2.
 
 `test_the_recorded_answers_are_the_originals` checks them against
 checkouts (`GRAPHRAG_SRC=<checkout> LIGHTRAG_SRC=<checkout> uv run --extra

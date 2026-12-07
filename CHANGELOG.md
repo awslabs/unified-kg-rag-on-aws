@@ -90,6 +90,15 @@ From 0.4.0.
 
 ### Fixed
 
+- The fidelity record ([Design: retrieval](docs/design/retrieval-graphrag-lightrag.md#612-fidelity-to-ms-graphrag))
+  no longer calls global search's one-cut selection MS GraphRAG's: at the pinned commit `read_indexer_reports` groups
+  by the community title, one per community, so upstream maps every report at a level up to `community_level` (and
+  DRIFT and local read them so too). Its selection on a three-level hierarchy is a recorded answer the weekly
+  `fidelity` job checks. Two LightRAG deviations are listed: no cosine floor on vector hits (upstream drops those
+  under 0.2, so an off-topic question gets its fail response without an answer call) and the no-keyword path of a long
+  question (upstream fails every mode). The configuration reference tags `search.global_search.max_map_reduce_tokens`
+  (8,000 against MS GraphRAG's 12,000) and `search.tree_search.summary_top_k` (RAPTOR's 10 nodes include the leaves)
+  `deviation`.
 - [Benchmarks: Tune and test halves](docs/guides/benchmarks.md#tune-and-test-halves) says the halves are held out by
   question, not by hop: a MuSiQue test question can share a sub-question and its supporting paragraph with a tune
   question (45% of the test questions at `--limit 400`, 82.5% on the full dev set), and gives the measured effect of

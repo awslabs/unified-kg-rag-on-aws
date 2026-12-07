@@ -16,7 +16,11 @@ with them without the originals installed:
   them out;
 - which relationships reach it (a documented deviation): upstream hands
   ``sort_context`` one relationship per entity, here every relationship
-  among the community's entities is packed.
+  among the community's entities is packed;
+- which reports static global search maps (a documented deviation):
+  upstream's ``read_indexer_reports`` keeps every report at a level up to
+  ``community_level`` (its roll-up groups by the community title, one per
+  community), here one cut of the hierarchy covers each entity once.
 
 ``test_the_recorded_answers_are_the_originals`` runs the originals from
 checkouts named by ``GRAPHRAG_SRC`` and ``LIGHTRAG_SRC`` (the weekly
@@ -37,8 +41,18 @@ from unified_kg_rag.adapters.ingestion.community_detector import CommunityDetect
 from unified_kg_rag.adapters.search_strategies.lightrag_search import (
     _pick_by_weighted_polling,
 )
+from unified_kg_rag.domain.ingestion.community_hierarchy import (
+    attach_report_hierarchy,
+    max_cut_depth,
+)
 from unified_kg_rag.domain.ingestion.graph_builder import GraphBuilder
-from unified_kg_rag.domain.models import Community, Config, Entity, Relationship
+from unified_kg_rag.domain.models import (
+    Community,
+    CommunityReport,
+    Config,
+    Entity,
+    Relationship,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -123,6 +137,68 @@ def test_upstream_reports_see_one_relationship_per_entity_ours_every_one() -> No
         packed = _report_input(case)
         assert len(packed["relationships"]) == len(case["edges"])
     assert dropped > 0
+
+
+def _our_cut(depth: int) -> list[int]:
+    """The communities of our depth-``depth`` cut of the fixture hierarchy
+    (``min_cut_depth <= depth <= max_cut_depth``), upstream's level as the
+    depth (both count down from the first Leiden pass)."""
+    hierarchy = shared.hierarchy_case()
+    deepest = max(c["level"] for c in hierarchy)
+    communities = [
+        Community(
+            id=f"C{c['community']}",
+            name=c["title"],
+            level=str(deepest - c["level"]),
+            parent=f"C{c['parent']}" if c["parent"] >= 0 else "",
+            children=[
+                f"C{d['community']}" for d in hierarchy if d["parent"] == c["community"]
+            ],
+            entity_ids=c["entity_ids"],
+            size=len(c["entity_ids"]),
+            depth=c["level"],
+        )
+        for c in hierarchy
+    ]
+    reports = [
+        CommunityReport(id=f"R{c.id}", name=c.name, community_id=c.id)
+        for c in communities
+    ]
+    attach_report_hierarchy(reports, communities)
+    return sorted(
+        int(r.community_id[1:])
+        for r in reports
+        if r.min_cut_depth is not None
+        and r.min_cut_depth <= depth <= (max_cut_depth(r) or 0)
+    )
+
+
+@pytest.mark.parametrize(
+    "answer", UPSTREAM["global_reports"], ids=lambda a: str(a["community_level"])
+)
+def test_global_maps_one_cut_where_upstream_maps_every_level(
+    answer: dict[str, Any],
+) -> None:
+    level = answer["community_level"]
+    hierarchy = {c["community"]: c for c in shared.hierarchy_case()}
+    # Upstream: every report at a level up to community_level, so an
+    # entity is in up to community_level + 1 of them.
+    assert answer["communities"] == sorted(
+        c for c, community in hierarchy.items() if community["level"] <= level
+    )
+    # Ours: one cut, each entity in exactly one report, the same entities.
+    ours = _our_cut(level)
+    covered = [e for c in ours for e in hierarchy[c]["entity_ids"]]
+    assert sorted(covered) == sorted(
+        e
+        for community in hierarchy.values()
+        if community["parent"] < 0
+        for e in community["entity_ids"]
+    )
+    assert len(covered) == len(set(covered))
+    assert set(ours) <= set(answer["communities"])
+    if level > 0:
+        assert len(ours) < len(answer["communities"])
 
 
 def test_the_recorded_answers_are_the_originals() -> None:
