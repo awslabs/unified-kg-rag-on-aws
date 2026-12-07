@@ -86,6 +86,11 @@ From 0.4.0.
   `units_failed`, `run-rag` exits 1 and the console's answer stream sends its `error` event. It was taken as complete:
   a server or proxy that closed the stream cleanly mid-generation gave a partial (or empty) successful answer, and a
   build whose extractions were cut kept the entities before the cut and reported success.
+- A cancelled caller of an unstreamed query (an MCP `kg_answer` whose client left, a library `ainvoke` under
+  `asyncio.timeout` or a cancelled task) stops its Bedrock calls, as ADR-0007 says: a query's Bedrock calls stream
+  (ConverseStream, InvokeModelWithResponseStream) under `ainvoke` too, so the stop closes the response. The
+  unstreamed call ran on a worker thread the cancellation does not reach and generated to its end, billed, while the
+  query recorded it as stopped with 0 output tokens. Ingestion and evaluation calls are unchanged.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

@@ -367,8 +367,12 @@ async for event in chain.aquery_events(RAGInput(query="...")):
   memory, and the query metrics record its latency and usage up to there as
   no failure, whatever the query raised past the stop. A cancelled `ainvoke`
   (its task cancelled, a caller's `asyncio.timeout` around it) is recorded
-  the same way; one cancelled after its deadline passed (a host's backstop)
-  is recorded as timed out.
+  the same way, and its model calls are closed too: a Bedrock model a query
+  calls streams its response (ConverseStream, InvokeModelWithResponseStream,
+  the permission the IAM policy already needs) under `ainvoke` as well, so
+  an abandoned answer stops generating, and being billed, at the stop. One
+  cancelled after its deadline passed (a host's backstop) is recorded as
+  timed out.
 - Its query metrics, the `query_id` and namespace of its log lines and
   errors, and its trace are `ainvoke`'s.
 - `astream` / `stream` yield the answer text alone: each chunk, or, when

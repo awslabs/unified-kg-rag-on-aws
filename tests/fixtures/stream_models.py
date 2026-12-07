@@ -11,6 +11,9 @@ chat call is refused as each provider throttles (HTTP 429: Bedrock's
 ``ThrottlingException``, an error body for the others) and counted
 (``throttled``).
 
+An unstreamed answer is sent at once, or after ``whole_seconds`` of
+generation, during which it counts as being written.
+
 It counts the streamed responses it is writing (a client that closes its
 connection is seen at once, while the answer waits too) and those whose
 client left before the end, so a test sees whether a model is still
@@ -51,6 +54,9 @@ class StreamKnobs:
     first_seconds: float = 0.0
     # Refuse every chat call with HTTP 429 (a throttled model).
     throttled: bool = False
+    # Seconds an unstreamed answer generates before its whole response is
+    # sent (counted as written meanwhile, so a client that leaves is seen).
+    whole_seconds: float = 0.0
 
 
 @dataclass
@@ -336,9 +342,24 @@ def _handler(models: StreamModels) -> type[BaseHTTPRequestHandler]:
                 self._throttled(isinstance(wire, _Bedrock))
                 return
             if not streamed:
-                self._json(wire.whole("".join(_words(knobs.chunks))))
+                self._whole(wire, knobs)
                 return
             self._stream(wire, knobs)
+
+        def _whole(self, wire: _Wire, knobs: StreamKnobs) -> None:
+            if not knobs.whole_seconds:
+                self._json(wire.whole("".join(_words(knobs.chunks))))
+                return
+            models.count("writing")
+            try:
+                self._wait(knobs.whole_seconds, knobs.unstall)
+                self._json(wire.whole("".join(_words(knobs.chunks))))
+                models.count("completed")
+            except OSError:
+                models.count("left")
+                self.close_connection = True
+            finally:
+                models.count("writing", -1)
 
         def _throttled(self, bedrock: bool) -> None:
             data = json.dumps(
