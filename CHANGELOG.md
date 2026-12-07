@@ -78,6 +78,9 @@ From 0.4.0.
 
 ### Fixed
 
+- A `run-eval --pairwise-repeats all` comparison records `evaluation.pairwise_repeats: all` in its run manifest's
+  `answer_settings` (and so in its fingerprint), as `--pairwise-mode` is recorded: the flag was read only when the
+  judge ran, so the manifest said `first` for a comparison that judged every repeat.
 - `number_matches` reads digits grouped in threes by a space, the SI grouping French, Russian and Spanish text uses
   (`3 500 habitants`), as the number: it read 3 and 500, so the gold `3500` scored 0. A thin, no-break or narrow
   no-break space between the groups is also a thousands separator for exact match, token F1 and `answer_contains`, as

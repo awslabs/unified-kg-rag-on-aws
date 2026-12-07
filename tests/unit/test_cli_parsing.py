@@ -1192,6 +1192,27 @@ async def test_eval_runner_scores_with_the_evaluators_flag(
     assert manifest["enabled_evaluators"] == ["retrieval"]
 
 
+@pytest.mark.parametrize(
+    ("flags", "repeats"), [([], "first"), (["--pairwise-repeats", "all"], "all")]
+)
+def test_eval_runner_records_the_pairwise_repeats(
+    config, tmp_path, flags: list[str], repeats: str
+) -> None:
+    # Regression: --pairwise-repeats was read only at judge time, so the
+    # manifest's answer_settings (and its fingerprint) said "first" for a
+    # comparison that judged every repeat.
+    from unified_kg_rag.domain.ingestion.cache_keys import answer_settings
+
+    data = tmp_path / "eval.json"
+    data.write_text(json.dumps([{"question": "Who ships?", "answer": "Vendor"}]))
+    args = _eval_parser().parse_args(["--data-path", str(data), *flags])
+    runner = run_evaluation.EvaluationRunner(args, object(), config)
+    assert runner.config.evaluation.pairwise_repeats == repeats
+    assert answer_settings(runner.config).get(
+        "evaluation.pairwise_repeats", "first"
+    ) == (repeats)
+
+
 @pytest.mark.parametrize("flag", ["--top-k", "--retrieval-multiplier"])
 @pytest.mark.parametrize("parser", [_rag_parser, _eval_parser])
 def test_query_width_flags_must_be_positive(parser, flag: str) -> None:

@@ -409,6 +409,15 @@ def with_pairwise_mode(config: Config, mode: str | None) -> Config:
     return _changed(config, {"evaluation.pairwise_mode": mode})
 
 
+def with_pairwise_repeats(config: Config, repeats: str | None) -> Config:
+    """``config`` with ``evaluation.pairwise_repeats`` set to ``repeats``:
+    the run manifest's ``answer_settings`` then records the repeats the
+    judge compared, as it records ``--pairwise-mode``."""
+    if not repeats:
+        return config
+    return _changed(config, {"evaluation.pairwise_repeats": repeats})
+
+
 def failure_budget_breaches(
     summary: EvaluationSummary, max_failure_rate: float
 ) -> list[str]:
@@ -842,12 +851,15 @@ class EvaluationRunner:
         self._arm_chains: list[Any] = []
         # Per --arm name, whether it runs the base configuration (is_aa_arm).
         self._aa_by_arm: dict[str, bool] = {}
-        self.config = with_pairwise_mode(
-            with_judge_model(
-                with_evaluators(config, getattr(args, "evaluators", None)),
-                getattr(args, "judge_model", None),
+        self.config = with_pairwise_repeats(
+            with_pairwise_mode(
+                with_judge_model(
+                    with_evaluators(config, getattr(args, "evaluators", None)),
+                    getattr(args, "judge_model", None),
+                ),
+                getattr(args, "pairwise_mode", None),
             ),
-            getattr(args, "pairwise_mode", None),
+            getattr(args, "pairwise_repeats", None),
         )
         self.rag_chain = rag_chain
         self.providers = providers
@@ -2451,10 +2463,7 @@ class EvaluationRunner:
                     else self.providers
                 ),
             )
-            every_repeat = (
-                getattr(self.args, "pairwise_repeats", None)
-                or self.config.evaluation.pairwise_repeats
-            ) == "all"
+            every_repeat = self.config.evaluation.pairwise_repeats == "all"
             with usage_scope() as judging:
                 comparison["pairwise_vs_baseline"] = {
                     strategy: (
