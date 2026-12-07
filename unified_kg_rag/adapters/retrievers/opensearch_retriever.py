@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import time
+import unicodedata
 from collections import OrderedDict
 from collections.abc import Collection, Coroutine, Iterable
 from typing import Any, ClassVar
@@ -106,6 +107,7 @@ from unified_kg_rag.shared.utils.event_loop import to_cpu_thread
 from unified_kg_rag.shared.utils.scripts import (
     has_dense_script,
     is_dense_script_char,
+    is_unspaced_char,
 )
 
 logger = get_logger(__name__)
@@ -117,7 +119,8 @@ _INVALID_DIMENSION_MARKER = "query vector has invalid dimension"
 # allows 1,024 clauses per query (indices.query.bool.max_clause_count), and a
 # multi_match makes one per analyzed term per field, so a long question failed
 # the search (400 "maxClauseCount", or 500 too_many_nested_clauses). A term is
-# counted per word, and per character of Hangul, Han or Kana text, which
+# counted per word (its combining marks with it), and per character of
+# Hangul, Han or Kana text, which
 # analyzes to about a term per character. The terms get 1,000 clauses spread
 # over the fields, at most 200 terms (five fields or fewer; text units search
 # one more field per translated language): the question up to 150 of them and
@@ -167,7 +170,13 @@ def _beyond_index_limits(error: Exception) -> bool:
 
 
 def _lexical_query_text(text: str, max_terms: int) -> tuple[str, int]:
-    """``text`` cut to ``max_terms`` terms (see the budget), and its term count."""
+    """``text`` cut to ``max_terms`` terms (see the budget), and its term count.
+
+    A combining mark (a vowel sign, a virama) continues the word it follows,
+    as the analyzers' tokenizers keep it: "हिन्दी" is one term, not three,
+    and a cut falls between words. In the spaceless scripts (Thai, Lao,
+    Myanmar, Khmer), whose words no space ends, a mark still ends a term:
+    their analyzers split a run into many words, which the count bounds."""
     terms = 0
     in_word = False
     for i, ch in enumerate(text):
@@ -175,6 +184,8 @@ def _lexical_query_text(text: str, max_terms: int) -> tuple[str, int]:
             terms += 1
             in_word = False
         elif not ch.isalnum():
+            if in_word and _continues_word(ch):
+                continue
             in_word = False
         elif not in_word:
             terms += 1
@@ -182,6 +193,11 @@ def _lexical_query_text(text: str, max_terms: int) -> tuple[str, int]:
         if terms > max_terms:
             return text[:i].rstrip(), max_terms
     return text, terms
+
+
+def _continues_word(ch: str) -> bool:
+    """Whether ``ch`` is a combining mark of a spaced script's word."""
+    return unicodedata.category(ch)[0] == "M" and not is_unspaced_char(ch)
 
 
 def _scope(

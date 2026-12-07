@@ -102,6 +102,11 @@ From 0.4.0.
 
 ### Fixed
 
+- The lexical half of a search counts a word written with combining marks (a vowel sign or virama in Devanagari,
+  Bengali, Tamil and the other spaced Indic scripts) as one term, as the analyzers' tokenizers do, not two to four:
+  a long question in these scripts was cut at the 150-term budget inside a word, dropping a third or more of it (a
+  600-character Hindi passage counted 212 terms for OpenSearch's 123 tokens, now 124), and a short one lost its
+  fuzziness.
 - The embedded search engine (`backend: local`) analyzes Arabic, Hindi and Persian text as OpenSearch's `arabic`,
   `hindi` and `persian` analyzers do, with ports of their Lucene filters (`ArabicStemmer`, `HindiNormalizer` and
   `HindiStemmer`, `PersianCharFilter` and `PersianNormalizer`, decimal digits) in place of Snowball's stemmers: a
