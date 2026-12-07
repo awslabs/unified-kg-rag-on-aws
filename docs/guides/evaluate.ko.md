@@ -215,7 +215,10 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
 - **짝지은 차이.** `deltas_vs_baseline.<s>.<metric>`은 각 전략을 처음 나열한 전략과 두
   전략이 모두 채점한 질의에서 짝지어 비교합니다. `mean_delta`, 95% 짝지은 부트스트랩
   구간(`ci_low`/`ci_high`), `wins`/`ties`/`losses`가 있으며, 질의마다 반복 평균을 먼저
-  구합니다. 실패한 답변은 상대가 채점한 지표에서 0점이므로 실패로 이득을 볼 수 없습니다.
+  구합니다. 하위 질문을 공유해 서로 이어진 질문(`prepare-benchmark musique`가 쓰는
+  `metadata.question_group`)은 독립이 아니므로 질문 대신 묶음 단위로 다시 뽑습니다
+  ([Benchmarks: Tune and test halves](./benchmarks.md#tune-and-test-halves)(영문)).
+  실패한 답변은 상대가 채점한 지표에서 0점이므로 실패로 이득을 볼 수 없습니다.
   표에는 차이마다 `pairs`와 `unpaired` 질의 수가 나옵니다. 판정 모델이 채점하지 못한 질의는
   짝을 이루지 못하며, 전략마다 그 수가 다르면 경고합니다.
 - **차이를 믿을 수 있는 경우.** 지표 하나를 미리 주 지표(primary metric)로 정하세요

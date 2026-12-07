@@ -32,6 +32,10 @@ From 0.4.0.
    answer sentence with the line after it, so its `answer_contains`, and its `exact_match` and `token_f1` under a
    `first_line` or `extracted` `answer_span`, read other text. Score its saved answers again:
    `run-eval --from-results <its results> --rescore`.
+6. `prepare-benchmark musique` assigns the tune and test halves by groups of questions that share a sub-question
+   (*Changed*), so a MuSiQue dataset prepared before holds some questions in the other half: on the full dev set
+   925 of 2,417 move (a question linked to no other keeps its half). Prepare it again for `--split`, and read
+   tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
 
 ### Added
 
@@ -47,6 +51,14 @@ From 0.4.0.
 
 ### Changed
 
+- `prepare-benchmark musique` hashes a question's half by its group of questions linked by a shared sub-question
+  (the smallest question id of the group, over every question of the source files), so no sub-question is in both
+  halves: 983 of the 1,192 test questions of the full MuSiQue-Ans dev set shared one with a tune question, 0 now
+  (at `--limit 400`, 93 of 205 before). Each row records its group as `metadata.question_group` and `prepared.json`
+  the rule (`split_rule`). A comparison of rows that carry groups resamples the groups for its intervals and flips
+  each group's sum in its sign-flip test, as linked questions are not independent; each such delta records `groups`
+  and the `bootstrap` block `question_groups`
+  ([Benchmarks: Tune and test halves](docs/guides/benchmarks.md#tune-and-test-halves)).
 - `indexing.reset` asks before it drops another source scope's documents (`The reset of index namespace '...' rebuilds
   it from this run's corpus alone, dropping the documents of source scope(s) <scope> (<count>) ...; continue?`),
   answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for

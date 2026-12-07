@@ -10,7 +10,9 @@ every metric is averaged per query over the repeats, the first strategy is
 the baseline, and each other strategy is scored by its per-query deltas
 against it. The mean delta comes with a paired bootstrap confidence
 interval (queries resampled with replacement, a fixed seed, percentile
-interval) and win/tie/loss counts; a CI that excludes 0 is a difference the
+interval; with rows that carry ``metadata.question_group``, questions linked
+by a shared sub-question, the groups resampled instead, ``question_groups``)
+and win/tie/loss counts; a CI that excludes 0 is a difference the
 query sample supports. Deterministic and LLM-free.
 
 A query whose answer generation failed has no reports, and dropping it
@@ -87,6 +89,7 @@ from unified_kg_rag.domain.pricing import (
 from unified_kg_rag.shared import get_logger
 
 from .answer_match_evaluator import ANSWER_SPAN_KEY, SPAN_EMPTY_KEY, SPAN_FALLBACK_KEY
+from .benchmarks import QUESTION_GROUP_KEY
 from .iterative_statistics import iterative_statistics
 from .structured_statistics import structured_statistics
 
@@ -250,6 +253,120 @@ def bootstrap_cis(
     return [interval for interval in out if interval is not None]
 
 
+def question_groups(runs: Mapping[str, Sequence[Run]]) -> dict[str, str]:
+    """Per query, its group of linked questions (the results'
+    ``metadata.question_group``, ``prepare-benchmark musique``: questions
+    sharing a sub-question); empty when no group holds two of the queries,
+    so the queries are resampled as independent."""
+    groups: dict[str, str] = {}
+    for strategy_runs in runs.values():
+        for _, results in strategy_runs:
+            for result in results:
+                group = (result.metadata or {}).get(QUESTION_GROUP_KEY)
+                if isinstance(group, str) and group:
+                    groups.setdefault(result.query_id, group)
+    return groups if any(n > 1 for n in Counter(groups.values()).values()) else {}
+
+
+def _group_totals(
+    per_query: Mapping[str, float], groups: Mapping[str, str]
+) -> tuple[np.ndarray, np.ndarray]:
+    """``per_query``'s sum and query count per group (a query no group
+    names is a group of its own), in group order."""
+    sums: dict[str, float] = defaultdict(float)
+    sizes: Counter[str] = Counter()
+    for query, value in per_query.items():
+        group = groups.get(query, query)
+        sums[group] += value
+        sizes[group] += 1
+    keys = sorted(sums)
+    return (
+        np.asarray([sums[k] for k in keys], dtype=float),
+        np.asarray([sizes[k] for k in keys], dtype=float),
+    )
+
+
+def group_bootstrap_cis(
+    samples: Sequence[tuple[np.ndarray, np.ndarray]],
+    *,
+    resamples: int,
+    confidence: float,
+    seed: int,
+) -> list[tuple[float, float]]:
+    """``bootstrap_cis`` with groups of queries resampled instead of
+    queries (a cluster bootstrap): each sample is its groups' sums and
+    query counts (``_group_totals``), and each resample's mean is the sum
+    of the drawn groups' sums over their query count, so every query still
+    weighs the same. Samples with as many groups draw the same indices."""
+    out: list[tuple[float, float] | None] = [None] * len(samples)
+    by_size: dict[int, list[int]] = defaultdict(list)
+    for index, (sums, sizes) in enumerate(samples):
+        if sums.size == 1:
+            mean = float(sums[0] / sizes[0])
+            out[index] = (mean, mean)
+        else:
+            by_size[sums.size].append(index)
+    tail = (1.0 - confidence) / 2 * 100
+    for size, members in by_size.items():
+        rows = max(1, _BOOTSTRAP_CHUNK_VALUES // size)
+        rng = np.random.default_rng(seed)
+        means: dict[int, list[np.ndarray]] = {i: [] for i in members}
+        for start in range(0, resamples, rows):
+            drawn = rng.integers(0, size, size=(min(rows, resamples - start), size))
+            for i in members:
+                sums, sizes = samples[i]
+                means[i].append(sums[drawn].sum(axis=1) / sizes[drawn].sum(axis=1))
+        for i in members:
+            low, high = np.percentile(np.concatenate(means.pop(i)), [tail, 100 - tail])
+            out[i] = (float(low), float(high))
+    return [interval for interval in out if interval is not None]
+
+
+def paired_intervals(
+    per_queries: Sequence[Mapping[str, float]],
+    groups: Mapping[str, str],
+    *,
+    resamples: int,
+    confidence: float,
+    seed: int,
+) -> list[tuple[float, float]]:
+    """The percentile interval of the mean of each per-query sample: the
+    queries resampled, or with ``groups`` (``question_groups``) the groups."""
+    if not groups:
+        return bootstrap_cis(
+            [list(p.values()) for p in per_queries],
+            resamples=resamples,
+            confidence=confidence,
+            seed=seed,
+        )
+    return group_bootstrap_cis(
+        [_group_totals(p, groups) for p in per_queries],
+        resamples=resamples,
+        confidence=confidence,
+        seed=seed,
+    )
+
+
+def paired_p_values(
+    per_queries: Sequence[Mapping[str, float]],
+    groups: Mapping[str, str],
+    *,
+    resamples: int,
+    seed: int,
+) -> list[float]:
+    """The sign-flip p-value of each per-query sample (centred on its
+    null): each query's sign flipped, or with ``groups`` each group's sum,
+    as linked questions are not exchangeable one by one."""
+    return sign_flip_p_values(
+        [
+            _group_totals(p, groups)[0].tolist() if groups else list(p.values())
+            for p in per_queries
+        ],
+        resamples=resamples,
+        seed=seed,
+    )
+
+
 # Resamples per test a family of m tests at level alpha needs: at least
 # this many times m / alpha. The Monte Carlo sign-flip p-value is never below
 # 1 / (1 + resamples), and Holm multiplies the smallest by m, so with 2,000
@@ -360,16 +477,23 @@ def _delta_stats(
     resamples: int,
     confidence: float,
     seed: int,
+    groups: Mapping[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Paired delta of ``other`` against ``base`` over the queries both
-    scored; ``None`` when they share none."""
+    scored; ``None`` when they share none. With ``groups``
+    (``question_groups``) the interval and the p-value resample and flip
+    the groups of linked questions, ``groups`` counting them."""
     paired = sorted(set(base) & set(other))
     if not paired:
         return None
     diff = [other[q] - base[q] for q in paired]
-    low, high = bootstrap_ci(
-        diff, resamples=resamples, confidence=confidence, seed=seed
+    by_query = dict(zip(paired, diff, strict=True))
+    grouped = groups or {}
+    ((low, high),) = paired_intervals(
+        [by_query], grouped, resamples=resamples, confidence=confidence, seed=seed
     )
+    (p_value,) = paired_p_values([by_query], grouped, resamples=resamples, seed=seed)
+    extra = {"groups": len({grouped.get(q, q) for q in paired})} if grouped else {}
     return {
         "pairs": len(paired),
         # Scored by one side only: a metric skipped there (no expectation,
@@ -379,11 +503,12 @@ def _delta_stats(
         "ci_low": low,
         "ci_high": high,
         # Unadjusted; adjust_for_multiplicity adds the family's Holm value.
-        "p_value": sign_flip_p_value(diff, resamples=resamples, seed=seed),
+        "p_value": p_value,
+        **extra,
         "wins": sum(d > 0 for d in diff),
         "ties": sum(d == 0 for d in diff),
         "losses": sum(d < 0 for d in diff),
-        "per_query": dict(zip(paired, diff, strict=True)),
+        "per_query": by_query,
     }
 
 
@@ -483,6 +608,7 @@ def paired_comparison(
         prices=prices,
         unmetered_usage=unmetered_usage,
         closed_book=closed_book,
+        groups=question_groups(runs),
     )
     for warning in comparison["warnings"]:
         logger.warning("%s", warning)
@@ -510,6 +636,7 @@ def baseline_comparison(
     each strategy's deltas against its baseline, and ``baselines``
     (strategy to baseline label). ``baseline`` is the first pair's.
     """
+    groups = question_groups({**baselines, **runs})
     parts = {
         strategy: _paired_comparison(
             {pairs[strategy]: baselines[pairs[strategy]], strategy: strategy_runs},
@@ -520,6 +647,7 @@ def baseline_comparison(
             prices=prices,
             unmetered_usage=unmetered_usage,
             closed_book=closed_book,
+            groups=groups,
         )
         for strategy, strategy_runs in runs.items()
     }
@@ -570,8 +698,10 @@ def _paired_comparison(
     prices: Mapping[str, ModelPrice] | None,
     unmetered_usage: Collection[str] = (),
     closed_book: Mapping[str, str] | None = None,
+    groups: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """``paired_comparison`` without logging its warnings."""
+    """``paired_comparison`` without logging its warnings; ``groups``
+    (``question_groups``) resampled for the intervals and p-values."""
     strategies = list(runs)
     baseline = strategies[0]
     failed_scores = _strategy_failed_scores(runs, _scored_metrics(runs))
@@ -696,7 +826,9 @@ def _paired_comparison(
     for strategy in strategies[1:]:
         by_metric: dict[str, Any] = {}
         for key, base in means[baseline].items():
-            delta = _delta_stats(base, means[strategy].get(key, {}), **stats)
+            delta = _delta_stats(
+                base, means[strategy].get(key, {}), **stats, groups=groups
+            )
             if delta is not None:
                 by_metric[key] = delta
         if declines[baseline][1] or declines[strategy][1]:
@@ -707,7 +839,7 @@ def _paired_comparison(
                 by_metric[ABSTENTION_PRECISION] = precision_delta
         deltas[strategy] = by_metric
     cost = cost_comparison(
-        runs, prices=prices, unmetered_usage=unmetered_usage, **stats
+        runs, prices=prices, unmetered_usage=unmetered_usage, groups=groups, **stats
     )
     warnings = [
         *_failure_warnings(summary),
@@ -723,15 +855,20 @@ def _paired_comparison(
         "deltas_vs_baseline": deltas,
         "cost": cost,
         "warnings": warnings,
-        "bootstrap": dict(stats),
+        # With groups of linked questions, the groups resampled
+        # (adjust_for_multiplicity reads them here).
+        "bootstrap": {
+            **stats,
+            **({"question_groups": dict(sorted(groups.items()))} if groups else {}),
+        },
     }
     if categories:
         comparison["deltas_by_category"] = _category_deltas(
-            means, baseline, categories, stats
+            means, baseline, categories, stats, groups
         )
     if closed_book:
         comparison["deltas_by_closed_book"] = _category_deltas(
-            means, baseline, closed_book, stats
+            means, baseline, closed_book, stats, groups
         )
     return comparison
 
@@ -768,6 +905,7 @@ def _category_deltas(
     baseline: str,
     categories: Mapping[str, str],
     stats: Mapping[str, Any],
+    groups: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """``{strategy: {category: {metric: delta}}}`` over each category's queries."""
     by_category: dict[str, dict[str, dict[str, Any]]] = {}
@@ -785,6 +923,7 @@ def _category_deltas(
                         if q in in_category
                     },
                     **stats,
+                    groups=groups,
                 )
                 if delta is not None:
                     by_metric[key] = delta
@@ -1103,6 +1242,7 @@ def cost_comparison(
     resamples: int,
     confidence: float = 0.95,
     seed: int = 0,
+    groups: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The comparison's ``cost`` block: per strategy, the answers' model calls,
     tokens, latency (and USD, with ``prices``) per query as mean / p50 / p95
@@ -1228,7 +1368,9 @@ def cost_comparison(
         for key, base in per_query[names[0]].items():
             if mixed and key == USD_MEASURE:
                 continue
-            delta = _delta_stats(base, per_query[strategy].get(key, {}), **stats)
+            delta = _delta_stats(
+                base, per_query[strategy].get(key, {}), **stats, groups=groups
+            )
             if delta is not None:
                 by_measure[key] = delta
         deltas[strategy] = by_measure
@@ -1418,6 +1560,7 @@ def adjust_for_multiplicity(
     resamples = int(stats.get("resamples", 2000))
     confidence = float(stats.get("confidence", 0.95))
     seed = int(stats.get("seed", 0))
+    groups = stats.get("question_groups") or {}
     alpha = 1.0 - confidence
     deltas = comparison.get("deltas_vs_baseline") or {}
     cost = (comparison.get("cost") or {}).get("deltas_vs_baseline") or {}
@@ -1468,8 +1611,9 @@ def adjust_for_multiplicity(
             for d, null in members
             if scaled > resamples and float(d["p_value"]) < alpha
         ]
-        p_values = sign_flip_p_values(
-            [[v - null for v in d["per_query"].values()] for d, null in reread],
+        p_values = paired_p_values(
+            [{q: v - null for q, v in d["per_query"].items()} for d, null in reread],
+            groups,
             resamples=scaled,
             seed=seed,
         )
@@ -1477,8 +1621,9 @@ def adjust_for_multiplicity(
             delta["p_value"] = p_value
             delta["p_value_resamples"] = scaled
         adjusted = holm_adjusted([float(d["p_value"]) for d, _ in members])
-        intervals = bootstrap_cis(
-            [list(d["per_query"].values()) for d, _ in members],
+        intervals = paired_intervals(
+            [d["per_query"] for d, _ in members],
+            groups,
             resamples=scaled,
             confidence=level,
             seed=seed,

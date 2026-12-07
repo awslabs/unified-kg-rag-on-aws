@@ -64,7 +64,15 @@ def _source(tmp_path: Path, ids: list[str], *, full: bool = False) -> Path:
     return path
 
 
-_IDS = [f"2hop__{i}_{i + 1}" for i in range(40)]
+# Unlinked: no two share a sub-question id, so each is a group of its own.
+_IDS = [f"2hop__{2 * i}_{2 * i + 1}" for i in range(40)]
+# MuSiQue-shaped links: 3- and 4-hop questions reuse 2-hop sub-questions.
+_LINKED = [
+    *(f"2hop__{100 + 2 * i}_{101 + 2 * i}" for i in range(20)),
+    *(f"3hop1__{100 + 4 * i}_{103 + 4 * i}_{900 + i}" for i in range(10)),
+    *(f"4hop2__{901 + i}_{102 + 8 * i}_{950 + i}_{960 + i}" for i in range(5)),
+    *_IDS,
+]
 
 
 def test_the_split_is_the_parity_of_the_ids_sha256() -> None:
@@ -115,6 +123,61 @@ def test_an_unanswerable_question_shares_its_twins_half(tmp_path: Path) -> None:
         split_of(r["query_id"].removesuffix(musique.UNANSWERABLE_ID_SUFFIX)) == "test"
         for r in declined
     )
+
+
+def test_linked_groups_are_the_components_of_shared_links() -> None:
+    groups = musique.linked_groups(
+        ["2hop__5_6", "3hop1__6_7_8", "2hop__9_10", "4hop1__8_11_12_13"],
+        musique.subquestion_ids,
+    )
+    assert groups == {
+        "2hop__5_6": "2hop__5_6",
+        "3hop1__6_7_8": "2hop__5_6",
+        "4hop1__8_11_12_13": "2hop__5_6",
+        "2hop__9_10": "2hop__9_10",
+    }
+
+
+def test_no_sub_question_is_in_both_halves(tmp_path: Path) -> None:
+    source = _source(tmp_path, _LINKED)
+    musique.prepare(source, tmp_path / "all", seed=0)
+    rows = json.loads((tmp_path / "all" / "eval_data.json").read_text())
+    hops = {
+        half: {
+            h
+            for r in rows
+            if r["metadata"]["split"] == half
+            for h in musique.subquestion_ids(r["query_id"])
+        }
+        for half in SPLITS
+    }
+    assert hops["tune"] and hops["test"] and not hops["tune"] & hops["test"]
+    # Linked questions share a group and its half; each group is its
+    # smallest id, hashed as a question id is (an unlinked id keeps the
+    # half it had).
+    for row in rows:
+        group = row["metadata"]["question_group"]
+        assert row["metadata"]["split"] == split_of(group)
+        assert group <= row["query_id"]
+    unlinked = [r for r in rows if r["query_id"] in _IDS]
+    assert all(r["metadata"]["split"] == split_of(r["query_id"]) for r in unlinked)
+    prepared = json.loads((tmp_path / "all" / PREPARED_FILE).read_text())
+    assert prepared["split_rule"] == musique.SPLIT_RULE
+
+
+@pytest.mark.parametrize(("limit", "seed"), [(10, 0), (25, 7), (40, 3)])
+def test_a_questions_half_does_not_depend_on_the_sample(
+    tmp_path: Path, limit: int, seed: int
+) -> None:
+    source = _source(tmp_path, _LINKED)
+    musique.prepare(source, tmp_path / "all", seed=0)
+    every = {
+        r["query_id"]: r["metadata"]
+        for r in json.loads((tmp_path / "all" / "eval_data.json").read_text())
+    }
+    musique.prepare(source, tmp_path / "some", limit=limit, seed=seed)
+    for row in json.loads((tmp_path / "some" / "eval_data.json").read_text()):
+        assert row["metadata"] == every[row["query_id"]]
 
 
 def test_the_structural_rows_are_labelled(tmp_path: Path) -> None:

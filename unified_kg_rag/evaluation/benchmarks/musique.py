@@ -44,9 +44,11 @@ from typing import Any
 
 from unified_kg_rag import __version__
 from unified_kg_rag.evaluation.benchmarks import (
+    QUESTION_GROUP_KEY,
     SPLITS,
     Split,
     file_sha256,
+    linked_groups,
     split_of,
     write_prepared,
 )
@@ -156,6 +158,18 @@ def has_unanswerable(source: Path) -> bool:
     """Whether the MuSiQue JSONL ``source`` holds an unanswerable item (a
     full file)."""
     return any(not item.get("answerable", True) for item in _items(source))
+
+
+# A MuSiQue question id lists its single-hop sub-questions after "__"
+# ("3hop1__109196_720914_27537"); questions that share one are linked.
+SPLIT_RULE = "musique-subquestion-groups-v1"
+
+
+def subquestion_ids(item_id: str) -> list[str]:
+    """The sub-question ids a MuSiQue question id lists (none for an id
+    without "__")."""
+    _, _, hops = item_id.partition("__")
+    return re.findall(r"\d+", hops)
 
 
 def hop_count(item_id: str) -> int | None:
@@ -399,8 +413,11 @@ def prepare(
     ``musique-full-answerable`` instead of ``musique``, with a WARNING. The
     answerable sample is the one ``source`` and ``seed`` draw without
     ``unanswerable``. Every row's ``metadata.split`` is its item's half
-    (``split_of`` of the MuSiQue id, which an unanswerable item shares with
-    its twin); with ``split``, both samples are drawn from that half only.
+    (``split_of`` of its group's smallest MuSiQue id, ``linked_groups``
+    over every id the files hold, linked by shared sub-question ids, so no
+    sub-question is in both halves; an unanswerable item shares its twin's
+    id), and its ``metadata.question_group`` that group; with ``split``,
+    both samples are drawn from that half only.
     ``prepared.json`` records the parameters and the sources' SHA-256.
 
     Raises:
@@ -417,10 +434,20 @@ def prepare(
         else every_item
     )
     unanswerable_items = [i for i in full_items if not i.get("answerable", True)]
+    # Questions sharing a sub-question share a group and so a half: over
+    # every id the files hold, so a question's group and half are the same
+    # in every sample, seed and size drawn from them.
+    groups = linked_groups(
+        (str(i.get("id", "")) for i in [*every_item, *full_items]), subquestion_ids
+    )
+
+    def half(item_id: str) -> Split:
+        return split_of(groups.get(item_id, item_id))
+
     if split is not None:
-        items = [i for i in items if split_of(str(i["id"])) == split]
+        items = [i for i in items if half(str(i["id"])) == split]
         unanswerable_items = [
-            i for i in unanswerable_items if split_of(str(i.get("id", ""))) == split
+            i for i in unanswerable_items if half(str(i.get("id", ""))) == split
         ]
     if unanswerable and not unanswerable_items:
         named = unanswerable_source or source
@@ -492,7 +519,11 @@ def prepare(
                 "answer_aliases": list(item.get("answer_aliases") or []),
                 "reference_sources": supporting,
                 "category": _category(item_id),
-                "metadata": {"benchmark": benchmark, "split": split_of(item_id)},
+                "metadata": {
+                    "benchmark": benchmark,
+                    "split": half(item_id),
+                    QUESTION_GROUP_KEY: groups.get(item_id, item_id),
+                },
             }
         )
     for item, twin in declined:
@@ -510,7 +541,8 @@ def prepare(
                 "category": _category(item_id),
                 "metadata": {
                     "benchmark": FULL_UNANSWERABLE,
-                    "split": split_of(item_id),
+                    "split": half(item_id),
+                    QUESTION_GROUP_KEY: groups.get(item_id, item_id),
                     "answerable": False,
                     # For auditing an answer that names it anyway (a
                     # near-duplicate paragraph or the model's own knowledge).
@@ -557,6 +589,7 @@ def prepare(
             ),
             "unanswerable": unanswerable,
             "split": split,
+            "split_rule": SPLIT_RULE,
             "sources": [
                 {"file": path.name, "sha256": file_sha256(path)} for path in sources
             ],

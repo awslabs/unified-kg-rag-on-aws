@@ -200,9 +200,10 @@ def _musique_parser(benchmarks: Any) -> None:
         choices=SPLITS,
         help=(
             "Draw every question from one half of MuSiQue: tune or test, by "
-            "the parity of the SHA-256 of the question id (an unanswerable "
-            "question shares its twin's), so the two halves never share a "
-            "question. Without it the sample spans both, and each row's "
+            "the parity of the SHA-256 of the smallest question id of its "
+            "group of questions linked by a shared sub-question (an "
+            "unanswerable question shares its twin's), so the two halves "
+            "never share a question or a sub-question. Without it the sample spans both, and each row's "
             "metadata.split still names its half for run-eval --split "
             "(default: both halves)"
         ),
