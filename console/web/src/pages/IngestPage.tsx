@@ -186,7 +186,7 @@ export function IngestPage({ status, namespace, onJobsChanged }: { status: Statu
                     type="file"
                     className="visually-hidden"
                     multiple
-                    // @ts-expect-error -- the non-standard folder picker
+                    // The non-standard folder picker (typed by @types/react since 19.3.3).
                     webkitdirectory=""
                     onChange={(e) => pickFiles(e.target.files)}
                   />
