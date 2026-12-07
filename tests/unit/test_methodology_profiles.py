@@ -1057,10 +1057,17 @@ async def test_the_refusal_says_what_adding_the_methodology_costs() -> None:
     # The command it gives selects raptor with what the config selects.
     assert "--methodologies graphrag,lightrag,raptor" in str(refused.value)
     assert "rebuilt" not in str(refused.value)
-    # A graph methodology on a raptor-only namespace extracts every unit.
+    # A graph methodology on a namespace whose build record names no
+    # extraction: every unit is extracted if none ever was, but a namespace
+    # whose last run left extraction out of --enabled-stages keeps its graph
+    # and stored extractions, which the next run reuses. The record cannot
+    # tell them apart, so the advice names both and claims neither.
     with pytest.raises(MethodologyNotIndexedError) as refused:
         await _chain(Config(), tree_only).acheck_methodology(SearchStrategy.LOCAL)
-    assert "every text unit is extracted" in str(refused.value)
+    message = str(refused.value)
+    assert "never extracted, every text unit is extracted" in message
+    assert "still holds its graph and stored extractions" in message
+    assert "holds no graph" not in message
     # Beside stored extractions, only the added model calls are new.
     with pytest.raises(MethodologyNotIndexedError) as refused:
         await _chain(Config(), light).acheck_methodology(SearchStrategy.GLOBAL)

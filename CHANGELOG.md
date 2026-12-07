@@ -70,6 +70,11 @@ From 0.4.0.
   reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
   unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
   so, where they said no run deletes another scope's documents.
+- A strategy refused on a namespace whose build record names no extraction (`run-rag`, MCP, `run-eval`) no longer
+  says the namespace holds no graph and that the re-run costs a first build: after a run that left graph extraction
+  out of `--enabled-stages`, the stored graph and extractions are still there and the next run reuses them (a measured
+  3 model calls where the first build made 14). The advice now names both cases, as the build record cannot tell them
+  apart.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
