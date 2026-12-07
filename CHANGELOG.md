@@ -127,9 +127,6 @@ From 0.4.0.
   alias, mapping and settings reads before a search included): a query whose role may not read the namespace's
   indices failed with `Async transport error in 'aindex_exists' on '<index>': status=403, error=`, a text no
   troubleshooting row matched.
-  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
-  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
-  so, where they said no run deletes another scope's documents.
 - `answer_contains`, exact match and token F1 read the decimal digits of every script as ASCII, as the number rule
   and entity keys already did: a correct answer written in Persian, Bengali, Arabic-Indic, Devanagari or Thai digits
   (`১৮১৫ সালে`) scored 0 against the gold `1815`, because NFKC folds only full-width digits. Scores of such answers
