@@ -251,6 +251,8 @@ def test_format_search_output_step_returns_a_search_output() -> None:
     state = {
         "search_results": _search_result(),
         "resolved_strategy": SearchStrategy.GLOBAL,
+        "top_k": 10,
+        "retrieval_multiplier": 1,
         "start_time": 0.0,
         "processed_query": ProcessedQuery(original_query="q", final_query="q"),
     }
@@ -281,6 +283,7 @@ def test_a_cut_search_output_carries_its_groups_counts_before_the_cut() -> None:
     state = {
         "search_results": sr,
         "resolved_strategy": SearchStrategy.LOCAL,
+        "retrieval_multiplier": 1,
         "start_time": 0.0,
         "top_k": 4,
         "processed_query": ProcessedQuery(original_query="q", final_query="q"),

@@ -1784,8 +1784,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         search_query = SearchQuery(
             query=processed.final_query,
             search_type=state.get("search_type") or self.config.search.search_type,
-            top_k=state.get("top_k", 10),
-            retrieval_multiplier=state.get("retrieval_multiplier", 1),
+            # The state is RAGInput.model_dump(): its fields are all there.
+            top_k=state["top_k"],
+            retrieval_multiplier=state["retrieval_multiplier"],
             suffix=state.get("namespace"),
             max_tokens=state.get("max_tokens"),
             entity_focus=entity_focus or [],
@@ -2736,7 +2737,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         context keeps: only the search's output is cut."""
         sr: SearchResult = state["search_results"]
         sr.search_strategy = state["resolved_strategy"].value
-        bound = state.get("top_k", 10) * state.get("retrieval_multiplier", 1)
+        bound = state["top_k"] * state["retrieval_multiplier"]
         if len(sr.results) > bound:
             # The groups' counts before the cut: a later cut of these results
             # (the MCP response cap) keeps what this search's cut to it would.

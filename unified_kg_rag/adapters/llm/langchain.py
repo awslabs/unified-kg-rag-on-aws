@@ -1487,12 +1487,6 @@ class RobustXMLOutputParser(XMLOutputParser):
             return None
 
     @staticmethod
-    def _parse_xml_section(
-        content: str,
-    ) -> dict[str, Any] | list[dict[str, Any]] | None:
-        return RobustXMLOutputParser._section_of(_ElementScan(content), 0, len(content))
-
-    @staticmethod
     def _section_of(
         scan: _ElementScan, start: int, end: int
     ) -> dict[str, Any] | list[dict[str, Any]] | None:
@@ -1523,10 +1517,6 @@ class RobustXMLOutputParser(XMLOutputParser):
                 return {child_tag: children}
 
         return result
-
-    @staticmethod
-    def _parse_xml_element(content: str) -> dict[str, Any] | str:
-        return RobustXMLOutputParser._element_of(_ElementScan(content), 0, len(content))
 
     @staticmethod
     def _element_of(scan: _ElementScan, start: int, end: int) -> dict[str, Any] | str:

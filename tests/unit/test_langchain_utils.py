@@ -15,7 +15,9 @@ decorator, the async ``aexecute_with_fallback`` path, and the multi-stage
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gc
+import sys
 import threading
 import time
 from collections import Counter
@@ -34,6 +36,7 @@ from unified_kg_rag.adapters.llm.langchain import (
     BatchProcessor,
     ProgressLogger,
     RobustXMLOutputParser,
+    _ElementScan,
 )
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import RetryPolicy
@@ -556,6 +559,59 @@ class TestRetryFailedItemsOnly:
 # --------------------------------------------------------------------------- #
 # RobustXMLOutputParser
 # --------------------------------------------------------------------------- #
+# The deep-nesting shapes of the primary parse's linear-time tests, by
+# their number of tags.
+_NESTED_SHAPES: dict[str, Any] = {
+    "distinct-nested": lambda n: "".join(f"<t{i}>" for i in range(n))
+    + "x"
+    + "".join(f"</t{i}>" for i in reversed(range(n))),
+    "nested-whitespace": lambda n: "".join(f"<t{i}>   " for i in range(n))
+    + "".join(f"</t{i}>" for i in reversed(range(n))),
+    "unclosed-then-stray": lambda n: "<a>" * n + "</b>" * n,
+    "wrappers": lambda n: "".join(f"<w{i}><c{i}></c{i}>" for i in range(n))
+    + "<entities></entities>"
+    + "".join(f"</w{i}>" for i in reversed(range(n))),
+    "prose-after-sections": lambda n: "<relationships/>\n" * n
+    + "<entities></entities>"
+    + " the <entities>" * n,
+}
+
+
+def _parser_steps(parser: RobustXMLOutputParser, text: str) -> int:
+    """The Python lines of ``adapters/llm/langchain.py`` one parse of
+    ``text`` runs (a failed parse too)."""
+    module = langchain_module.__file__
+    steps = 0
+
+    def trace(frame: Any, event: str, arg: Any) -> Any:
+        nonlocal steps
+        if frame.f_code.co_filename != module:
+            return None
+        if event == "line":
+            steps += 1
+        return trace
+
+    # Another tracer (coverage's) is put back, for the frames after this.
+    previous = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        with contextlib.suppress(OutputParserException):
+            parser.parse(text)
+    finally:
+        sys.settrace(previous)
+    return steps
+
+
+def _section(content: str) -> Any:
+    """A section's content parsed as the primary parse reads it."""
+    return RobustXMLOutputParser._section_of(_ElementScan(content), 0, len(content))
+
+
+def _element(content: str) -> Any:
+    """An element's content parsed as the primary parse reads it."""
+    return RobustXMLOutputParser._element_of(_ElementScan(content), 0, len(content))
+
+
 class TestRobustXMLOutputParser:
     def test_standard_parse_well_formed(self) -> None:
         parser = RobustXMLOutputParser()
@@ -738,10 +794,8 @@ class TestRobustXMLOutputParser:
     def test_extract_xml_fallback_returns_none_on_no_match(self) -> None:
         assert RobustXMLOutputParser._extract_xml_fallback("plain text") is None
 
-    def test_parse_xml_section_text_only(self) -> None:
-        assert RobustXMLOutputParser._parse_xml_section("just text") == {
-            "#text": "just text"
-        }
+    def test_section_of_text_only(self) -> None:
+        assert _section("just text") == {"#text": "just text"}
 
     @pytest.mark.parametrize(
         "text",
@@ -762,24 +816,24 @@ class TestRobustXMLOutputParser:
         )
         assert out == {"entities": {"entity": "a"}, "relationships": {}}
 
-    def test_parse_xml_section_empty_is_none(self) -> None:
-        assert RobustXMLOutputParser._parse_xml_section("   ") is None
+    def test_section_of_empty_is_none(self) -> None:
+        assert _section("   ") is None
 
-    def test_parse_xml_section_repeated_children_become_list(self) -> None:
-        out = RobustXMLOutputParser._parse_xml_section("<x>1</x><x>2</x>")
+    def test_section_of_repeated_children_become_list(self) -> None:
+        out = _section("<x>1</x><x>2</x>")
         assert out == {"x": ["1", "2"]}
 
-    def test_parse_xml_element_plain_text(self) -> None:
-        assert RobustXMLOutputParser._parse_xml_element("hi") == "hi"
-        assert RobustXMLOutputParser._parse_xml_element("  ") == ""
+    def test_element_of_plain_text(self) -> None:
+        assert _element("hi") == "hi"
+        assert _element("  ") == ""
 
-    def test_parse_xml_element_nested_with_trailing_text(self) -> None:
-        out = RobustXMLOutputParser._parse_xml_element("<a>x</a>tail")
+    def test_element_of_nested_with_trailing_text(self) -> None:
+        out = _element("<a>x</a>tail")
         assert out["a"] == "x"
         assert out["#text"] == "tail"
 
-    def test_parse_xml_element_repeated_tags_to_list(self) -> None:
-        out = RobustXMLOutputParser._parse_xml_element("<a>1</a><a>2</a>")
+    def test_element_of_repeated_tags_to_list(self) -> None:
+        out = _element("<a>1</a><a>2</a>")
         assert out["a"] == ["1", "2"]
 
     def test_extract_tags_fallback(self) -> None:
@@ -822,6 +876,21 @@ class TestRobustXMLOutputParser:
         # sit far below the regex's minutes, not near the scan's time.
         assert time.perf_counter() - began < 10
 
+    @pytest.mark.parametrize("shape", sorted(_NESTED_SHAPES))
+    def test_the_primary_parse_steps_grow_linearly_with_the_nesting(
+        self, shape: str
+    ) -> None:
+        # The count behind the timing test below (perf): the parser's own
+        # Python steps for 4x the tags are about 4x (O(n log n)), not 16x
+        # (one more read of the open elements, or of the sections before,
+        # per tag). Counted, so a loaded runner cannot fail it.
+        parser = RobustXMLOutputParser(tags=["entities", "relationships"])
+        small, large = (
+            _parser_steps(parser, _NESTED_SHAPES[shape](n)) for n in (250, 1000)
+        )
+        assert large < 6 * small, (small, large)
+
+    @pytest.mark.perf
     @pytest.mark.timeout(60)
     @pytest.mark.parametrize(
         "text",

@@ -168,6 +168,19 @@ _UNREADABLE = "plan: the answer is not one JSON object"
 _PLAN_KEYS = ("nodes", "returns", "unanswerable")
 # Suffixes whose profile a strategy keeps at most.
 _MAX_PROFILES = 256
+# Search pools, as multiples of the counts the settings keep (unmeasured
+# design widths, not tuned on any dataset). An entity link's first search
+# reads link_candidates x 3 hits, at least 10, for the exact name among
+# near names (choose_links "cover"): a hybrid search ranks a longer name
+# sharing the words above the exact one.
+_LINK_POOL_FACTOR = 3
+_LINK_POOL_MIN = 10
+# The supporting passages: the most-cited units fetched by id, twice the
+# passages kept, so the rerank picks supporting_chunks from both those and
+# the question's text search; that search ranks among the best-cited
+# supporting_chunks x 10 (within the index's terms-query limit).
+_CITED_POOL_FACTOR = 2
+_SEARCHED_POOL_FACTOR = 10
 
 
 @dataclass
@@ -671,7 +684,7 @@ class StructuredSearchStrategy(BaseSearchStrategy):
                 mention,
                 node.types,
                 query.search_type,
-                max(settings.link_candidates * 3, 10),
+                max(settings.link_candidates * _LINK_POOL_FACTOR, _LINK_POOL_MIN),
             )
             exact = choose_links(mention, hits, policy="cover", limit=0)
             if exact:
@@ -1212,7 +1225,9 @@ class StructuredSearchStrategy(BaseSearchStrategy):
         if not ranked:
             return {}
         prefix = self.config.indexing.opensearch.text_units_index_prefix
-        chosen = await self._passing_ranked_units(query, ranked, count * 2)
+        chosen = await self._passing_ranked_units(
+            query, ranked, count * _CITED_POOL_FACTOR
+        )
 
         async def fetched() -> list[RetrievalResult]:
             if not chosen:
@@ -1239,7 +1254,7 @@ class StructuredSearchStrategy(BaseSearchStrategy):
             # not split in batches (each would rank, and normalize, its own
             # hits), so the list is cut as tree and global search cut theirs.
             limits = await documents.aindex_limits(prefix, query.suffix)
-            among = ranked[: min(count * 10, limits.max_terms_count)]
+            among = ranked[: min(count * _SEARCHED_POOL_FACTOR, limits.max_terms_count)]
             return await self._safe_aretrieve(
                 documents,
                 SearchQuery(
