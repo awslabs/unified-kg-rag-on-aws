@@ -220,9 +220,8 @@ picked says why above the start button, each reason with what applies it
 index namespace, a rebuild of the namespace from the whole corpus for this
 run only (`--reset`, so no setting has to be switched back; what the corpus
 does not hold is dropped from the namespace, other corpora ingested into it
-included: the run does not ask, it counts them in `delta.deleted` and a
-WARNING names their source scopes), a forced recompute and the answers to the two questions a
-run can ask (a reset that drops another source's seed graph documents, a mass
+included, counted in `delta.deleted`), a forced recompute and the answers to the two questions a
+run can ask (a reset that drops another source's content, a mass
 deletion). Start runs `run-ingestion` with a pipeline id per corpus folder
 (its name and a hash of its path and namespace), so running the same corpus
 again resumes or runs incrementally. Adding, editing or removing files

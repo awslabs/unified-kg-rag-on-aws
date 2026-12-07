@@ -143,8 +143,12 @@ def test_reset_records_the_full_corpus_after_rebuilding(mocker) -> None:
     stage = ps.IndexingStage(config=config, doc_status=store)
 
     loading = _loading_stage(config, store)
+    # The reset drops the other scopes' documents: asked first, confirmed.
+    asked: list[str] = []
+    loading.confirm = lambda q: asked.append(q) or True  # type: ignore[attr-defined]
     context = _context()
     context.documents, _ = loading._apply_incremental_filter([a, b], context)
+    assert len(asked) == 1 and "/elsewhere (1), /old-corpus (1)" in asked[0]
     context.text_units = [
         TextUnit(id="tu-a", text="Vendor ships.", document_ids=[a.document_id]),
         TextUnit(id="tu-b", text="Buyer pays.", document_ids=[b.document_id]),

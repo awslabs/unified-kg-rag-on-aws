@@ -19,7 +19,7 @@ import json
 import logging
 import sys
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -206,7 +206,11 @@ def _providers(config: Config, server: FakeOllama, encoder: FakeCrossEncoder):
 
 
 def _ingest(
-    config: Config, providers: Providers, source: Path, cache: Path
+    config: Config,
+    providers: Providers,
+    source: Path,
+    cache: Path,
+    confirm: Callable[[str], bool] | None = None,
 ) -> PipelineContext:
     pipeline = DataIngestionPipeline(
         config,
@@ -216,6 +220,7 @@ def _ingest(
         ),
         source_directory=source,
         providers=providers,
+        confirm=confirm,
     )
     for stage in pipeline.stages:
         if isinstance(stage, ps.GraphResolutionStage):

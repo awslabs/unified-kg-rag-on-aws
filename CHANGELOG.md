@@ -18,6 +18,11 @@ From 0.4.0.
    in no config file is a `ConfigurationError` where boto3's `ProfileNotFound` was raised.
 2. A `run-ingestion` run a stage failed on a `ConfigurationError` (such as a model id the provider refuses) exits 2,
    not 1 (*Fixed*): a script that reads only exit 1 as a failed run reads 2 as one too.
+3. An `indexing.reset` run that would drop another source scope's documents now asks first (*Changed*), as one that
+   drops another scope's seed graph documents did: a run with no terminal (a deployed task, CI, a pipe) stops before it
+   writes, exit 1 (`ConfirmationDeclinedError`, naming `--confirm-reset`). Add `--confirm-reset` (or
+   `UKR_CONFIRM_RESET=1`, or `--yes`) to a non-interactive reset of a namespace that also holds other corpora, or pass
+   `DataIngestionPipeline(..., confirm=...)` from Python; a namespace of one source scope asks nothing.
 
 ### Added
 
@@ -33,6 +38,11 @@ From 0.4.0.
 
 ### Changed
 
+- `indexing.reset` asks before it drops another source scope's documents (`The reset of index namespace '...' rebuilds
+  it from this run's corpus alone, dropping the documents of source scope(s) <scope> (<count>) ...; continue?`),
+  answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for
+  another scope's seed graph documents (*Upgrading* 3). Records without a source scope (written before scopes were
+  recorded) are dropped unasked, as before.
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
@@ -72,9 +82,9 @@ From 0.4.0.
 - An `indexing.reset` run counts the documents it drops in its result's `delta.deleted` (and the
   `kg_rag.delta.deleted` span attribute), those of its own source scope and of every other source scope of the
   namespace, where it reported 0, and logs a WARNING naming the other scopes and how many documents each loses: a
-  reset from one corpus folder silently removed every other corpus indexed into the namespace. The reset itself is
-  unchanged (it rebuilds the namespace from its run's corpus alone); the incremental, scopes and console guides now say
-  so, where they said no run deletes another scope's documents.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. It now also asks first
+  (*Changed*); the incremental, scopes and console guides say so, where they said no run deletes another scope's
+  documents.
 - A strategy refused on a namespace whose build record names no extraction (`run-rag`, MCP, `run-eval`) no longer
   says the namespace holds no graph and that the re-run costs a first build: after a run that left graph extraction
   out of `--enabled-stages`, the stored graph and extractions are still there and the next run reuses them (a measured
