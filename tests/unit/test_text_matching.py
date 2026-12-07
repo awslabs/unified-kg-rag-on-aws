@@ -10,6 +10,7 @@ import time
 
 import pytest
 
+from unified_kg_rag.evaluation.answer_match_evaluator import token_f1
 from unified_kg_rag.evaluation.text_matching import (
     is_spaceless_script,
     number_value,
@@ -141,6 +142,59 @@ class TestPhraseInText:
             assert tokenized_by_script(text), text
         for text in ("Acme Corp", "Москва", "दिल्ली", "Hà Nội"):
             assert not tokenized_by_script(text), text
+
+
+class TestSpacelessScriptsAndUnitExponents:
+    """Documented branches no other test reaches: a phrase of a script
+    written without spaces matched across spacing, and a unit symbol's
+    exponent after a bare number."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            # Thai, Lao, Myanmar and Khmer put no space between words: a
+            # spaced phrase matches the unspaced text, and the reverse.
+            ("กรุง เทพ", "เขาอยู่ที่กรุงเทพมหานคร"),
+            ("ราคา 500 บาท", "ราคา500บาท"),
+            ("กรุงเทพ", "อยู่ที่ กรุง เทพ"),
+            ("ລາວ ໃຕ້", "ລາວໃຕ້"),
+            ("မြန်မာ နိုင်ငံ", "မြန်မာနိုင်ငံ"),
+            ("ភ្នំ ពេញ", "ភ្នំពេញ"),
+        ],
+        ids=["thai", "thai-number", "thai-reverse", "lao", "myanmar", "khmer"],
+    )
+    def test_spaced_phrase_matches_unspaced_text(self, phrase: str, text: str) -> None:
+        assert phrase_in_text(phrase, text)
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # An exponent continues the unit symbol: "km2" is "km²".
+            ("5", "The area is 5km2.", True),
+            ("5", "The volume is 5km3.", True),
+            ("120", "면적은 120m2 이다", True),
+            # A letter after the exponent makes it no unit symbol.
+            ("5", "The code is 5km2x.", False),
+        ],
+    )
+    def test_unit_symbol_exponent(self, phrase: str, text: str, expected: bool) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("answer", "gold", "f1"),
+        [
+            # A Korean unit and a particle of the closed class after a
+            # gold number (token F1's strict reading): the number alone.
+            ("2024년에", "2024", 1.0),
+            ("3명이", "3", 1.0),
+            # A magnitude numeral changes the value: it stays a token.
+            ("3억", "3", 2 / 3),
+        ],
+    )
+    def test_strict_korean_unit_and_particle(
+        self, answer: str, gold: str, f1: float
+    ) -> None:
+        assert token_f1(answer, gold) == pytest.approx(f1)
 
 
 class TestLoneLetters:
