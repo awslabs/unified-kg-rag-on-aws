@@ -36,7 +36,7 @@ From 0.4.0.
    (*Changed*), so a MuSiQue dataset prepared before holds some questions in the other half: on the full dev set
    925 of 2,417 move (a question linked to no other keeps its half). Prepare it again for `--split`, and read
    tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
-3. A corpus in Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Sinhala, Tibetan, Georgian,
+7. A corpus in Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Sinhala, Tibetan, Georgian,
    Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac or Thaana text is chunked at the token estimate's measured rates
    for those scripts (*Fixed*): its chunks hold fewer characters, so the next build re-chunks it and re-extracts its
    documents (an incremental run re-extracts every document of the scope). No setting changes; to keep the old
