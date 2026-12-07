@@ -136,14 +136,19 @@ def test_analyzes_alike_compares_the_registered_analyzers() -> None:
         ("italian", "I fornitori consegnano", "fornitore"),
         ("portuguese", "Os fornecedores entregaram", "fornecedor"),
         ("russian", "Поставщики доставили блоки", "поставщика блок"),
-        ("arabic", "سلّم المورّدون الوحدات إلى المستودع", "المستودع وحدة"),
+        # Lucene's light stemmers (OpenSearch's arabic and hindi) strip one
+        # prefix and the suffixes: "المستودعات" and "المستودع" are one stem,
+        # as are "आपूर्तिकर्ताओं" and "आपूर्तिकर्ता" (but not "الوحدات" and
+        # "وحدة", which OpenSearch stems apart too: wa- is taken as a prefix).
+        ("arabic", "سلّم المورّدون الطرود إلى المستودعات", "المستودع طرود"),
         ("hindi", "आपूर्तिकर्ताओं ने इकाइयाँ पहुँचाईं", "आपूर्तिकर्ता"),
     ],
 )
 def test_a_language_analyzer_stems_so_inflected_forms_match(
     name: str, text: str, query: str
 ) -> None:
-    pytest.importorskip("snowballstemmer")
+    if name not in {"arabic", "hindi"}:
+        pytest.importorskip("snowballstemmer")
     analyze = get_analyzer(name)
     assert set(analyze(query)) <= set(analyze(text))
     # Standard keeps each form apart.
@@ -151,10 +156,42 @@ def test_a_language_analyzer_stems_so_inflected_forms_match(
 
 
 def test_arabic_drops_short_vowels_and_folds_alef_forms() -> None:
-    pytest.importorskip("snowballstemmer")
     arabic = get_analyzer("arabic")
     assert arabic("مُحَمَّد أحمد") == arabic("محمد احمد")
     assert arabic("ﻣﺤﻤﺪ") == arabic("محمد")  # presentation forms
+
+
+@pytest.mark.parametrize("prefix", ["و", "ب", "ك", "ف"])
+def test_arabic_strips_a_conjunction_or_preposition_before_the_article(
+    prefix: str,
+) -> None:
+    # Lucene's ArabicStemmer (OpenSearch's arabic analyzer): "الأرض" (the
+    # earth) finds "والأرض" (and the earth), "بالأرض" (by the earth), ...
+    arabic = get_analyzer("arabic")
+    assert arabic(f"{prefix}الأرض") == arabic("الأرض") == arabic("أرض") == ["ارض"]
+    # "لل" (for the) too; a short word keeps its letters.
+    assert arabic("للأرض") == ["ارض"]
+    assert arabic("ولد") == ["ولد"]
+
+
+def test_hindi_folds_the_nasal_half_letter_and_the_nukta() -> None:
+    # Lucene's HindiNormalizer: "न्" before a consonant and the candrabindu
+    # are the anusvara, a nukta is dropped, long vowels are short.
+    hindi = get_analyzer("hindi")
+    assert hindi("चन्द्रमा") == hindi("चंद्रमा")
+    assert hindi("पहुँच") == hindi("पहुंच")
+    assert hindi("ज़मीन") == hindi("जमीन")
+    assert hindi("१२३") == ["123"]
+
+
+def test_persian_splits_at_the_zero_width_non_joiner() -> None:
+    # Lucene's PersianCharFilter, then the Arabic and Persian normalizers:
+    # "کتاب‌ها" (the books) holds "کتاب" (book), Farsi yeh and keheh are
+    # yeh and kaf.
+    persian = get_analyzer("persian")
+    assert persian("کتاب‌ها") == ["كتاب", "ها"]
+    assert persian("کتاب") == persian("كتاب")
+    assert persian("ی") == persian("ي")
 
 
 def test_a_stemming_analyzer_without_snowballstemmer_does_not_stem(
