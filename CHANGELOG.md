@@ -254,6 +254,17 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
+- An item write the store refuses for its content (an HTTP 4xx bulk item error such as a zero vector the vector store
+  refuses for `cosinesimil`) no longer fails every later run of an unchanged corpus. Noted for the next run, the item
+  was written again and refused again by each run, and a run whose only writes were the noted ones failed the stage's
+  failure-rate gate on it (exit 1, "This indicates a configuration or connectivity issue"), every run, until a reset.
+  A noted item a run only writes again and the store refuses again is now rated apart from the run's own writes, and
+  the run that reaches `indexing.max_document_failures` consecutive refusals gives it up with a WARNING naming its kind
+  and id. A failure that is not a refusal (an outage, a timeout, throttling) counts toward no limit, as before. The
+  `run-ingestion` JSON result gains `pending_writes` (item writes that failed and are noted for the next run, which
+  only a WARNING and the `IndexingFailures` metric reported) and `writes_given_up`; `IndexingStats` gains
+  `rejected_ids`, the failed ids the store refused for their content (empty from an indexer that cannot tell, whose
+  failures are retried every run as before).
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

@@ -219,6 +219,13 @@ def _build_record(context: PipelineContext) -> str | None:
     return state if isinstance(state, str) else None
 
 
+def _int_metric(context: PipelineContext, key: str) -> int:
+    """The indexing stage's integer metric ``key``; 0 when the stage did
+    not run or does not report it."""
+    value = _indexing_metric(context, key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _rebuild_due(context: PipelineContext) -> dict[str, list[dict[str, Any]]]:
     """Why the records the run wrote leave their suffixes due for a rebuild
     (the indexing stage's ``rebuild_due``: ``RebuildReason`` dumps by
@@ -1153,6 +1160,12 @@ class IngestionPipelineRunner:
             # Text units a stage failed on: counted in a full build too,
             # which records no document FAILED.
             "units_failed": len(context.failed_unit_ids()),
+            # Item writes (entities, relationships, claims, communities,
+            # reports) that failed and are noted for the next run, which
+            # writes them again; and noted ones given up (the WARNING names
+            # them).
+            "pending_writes": _int_metric(context, "pending_writes"),
+            "writes_given_up": _int_metric(context, "writes_given_up"),
             "documents_retrying": len(context.retrying_doc_ids),
             "documents_without_claims": len(context.claims_missing_doc_ids),
             "documents_excluded": len(delta.excluded) if delta is not None else 0,

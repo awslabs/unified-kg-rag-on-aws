@@ -1251,7 +1251,20 @@ classification and output parsing: [Design Doc §5.1](./design/incremental.md#51
   are `FAILED` instead, over the rate too, also those outside the run (a
   kept document whose edge the commit rewrote; found in one read of the
   namespace's registry records). The `IndexingFailures` and
-  `ExtractionFailures` [alarms](#alarms) report both.
+  `ExtractionFailures` [alarms](#alarms) report both, and the run's JSON
+  result counts the noted items (`pending_writes`).
+- **Writes a store refuses.** A write the store refuses for the item's own
+  content (an HTTP 4xx bulk item error other than 408, 409 and 429: a zero
+  vector, a field that does not parse) is refused again when written again
+  unchanged. A run that only writes a noted item again (no document of the
+  delta states it) and is refused again rates it apart from its own writes,
+  so a run of an unchanged corpus does not fail the failure-rate gate on it
+  (a WARNING names its id). The run that reaches
+  `indexing.max_document_failures` consecutive refusals gives the item up: a
+  WARNING names its kind and id, the JSON result counts it
+  (`writes_given_up`), and the stores lack it until a document it cites
+  changes or a reset. A failure that is not a refusal (an outage, a timeout,
+  throttling) counts toward no limit; the note keeps the item.
 - **Failed removals.** When removing the artifacts of a changed or deleted
   document fails (a store rejects a write of the removal, or a read fails),
   indexing fails before anything of the delta is committed (`Removing stale

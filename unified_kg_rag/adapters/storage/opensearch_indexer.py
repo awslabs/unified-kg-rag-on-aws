@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 
-from unified_kg_rag.adapters.aws.opensearch import OpenSearchClient
+from unified_kg_rag.adapters.aws.opensearch import RETRYABLE_STATUSES, OpenSearchClient
 from unified_kg_rag.adapters.storage.embedding_settings import (
     META_BUILD,
     META_DIMENSION,
@@ -395,6 +395,26 @@ def _bulk_item_error(item: Mapping[str, Any]) -> str:
     if (item_id := item.get("_id")) is not None:
         parts.append(f"item '{item_id}'")
     return ", ".join(parts)
+
+
+# Item statuses that say nothing of the item's content: a timeout, a
+# version conflict between concurrent writers (the retryable ones are
+# resent first, see OpenSearchClient._bulk_with_item_retries).
+_TRANSIENT_ITEM_STATUSES = RETRYABLE_STATUSES | {408, 409}
+
+
+def _rejected_item_ids(items: list[Mapping[str, Any]]) -> list[str]:
+    """The ids of the rejected bulk ``items`` the store refused for their
+    content (``IndexingStats.rejected_ids``): an HTTP 4xx status other than
+    a transient one."""
+    return [
+        str(item["_id"])
+        for item in items
+        if "_id" in item
+        and isinstance(status := item.get("status"), int)
+        and 400 <= status < 500
+        and status not in _TRANSIENT_ITEM_STATUSES
+    ]
 
 
 def _with_digests(
@@ -3098,6 +3118,7 @@ class OpenSearchIndexer(VectorIndexer):
                     len(failed),
                     ids=[str(item["_id"]) for item in failed if "_id" in item],
                 )
+                stats.rejected_ids.extend(_rejected_item_ids(failed))
                 stats.add_success(len(documents) - len(failed))
         except NamespaceLeaseError:
             raise

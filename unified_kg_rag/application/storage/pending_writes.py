@@ -20,6 +20,19 @@ A note over ``_PART_BYTES`` of JSON is split into parts, each its own
 record (a hub's items can exceed a store's request limit, 10 MiB on small
 OpenSearch instances): the note then lists their keys, written after them,
 so a reader never meets a half-written note.
+
+An item the store refused for its own content (``IndexingStats.
+rejected_ids``: a zero vector, a field that does not parse) is refused
+again when written again unchanged. The note counts the consecutive runs
+whose write of it the store refused; the commit that reaches
+``indexing.max_document_failures`` gives it up, naming it (the stores lack
+it until its documents change or a reset). A noted item a commit only
+writes again (the delta does not state it) and the store refuses again is
+rated apart from the commit's own writes (:meth:`PendingWrites.defer`):
+counted in the failure-rate gates, it failed every later run of an
+unchanged corpus, whose only writes are the noted ones. A failure that is
+not a refusal (an outage, a timeout) counts toward no budget and stays in
+the gates.
 """
 
 import json
@@ -50,7 +63,7 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.ports.indexer import BaseIndexer, IndexingStats
 from unified_kg_rag.shared import NamespaceLeaseError, get_logger
 from unified_kg_rag.shared.logging import log_error
-from unified_kg_rag.shared.utils import compute_hash
+from unified_kg_rag.shared.utils import compute_hash, first_names
 from unified_kg_rag.shared.utils.validation import format_validation_errors
 
 if TYPE_CHECKING:
@@ -84,6 +97,10 @@ _Item = TypeVar("_Item", bound=BaseModel)
 
 # The JSON size of a note's part (see the module docstring).
 _PART_BYTES = 1 << 20
+
+# The note's key of the refusal counts of its items: ``{"kind", "id",
+# "count"}`` records (see the module docstring).
+_REFUSALS = "refusals"
 
 
 def _kind_of(item: Any) -> str | None:
@@ -241,6 +258,15 @@ class PendingWrites:
         # By suffix, the items of the note this run read, by kind and id (as
         # read: before the delta joined them).
         self._items: dict[str, dict[str, dict[str, Any]]] = {}
+        # By suffix, the refusal counts of the note this run read, by
+        # (kind, id).
+        self._refusals: dict[str, dict[tuple[str, str], int]] = {}
+        # By kind, the ids of the items the commit writes only again: noted
+        # (or an endpoint of a noted edge) and not stated by its delta.
+        self._retried: dict[str, set[str]] = defaultdict(set)
+        # By result key, the retried items the store refused again, taken
+        # out of the commit's results (see :meth:`defer`).
+        self._deferred: dict[str, IndexingStats] = {}
 
     def reset(self) -> None:
         self._read.clear()
@@ -248,6 +274,9 @@ class PendingWrites:
         self._joined.clear()
         self._parts.clear()
         self._entities.clear()
+        self._refusals.clear()
+        self._retried.clear()
+        self._deferred.clear()
 
     def joined(self, suffix: str) -> bool:
         """Whether the commit's delta holds noted items of ``suffix``: their
@@ -347,7 +376,9 @@ class PendingWrites:
         ).get(PENDING_WRITES)
         if note is None:
             return None
-        items = self._parse(self._whole(note, suffix), suffix)
+        whole = self._whole(note, suffix)
+        self._refusals[suffix] = self._parse_refusals(whole)
+        items = self._parse(whole, suffix)
         cited = {
             u
             for group in items.values()
@@ -371,7 +402,7 @@ class PendingWrites:
         whole: dict[str, list[Any]] = defaultdict(list)
         for key in keys:
             for kind, values in (parts.get(key) or {}).items():
-                if kind in _KINDS and isinstance(values, list):
+                if (kind in _KINDS or kind == _REFUSALS) and isinstance(values, list):
                     whole[kind].extend(values)
         return whole
 
@@ -446,6 +477,28 @@ class PendingWrites:
                     )
             items[kind] = parsed
         return items
+
+    @staticmethod
+    def _parse_refusals(note: Mapping[str, Any]) -> dict[tuple[str, str], int]:
+        """The refusal counts of a stored ``note`` by (kind, id); none in a
+        note an earlier version wrote."""
+        counts: dict[tuple[str, str], int] = {}
+        for value in note.get(_REFUSALS) or []:
+            if not isinstance(value, Mapping):
+                continue
+            kind, item_id, count = (
+                value.get("kind"),
+                value.get("id"),
+                value.get("count"),
+            )
+            if (
+                kind in _KINDS
+                and isinstance(item_id, str)
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+            ):
+                counts[(kind, item_id)] = count
+        return counts
 
     @staticmethod
     def _without_units(
@@ -540,14 +593,20 @@ class PendingWrites:
         for item in [*noted.entities, *noted.relationships]:
             suffix = BaseIndexer.get_suffix(item)
             self._m._stripped_ids.setdefault(suffix, set()).add(item.id)
-        for group in (
-            noted.entities,
-            noted.relationships,
-            noted.claims,
-            noted.communities,
-            noted.community_reports,
-        ):
+        delta: dict[str, Sequence[Any] | None] = {
+            "entities": entities,
+            "relationships": relationships,
+            "claims": claims,
+            "communities": communities,
+            "community_reports": community_reports,
+        }
+        for kind in _KINDS:
+            group = getattr(noted, kind)
             self._joined.update(BaseIndexer.get_suffix(item) for item in group)
+            stated = {item.id for item in delta[kind] or []}
+            self._retried[kind].update(
+                item.id for item in group if item.id not in stated
+            )
         return (
             _join(entities, noted.entities, _merged_entity),
             _join(relationships, noted.relationships, _merged_relationship),
@@ -555,6 +614,42 @@ class PendingWrites:
             _join(communities, noted.communities, _delta_wins),
             _join(community_reports, noted.community_reports, _delta_wins),
         )
+
+    def defer(self, results: Mapping[str, IndexingStats]) -> None:
+        """Take out of the commit's ``results`` the retried items (written
+        only again, see :meth:`join`) the store refused again for their
+        content, and keep them for :meth:`note`, which counts the refusal
+        toward their budget. The failure-rate gates then rate the commit's
+        own writes (see the module docstring); the cleanup that spares the
+        ids a failed write touches still spares them (:meth:`deferred`)."""
+        for key, stats in results.items():
+            kind = RESULT_KINDS.get(key)
+            if kind is None or not stats or not stats.rejected_ids:
+                continue
+            refused = set(stats.rejected_ids) & self._retried.get(kind, set())
+            if not refused:
+                continue
+            taken = [i for i in stats.failed_ids if i in refused]
+            stats.failed_ids = [i for i in stats.failed_ids if i not in refused]
+            stats.rejected_ids = [i for i in stats.rejected_ids if i not in refused]
+            stats.failed_items -= len(taken)
+            stats.total_items = max(0, stats.total_items - len(taken))
+            kept = self._deferred.setdefault(key, IndexingStats())
+            kept.add_error("refused again", len(taken), ids=taken, context="Noted item")
+            kept.rejected_ids.extend(taken)
+            logger.warning(
+                "The stores refused again the write of %d noted %s (%s), as "
+                "an earlier run's; rated apart from this run's writes, and "
+                "given up after indexing.max_document_failures runs",
+                len(set(taken)),
+                kind,
+                first_names(sorted(set(taken))),
+            )
+
+    def deferred(self) -> dict[str, IndexingStats]:
+        """The failures :meth:`defer` took out of the results, by result
+        key."""
+        return dict(self._deferred)
 
     def _respelled(
         self,
@@ -639,6 +734,13 @@ class PendingWrites:
         covered: set[str] = set()
         raised: set[str] = set()
         written = list(written)
+        results = self._with_deferred(results)
+        refused = {
+            (RESULT_KINDS[key], item_id)
+            for key, stats in results.items()
+            if key in RESULT_KINDS and stats
+            for item_id in stats.rejected_ids
+        }
         if not recorded:
             # A failure naming no item (a raised write) stands for every
             # item of its kind the commit wrote. Its documents are not
@@ -683,12 +785,19 @@ class PendingWrites:
                     continue
                 if units.isdisjoint(item.text_unit_ids or []):
                     failed[BaseIndexer.get_suffix(item)][of].setdefault(item.id, item)
+        given_up = self._give_up(failed, refused)
         try:
             for suffix in sorted(failed):
-                note = {
+                note: dict[str, list[dict[str, Any]]] = {
                     kind: [_dump(item) for item in group.values()]
                     for kind, group in failed[suffix].items()
+                    if group
                 }
+                counts = self._counts(suffix, failed[suffix], refused)
+                if counts:
+                    note[_REFUSALS] = counts
+                if not any(note.get(kind) for kind in _KINDS):
+                    continue
                 self._write(suffix, note)
                 self._delete_parts(suffix)
                 logger.warning(
@@ -713,9 +822,92 @@ class PendingWrites:
                 error=e,
             )
             return set()
-        for suffix in sorted(self._read - set(failed)):
+        left = {
+            suffix
+            for suffix, kinds in failed.items()
+            if any(group for group in kinds.values())
+        }
+        for suffix in sorted(self._read - left):
             self._m._delete_note(PENDING_WRITES, suffix)
             self._delete_parts(suffix)
+        # Counted on the manager (IndexingManager.pending_writes).
+        self._m.pending_writes += sum(
+            len(group) for suffix in left for group in failed[suffix].values()
+        )
+        self._m.writes_given_up += given_up
         self._read.clear()
         self._items.clear()
+        self._refusals.clear()
+        self._deferred.clear()
         return covered
+
+    def _with_deferred(
+        self, results: Mapping[str, IndexingStats]
+    ) -> dict[str, IndexingStats]:
+        """``results`` with the failures :meth:`defer` took out of them."""
+        if not self._deferred:
+            return dict(results)
+        merged = dict(results)
+        for key, kept in self._deferred.items():
+            stats = IndexingStats()
+            if merged.get(key):
+                stats.merge(merged[key])
+            stats.merge(kept)
+            merged[key] = stats
+        return merged
+
+    def _refusal_count(self, suffix: str, kind: str, item_id: str) -> int:
+        return self._refusals.get(suffix, {}).get((kind, item_id), 0)
+
+    def _counts(
+        self,
+        suffix: str,
+        kinds: Mapping[str, Mapping[str, Any]],
+        refused: Collection[tuple[str, str]],
+    ) -> list[dict[str, Any]]:
+        """The refusal counts of the items noted for ``suffix``: one more
+        than read for an item the store refused this run, as read for one
+        that failed otherwise (an outage counts for none)."""
+        counts = []
+        for kind, group in sorted(kinds.items()):
+            for item_id in sorted(group):
+                count = self._refusal_count(suffix, kind, item_id) + (
+                    (kind, item_id) in refused
+                )
+                if count:
+                    counts.append({"kind": kind, "id": item_id, "count": count})
+        return counts
+
+    def _give_up(
+        self,
+        failed: dict[str, dict[str, dict[str, Any]]],
+        refused: Collection[tuple[str, str]],
+    ) -> int:
+        """Drop from ``failed`` the items the store has refused
+        ``indexing.max_document_failures`` consecutive runs, each named in a
+        WARNING; returns how many."""
+        budget = self._m.config.indexing.max_document_failures
+        dropped = 0
+        for suffix, kinds in sorted(failed.items()):
+            for kind, group in sorted(kinds.items()):
+                for item_id in sorted(group):
+                    if (kind, item_id) not in refused:
+                        continue
+                    count = self._refusal_count(suffix, kind, item_id) + 1
+                    if count < budget:
+                        continue
+                    group.pop(item_id)
+                    dropped += 1
+                    # The id, not the name: a name is corpus text.
+                    logger.warning(
+                        "Giving up the write of the %s item '%s' of '%s': the "
+                        "stores refused it %d consecutive runs "
+                        "(indexing.max_document_failures). The stores lack it "
+                        "until a document it cites changes, or a reset; a "
+                        "run's DEBUG log names the store's error",
+                        kind,
+                        item_id,
+                        suffix,
+                        count,
+                    )
+        return dropped

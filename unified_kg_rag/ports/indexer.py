@@ -55,6 +55,14 @@ class IndexingStats(BaseModel):
     # the documents owning these artifacts FAILED so the next run rewrites
     # them; see unattributed_failures for the failures no id was reported for.
     failed_ids: list[str] = Field(default_factory=list)
+    # Of failed_ids, those the store refused for the item itself: it
+    # answered the write of that one item with a rejection (an HTTP 4xx
+    # bulk item error: a mapping or parse error, a zero vector), not a
+    # timeout, throttling or an outage. The same content is refused again,
+    # so a write note retries such an item for a bounded number of runs
+    # (``indexing.max_document_failures``) instead of every run. Empty from
+    # a store that cannot tell (every failure is then retried, as before).
+    rejected_ids: list[str] = Field(default_factory=list)
     processing_time: float = Field(default=0.0)
 
     @property
@@ -123,6 +131,7 @@ class IndexingStats(BaseModel):
         self.successful_items += other.successful_items
         self.failed_items += other.failed_items
         self.failed_ids.extend(other.failed_ids)
+        self.rejected_ids.extend(other.rejected_ids)
         self.processing_time += other.processing_time
 
         unique_errors = set(self.errors)

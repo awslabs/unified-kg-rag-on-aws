@@ -14,9 +14,11 @@ recorded FAILED only for a write of its own text units.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import uuid
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -37,6 +39,9 @@ from tests.fixtures.incremental_runs import (
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration.test_embedded_e2e import no_aws  # noqa: F401 - a fixture
 from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
+from unified_kg_rag.application.cli.run_ingestion_pipeline import (
+    IngestionPipelineRunner,
+)
 from unified_kg_rag.application.storage.indexing_manager import IndexingManager
 from unified_kg_rag.domain.models import Config, DocStatus, PipelineStageStatus
 from unified_kg_rag.ports.indexer import IndexingStats
@@ -1080,3 +1085,80 @@ def test_a_note_joined_with_nothing_stored_is_derived_from_its_records(
 def _id_of(corpus: Corpus, name: str) -> str:
     (entity,) = [e for e in extract(corpus).entities if e.name == name]
     return entity.id
+
+
+def _refusing_embedder(server: FakeOllama, name: str) -> None:
+    """Make ``server`` embed the input ``name`` (an entity's name embedding)
+    as the zero vector, which the embedded engine refuses for
+    ``cosinesimil`` as OpenSearch does (an HTTP 400 bulk item error)."""
+    embed = server.embedder.embed_documents
+
+    def refusing(texts: list[str]) -> list[list[float]]:
+        return [
+            [0.0] * e2e.DIM if text == name else vector
+            for text, vector in zip(texts, embed(texts), strict=True)
+        ]
+
+    server.embedder.embed_documents = refusing  # type: ignore[method-assign]
+
+
+@pytest.mark.usefixtures("no_aws")
+def test_an_entity_the_store_refuses_is_given_up_not_failing_unchanged_runs(
+    tmp_path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A write the store refuses for its content is refused again: the runs
+    # of the unchanged corpus, whose only writes are the noted item, rate
+    # it apart (they failed the stage gate every run), and the run that
+    # reaches indexing.max_document_failures gives it up, naming it.
+    config = e2e._config(tmp_path / "stores", tmp_path / "viz")
+    # One entity of three is this small corpus's first run's failure rate.
+    config.indexing.max_failure_rate = 0.5
+    server = FakeOllama(e2e._respond, e2e.ANSWER, e2e.DIM)
+    providers = e2e._providers(config, server, e2e.FakeCrossEncoder("r"))
+    source = tmp_path / "corpus"
+    source.mkdir()
+    (source / "contract.txt").write_text("Widgets go from Vendor to Buyer.")
+    (source / "logistics.txt").write_text("Widgets stay at Depot for Buyer.")
+    _refusing_embedder(server, "Vendor")
+    budget = config.indexing.max_document_failures
+    prefix = config.indexing.opensearch.entities_index_prefix
+
+    pending = []
+    for run in range(1, budget + 2):
+        caplog.clear()
+        context = e2e._ingest(config, providers, source, tmp_path / f"run-{run}")
+        assert context.status is PipelineStageStatus.COMPLETED, (
+            run,
+            e2e._errors(context),
+        )
+        assert set(e2e._registry(providers).values()) == {DocStatus.PROCESSED}
+        result = _json_result(context)
+        pending.append((result["pending_writes"], result["writes_given_up"]))
+        if run == budget:
+            (given_up,) = [
+                r.message for r in caplog.records if "Giving up" in r.message
+            ]
+            assert f"{budget} consecutive runs" in given_up
+    # Noted by the first run, written again (and refused) by the next ones,
+    # given up by the run reaching the budget; the next one has no note.
+    assert pending == [(1, 0)] * (budget - 1) + [(0, 1), (0, 0)]
+    assert _note_of(providers) is None
+    names = {hit["_source"]["name"] for hit in e2e._stored(config, providers, prefix)}
+    assert _V not in names
+    assert "Depot" in names
+
+
+def _json_result(context) -> dict:  # noqa: ANN001
+    runner = IngestionPipelineRunner.__new__(IngestionPipelineRunner)
+    runner.config = Config()
+    runner.args = argparse.Namespace(max_failure_rate=None)
+    runner.pipeline = SimpleNamespace(executed_stages=set())  # type: ignore[assignment]
+    return runner._json_result(context)
+
+
+def _note_of(providers) -> dict | None:  # noqa: ANN001
+    vector = providers.build_vector_indexer()
+    try:
+        return vector.read_extraction_records([NOTE]).get(NOTE)
+    finally:
+        vector.close()
