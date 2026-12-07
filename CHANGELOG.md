@@ -27,7 +27,7 @@ From 0.4.0.
    id that is no relative path, a misspelled key), naming its index and each invalid field, where pydantic's
    `ValidationError` escaped (*Changed*). Both are `ValueError`s; code that catches `pydantic.ValidationError` from
    `insert_documents` catches `InvalidArgumentError` (or `ValueError`) instead.
-3. A `run-eval` result saved with `answer_scoring.answer_contains_reads: first_line_v2` (0.4.0 and earlier
+5. A `run-eval` result saved with `answer_scoring.answer_contains_reads: first_line_v2` (0.4.0 and earlier
    development builds) is not compared with a run of now, which records `first_line_v3` (*Fixed*): it read a bold
    answer sentence with the line after it, so its `answer_contains`, and its `exact_match` and `token_f1` under a
    `first_line` or `extracted` `answer_span`, read other text. Score its saved answers again:
