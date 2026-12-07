@@ -297,15 +297,33 @@ def test_the_registry_is_required(tmp_path: Path) -> None:
         ([{"id": "a", "text": "x", "filters": {"a.b": 1}}], "filter key"),
         ([{"id": "a", "text": "x", "filters": {"seed_graph": 1}}], "filter key"),
         ([{"id": "a", "text": "x", "metadata": {"filters": {}}}], "set by ingestion"),
+        ([{"id": "a//b.txt", "text": "x"}], r"documents\[0\]\.id: .*relative path"),
+        (
+            [{"id": "a", "text": "x"}, {"id": "b", "txt": "y"}],
+            r"documents\[1\]\.text: .*; documents\[1\]\.txt: ",
+        ),
     ],
 )
 def test_invalid_documents_are_refused_before_a_run(
     setup, given: list[dict[str, Any]], match: str
 ) -> None:
+    # An invalid argument (ErrorClass, a service's 400), a ValueError as
+    # documented; pydantic's ValidationError classified as a failure (av1
+    # L0-2).
     _, providers, pipeline = setup
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(InvalidArgumentError, match=match) as raised:
         pipeline.insert_documents(given)
+    assert isinstance(raised.value, ValueError)
+    assert classify(raised.value) is ErrorClass.INVALID_ARGUMENT
     assert _records(providers) == {}
+
+
+def test_an_invalid_document_is_named_without_its_values(setup) -> None:
+    _, _, pipeline = setup
+    with pytest.raises(InvalidArgumentError) as raised:
+        pipeline.insert_documents([{"id": "/abs", "text": "private-text-42"}])
+    assert "documents[0].id" in str(raised.value)
+    assert "private-text-42" not in str(raised.value)
 
 
 @pytest.mark.parametrize(

@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Self, TypeVar, cast
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from structlog.contextvars import bind_contextvars, reset_contextvars
 
 from unified_kg_rag.adapters.ingestion.parser import ParserFactory
@@ -185,6 +185,7 @@ from unified_kg_rag.shared.store_lookups import (
 )
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import compute_hash, first_names
+from unified_kg_rag.shared.utils.validation import format_validation_errors
 from unified_kg_rag.shared.write_fence import (
     check_fences_held,
     install_write_fence,
@@ -234,6 +235,28 @@ class _Borrowed:
 
     def close(self) -> None:
         return None
+
+
+def _input_document(
+    index: int, document: InputDocument | Mapping[str, Any]
+) -> InputDocument:
+    """``document`` (item ``index`` of an ``insert_documents`` call) as an
+    :class:`InputDocument`; a mapping it refuses (a bad id, a misspelled
+    key) is an ``invalid_argument``, as a refused query's fields are
+    (``RAGInput.checked``), not pydantic's ``ValidationError``.
+
+    Raises:
+        InvalidArgumentError: The mapping is no valid document.
+    """
+    if isinstance(document, InputDocument):
+        return document
+    try:
+        return InputDocument.model_validate(document)
+    except ValidationError as e:
+        raise InvalidArgumentError(
+            "insert_documents: not a valid document: "
+            + format_validation_errors(f"documents[{index}]", e)
+        ) from None
 
 
 def _builders(
@@ -851,17 +874,15 @@ class DataIngestionPipeline:
                 of ``indexing.methodologies`` the namespace does not hold
                 yet, which only a rebuild from every document adds), or
                 ``document_loading`` is not an enabled stage.
-            InvalidArgumentError: No document, a repeated id, or an empty
-                ``source_scope``.
-            ValueError: An invalid document (``pydantic.ValidationError``).
+            InvalidArgumentError: No document, a repeated id, an empty
+                ``source_scope``, or a mapping that is no valid document
+                (named by its index and each invalid field, without the
+                values; a ``ValueError``, as before).
             DocumentNotFoundError, NamespaceLeaseError,
             ConfirmationDeclinedError, StoreConnectionError,
             PipelineExecutionError: As for :meth:`run`.
         """
-        given = [
-            d if isinstance(d, InputDocument) else InputDocument.model_validate(d)
-            for d in documents
-        ]
+        given = [_input_document(index, d) for index, d in enumerate(documents)]
         if not given:
             raise InvalidArgumentError("insert_documents needs at least one document")
         counts = Counter(d.id for d in given)

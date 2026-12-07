@@ -23,6 +23,10 @@ From 0.4.0.
    writes, exit 1 (`ConfirmationDeclinedError`, naming `--confirm-reset`). Add `--confirm-reset` (or
    `UKR_CONFIRM_RESET=1`, or `--yes`) to a non-interactive reset of a namespace that also holds other corpora, or pass
    `DataIngestionPipeline(..., confirm=...)` from Python; a namespace of one source scope asks nothing.
+4. `DataIngestionPipeline.insert_documents` raises `InvalidArgumentError` for a mapping that is no valid document (an
+   id that is no relative path, a misspelled key), naming its index and each invalid field, where pydantic's
+   `ValidationError` escaped (*Changed*). Both are `ValueError`s; code that catches `pydantic.ValidationError` from
+   `insert_documents` catches `InvalidArgumentError` (or `ValueError`) instead.
 
 ### Added
 
@@ -43,6 +47,9 @@ From 0.4.0.
   answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for
   another scope's seed graph documents (*Upgrading* 3). Records without a source scope (written before scopes were
   recorded) are dropped unasked, as before.
+- `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
+  400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
+  for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
