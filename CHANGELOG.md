@@ -23,7 +23,7 @@ From 0.4.0.
    writes, exit 1 (`ConfirmationDeclinedError`, naming `--confirm-reset`). Add `--confirm-reset` (or
    `UKR_CONFIRM_RESET=1`, or `--yes`) to a non-interactive reset of a namespace that also holds other corpora, or pass
    `DataIngestionPipeline(..., confirm=...)` from Python; a namespace of one source scope asks nothing.
-3. `DataIngestionPipeline.insert_documents` raises `InvalidArgumentError` for a mapping that is no valid document (an
+4. `DataIngestionPipeline.insert_documents` raises `InvalidArgumentError` for a mapping that is no valid document (an
    id that is no relative path, a misspelled key), naming its index and each invalid field, where pydantic's
    `ValidationError` escaped (*Changed*). Both are `ValueError`s; code that catches `pydantic.ValidationError` from
    `insert_documents` catches `InvalidArgumentError` (or `ValueError`) instead.
