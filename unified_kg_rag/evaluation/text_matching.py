@@ -70,6 +70,18 @@ _ELIDED_PREFIXES: dict[str, re.Pattern[str]] = {
 _ASCII_PUNCTUATION = frozenset(string.punctuation)
 # A comma followed by exactly three digits inside a number ("1,000,000").
 _THOUSANDS_SEPARATOR = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+# The spaces SI and ISO 80000-1 group digits in threes with (thin, no-break,
+# narrow no-break: "3\u202f500" in French, "3\u00a0500" in Russian), before
+# exactly three digits inside a number. NFKC reads each as a plain space,
+# which also separates two numbers, so they are deleted before it.
+_GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")
+
+
+def _nfkc(text: str) -> str:
+    """``text`` in NFKC, its digit-group spaces (``_GROUP_SPACE``) deleted."""
+    return unicodedata.normalize("NFKC", _GROUP_SPACE.sub("", text))
+
+
 _DASHES = "\u002d\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
 # A dash between two word characters separates them: a range ("1990-1995"
 # is two numbers) or a compound ("5-year" equals "5 year").
@@ -173,7 +185,7 @@ def _normalized(text: str, language: str | None, *, as_written: bool = False) ->
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"): the same tokens, one
     for one, as each is written (``_written_tokens``)."""
-    text = ascii_digits(unicodedata.normalize("NFKC", text))
+    text = ascii_digits(_nfkc(text))
     if not as_written:
         text = text.lower()
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
@@ -220,7 +232,7 @@ def strip_possessives(text: str) -> str:
     """``text`` with the possessive "'s" / "’s" ending each word removed
     (after NFKC, which folds the fullwidth apostrophe), so "Depot's" reads
     "Depot"; a plural ("Depots") is kept."""
-    return _POSSESSIVE.sub("", unicodedata.normalize("NFKC", text))
+    return _POSSESSIVE.sub("", _nfkc(text))
 
 
 def tokenize(text: str, language: str | None = None) -> list[str]:
@@ -985,6 +997,11 @@ _LANGUAGE_NUMBERS: dict[str, _NumberGrammar] = {
 # Digits, with thousands separators and a decimal part.
 _DIGIT_FORM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
 _DIGITS = re.compile(rf"-?(?:{_DIGIT_FORM})")
+# Digits grouped in threes by a plain space ("3 500", the SI grouping typed
+# with an ordinary space, as French, Russian or Spanish text often is): read
+# as the whole number besides each group, since a space also separates two
+# numbers.
+_SPACE_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d|[.,]\d)")
 # A number word below a hundred ("twenty-one", "seven"), then any scale
 # words and the words after them ("three hundred and twelve").
 _ENGLISH_SMALL = (
@@ -1466,8 +1483,9 @@ def _number_forms(
     body: str, language: str | None
 ) -> list[tuple[Iterator[re.Match[str]], Callable[[re.Match[str]], float | None]]]:
     """The forms ``body`` may write a number in, each with its reader:
-    digits, the number words of ``language`` or English (with its words for
-    none), Korean native numerals and Han numerals."""
+    digits (and digits grouped in threes by a space, read whole), the number
+    words of ``language`` or English (with its words for none), Korean
+    native numerals and Han numerals."""
     grammar = _LANGUAGE_NUMBERS.get(language or "")
     han = _han_forms(_prefixes(language))
 
@@ -1483,6 +1501,13 @@ def _number_forms(
             return None
         return float(number.replace(",", ""))
 
+    def grouped(match: re.Match[str]) -> float | None:
+        if not _stands_alone(body, match.start(), match.end()):
+            return None
+        if han.multiplies.match(body, match.end()):
+            return None
+        return float(match.group().replace(" ", ""))
+
     def korean(match: re.Match[str]) -> float | None:
         if not (match.group("tens") or match.group("ones")):
             return None
@@ -1492,7 +1517,7 @@ def _number_forms(
 
     forms: list[
         tuple[Iterator[re.Match[str]], Callable[[re.Match[str]], float | None]]
-    ] = [(_DIGITS.finditer(body), digits)]
+    ] = [(_DIGITS.finditer(body), digits), (_SPACE_GROUPED.finditer(body), grouped)]
     if grammar is None:
         forms.append((_ENGLISH_NUMBER.finditer(body), _english_value))
     else:
@@ -1551,9 +1576,7 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     # folds it ("\u22125" is -5).
     body = "\n".join(
         line
-        for line in _LEADING_MINUS.sub(
-            "-", unicodedata.normalize("NFKC", text)
-        ).splitlines()
+        for line in _LEADING_MINUS.sub("-", _nfkc(text)).splitlines()
         if not re.match(r"\s*#{1,6}(?:\s|$)", line)
     )
     grammar = _LANGUAGE_NUMBERS.get(language or "")

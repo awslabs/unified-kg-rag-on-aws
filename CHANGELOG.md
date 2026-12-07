@@ -73,6 +73,10 @@ From 0.4.0.
 
 ### Fixed
 
+- `number_matches` reads digits grouped in threes by a space, the SI grouping French, Russian and Spanish text uses
+  (`3 500 habitants`), as the number: it read 3 and 500, so the gold `3500` scored 0. A thin, no-break or narrow
+  no-break space between the groups is also a thousands separator for exact match, token F1 and `answer_contains`, as
+  a comma is. The reference lists a bare Han numeral without a counter as a known limit.
 - The local-mode guide said a wrong local embedding dimension is not checked at start and fails at the first vector
   write or search; ingestion probes it and a query checks the index's, both before any model call (exit 2), and the
   guide now says so. The scopes and namespaces page says a document's registry key and ids take its path as the file
