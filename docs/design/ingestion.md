@@ -690,13 +690,14 @@ of the documents plus the configured seeds. No model reads a seed.
   hash and re-imports the shard.
 - **Reset.** A reset (or a registry-off full build) processes the whole
   corpus, configured seeds included, so the sweep keeps them. Before any
-  write, `incremental._confirm_reset_of_seed_scopes` lists the namespace
+  write, `incremental._confirm_reset_of_other_scopes` lists the namespace
   once (the quarantine check reads the same listing), counts as the run's
   own every record of a spelling of its source scope
   (`normalize_source_scope`, as the incremental diff's `stored_scope_spelling`
-  does) and, when another scope holds seed paths (`is_seed_path`), or the
-  corpus is seeds alone, the scope holds seed records of its own and
-  another scope holds documents, asks the
+  does) and, when another scope holds documents (counted per scope; records
+  without a scope, from before scopes were recorded, are dropped unasked) or
+  seed paths (`is_seed_path`), or the corpus is seeds alone, the scope holds
+  seed records of its own and another scope holds documents, asks the
   pipeline's `confirm` (the CLI's terminal prompt, `--confirm-reset` /
   `UKR_CONFIRM_RESET`, or `--yes`); a no, or no `confirm`, raises
   `ConfirmationDeclinedError`, which the stage and the pipeline pass on

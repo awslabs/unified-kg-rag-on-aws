@@ -114,9 +114,12 @@ A reset rebuilds the namespace from this run's corpus alone: the documents it
 does not hold are dropped, those of the run's own source scope and those of
 every other [source scope](../concepts/scopes-and-namespaces.md#source-scope)
 indexed into the namespace (another corpus folder, another host's corpus).
-The run counts them in its result's `delta.deleted` and logs a WARNING
-naming the other scopes and how many documents each lost; it asks first
-(`--confirm-reset`) only when another scope's seed graph documents would go.
+Before it writes, a reset that would drop another scope's documents (or
+seed graph documents) asks, naming each scope and its document count;
+`--confirm-reset`, `UKR_CONFIRM_RESET=1` or `--yes` answers yes, and a run
+that cannot ask (stdin not a terminal, a deployed task) stops with exit 1
+naming the flag. The run then counts them in its result's `delta.deleted`
+and logs a WARNING naming the other scopes and how many documents each lost.
 Run those corpora again afterwards to index them again, or give each corpus
 its own namespace so a reset rebuilds one alone.
 

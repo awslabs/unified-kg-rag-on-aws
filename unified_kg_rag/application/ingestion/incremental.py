@@ -2006,7 +2006,7 @@ def _quarantined_on_reset(
     killing the task.
 
     ``records`` is the reset's listing of the run's namespace
-    (``_confirm_reset_of_seed_scopes``), which holds every corpus
+    (``_confirm_reset_of_other_scopes``), which holds every corpus
     document's record: a doc id is keyed by the namespace it is listed
     under (``doc_id_namespace``)."""
     quarantined = {
@@ -2195,7 +2195,7 @@ def _refuse_seeds_over_other_scopes(
     )
 
 
-def _confirm_reset_of_seed_scopes(
+def _confirm_reset_of_other_scopes(
     doc_status: Callable[[], DocStatusPort],
     namespace: str,
     source_scope: str,
@@ -2206,14 +2206,15 @@ def _confirm_reset_of_seed_scopes(
     returns the namespace's records, read once for the reset.
 
     A reset rebuilds the namespace from this run's corpus, so every other
-    scope's records and artifacts go; that is what a reset does. The run's
-    own records are those of any spelling of ``source_scope``
-    (``_same_source``). Two cases ask ``confirm`` first (the CLI's
-    ``--confirm-reset`` or ``--yes`` answers it): another scope holds a seed
-    graph's shards (``seed_graphs/...``), a seed-only corpus; and
+    scope's records and artifacts go. The run's own records are those of any
+    spelling of ``source_scope`` (``_same_source``). It asks ``confirm``
+    first (the CLI's ``--confirm-reset`` or ``--yes`` answers it) whenever
+    another scope holds records: its documents (another corpus folder or
+    host indexed into the namespace), counted per scope in the question; its
+    seed graph's shards (``seed_graphs/...``), a seed-only corpus; and, for
     ``seeds_only``, a run whose corpus is its seed graphs alone, of a scope
-    that holds seed records of its own, while another scope holds documents
-    (they would all go, leaving the seeds). ``None`` cannot ask: the run
+    that holds seed records of its own, the documents of the other scopes
+    the rebuild from the seeds alone drops. ``None`` cannot ask: the run
     stops. A seed-only reset fails without asking when its scope holds
     documents itself (``_refuse_seeds_over_documents``) or holds no record
     while other scopes hold documents (``_refuse_seeds_over_other_scopes``):
@@ -2235,29 +2236,35 @@ def _confirm_reset_of_seed_scopes(
             if is_seed_path(r.file_path)
         }
     )
-    documents = sorted(
-        {
-            _source_scope_of(r.scope, namespace)
-            for r in theirs
-            if not is_seed_path(r.file_path)
-        }
+    # A record without a scope (written before scopes were recorded) names
+    # no other corpus: dropped and counted, not asked about.
+    held = Counter(
+        _source_scope_of(r.scope, namespace)
+        for r in theirs
+        if not is_seed_path(r.file_path) and r.scope is not None
     )
+    documents = sorted(held)
     if seeds_only:
         _refuse_seeds_over_documents(own, source_scope)
         if documents and not own:
             _refuse_seeds_over_other_scopes(namespace, source_scope, documents)
-    else:
-        documents = []
     clauses = []
     if others:
         clauses.append(
             f"drops the seed graph documents of source scope(s) {', '.join(others)}"
         )
-    if documents:
+    counted = ", ".join(f"{scope} ({held[scope]})" for scope in documents)
+    if documents and seeds_only:
         clauses.append(
             "rebuilds it from this run's seed graphs alone (no source document "
             "reached the run), dropping the documents of source scope(s) "
             f"{', '.join(documents)}"
+        )
+    elif documents:
+        clauses.append(
+            "rebuilds it from this run's corpus alone, dropping the documents "
+            f"of source scope(s) {counted} (run those corpora again afterwards, "
+            "or give each corpus its own namespace)"
         )
     if not clauses:
         return records
@@ -2288,10 +2295,10 @@ def _dropped_on_reset(
     counts what it removes.
 
     A reset rebuilds the namespace from this run's corpus, so another
-    scope's documents go with it; the run asks only for another scope's
-    seed graph documents (``_confirm_reset_of_seed_scopes``), and logs a
-    WARNING naming the other scopes whose documents it drops: their
-    corpora must be ingested again to be answered from.
+    scope's documents go with it, once confirmed
+    (``_confirm_reset_of_other_scopes``); a WARNING names the other scopes
+    whose documents it drops: their corpora must be ingested again to be
+    answered from.
     """
     dropped = [r for r in records if r.doc_id not in fingerprints]
     others = Counter(
@@ -2404,7 +2411,7 @@ def filter_to_delta(
     IndexingStage can prune stale artifacts, propagate deletions, and record
     per-document lineage (the full incremental commit path). A reset asks
     ``confirm`` first when it drops another scope's seed graph documents
-    (see ``_confirm_reset_of_seed_scopes``); a run that would delete more
+    (see ``_confirm_reset_of_other_scopes``); a run that would delete more
     than ``indexing.max_deletion_share`` of its scope's documents asks
     ``confirm_deletions`` (see ``_confirm_mass_deletion``), and so does a
     reset the pipeline set to add an artifact the namespace lacks
@@ -2477,7 +2484,7 @@ def filter_to_delta(
     if config.indexing.reset:
         # Before any write: the reset may drop another scope's seed graph,
         # or, from seeds alone, every document.
-        records = _confirm_reset_of_seed_scopes(
+        records = _confirm_reset_of_other_scopes(
             doc_status, namespace, source_scope, confirm, seeds_only
         )
         fingerprints = fingerprint_documents(documents)

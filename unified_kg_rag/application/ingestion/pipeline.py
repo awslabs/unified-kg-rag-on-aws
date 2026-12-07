@@ -428,9 +428,9 @@ class DataIngestionPipeline:
                 ``providers`` instead when passing one. The caller owns the
                 indexers given here: the pipeline never closes them.
             confirm: Asks a yes/no question a run needs answered, today only
-                a reset that drops another source scope's seed graph
-                documents, or, from a corpus of seed graphs alone, its
-                documents, and a run with the registry off that rebuilds an
+                a reset that drops another source scope's documents or seed
+                graph documents (or, from a corpus of seed graphs alone, any
+                other scope's documents), and a run with the registry off that rebuilds an
                 index holding items from seed graphs alone (the CLI asks on
                 the terminal; ``--confirm-reset``,
                 ``UKR_CONFIRM_RESET=1`` or ``--yes`` answers). ``None``

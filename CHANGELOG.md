@@ -18,6 +18,11 @@ From 0.4.0.
    in no config file is a `ConfigurationError` where boto3's `ProfileNotFound` was raised.
 2. A `run-ingestion` run a stage failed on a `ConfigurationError` (such as a model id the provider refuses) exits 2,
    not 1 (*Fixed*): a script that reads only exit 1 as a failed run reads 2 as one too.
+3. An `indexing.reset` run that would drop another source scope's documents now asks first (*Changed*), as one that
+   drops another scope's seed graph documents did: a run with no terminal (a deployed task, CI, a pipe) stops before it
+   writes, exit 1 (`ConfirmationDeclinedError`, naming `--confirm-reset`). Add `--confirm-reset` (or
+   `UKR_CONFIRM_RESET=1`, or `--yes`) to a non-interactive reset of a namespace that also holds other corpora, or pass
+   `DataIngestionPipeline(..., confirm=...)` from Python; a namespace of one source scope asks nothing.
 
 ### Added
 
@@ -33,6 +38,11 @@ From 0.4.0.
 
 ### Changed
 
+- `indexing.reset` asks before it drops another source scope's documents (`The reset of index namespace '...' rebuilds
+  it from this run's corpus alone, dropping the documents of source scope(s) <scope> (<count>) ...; continue?`),
+  answered by `--confirm-reset`, `UKR_CONFIRM_RESET=1`, `--yes` or the pipeline's `confirm`, as it already asked for
+  another scope's seed graph documents (*Upgrading* 3). Records without a source scope (written before scopes were
+  recorded) are dropped unasked, as before.
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
@@ -110,6 +120,9 @@ From 0.4.0.
   alias, mapping and settings reads before a search included): a query whose role may not read the namespace's
   indices failed with `Async transport error in 'aindex_exists' on '<index>': status=403, error=`, a text no
   troubleshooting row matched.
+  reset from one corpus folder silently removed every other corpus indexed into the namespace. It now also asks first
+  (*Changed*); the incremental, scopes and console guides say so, where they said no run deletes another scope's
+  documents.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

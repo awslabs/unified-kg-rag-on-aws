@@ -266,10 +266,10 @@ items.
   state lose its description lines, properties, IRIs and edges.
 - **Reset.** `indexing.reset: true` rebuilds the namespace from the run's
   corpus, its configured seeds included. The run asks first when the
-  reset would drop what is easy to lose unawares: another source scope's
-  seed documents (a seed-only scope, below), or, from a corpus of seeds
-  alone, another scope's documents (a reset of a seed-only scope rebuilds
-  the whole namespace from its seeds). `run-ingestion` asks on the
+  reset would drop another source scope's documents or seed documents (a
+  seed-only scope, below), and, from a corpus of seeds alone, another
+  scope's documents (a reset of a seed-only scope rebuilds the whole
+  namespace from its seeds). `run-ingestion` asks on the
   terminal; `--confirm-reset` (or `UKR_CONFIRM_RESET=1`) answers yes to
   this question only, `--yes` to every question. A no, or no terminal,
   stops the run before it writes (`Pipeline stopped before it wrote

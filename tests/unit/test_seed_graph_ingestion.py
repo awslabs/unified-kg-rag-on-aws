@@ -296,7 +296,7 @@ def test_a_resumed_delta_still_applies_over_an_exempt_seed_shard() -> None:
 
 
 def _guard(store: FakeDocStatusStore, confirm: Any) -> None:
-    incremental._confirm_reset_of_seed_scopes(
+    incremental._confirm_reset_of_other_scopes(
         lambda: store, "default", "/corpus", confirm
     )
 
@@ -304,12 +304,24 @@ def _guard(store: FakeDocStatusStore, confirm: Any) -> None:
 def test_a_reset_asks_only_for_another_scopes_seed_documents() -> None:
     store = FakeDocStatusStore()
     store.put(_record(SEED_PATH, "default|/corpus"))
-    store.put(_record("a.txt", "default|other"))
-    store.put(_record("seed_graphs/x/notes.txt", "default|other"))
     asked: list[str] = []
-    # The run's own seed and another scope's documents: no question.
+    # The run's own seed: no question.
     _guard(store, lambda q: asked.append(q) or True)
     assert asked == []
+    # Another scope's documents (a file under seed_graphs/ that is no seed
+    # shard included): asked, counted per scope.
+    store.put(_record("a.txt", "default|other"))
+    store.put(_record("seed_graphs/x/notes.txt", "default|other"))
+    _guard(store, lambda q: asked.append(q) or True)
+    assert asked == [
+        "The reset of index namespace 'default' rebuilds it from this run's "
+        "corpus alone, dropping the documents of source scope(s) other (2) (run "
+        "those corpora again afterwards, or give each corpus its own "
+        "namespace); continue?"
+    ]
+    asked.clear()
+    store.delete(_record("a.txt", "default|other").doc_id)
+    store.delete(_record("seed_graphs/x/notes.txt", "default|other").doc_id)
 
     store.put(_record(SEED_PATH, "default|seeds-procure"))
     _guard(store, lambda q: asked.append(q) or True)
