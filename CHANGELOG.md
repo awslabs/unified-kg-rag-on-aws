@@ -80,6 +80,12 @@ From 0.4.0.
   out of `--enabled-stages`, the stored graph and extractions are still there and the next run reuses them (a measured
   3 model calls where the first build made 14). The advice now names both cases, as the build record cannot tell them
   apart.
+- A model response that ends before its protocol's final message (an Ollama stream without its `done` line, an
+  OpenAI-compatible response without a `finish_reason`, a Converse response without `messageStop`) is cut, as one
+  stopped at the output token limit is (`LLMOutputTruncatedError`): the ingestion item fails and counts in
+  `units_failed`, `run-rag` exits 1 and the console's answer stream sends its `error` event. It was taken as complete:
+  a server or proxy that closed the stream cleanly mid-generation gave a partial (or empty) successful answer, and a
+  build whose extractions were cut kept the entities before the cut and reported success.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.

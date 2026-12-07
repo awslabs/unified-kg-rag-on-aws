@@ -29,6 +29,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.llm.chain_factory import (
+    completion_key,
     create_robust_xml_output_parser,
     setup_chain,
 )
@@ -256,6 +257,46 @@ def test_a_filtered_item_is_its_own_failure_called_once() -> None:
     assert describe_cause(LLMOutputTruncatedError("cut")) == (
         "output that does not parse or was cut off"
     )
+
+
+class _ConverseTypedModel(_StopReasonModel):
+    """Reports the ``_llm_type`` of langchain-aws's Converse model, whose
+    responses always end with ``messageStop`` (``stopReason``)."""
+
+    @property
+    def _llm_type(self) -> str:
+        return "amazon_bedrock_converse_chat"
+
+
+class _ConverseFactory(_Factory):
+    def get_model(self, model_id: Any, **kwargs: Any) -> Any:
+        # Bound, as a model with bound call options is: read through.
+        return _ConverseTypedModel(text=self.text, metadata=self.metadata).bind(
+            stop=["</never>"]
+        )
+
+
+def test_completion_key_reads_a_bound_model_and_skips_unknown_ones() -> None:
+    assert completion_key(_ConverseFactory("", {}).get_model("m")) == "stopReason"
+    assert completion_key(_StopReasonModel(text="", metadata={})) is None
+
+
+@pytest.mark.parametrize(
+    ("metadata", "fails"), [({}, True), ({"stopReason": "end_turn"}, False)]
+)
+def test_a_response_without_its_protocols_final_marker_is_cut(metadata, fails) -> None:
+    chain = setup_chain(
+        factory=_ConverseFactory(_COMPLETE, metadata),
+        model_id="fake-model",
+        prompt_class=GraphExtractionPrompt,
+        parser=RobustXMLOutputParser(),
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    if fails:
+        with pytest.raises(LLMOutputTruncatedError, match=r"\(no stopReason\)"):
+            chain.invoke(_INPUT)
+    else:
+        assert chain.invoke(_INPUT)["entities"]
 
 
 def test_truncated_item_is_a_batch_failure() -> None:

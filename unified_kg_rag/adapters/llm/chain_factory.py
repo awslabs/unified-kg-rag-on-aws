@@ -272,6 +272,37 @@ _FILTER_MARKERS: dict[str, frozenset[str]] = {
 }
 
 
+# The response-metadata key each integration sets from its protocol's final
+# message, which every complete response ends with: Ollama's ``done`` line
+# (langchain-ollama ``done``), an OpenAI-compatible response's
+# ``finish_reason`` (a stream's last choice chunk), Converse's ``stopReason``
+# (``messageStop``); by the model's ``_llm_type``. A response without it
+# ended before that message (a server or proxy that closed the stream
+# cleanly mid-generation): it is cut, though nothing reports a cut. Other
+# integrations (InvokeModel's ``stop_reason`` defaults to empty, a custom
+# backend's model) are not checked.
+_COMPLETION_KEYS: dict[str, str] = {
+    "chat-ollama": "done",
+    "openai-chat": "finish_reason",
+    "amazon_bedrock_converse_chat": "stopReason",
+}
+
+
+def completion_key(llm: Any) -> str | None:
+    """The metadata key a complete response of ``llm`` carries
+    (``_COMPLETION_KEYS``; a bound model is read through its ``bound``), or
+    None for a model whose responses are not checked."""
+    while (bound := getattr(llm, "bound", None)) is not None:
+        llm = bound
+    llm_type = getattr(llm, "_llm_type", None)
+    return _COMPLETION_KEYS.get(llm_type) if isinstance(llm_type, str) else None
+
+
+def _has_completion(message: Any, key: str) -> bool:
+    metadata = getattr(message, "response_metadata", None) or {}
+    return metadata.get(key) not in (None, False, "")
+
+
 # Set by a caller that consumes a stream as a whole (GraphRAGChain.ainvoke
 # streaming its answer to a callback): a stream that stopped short (cut or
 # filtered) then fails as an unstreamed response does, after its last chunk,
@@ -298,15 +329,38 @@ def _truncation_reason(message: Any) -> str | None:
     return _marked_reason(message, _TRUNCATION_MARKERS)
 
 
-def _stop_reason(message: Any) -> tuple[bool, str] | None:
-    """Why ``message`` stopped short of an answer: ``(filtered, key=value)``,
-    ``filtered`` when a content filter stopped it (else it was cut); None for
-    a response that ended as an answer."""
+# Why a response stopped short of an answer: the provider's content filter,
+# the output-token limit, or an end before the protocol's final message.
+_StopKind = Literal["filtered", "limit", "unended"]
+
+
+def _stop_reason(message: Any) -> tuple[_StopKind, str] | None:
+    """Why ``message`` stopped short of an answer, as ``(kind, key=value)``,
+    from its reported stop reason; None for a response that ended as an
+    answer (or reports no reason)."""
     if reason := _marked_reason(message, _FILTER_MARKERS):
-        return True, reason
+        return "filtered", reason
     if reason := _truncation_reason(message):
-        return False, reason
+        return "limit", reason
     return None
+
+
+_STOP_TEXT: dict[_StopKind, tuple[str, str]] = {
+    # kind -> (the warning's words, the error's words)
+    "filtered": (
+        "was stopped by the provider's content filter",
+        "was stopped by the provider's content filter",
+    ),
+    "limit": (
+        "stopped at the output token limit",
+        "was cut at the output token limit",
+    ),
+    "unended": (
+        "ended before the provider's final message (the server or a proxy "
+        "closed the response mid-generation)",
+        "was cut off: it ended before the provider's final message",
+    ),
+}
 
 
 class StopReasonGuard(Runnable[Any, Any]):
@@ -323,46 +377,65 @@ class StopReasonGuard(Runnable[Any, Any]):
     transient, so a retry does not re-pay a generation that would stop the
     same way.
 
+    A response of a model whose protocol always ends with a stop marker
+    (``completion_key``: Ollama's ``done`` line, an OpenAI-compatible
+    ``finish_reason``, Converse's ``messageStop``) that carries none ended
+    before its final message, so it is cut as well, though nothing reports
+    a cut: a server or proxy that closes the stream cleanly mid-generation.
+
     Streaming passes every chunk through: the stop reason arrives with the
     last chunk, after the output reached the caller, so it is logged only;
     under ``STRICT_STREAM_TRUNCATION`` it then raises, as unstreamed.
     """
 
-    def __init__(self, prompt_name: str, model_id: str, purpose: ModelPurpose) -> None:
+    def __init__(
+        self,
+        prompt_name: str,
+        model_id: str,
+        purpose: ModelPurpose,
+        completion_key: str | None = None,
+    ) -> None:
         self.prompt_name = prompt_name
         self.model_id = model_id
         self.purpose = purpose
+        self.completion_key = completion_key
 
-    def _warn(self, filtered: bool, reason: str) -> None:
+    def _warn(self, kind: _StopKind, reason: str) -> None:
         # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - LLM token counts, not credentials
         logger.warning(
             "'%s' response (%s, model '%s') %s (%s)",
             self.prompt_name,
             self.purpose.value,
             self.model_id,
-            (
-                "was stopped by the provider's content filter"
-                if filtered
-                else "stopped at the output token limit"
-            ),
+            _STOP_TEXT[kind][0],
             reason,
         )
 
+    def _ends(self, message: Any) -> bool:
+        """Whether ``message`` carries the final message's marker (always,
+        for a model whose responses are not checked)."""
+        return self.completion_key is None or _has_completion(
+            message, self.completion_key
+        )
+
+    def _unended(self) -> tuple[_StopKind, str]:
+        return "unended", f"no {self.completion_key}"
+
     def _check(self, message: Any) -> Any:
-        if stop := _stop_reason(message):
+        if stop := _stop_reason(message) or (
+            None if self._ends(message) else self._unended()
+        ):
             self._raise(*stop)
         return message
 
-    def _raise(self, filtered: bool, reason: str) -> None:
-        self._warn(filtered, reason)
-        if filtered:
-            raise LLMContentFilteredError(
-                f"'{self.prompt_name}' response from model '{self.model_id}' "
-                f"was stopped by the provider's content filter ({reason})"
-            )
-        raise LLMOutputTruncatedError(
+    def _raise(self, kind: _StopKind, reason: str) -> None:
+        self._warn(kind, reason)
+        error = (
+            LLMContentFilteredError if kind == "filtered" else LLMOutputTruncatedError
+        )
+        raise error(
             f"'{self.prompt_name}' response from model '{self.model_id}' "
-            f"was cut at the output token limit ({reason})"
+            f"{_STOP_TEXT[kind][1]} ({reason})"
         )
 
     def invoke(
@@ -382,11 +455,12 @@ class StopReasonGuard(Runnable[Any, Any]):
         **kwargs: Any,
     ) -> Iterator[Any]:
         stop = None
+        ended = False
         for chunk in input:
             stop = stop or _stop_reason(chunk)
+            ended = ended or self._ends(chunk)
             yield chunk
-        if stop:
-            self._streamed_stop(*stop)
+        self._stream_end(stop, ended)
 
     async def atransform(
         self,
@@ -395,16 +469,20 @@ class StopReasonGuard(Runnable[Any, Any]):
         **kwargs: Any,
     ) -> AsyncIterator[Any]:
         stop = None
+        ended = False
         async for chunk in input:
             stop = stop or _stop_reason(chunk)
+            ended = ended or self._ends(chunk)
             yield chunk
-        if stop:
-            self._streamed_stop(*stop)
+        self._stream_end(stop, ended)
 
-    def _streamed_stop(self, filtered: bool, reason: str) -> None:
-        if STRICT_STREAM_TRUNCATION.get():
-            self._raise(filtered, reason)
-        self._warn(filtered, reason)
+    def _stream_end(self, stop: tuple[_StopKind, str] | None, ended: bool) -> None:
+        """After a stream's last chunk: its reported stop, else (a stream
+        without a chunk too) the missing final message."""
+        if stop := stop or (None if ended else self._unended()):
+            if STRICT_STREAM_TRUNCATION.get():
+                self._raise(*stop)
+            self._warn(*stop)
 
 
 def _content_text(message: Any) -> str | None:
@@ -1233,7 +1311,9 @@ def setup_chain(
             _prompt_cache_ttl(factory, model_info, cache_marker, model_purpose),
         )
         _serialize_once(prompt, llm)
-        guard = StopReasonGuard(prompt_class.__name__, model_id, model_purpose)
+        guard = StopReasonGuard(
+            prompt_class.__name__, model_id, model_purpose, completion_key(llm)
+        )
         # Every parser reads the answer without a leading reasoning block.
         normalizer = ReasoningStripper(prompt_class.__name__)
         # Named after the prompt, so a trace shows "AnswerGenerationPrompt"

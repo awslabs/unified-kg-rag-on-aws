@@ -27,6 +27,7 @@ from langchain_core.output_parsers import StrOutputParser
 from tests.fixtures.fakes.rerank import FakeCrossEncoder
 from unified_kg_rag.adapters.llm import retry as retry_module
 from unified_kg_rag.adapters.llm.chain_factory import (
+    STRICT_STREAM_TRUNCATION,
     TransientRetryRunnable,
     setup_chain,
 )
@@ -631,6 +632,127 @@ def test_response_cut_at_the_output_limit_fails_the_chain(kind, factory_cls) -> 
                 "target_language": "en",
             }
         )
+
+
+class _UnendedServer:
+    """A server whose responses end cleanly before their final message:
+    Ollama NDJSON lines without the ``done`` line, an OpenAI-compatible SSE
+    stream without a ``finish_reason`` chunk (``done_event``: still closed
+    with ``[DONE]``) or a JSON body whose ``finish_reason`` is null."""
+
+    def __init__(self, parts: list[str], done_event: bool = False) -> None:
+        self.parts = parts
+        self.done_event = done_event
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content or b"{}")
+        if request.url.path == "/api/chat":
+            lines = [
+                {
+                    "model": "synthetic-chat",
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "message": {"role": "assistant", "content": part},
+                    "done": False,
+                }
+                for part in self.parts
+            ]
+            return httpx.Response(
+                200, content="".join(json.dumps(line) + "\n" for line in lines)
+            )
+        if request.url.path == "/api/show":
+            return httpx.Response(404, json={"error": "no show"})
+        if not body.get("stream"):
+            reply = FakeServer(reply="".join(self.parts))._openai_chat(body)
+            reply["choices"][0]["finish_reason"] = None
+            return httpx.Response(200, json=reply)
+        events = [
+            _DroppingStreamServer._event({"role": "assistant", "content": ""}),
+            *(_DroppingStreamServer._event({"content": p}) for p in self.parts),
+        ]
+        text = "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+        if self.done_event:
+            text += "data: [DONE]\n\n"
+        return httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, content=text
+        )
+
+
+_LOCAL_FACTORIES = pytest.mark.parametrize(
+    ("kind", "factory_cls"),
+    [
+        ("openai_compatible", OpenAICompatibleLanguageModelFactory),
+        ("ollama", OllamaLanguageModelFactory),
+    ],
+)
+
+
+@_LOCAL_FACTORIES
+def test_an_extraction_that_ends_before_its_final_message_fails(
+    kind, factory_cls, caplog
+) -> None:
+    # Regression (av1 L5-2): a response that ended cleanly before its
+    # protocol's final message (Ollama's done line, an OpenAI-compatible
+    # finish_reason) reports no stop reason, so it parsed as a complete
+    # extraction holding only the entities before the cut.
+    server = _UnendedServer(["<entities><entity><name>Vendor</name>"])
+    factory = factory_cls(_config(kind), transport=httpx.MockTransport(server))
+    chain = setup_chain(
+        factory=factory,
+        model_id="synthetic-chat",
+        prompt_class=GraphExtractionPrompt,
+        parser=RobustXMLOutputParser(),
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    with pytest.raises(LLMOutputTruncatedError, match="before the provider's final"):
+        chain.invoke(
+            {
+                "input_text": "Vendor ships parts to Buyer.",
+                "max_entities_per_chunk": 10,
+                "max_relationships_per_chunk": 10,
+                "entity_types": "ORG",
+                "relationship_types": "WORKS_FOR",
+                "target_language": "en",
+            }
+        )
+
+
+@pytest.mark.parametrize(
+    ("kind", "factory_cls", "parts"),
+    [
+        ("openai_compatible", OpenAICompatibleLanguageModelFactory, ["The ", "doc"]),
+        ("ollama", OllamaLanguageModelFactory, ["The ", "doc"]),
+        # No chunk at all was an empty successful answer (langchain-ollama
+        # refuses an empty stream itself).
+        ("openai_compatible", OpenAICompatibleLanguageModelFactory, []),
+    ],
+)
+async def test_a_streamed_answer_that_ends_before_its_final_message_fails(
+    kind, factory_cls, parts
+) -> None:
+    # The answer path streams under STRICT_STREAM_TRUNCATION: the first
+    # words of an answer were a successful answer.
+    server = _UnendedServer(parts, done_event=True)
+    factory = factory_cls(_config(kind), transport=httpx.MockTransport(server))
+    chunks: list[str] = []
+    token = STRICT_STREAM_TRUNCATION.set(True)
+    try:
+        with pytest.raises(LLMOutputTruncatedError, match="no (done|finish_reason)"):
+            async for chunk in _query_chain(factory).astream(_ANSWER_INPUT):
+                chunks.append(chunk)
+    finally:
+        STRICT_STREAM_TRUNCATION.reset(token)
+    assert "".join(chunks) == "".join(parts)
+
+
+@_LOCAL_FACTORIES
+async def test_an_unended_stream_is_logged_outside_strict_streaming(
+    kind, factory_cls, caplog
+) -> None:
+    server = _UnendedServer(["The documents "], done_event=True)
+    factory = factory_cls(_config(kind), transport=httpx.MockTransport(server))
+    chunks = [c async for c in _query_chain(factory).astream(_ANSWER_INPUT)]
+    assert "".join(chunks) == "The documents "
+    assert "ended before the provider's final message" in caplog.text
 
 
 def test_model_info_comes_from_config() -> None:
