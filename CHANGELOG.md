@@ -56,6 +56,11 @@ From 0.4.0.
 
 ### Fixed
 
+- The local-mode guide said a wrong local embedding dimension is not checked at start and fails at the first vector
+  write or search; ingestion probes it and a query checks the index's, both before any model call (exit 2), and the
+  guide now says so. The scopes and namespaces page says a document's registry key and ids take its path as the file
+  system spells it (not Unicode-normalized, unlike its text and filter values), so a name in decomposed (NFD) and
+  composed (NFC) form is two documents.
 - The embedded (SQLite) doc-status registry is closed with its pipeline (`DataIngestionPipeline.close`, which
   `run-ingestion` and `with DataIngestionPipeline(...)` call), so a finished run's records are in its database file:
   they stayed in its `-wal` file, and a copy of the `*.sqlite3` files had an empty registry, over which the next run
