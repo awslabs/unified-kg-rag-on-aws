@@ -102,6 +102,15 @@ From 0.4.0.
 
 ### Fixed
 
+- The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
+  Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
+  Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:
+  those tokenizers count such text at 2.6 to 8.4 times the old estimate, so a default-sized chunk went over Titan's
+  8,192-token input without being cut and was refused (`failed_documents` on every run, which still ended
+  `completed`), chunks went over Cohere Rerank 3.5's 4,096-token document, the chunk-size warnings stayed silent,
+  context budgets for models without CountTokens and `run-ingestion --estimate` counted 3 to 7 times low. A script
+  no tokenizer was measured on, and a letter of no listed script, counts at the costliest measured rate
+  (`docs/concepts/defaults-and-evidence.md#token-estimate`).
 - [Defaults and evidence: The ppr strategy](docs/concepts/defaults-and-evidence.md#the-ppr-strategy) adds the tier L
   measurement on AWS (205 answerable MuSiQue test questions, two repeats, gleaning off): `ppr` against today's `local`
   -2.7 [-7.3, +2.0] `answer_contains` and -1.1 recall@5, n.s., at half the cost and median latency; +7.3 [+1.7, +12.9]
@@ -194,15 +203,6 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
-- The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
-  Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
-  Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:
-  those tokenizers count such text at 2.6 to 8.4 times the old estimate, so a default-sized chunk went over Titan's
-  8,192-token input without being cut and was refused (`failed_documents` on every run, which still ended
-  `completed`), chunks went over Cohere Rerank 3.5's 4,096-token document, the chunk-size warnings stayed silent,
-  context budgets for models without CountTokens and `run-ingestion --estimate` counted 3 to 7 times low. A script
-  no tokenizer was measured on, and a letter of no listed script, counts at the costliest measured rate
-  (`docs/concepts/defaults-and-evidence.md#token-estimate`).
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
