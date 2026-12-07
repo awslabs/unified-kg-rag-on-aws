@@ -51,6 +51,13 @@ From 0.4.0.
 
 ### Changed
 
+- The answer prompts ask for the answer in the query's language as an output rule the model need not announce
+  ("do not mention which language it is"). With "Respond in the same language as the user's query" the model opened
+  5-7% of its answers to English questions over Korean, Japanese or Chinese context with "The query is in English, so
+  I answer in English" (5 of 48 per run on a Japanese corpus; 2 of 48 now), and answered more of them in the corpus's
+  language (25-26 first lines in Japanese script; 18-19 now). `answer_contains` against those Japanese golds falls
+  (0.60 to 0.54) because more answers are now in English: each item whose score moved was answered correctly both
+  times, and read against a gold in the other language.
 - `prepare-benchmark musique` hashes a question's half by its group of questions linked by a shared sub-question
   (the smallest question id of the group, over every question of the source files), so no sub-question is in both
   halves: 983 of the 1,192 test questions of the full MuSiQue-Ans dev set shared one with a tune question, 0 now

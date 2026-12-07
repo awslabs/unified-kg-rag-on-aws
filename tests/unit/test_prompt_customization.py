@@ -245,7 +245,7 @@ def test_answer_prompt_keeps_grounding_rules_and_direct_answer_first() -> None:
     system = AnswerGenerationPrompt.system_prompt_template
     assert "Use only the provided context" in system
     assert "general knowledge" in system
-    assert "same language as the user's query" in system
+    assert "in the language of the user's query" in system
     assert "First line: a one-sentence direct answer" in system
     # The verbose-answer pressure the multi-hop rewrite removed.
     assert "actionable insights" not in system
@@ -281,3 +281,18 @@ def test_every_shipped_prompt_declares_variables_its_templates_use(
     prompt_class: type[BasePrompt],
 ) -> None:
     prompt_class.validate_templates()
+
+
+@pytest.mark.parametrize(
+    "name", ["AnswerGenerationPrompt", "ComprehensiveAnswerPrompt"]
+)
+def test_answer_prompts_ask_for_the_language_without_naming_it(name: str) -> None:
+    # "Respond in the same language as the user's query" was restated by
+    # the model ("The query is in English, so I answer in English") in 5-7%
+    # of English answers over Korean, Japanese or Chinese context.
+    from unified_kg_rag.domain.prompts import retrieval
+
+    prompt = getattr(retrieval, name)
+    for template in (prompt.system_prompt_template, prompt.human_prompt_template):
+        assert "do not mention which language it is" in template
+        assert "Respond in the same language" not in template
