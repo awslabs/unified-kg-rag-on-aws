@@ -45,6 +45,7 @@ __all__ = [
     "QUOTE_MARKS",
     "SCRIPTS",
     "SPACELESS_SCRIPT_LETTERS",
+    "UNMEASURED_CHARS_PER_TOKEN",
     "Script",
     "ScriptCounts",
     "Spacing",
@@ -81,11 +82,18 @@ class Spacing(str, Enum):
 
 Ranges = tuple[tuple[int, int], ...]
 
-# Characters per token of Latin text, and of every script not measured, in
-# the local token estimate (``adapters.llm.token_estimate``); the chunk
-# sizes in tokens bound their characters with it (``domain.ingestion.
-# chunk_length``).
+# Characters per token of Latin text, and of the characters of no script
+# (digits, punctuation, spaces), in the local token estimate
+# (``adapters.llm.token_estimate``); the chunk sizes in tokens bound their
+# characters with it (``domain.ingestion.chunk_length``).
 LATIN_CHARS_PER_TOKEN = 4
+# Characters per token of a script no tokenizer was measured on (the Tai
+# scripts), and of a letter or mark of no script of the table: Odia's, the
+# costliest rate measured (Titan Text Embeddings v2, 37 twelfths of a token
+# a character; docs/concepts/defaults-and-evidence.md#token-estimate). An
+# unmeasured script is counted as dear as any measured one, so the estimate
+# does not count it under a tokenizer, as the Latin rate did (2.6-8.4x).
+UNMEASURED_CHARS_PER_TOKEN = 12 / 37
 
 
 @dataclass(frozen=True)
@@ -93,11 +101,17 @@ class Script:
     """A writing system: its letter blocks and how its text behaves.
 
     ``chars_per_token`` is the local token estimate's rate for the script's
-    characters (``adapters.llm.token_estimate``): 4 for Latin and every
-    script not measured, 1 for Han, Hangul and Kana, and for the others
-    the geometric mean of what the cl100k and o200k BPE vocabularies count
-    over a sample sentence (``tests/fixtures/language_matrix.py``), rounded
-    to a twelfth of a token per character. ``optional_marks`` are the
+    characters (``adapters.llm.token_estimate``), a whole number of twelfths
+    of a token per character: 4 for Latin, 1 for Han, Hangul and Kana; for
+    Greek, Cyrillic, Hebrew, Arabic, Devanagari and Thai the geometric mean
+    of what the cl100k and o200k BPE vocabularies count over a sample
+    sentence (``tests/fixtures/language_matrix.py``); for the other scripts
+    the costliest 2,000-character window of Wikipedia text that Claude, Titan
+    Text Embeddings v2 or Cohere Embed v4 counted
+    (``tests/fixtures/script_token_rates.py``), as those tokenizers split
+    these scripts into far more tokens than a BPE vocabulary's Latin rate
+    says; :data:`UNMEASURED_CHARS_PER_TOKEN` for a script none was measured
+    on. ``optional_marks`` are the
     combining marks the script writes or leaves out at will (vowel points),
     so text compared for identity may drop them. ``letter_variants`` are
     letters its writers use for one another (an Arabic alef with or
@@ -169,7 +183,7 @@ SCRIPTS: tuple[Script, ...] = (
         # Russian writes ё as е at will ("Фёдоров", "Федоров").
         letter_variants={"ё": "е", "Ё": "Е"},
     ),
-    Script("armenian", ((0x0530, 0x058F), (0xFB13, 0xFB17))),
+    Script("armenian", ((0x0530, 0x058F), (0xFB13, 0xFB17)), chars_per_token=12 / 29),
     Script(
         "hebrew",
         ((0x0590, 0x05FF), (0xFB1D, 0xFB4F)),
@@ -207,29 +221,34 @@ SCRIPTS: tuple[Script, ...] = (
         # Alef with hamza or madda as bare alef, alef maksura as ya.
         letter_variants={"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي"},
     ),
-    Script("syriac", ((0x0700, 0x074F),)),
-    Script("thaana", ((0x0780, 0x07BF),)),
+    Script("syriac", ((0x0700, 0x074F),), chars_per_token=12 / 31),
+    Script("thaana", ((0x0780, 0x07BF),), chars_per_token=12 / 26),
     Script("devanagari", ((0x0900, 0x097F), (0xA8E0, 0xA8FF)), chars_per_token=1.5),
-    Script("bengali", ((0x0980, 0x09FF),)),
-    Script("gurmukhi", ((0x0A00, 0x0A7F),)),
-    Script("gujarati", ((0x0A80, 0x0AFF),)),
-    Script("oriya", ((0x0B00, 0x0B7F),)),
-    Script("tamil", ((0x0B80, 0x0BFF),)),
-    Script("telugu", ((0x0C00, 0x0C7F),)),
-    Script("kannada", ((0x0C80, 0x0CFF),)),
-    Script("malayalam", ((0x0D00, 0x0D7F),)),
-    Script("sinhala", ((0x0D80, 0x0DFF),)),
+    Script("bengali", ((0x0980, 0x09FF),), chars_per_token=12 / 19),
+    Script("gurmukhi", ((0x0A00, 0x0A7F),), chars_per_token=12 / 33),
+    Script("gujarati", ((0x0A80, 0x0AFF),), chars_per_token=12 / 25),
+    Script("oriya", ((0x0B00, 0x0B7F),), chars_per_token=12 / 37),
+    Script("tamil", ((0x0B80, 0x0BFF),), chars_per_token=12 / 19),
+    Script("telugu", ((0x0C00, 0x0C7F),), chars_per_token=12 / 25),
+    Script("kannada", ((0x0C80, 0x0CFF),), chars_per_token=12 / 26),
+    Script("malayalam", ((0x0D00, 0x0D7F),), chars_per_token=12 / 23),
+    Script("sinhala", ((0x0D80, 0x0DFF),), chars_per_token=12 / 27),
     Script("thai", ((0x0E00, 0x0E7F),), Spacing.SPACELESS, 1.5),
-    Script("lao", ((0x0E80, 0x0EFF),), Spacing.SPACELESS),
-    Script("tibetan", ((0x0F00, 0x0FFF),)),
+    Script("lao", ((0x0E80, 0x0EFF),), Spacing.SPACELESS, 12 / 27),
+    Script("tibetan", ((0x0F00, 0x0FFF),), chars_per_token=12 / 26),
     Script(
         "myanmar",
         ((0x1000, 0x109F), (0xA9E0, 0xA9FF), (0xAA60, 0xAA7F)),
         Spacing.SPACELESS,
+        12 / 26,
     ),
-    Script("georgian", ((0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F))),
-    Script("ethiopic", ((0x1200, 0x139F), (0x2D80, 0x2DDF))),
-    Script("khmer", ((0x1780, 0x17FF),), Spacing.SPACELESS),
+    Script(
+        "georgian",
+        ((0x10A0, 0x10FF), (0x1C90, 0x1CBF), (0x2D00, 0x2D2F)),
+        chars_per_token=12 / 27,
+    ),
+    Script("ethiopic", ((0x1200, 0x139F), (0x2D80, 0x2DDF)), chars_per_token=12 / 36),
+    Script("khmer", ((0x1780, 0x17FF),), Spacing.SPACELESS, 12 / 21),
     Script(
         "tai",
         (
@@ -239,6 +258,7 @@ SCRIPTS: tuple[Script, ...] = (
             (0x11700, 0x1174F),  # Ahom
         ),
         Spacing.SPACELESS,
+        UNMEASURED_CHARS_PER_TOKEN,
     ),
     Script(
         "hangul",
@@ -314,7 +334,9 @@ class ScriptCounts:
             group = _group(name)
             script = _BY_NAME.get(name)
             rate = (
-                script.chars_per_token if script is not None else LATIN_CHARS_PER_TOKEN
+                script.chars_per_token
+                if script is not None
+                else UNMEASURED_CHARS_PER_TOKEN
             )
             if group not in without:
                 weights[group] = weights.get(group, 0.0) + count / rate

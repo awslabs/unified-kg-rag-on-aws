@@ -36,6 +36,11 @@ From 0.4.0.
    (*Changed*), so a MuSiQue dataset prepared before holds some questions in the other half: on the full dev set
    925 of 2,417 move (a question linked to no other keeps its half). Prepare it again for `--split`, and read
    tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
+7. A corpus in Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Sinhala, Tibetan, Georgian,
+   Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac or Thaana text is chunked at the token estimate's measured rates
+   for those scripts (*Fixed*): its chunks hold fewer characters, so the next build re-chunks it and re-extracts its
+   documents (an incremental run re-extracts every document of the scope). No setting changes; to keep the old
+   character sizes, count them in characters (`processing.chunking.length_unit: chars`).
 
 ### Added
 
@@ -97,6 +102,15 @@ From 0.4.0.
 
 ### Fixed
 
+- The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
+  Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
+  Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:
+  those tokenizers count such text at 2.6 to 8.4 times the old estimate, so a default-sized chunk went over Titan's
+  8,192-token input without being cut and was refused (`failed_documents` on every run, which still ended
+  `completed`), chunks went over Cohere Rerank 3.5's 4,096-token document, the chunk-size warnings stayed silent,
+  context budgets for models without CountTokens and `run-ingestion --estimate` counted 3 to 7 times low. A script
+  no tokenizer was measured on, and a letter of no listed script, counts at the costliest measured rate
+  (`docs/concepts/defaults-and-evidence.md#token-estimate`).
 - [Defaults and evidence: The ppr strategy](docs/concepts/defaults-and-evidence.md#the-ppr-strategy) adds the tier L
   measurement on AWS (205 answerable MuSiQue test questions, two repeats, gleaning off): `ppr` against today's `local`
   -2.7 [-7.3, +2.0] `answer_contains` and -1.1 recall@5, n.s., at half the cost and median latency; +7.3 [+1.7, +12.9]
