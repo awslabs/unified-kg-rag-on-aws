@@ -102,6 +102,15 @@ From 0.4.0.
 
 ### Fixed
 
+- A language code without a profile (`fa`, `ur`, `uk`, `bg`, `kn`, `el`, `yue`, ...) no longer claims the Latin
+  script, and its text is no longer read as the profiled language of its script: a corpus in it under its own
+  `source_language` was warned of at every build ("only 0% of the sampled text is Latin ... set it to 'ar'" for
+  Persian, `'ru'` for Ukrainian), a question in it on its own index was read as Arabic, Russian, Hindi or Chinese
+  and translated into its own language (one wasted model call per query), and the fixed decline of a Persian or
+  Ukrainian question was Arabic or Russian. Only function words now tell such a text's language: it is searched as
+  written and declined in English, and a corpus whose words read as a profiled language is still warned of. A question
+  in another script than the index language's (Russian on a Persian index) is no longer translated either
+  (`docs/guides/multilingual.md`, "Other languages").
 - The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
   Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
   Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:
@@ -203,24 +212,6 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
-- The local token estimate counts the characters of 18 scripts it had no rate for (the Indic scripts but Devanagari,
-  Sinhala, Tibetan, Georgian, Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana) at rates measured with Claude,
-  Titan Text Embeddings v2 and Cohere Embed v4 on Wikipedia text, the largest of the three, instead of the Latin rate:
-  those tokenizers count such text at 2.6 to 8.4 times the old estimate, so a default-sized chunk went over Titan's
-  8,192-token input without being cut and was refused (`failed_documents` on every run, which still ended
-  `completed`), chunks went over Cohere Rerank 3.5's 4,096-token document, the chunk-size warnings stayed silent,
-  context budgets for models without CountTokens and `run-ingestion --estimate` counted 3 to 7 times low. A script
-  no tokenizer was measured on, and a letter of no listed script, counts at the costliest measured rate
-  (`docs/concepts/defaults-and-evidence.md#token-estimate`).
-- A language code without a profile (`fa`, `ur`, `uk`, `bg`, `kn`, `el`, `yue`, ...) no longer claims the Latin
-  script, and its text is no longer read as the profiled language of its script: a corpus in it under its own
-  `source_language` was warned of at every build ("only 0% of the sampled text is Latin ... set it to 'ar'" for
-  Persian, `'ru'` for Ukrainian), a question in it on its own index was read as Arabic, Russian, Hindi or Chinese
-  and translated into its own language (one wasted model call per query), and the fixed decline of a Persian or
-  Ukrainian question was Arabic or Russian. Only function words now tell such a text's language: it is searched as
-  written and declined in English, and a corpus whose words read as a profiled language is still warned of. A question
-  in another script than the index language's (Russian on a Persian index) is no longer translated either
-  (`docs/guides/multilingual.md`, "Other languages").
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
