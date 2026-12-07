@@ -10,7 +10,9 @@ restored its delta and deleted B's documents once more.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -54,3 +56,58 @@ def test_a_rerun_does_not_delete_documents_another_scope_indexed_again(
         for r in all_records(providers.build_doc_status())
     )
     assert scopes == ["A", "B"]
+
+
+def test_a_reset_counts_and_names_the_other_scopes_documents_it_drops(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A reset rebuilds the namespace from its run's corpus alone: the other
+    # scope's documents go, and the run says so (delta.deleted, a WARNING).
+    config, providers, _ = _setup(tmp_path, lambda unit: False)
+    sources = {"A": tmp_path / "a", "B": tmp_path / "b"}
+    _write_corpus(
+        sources["A"],
+        {
+            "a1.txt": "Acme Inc and Buyer trade goods 1.",
+            "a2.txt": "Acme Inc and Depot trade goods 3.",
+        },
+    )
+    _write_corpus(
+        sources["B"],
+        {
+            "b1.txt": "Depot and Globex trade cash 2.",
+            "b2.txt": "Globex and Initech trade cash 4.",
+        },
+    )
+
+    def run(scope: str, pipeline_id: str, *, reset: bool = False) -> Any:
+        config.processing.document_parsing.source_scope = scope
+        config.indexing.reset = reset
+        try:
+            return e2e._ingest(
+                config, providers, sources[scope], tmp_path / pipeline_id
+            )
+        finally:
+            config.indexing.reset = False
+
+    run("A", "PA")
+    run("B", "PB")
+    # B's own file b2.txt is gone too: dropped and counted with A's two.
+    (sources["B"] / "b2.txt").unlink()
+    with caplog.at_level(logging.WARNING):
+        context = run("B", "PB2", reset=True)
+    assert context.incremental_delta is not None
+    assert len(context.incremental_delta.new) == 1
+    assert len(context.incremental_delta.deleted) == 3
+    dropped = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "other source scopes" in r.getMessage()
+    ]
+    assert len(dropped) == 1
+    assert "drops 2 documents of other source scopes (A: 2)" in dropped[0]
+    scopes = sorted(
+        (r.scope or "").rsplit("|", 1)[-1]
+        for r in all_records(providers.build_doc_status())
+    )
+    assert scopes == ["B"]

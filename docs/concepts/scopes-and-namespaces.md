@@ -57,7 +57,12 @@ another tenant's run (another namespace) never deletes this tenant's
 documents, a subfolder run as its own source directory never deletes the rest
 of the corpus (its files register as separate documents: do not index the
 same files from two roots into one namespace), and two sources indexed into one
-namespace stay separate even for the same relative path. Document and text-unit
+namespace stay separate even for the same relative path. A reset
+(`indexing.reset`) is the exception: it rebuilds the whole namespace from its
+run's corpus, so it drops every other scope's documents too (the run counts
+them in its `delta.deleted` and a WARNING names the scopes; it asks first only
+for another scope's seed graph documents). To rebuild one corpus alone, give
+each corpus its own namespace. Document and text-unit
 ids derive from the scope too, so set `source_scope` for ids that are
 reproducible across paths and machines (the same corpus indexed from another
 directory or host otherwise gets other ids).
