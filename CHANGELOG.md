@@ -107,6 +107,14 @@ From 0.4.0.
 
 ### Fixed
 
+- An incremental run no longer breaks the stored community hierarchy when its delta clustering makes a community of a
+  stored community's members at another place in the hierarchy (after an edit, or a move of a corpus with
+  `--retire-source-scope`). Community ids are their level and members, so the delta's community was written over the
+  stored one with the delta's parent (or none) while the stored parent still listed it as a child: the child named
+  one parent, two named it, and the next refresh of the old parent's report covered the moved child's entities too
+  (4 entities grew to 8 in the reproduction). Such a community is now written under an id of its own, next to the
+  stored one, as a delta's communities are; one in its stored place keeps its id. Existing namespaces keep what was
+  written; `indexing.reset: true` rebuilds a consistent hierarchy.
 - A Neptune that stops answering during `run-ingestion` (connections time out: a security group change, a stopped
   cluster) fails the indexing write in bounded time. A batch that failed after its `retry.graph_store.max_attempts`
   attempts fell back to writing its items one by one, each with all its attempts again, under an outage about 9

@@ -165,6 +165,7 @@ ALLOWED: dict[str, str] = {
         "application/ingestion/namespace_lease.py:_TAKEOVER_MARGIN_SECONDS",
         "application/ingestion/namespace_lease.py:_TAKEOVER_POLL_SECONDS",
         "application/ingestion/pipeline_stages.py:_COMPONENT_EDGE_BATCH",
+        "application/ingestion/pipeline_stages.py:_PLACEMENT_ROUNDS",
         "application/ingestion/source_parsing.py:_POOL_START_SECONDS",
         "application/ingestion/source_parsing.py:_READ_CHUNK_BYTES",
         "application/ingestion/source_parsing.py:_SOURCE_DIGESTS_HELD",

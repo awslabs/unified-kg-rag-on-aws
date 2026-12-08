@@ -585,7 +585,14 @@ every write and check that the next run converges to a fresh full build.
 A delta run clusters only the delta subgraph, as MS GraphRAG's update path
 appends rather than re-clusters. Community ids are therefore content-derived
 (a hash of the level and the sorted member ids), so a delta's communities and
-reports are appended next to the corpus's instead of overwriting them. The
+reports are appended next to the corpus's instead of overwriting them. A
+delta community with a stored community's members (the same id) at another
+place in the hierarchy (another parent or other children) is written under
+an id of its own (`placed_apart_from_stored`, one read of the stored
+communities of the delta's ids): under the stored id it took the delta's
+parent while the stored parent still listed it, and a refresh of that
+parent's report read its members as the parent's. One in its stored place
+keeps the id (the write is the same). The
 display name (`Level {level} Community {id[:8]}`, short id `L{level}_C{id[:8]}`)
 derives from that id too: a positional `C{i}` would rename every community
 sorted after an added one, and the name is part of a report's record key and
