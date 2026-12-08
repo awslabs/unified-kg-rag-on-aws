@@ -107,6 +107,17 @@ From 0.4.0.
 
 ### Fixed
 
+- An item write the store refuses for its content (an HTTP 4xx bulk item error such as a zero vector the vector store
+  refuses for `cosinesimil`) no longer fails every later run of an unchanged corpus. Noted for the next run, the item
+  was written again and refused again by each run, and a run whose only writes were the noted ones failed the stage's
+  failure-rate gate on it (exit 1, "This indicates a configuration or connectivity issue"), every run, until a reset.
+  A noted item a run only writes again and the store refuses again is now rated apart from the run's own writes, and
+  the run that reaches `indexing.max_document_failures` consecutive refusals gives it up with a WARNING naming its kind
+  and id. A failure that is not a refusal (an outage, a timeout, throttling) counts toward no limit, as before. The
+  `run-ingestion` JSON result gains `pending_writes` (item writes that failed and are noted for the next run, which
+  only a WARNING and the `IndexingFailures` metric reported) and `writes_given_up`; `IndexingStats` gains
+  `rejected_ids`, the failed ids the store refused for their content (empty from an indexer that cannot tell, whose
+  failures are retried every run as before).
 - Docs: the CDK README's teardown list names the network stack's CDK-provided Lambda log group too (it outlives `cdk
   destroy --all`, never expires and is not encrypted with the `use_cmk` key, as the storage stack's two are), and
   `use_cmk` and `log_retention_days` say which log groups they cover. It says that `corpus_bucket_name` must be in

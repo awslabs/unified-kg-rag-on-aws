@@ -274,6 +274,11 @@ class IndexingManager:
         self.underived_items = 0
         # Stored items whose schema annotations this run rewrote (reannotate).
         self.annotations_rewritten = 0
+        # Item writes this run's commits failed and noted for the next run,
+        # and noted items they gave up: the stores refused them
+        # indexing.max_document_failures consecutive runs (pending_writes).
+        self.pending_writes = 0
+        self.writes_given_up = 0
         # By suffix, the entities this run's graph merge or strip derived (to
         # be written): the claims about them are derived against these.
         self._derived_entities: dict[str, dict[str, Entity]] = {}
@@ -535,8 +540,11 @@ class IndexingManager:
         relationships, which depend on entity vertices existing. Writes the
         given artifacts as they are: the cross-run merge with stored state is
         :meth:`merge_with_existing_graph`, run by the incremental commit.
+        The noted items it only writes again and the stores refuse again are
+        rated apart (``PendingWrites.defer``): not in the results, noted by
+        :meth:`note_pending_writes`.
         """
-        return self._write_artifacts(
+        results = self._write_artifacts(
             text_units,
             entities,
             relationships,
@@ -545,6 +553,8 @@ class IndexingManager:
             claims,
             suffixes=None,
         )
+        self._pending_writes.defer(results)
+        return results
 
     def _annotated_entities(self, entities: Iterable[Entity]) -> list[Entity]:
         """``entities`` annotated as they are written: the schema annotations
@@ -958,8 +968,16 @@ class IndexingManager:
         """
         retired = self._retired_ids()
         rekeyed = {suffix: dict(rekey) for suffix, rekey in self._rekeyed.items()}
-        if failed is not None:
-            retired, rekeyed = self._untouched_by(failed, written, retired, rekeyed)
+        # A noted item the stores refused again (rated apart, not in the
+        # results) is a failed write all the same.
+        deferred = {
+            f"deferred {key}": stats
+            for key, stats in self._pending_writes.deferred().items()
+        }
+        if failed is not None or deferred:
+            retired, rekeyed = self._untouched_by(
+                {**(failed or {}), **deferred}, written, retired, rekeyed
+            )
         vector_only = dict(self._vector_only)
         self._reset_run_state()
         # The stored community reports citing an old id cite the new one
@@ -1147,7 +1165,8 @@ class IndexingManager:
         recorded: bool = True,
         run_units: Collection[str],
     ) -> set[str]:
-        """Note the ``written`` items whose write failed (``results``) for the
+        """Note the ``written`` items whose write failed (``results``, with
+        the refused noted ones :meth:`index_delta` rated apart) for the
         next commit, and delete the read notes nothing is left in. Returns
         the result keys whose failures are noted (none when a note cannot
         be written). ``recorded``: whether the commit records its documents;

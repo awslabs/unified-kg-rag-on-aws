@@ -17,6 +17,7 @@ import pytest
 from unified_kg_rag.adapters.local.search_engine import SQLiteSearchEngine
 from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
 from unified_kg_rag.application.storage.indexing_manager import IndexingManager
+from unified_kg_rag.application.storage.pending_writes import PendingWrites
 from unified_kg_rag.domain.ingestion.community_hierarchy import (
     LEAF_CUT_DEPTH,
     ROOT_CUT_DEPTH,
@@ -110,6 +111,7 @@ def test_the_indexing_manager_attaches_the_hierarchy_on_write() -> None:
     manager.graph_indexer = _Recorder()
     manager._log_completion_summary = lambda *_: None  # type: ignore[method-assign]
     manager._rank_only = set()
+    manager._pending_writes = PendingWrites(manager)
     manager.index_delta(communities=_communities(), community_reports=reports)
     assert {r.community_id: r.depth for r in reports}["C2x"] == 3
 

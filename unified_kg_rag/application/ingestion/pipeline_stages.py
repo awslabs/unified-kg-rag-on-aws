@@ -2971,6 +2971,8 @@ class IndexingStage(_RegistryStage):
         self.indexing_manager.initialize()
         self.indexing_manager.underived_items = 0
         self.indexing_manager.annotations_rewritten = 0
+        self.indexing_manager.pending_writes = 0
+        self.indexing_manager.writes_given_up = 0
         # A pipeline can be run again (library use): nothing an earlier run's
         # derivation decided carries over (a failed commit's re-keys would
         # delete old ids whose replacements were never written).
@@ -3243,6 +3245,11 @@ class IndexingStage(_RegistryStage):
             "underived_items": self.indexing_manager.underived_items,
             # Stored items whose schema annotations a schema change rewrote.
             "annotations_rewritten": self.indexing_manager.annotations_rewritten,
+            # Item writes that failed, noted for the next run (their documents
+            # stay indexed), and noted items given up after the stores
+            # refused them indexing.max_document_failures runs.
+            "pending_writes": self.indexing_manager.pending_writes,
+            "writes_given_up": self.indexing_manager.writes_given_up,
             # Documents gone from the corpus (or of a retired scope) whose
             # exclusive content and records this incremental run removed.
             "documents_deleted": documents_deleted,

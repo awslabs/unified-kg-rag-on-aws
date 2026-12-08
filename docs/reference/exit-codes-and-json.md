@@ -73,7 +73,7 @@ A query's failure maps to its code by its class (`ErrorClass`, the same for
 | Class | Raised as | Exit code | Console HTTP status |
 |---|---|---|---|
 | `invalid_filter` | `InvalidFilterError` | `2` | `400` |
-| `invalid_argument` | `InvalidArgumentError` (`ToolArgumentError`), `DocumentNotFoundError`, a refused command line | `2` | `400` (a refusal of its own: `403`, `409`, `413`, `415`, `422`) |
+| `invalid_argument` | `InvalidArgumentError`, `DocumentNotFoundError`, a refused command line | `2` | `400` (a refusal of its own: `403`, `409`, `413`, `415`, `422`) |
 | `not_indexed` | `MethodologyNotIndexedError` | `2` | `404` |
 | `index_not_found` | `IndexNotFoundError` | `2` | `404` |
 | `configuration` | `ConfigurationError` (also a bad `format` or `max_items` of the Python `export_graph`, the one bad argument that is not `invalid_argument`: [Python library](../guides/python-library.md#results-and-errors)) | `2` | `400` |
@@ -204,6 +204,13 @@ document, printed while it serves, has no `exit_code`. The document holds:
     build too, where no registry records a document `FAILED` and
     `failed_documents` stays 0; the run ends with a WARNING naming them by
     stage and cause.
+  - `pending_writes`: the item writes (entities, relationships, claims,
+    communities, reports) that failed and are noted for the next run, which
+    writes them again; their documents stay indexed. 0 when every write
+    landed (see [Operations](../operations.md), "Write failures").
+  - `writes_given_up`: the noted items the run gave up because the stores
+    refused them `indexing.max_document_failures` consecutive runs; a
+    WARNING names each by kind and id.
   - `documents_retrying`: the documents failing another consecutive run for
     an error not their own. An outage or a setting never excludes them; each
     file and its run count is also warned of.
