@@ -107,6 +107,9 @@ From 0.4.0.
 
 ### Fixed
 
+- A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
+  `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
+  the other source scopes it drops.
 - An incremental run no longer breaks the stored community hierarchy when its delta clustering makes a community of a
   stored community's members at another place in the hierarchy (after an edit, or a move of a corpus with
   `--retire-source-scope`). Community ids are their level and members, so the delta's community was written over the
@@ -213,9 +216,6 @@ From 0.4.0.
   (`3 500 habitants`), as the number: it read 3 and 500, so the gold `3500` scored 0. A thin, no-break or narrow
   no-break space between the groups is also a thousands separator for exact match, token F1 and `answer_contains`, as
   a comma is. The reference lists a bare Han numeral without a counter as a known limit.
-- A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
-  `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
-  the other source scopes it drops.
 - The local-mode guide said a wrong local embedding dimension is not checked at start and fails at the first vector
   write or search; ingestion probes it and a query checks the index's, both before any model call (exit 2), and the
   guide now says so. The scopes and namespaces page says a document's registry key and ids take its path as the file
