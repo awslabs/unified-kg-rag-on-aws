@@ -78,8 +78,10 @@ run-ingestion --backend local --source-directory ./sample-corpus
 - **파일.** 설정 파일이 없으면 저장소가 작업 디렉터리의 `.unified-kg-rag/`에
   생기므로(`graph.sqlite3`, `vector.sqlite3`과 레지스트리의 `doc-status.sqlite3`),
   모든 명령을 같은 디렉터리에서 실행하거나 `backend: local`을 적은 설정 파일을
-  쓰세요(상대 경로는 그 파일이 있는 디렉터리 기준으로 해석함). 처음부터 다시 하려면
-  `.unified-kg-rag/` 디렉터리를 지우거나 `indexing.reset: true`로 한 번 실행합니다.
+  쓰세요(상대 경로는 그 파일이 있는 디렉터리 기준으로 해석함). `run-ingestion`은
+  `./cache/`(`--cache-directory`)에도 실행마다 단계 캐시와 `visualization_data.json`(실행이
+  출력하는 경로)을 씁니다. 처음부터 다시 하려면 `.unified-kg-rag/` 디렉터리를 지우거나(공간을
+  비우려면 `./cache/`도) `indexing.reset: true`로 한 번 실행합니다.
 - **증분 인덱싱**은 프리셋에서 켜져 있습니다(SQLite 문서 상태 레지스트리, 실행 로그에
   절대 경로가 남음). 같은 폴더를 다시 실행하면 새 문서, 변경된 문서, 실패한 문서만
   처리합니다. `providers.doc_status.enabled: false`로 끌 수 있습니다. 레지스트리를 끈

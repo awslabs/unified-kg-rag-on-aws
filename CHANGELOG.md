@@ -510,6 +510,9 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- Docs: [Getting started locally](docs/getting-started/local.md) names the `./cache/` directory `run-ingestion`
+  writes beside the stores, and [local mode](docs/guides/local-mode.md) names all four CLIs that default
+  `OPENBLAS_NUM_THREADS` to 1 (`run-mcp-server` and `run-console` too).
 
 ## [0.4.0] - 2026-12-02
 
