@@ -217,17 +217,29 @@ class OrchestrationStack(Stack):
         # tag resources on creation"); EcsRunTask grants only RunTask. Scoped
         # to tasks this RunTask creates in this deployment's cluster (by its
         # fixed name: the cluster ARN would be another cross-stack export).
+        cluster_tasks = self.format_arn(
+            service="ecs",
+            resource="task",
+            resource_name=f"{config.prefix}-cluster/*",
+        )
         self.state_machine.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["ecs:TagResource"],
-                resources=[
-                    self.format_arn(
-                        service="ecs",
-                        resource="task",
-                        resource_name=f"{config.prefix}-cluster/*",
-                    )
-                ],
+                resources=[cluster_tasks],
                 conditions={"StringEquals": {"ecs:CreateAction": "RunTask"}},
+            )
+        )
+        # The .sync integration describes the task it started and stops it
+        # when the execution is aborted; EcsRunTask grants both on "*", which
+        # would stop or describe any task of the account. Both authorize
+        # against the task ARN, so a Deny of every other task keeps them to
+        # the tasks of this deployment's cluster (CDK's statement cannot be
+        # narrowed in place).
+        self.state_machine.add_to_role_policy(
+            iam.PolicyStatement(
+                effect=iam.Effect.DENY,
+                actions=["ecs:StopTask", "ecs:DescribeTasks"],
+                not_resources=[cluster_tasks],
             )
         )
         CfnOutput(self, "StateMachineArn", value=self.state_machine.state_machine_arn)

@@ -59,40 +59,16 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
         ],
     )
 
-    # The custom resource that removes the default security group's rules
-    # (restrict_default_security_group): only for a VPC this stack creates.
-    restrict_default_sg = networking.node.try_find_child(
-        "Custom::VpcRestrictDefaultSGCustomResourceProvider"
-    )
-    if restrict_default_sg is not None:
-        NagSuppressions.add_resource_suppressions(
-            restrict_default_sg,
-            [
-                {
-                    "id": "AwsSolutions-IAM4",
-                    "appliesTo": [
-                        {
-                            "regex": "/^Policy::arn:<AWS::Partition>:iam::aws:"
-                            "policy/service-role/AWSLambdaBasicExecutionRole$/"
-                        }
-                    ],
-                    "reason": "Execution role CDK generates for the function "
-                    "that removes the default security group's rules; the "
-                    "managed policy grants only CloudWatch Logs writes, and its "
-                    "EC2 actions are inline on the one security group.",
-                }
-            ],
-            apply_to_children=True,
-        )
-
     # --- Storage / OpenSearch ---
     storage_suppressions: list[dict[str, Any]] = [
         {
             "id": "AwsSolutions-OS3",
             "reason": "IP allowlisting is not applicable to a VPC-bound "
-            "OpenSearch domain — network access is already restricted to the "
-            "VPC + service security group, and the access policy requires "
-            "IAM-signed (es:ESHttp*) requests.",
+            "OpenSearch domain: network access is restricted to the VPC and the "
+            "service security group, and requests are IAM-signed and authorized "
+            "by the callers' identity policies (es:ESHttp* on this domain). The "
+            "access policy's aws:SourceVpc condition is absent from requests to "
+            "a VPC domain, so its Allow adds nothing.",
         },
         {
             "id": "AwsSolutions-OS9",
@@ -204,20 +180,21 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
     _suppress_iam5(
         compute.task_role,
         [
-            # bedrock:Rerank and ListInferenceProfiles: no resource scoping.
+            # bedrock:Rerank, ListInferenceProfiles and, with tracing,
+            # xray:PutTraceSegments: no resource scoping.
             "Resource::*",
             # Cross-region inference fans one call out to models in several
             # regions, so model/profile ARNs need region + id wildcards.
             "Resource::arn:<AWS::Partition>:bedrock:*::foundation-model/*",
-            "Resource::arn:<AWS::Partition>:bedrock:*::inference-profile/*",
             *scoped_models,
             # The account renders as the <AWS::AccountId> token for an
             # environment-agnostic synth and as the literal 12-digit id once
             # CDK_DEFAULT_ACCOUNT is set (any real deploy), so match both.
+            # System-defined and application inference profiles.
             {
                 "regex": r"/^Resource::arn:<AWS::Partition>:bedrock:\*:"
                 r"(<AWS::AccountId>|\d{12}):"
-                r"inference-profile\/\*$/"
+                r"(application-)?inference-profile\/\*$/"
             },
             # Data-plane paths under this one Neptune cluster / OpenSearch domain.
             {
@@ -241,21 +218,22 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
         "Task role wildcards, each scoped to this deployment's resources: "
         "Bedrock model/profile ARNs, the default or the configured "
         "bedrock_model_arns (cross-region inference spans "
-        "regions; Rerank and inference-profile reads have no resource scoping), "
+        "regions; Rerank, inference-profile reads and X-Ray trace uploads have "
+        "no resource scoping), "
         "the Neptune cluster and OpenSearch domain data paths, and CDK "
         "grant-generated S3/KMS actions on the cache bucket and CMK.",
     )
     _suppress_iam5(
         compute.query_role,
         [
-            # bedrock:Rerank and ListInferenceProfiles: no resource scoping.
+            # bedrock:Rerank, ListInferenceProfiles and, with tracing,
+            # xray:PutTraceSegments: no resource scoping.
             "Resource::*",
             "Resource::arn:<AWS::Partition>:bedrock:*::foundation-model/*",
-            "Resource::arn:<AWS::Partition>:bedrock:*::inference-profile/*",
             *scoped_models,
             {
                 "regex": r"/^Resource::arn:<AWS::Partition>:bedrock:\*:"
-                r"(<AWS::AccountId>|\d{12}):inference-profile\/\*$/"
+                r"(<AWS::AccountId>|\d{12}):(application-)?inference-profile\/\*$/"
             },
             # Gremlin reads under this one Neptune cluster.
             {
@@ -285,8 +263,8 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
         ],
         "Query role wildcards, each scoped to this deployment's resources and "
         "read-only on the stores: Bedrock model/profile ARNs (cross-region "
-        "inference spans regions; Rerank and inference-profile reads have no "
-        "resource scoping), Gremlin reads on the Neptune cluster, OpenSearch "
+        "inference spans regions; Rerank, inference-profile reads and X-Ray "
+        "trace uploads have no resource scoping), Gremlin reads on the Neptune cluster, OpenSearch "
         "GET/HEAD on the domain and POST on _search paths, and CDK "
         "grant-generated S3/KMS actions on the cache bucket's eval/ prefix, "
         "the read-only corpus bucket and the CMK.",
@@ -340,10 +318,9 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
         ],
         "Generated by the EcsRunTask (RUN_JOB) integration, X-Ray tracing and "
         "log delivery: logs:*LogDelivery and xray:* have no resource-level "
-        "scoping; ecs:DescribeTasks/StopTask do (task ARN, ecs:cluster) but "
-        "are kept as CDK generates them, on '*' (narrowing them needs a deploy "
-        "check that the .sync integration still describes and stops its "
-        "task); RunTask is scoped to every revision "
+        "scoping; ecs:DescribeTasks/StopTask are on '*' as CDK generates them, "
+        "and an explicit Deny of every task outside this one cluster keeps them "
+        "to its tasks; RunTask is scoped to every revision "
         "of this one task definition; ecs:TagResource (tag-on-create, for the "
         "propagated tags) is on the tasks of this one cluster. "
         "kms:GenerateDataKey* is the SNS-documented publisher permission, on "

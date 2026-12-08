@@ -294,7 +294,17 @@ def test_the_default_grant_covers_every_default_model_and_the_judge() -> None:
     # authorize without listing them.
     resources = _invoke_resources({})
     assert sum(r.endswith(':bedrock:*::foundation-model/*"]]}') for r in resources)
-    assert sum(r.endswith(':bedrock:*::inference-profile/*"]]}') for r in resources)
+    # Both inference-profile resource types are account-scoped: system-defined
+    # profiles (global ones too) and application profiles. No ARN without an
+    # account names either (one once did, and matched nothing).
+    assert sum(
+        r.endswith(':bedrock:*:111111111111:inference-profile/*"]]}') for r in resources
+    )
+    assert sum(
+        r.endswith(':bedrock:*:111111111111:application-inference-profile/*"]]}')
+        for r in resources
+    )
+    assert not [r for r in resources if "::inference-profile/" in r]
     assert sum("inference-profile/*" in r for r in resources) == 2
 
 

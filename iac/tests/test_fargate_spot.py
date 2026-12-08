@@ -411,3 +411,26 @@ def test_ingestion_tasks_carry_the_task_definition_tags(
     (statement,) = statements
     assert statement["Condition"] == {"StringEquals": {"ecs:CreateAction": "RunTask"}}
     assert _render(statement["Resource"]).endswith(":task/graphrag-cluster/*")
+
+
+@pytest.mark.parametrize("context", [{}, _SPOT], ids=["fargate", "spot"])
+def test_the_state_machine_stops_and_describes_only_its_cluster_s_tasks(
+    context: dict[str, Any],
+) -> None:
+    # EcsRunTask (.sync) grants ecs:StopTask/DescribeTasks on "*"; a Deny of
+    # every task outside this deployment's cluster keeps them to its tasks.
+    _, orchestration = _stacks(context)
+    statements = [
+        s
+        for policy in orchestration.find_resources("AWS::IAM::Policy").values()
+        for s in policy["Properties"]["PolicyDocument"]["Statement"]
+        if {"ecs:StopTask", "ecs:DescribeTasks"}
+        & set(s["Action"] if isinstance(s["Action"], list) else [s["Action"]])
+    ]
+    allows = [s for s in statements if s["Effect"] == "Allow"]
+    (deny,) = [s for s in statements if s["Effect"] == "Deny"]
+    assert sorted(deny["Action"]) == ["ecs:DescribeTasks", "ecs:StopTask"]
+    assert "Resource" not in deny
+    assert _render(deny["NotResource"]).endswith(":task/graphrag-cluster/*")
+    # The Allow it narrows is CDK's, on "*", and the only one.
+    assert [s["Resource"] for s in allows] == ["*"]

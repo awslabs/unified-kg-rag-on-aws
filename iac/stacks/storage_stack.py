@@ -525,13 +525,17 @@ class StorageStack(Stack):
         # AccountRootPrincipal — scoping it to the Fargate task role would create
         # a cross-stack circular dependency (the role lives in the compute stack
         # which depends on this one); the IAM caller still needs es:ESHttp* on
-        # the role, which is granted there. The aws:SourceVpc condition narrows
-        # only what THIS statement grants: within one account IAM allows a
-        # request when either the identity policy or the resource policy does,
-        # so a principal whose own policy allows es:ESHttp* on the domain is
-        # authorized regardless of it. What keeps callers outside the VPC out
-        # is the network boundary above (a VPC-only domain behind the service
-        # SG), not this condition.
+        # the role, which is granted there. The aws:SourceVpc condition keeps
+        # this statement from granting anything: requests to a VPC domain's
+        # ENIs carry no aws:SourceVpc (only VPC-endpoint requests do; a deployed
+        # stack's queries succeeded under a Deny on that key, and failed under
+        # the same Deny without it), so the Allow never matches. Within one
+        # account IAM allows a request when either the identity policy or the
+        # resource policy does, so the callers are authorized by their own
+        # es:ESHttp* grants on the domain alone. What keeps callers outside the
+        # VPC out is the network boundary above (a VPC-only domain behind the
+        # service SG), not this condition. It is kept: without it the Allow
+        # would match an IAM-signed request of any principal of the account.
         domain.add_access_policies(
             iam.PolicyStatement(
                 effect=iam.Effect.ALLOW,
