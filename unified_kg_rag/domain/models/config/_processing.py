@@ -154,8 +154,11 @@ class ChunkingConfig(ConfigSection):
         description=(
             "What the six chunk size settings below count. tokens (default) "
             "counts a local token estimate (a Han/Hangul/Kana character ~1 "
-            "token, other text ~4 characters per token, at least one per "
-            "word; no model call), so one setting keeps chunks inside the "
+            "token; Thai, Indic, Southeast Asian, Caucasian and the other "
+            "scripts the estimate rates at their measured rates, Bengali or "
+            "Tamil ~0.75 characters per token, see Defaults and evidence, "
+            "Token estimate; other text ~4 characters per token; at least one "
+            "per word; no model call), so one setting keeps chunks inside the "
             "embedding and reranker token limits in any language: English "
             "chunks as with the character sizes four times as large, while "
             "Korean, Japanese and Chinese chunks hold about a third of the "
