@@ -391,6 +391,10 @@ class TestDifferentialJudge:
         overlap = setup.call_args_list[1]
         assert overlap.args[2] is PairwiseOverlapPrompt
         assert overlap.kwargs.get("min_output_tokens") == floor
+        # The repair of an overlap answer gets the same room.
+        assert overlap.args[3]._min_output_tokens == (
+            PairwiseOverlapPrompt.min_output_tokens if floor is None else floor
+        )
 
     def test_overall_uses_the_differential_overall_prompt(self, mocker) -> None:
         setup = mocker.patch.object(pairwise, "setup_chain", return_value=_Judge())

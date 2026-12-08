@@ -211,6 +211,12 @@ From 0.4.0.
   incremental run the document is skipped, and a noted item's write given up, after `indexing.max_document_failures`
   such runs. It said "This indicates a configuration or connectivity issue", which still stands for any other failure
   and for an index type that wrote nothing (a wrong vector dimension refuses every item).
+- The output fixer's repair call passes the stop-reason check every model call does: a repair cut at the output-token
+  limit, ended before the protocol's final message (an Ollama response without its `done` line) or stopped by the
+  content filter fails its extraction, claim, gleaning, community report or chunk-boundary item (`units_failed`)
+  instead of parsing what came before the stop, which could store a truncated entity name. A JSON answer whose repair
+  stopped so stays unrepaired (its caller degrades, as for a repair that does not parse), and the pairwise overlap
+  judge's repair gets the judge's output floor.
 - A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
   `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
   the other source scopes it drops.

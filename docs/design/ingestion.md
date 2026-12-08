@@ -532,6 +532,13 @@ gets its models and stores from the run's `Providers` bundle.
   comments, typographic quotes, invalid escapes, a Python literal, a
   self-correction ending on the answer) and gets one repair by the same
   fixing model (`create_json_output_parser`) before its caller degrades.
+  The repair call's answer passes the checks every chain's does
+  (`StopReasonGuard`, then `ReasoningStripper`): an XML repair cut at the
+  output-token limit, ended before the protocol's final message, or stopped
+  by the content filter fails its item as the answer it repairs would; a
+  JSON repair that stopped so leaves the answer unrepaired (its
+  `OutputParserException` names the stop as its cause). The fixer gets the
+  repaired prompt's output floor.
 - **Resources.** The pipeline releases indexer and client resources in
   `close()`, which `run-ingestion` calls in `finally` (§8.2).
 
