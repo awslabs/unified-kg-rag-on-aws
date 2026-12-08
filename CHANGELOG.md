@@ -63,6 +63,18 @@ From 0.4.0.
 
 ### Changed
 
+- A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
+  `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
+  local server), or the store refuses for its content, counts against its document toward
+  `indexing.max_document_failures`, as an extraction rejected for its content does. Such a document was recorded
+  `FAILED` uncounted and retried on every run, refused again each time; a rerun of it alone, whose refused unit was
+  over `indexing.max_failure_rate` of the run's writes, failed the indexing stage (exit 1) on every run, its record
+  left `PENDING` and the JSON result's `failed_documents` 0. It is now recorded `FAILED` and counted, by a run that
+  fails the gate too (`failed_documents` 1, exit 1), and skipped from the run that reaches the limit on (exit 0,
+  `documents_excluded`). When the model refuses every text of a write, one known-good text decides, as for a failed
+  extraction batch: refused too, the model or a setting is at fault and no document counts. On six real Wikipedia
+  articles in Kannada, Malayalam, Sinhala, Myanmar, Armenian and Georgian (Titan v2, default chunk sizes), the one
+  document with an over-long chunk was retried and failed every run before; it now stops after three runs.
 - A `UKR__` variable set to `null` sets a key that may be null to null, as `null` does in the config file:
   `UKR__MODELS__FAST=null` clears the `models.fast` the file sets, and `UKR__AWS__BEDROCK__GUARDRAIL__IDENTIFIER=null`
   turns the guardrail off where it set the id `"null"` (every query then failed on a guardrail of that name). An
@@ -91,18 +103,6 @@ From 0.4.0.
 - `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
   400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
   for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
-- A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
-  `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
-  local server), or the store refuses for its content, counts against its document toward
-  `indexing.max_document_failures`, as an extraction rejected for its content does. Such a document was recorded
-  `FAILED` uncounted and retried on every run, refused again each time; a rerun of it alone, whose refused unit was
-  over `indexing.max_failure_rate` of the run's writes, failed the indexing stage (exit 1) on every run, its record
-  left `PENDING` and the JSON result's `failed_documents` 0. It is now recorded `FAILED` and counted, by a run that
-  fails the gate too (`failed_documents` 1, exit 1), and skipped from the run that reaches the limit on (exit 0,
-  `documents_excluded`). When the model refuses every text of a write, one known-good text decides, as for a failed
-  extraction batch: refused too, the model or a setting is at fault and no document counts. On six real Wikipedia
-  articles in Kannada, Malayalam, Sinhala, Myanmar, Armenian and Georgian (Titan v2, default chunk sizes), the one
-  document with an over-long chunk was retried and failed every run before; it now stops after three runs.
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
