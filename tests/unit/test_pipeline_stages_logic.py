@@ -331,6 +331,63 @@ def test_validate_backend_success_names_the_first_error(mocker) -> None:
     )
 
 
+def _refused_unit(*, refused: bool = True, written: int = 2) -> IndexingStats:
+    """A text-unit write of 3 whose last unit failed: refused by the
+    embedding model for its own input, or (``refused=False``) an outage."""
+    stats = IndexingStats(total_items=written + 1, successful_items=written)
+    stats.add_error("input too long", 1, ids=["u-3"])
+    if refused:
+        stats.rejected_ids.append("u-3")
+    return stats
+
+
+@pytest.mark.parametrize("registry", [True, False])
+def test_a_gate_failed_by_refused_items_names_the_refusal(
+    mocker, registry: bool
+) -> None:
+    # A unit the embedding model refuses is refused again every run: the
+    # gate says so, and what then happens to it, not "configuration or
+    # connectivity" (fr-final B2-3).
+    from unified_kg_rag.shared.exceptions import operator_error_text
+
+    stage, _mgr = _indexing_stage(mocker, {})
+    stage.config.providers.doc_status.enabled = registry
+    with pytest.raises(PipelineStageError) as raised:
+        stage._validate_backend_success({"vector_text_units": _refused_unit()})
+    text = operator_error_text(raised.value)
+    assert "configuration or connectivity" not in text
+    assert "refused each failed item for its own content" in text
+    assert "indexing.max_document_failures" in text
+    assert ("after 3 consecutive such runs" in text) is registry
+    assert text.endswith("First error: input too long")
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        # An outage beside nothing refused.
+        {"vector_text_units": _refused_unit(refused=False)},
+        # Every item refused: a setting (a wrong vector dimension) refuses
+        # every item alike.
+        {"vector_text_units": _refused_unit(written=0)},
+        # One index type refused its items, another failed otherwise.
+        {
+            "vector_text_units": _refused_unit(),
+            "vector_entities": _refused_unit(refused=False),
+        },
+    ],
+)
+def test_a_gate_failed_otherwise_names_configuration_or_connectivity(
+    mocker, results: dict[str, IndexingStats]
+) -> None:
+    from unified_kg_rag.shared.exceptions import operator_error_text
+
+    stage, _mgr = _indexing_stage(mocker, {})
+    with pytest.raises(PipelineStageError) as raised:
+        stage._validate_backend_success(results)
+    assert "configuration or connectivity issue" in operator_error_text(raised.value)
+
+
 def test_validate_backend_success_names_a_vector_dimension_mismatch(mocker) -> None:
     # The stage's text is what the CLI's next step reads: a vector of the
     # wrong dimension is named there (by its numbers), so the run says to
