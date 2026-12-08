@@ -30,6 +30,10 @@ English, and an English question after a ko→en ingest costs no translator
 call. The query's language is read from its script and, among Latin-script
 languages, its function words; a query they do not tell apart (a name or
 keywords: "Acme Corp", "GPT-4o") is searched as written, on any index.
+On an index whose language has no profile (`sw`, `fa`: **Other languages**
+under [Analyzers](#analyzers)), function words alone tell the query's
+language, so a question in another script (a Korean one on a Swahili
+index) is searched as written too.
 The lexical (BM25) half of a translated question's search also searches the
 question as asked, a document's scores for the two summed: BM25 matches
 terms, so the translation alone finds nothing in text written in the
@@ -54,7 +58,8 @@ mapping.
 
 **Declaring the corpus language.** Set `source_language` to the corpus
 language and choose what is indexed: `enabled: false` indexes the corpus as
-written (queries in another language are translated into it), and
+written (queries in another language are translated into it, but on an
+index language without a profile only those its function words tell), and
 `enabled: true` with another `target_language` translates every document
 into the target at the next build (queries are searched in the target).
 `source_language` alone leaves translation on, the default, with the target
@@ -154,7 +159,9 @@ unit holds any more are deleted by the next full build
   is searched as written. Only function words then tell a query's or a
   corpus's language (an English corpus under `fa` is warned of); a
   question in another script than the index language's, such as a
-  Russian one on a Persian index, is searched untranslated too. `nn` (Nynorsk) gets `norwegian`, whose
+  Russian one on a Persian index, is searched untranslated too: its lexical
+  half then matches only the words written in the question's own language,
+  and only its vector half matches across languages. `nn` (Nynorsk) gets `norwegian`, whose
   stemmer and stop words are Bokmål's. An index built before the default
   named its language keeps the `default_analyzer` its fields were built
   with (one WARNING per run) until an `indexing.reset: true` run, also

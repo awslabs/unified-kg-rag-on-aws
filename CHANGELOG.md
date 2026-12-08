@@ -490,6 +490,9 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- Docs: the [multilingual guide](docs/guides/multilingual.md)'s query-translation rule says that on an index language
+  without a profile (`sw`, `fa`) only a question its function words tell is translated, so a Korean question on a
+  Swahili index is searched as written, its lexical half matching only words in the question's own language.
 
 ## [0.4.0] - 2026-12-02
 
