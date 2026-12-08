@@ -186,7 +186,12 @@ document, printed while it serves, has no `exit_code`. The document holds:
   the stop reason. A new reason may be added; a value is never renamed.
 - **`run-ingestion`**: with `--verify-metadata`, `pipeline_id` and
   `"metadata_valid": true` (a missing or corrupt record exits `1` with the
-  status document below). Otherwise the pipeline id, the status, the model
+  status document below). Otherwise the pipeline id, the status, the run's
+  wall-clock time (`duration_seconds`), `visualization_data` (the path of
+  the namespace's `visualization_data.json` for `run-visualization`: the
+  one a full build wrote, or an earlier one that already shows the stores;
+  `null` when there is none, as after an incremental run that changed the
+  graph: [Visualization](../guides/visualize.md#input-and-output)), the model
   calls and tokens of the stages the run executed (`token_usage`; also in
   the status document of a run stopped at its budget, the stage it stopped
   in included), with `models.prices` set their USD, priced as a query's:
