@@ -146,7 +146,7 @@ From 0.4.0.
   recorded) are dropped unasked, as before.
 - `insert_documents` refuses an invalid document mapping with `InvalidArgumentError` (`invalid_argument`: a service's
   400, `classify_error`), naming `documents[<index>].<field>` and why without the values, as `RAGInput.checked` does
-  for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 3).
+  for a query; it raised pydantic's `ValidationError`, classified as an internal `failure` (*Upgrading* 4).
 - `run-ingestion --output-directory` (`processing.document_parsing.target_directory`) names each exported document
   after its path in the source directory, `<path>.json` (`a/notes.txt` -> `a/notes.txt.json`, in a mirrored
   subdirectory), instead of `<stem>.json` in one flat directory: files of one stem (`a/notes.txt`, `b/notes.txt`,
