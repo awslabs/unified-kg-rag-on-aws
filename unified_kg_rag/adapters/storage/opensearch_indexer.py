@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 import numpy as np
 
 from unified_kg_rag.adapters.aws.opensearch import RETRYABLE_STATUSES, OpenSearchClient
+from unified_kg_rag.adapters.llm.retry import item_error_predicate, known_good_unit
 from unified_kg_rag.adapters.storage.embedding_settings import (
     META_BUILD,
     META_DIMENSION,
@@ -2729,8 +2730,9 @@ class OpenSearchIndexer(VectorIndexer):
                 spec.alias_prefix, suffix, chunk, spec, keep_replaced
             )
             failures: list[BaseException] = []
+            refused: set[int] = set()
             embeddings, digests = self._generate_embeddings(
-                chunk, spec, stored, failures=failures
+                chunk, spec, stored, failures=failures, refused=refused
             )
             docs, failed_ids = self._prepare_documents(
                 chunk,
@@ -2761,6 +2763,10 @@ class OpenSearchIndexer(VectorIndexer):
                         len(failed_ids),
                         ids=failed_ids,
                     )
+                # The items whose text the embedding model refused for
+                # itself: refused again on every run, like a store's
+                # refusal of an item's content.
+                stats.rejected_ids.extend(chunk[i].id for i in sorted(refused))
             if docs:
                 last = start + size >= len(items)
                 stats.merge(self._perform_indexing(index_name, docs, refresh=last))
@@ -2878,11 +2884,13 @@ class OpenSearchIndexer(VectorIndexer):
         stored: Mapping[str, Mapping[str, Any]] | None = None,
         *,
         failures: list[BaseException] | None = None,
+        refused: set[int] | None = None,
     ) -> tuple[list[tuple[Any, ...]], list[dict[str, str]]]:
         """Each item's vectors (in ``spec.vector_fields`` order; ``None``
         where embedding failed or the text is empty) and digests by field;
-        the first embedding error is appended to ``failures``
-        (``_batch_embed``).
+        the first embedding error is appended to ``failures`` and the
+        indices of the items a text of which the model refused for itself
+        are added to ``refused`` (``_batch_embed``).
 
         A text whose digest is that of a ``stored`` vector of this run's
         dimension (``_reusable_vectors``, read for these items) or of one an
@@ -2922,11 +2930,16 @@ class OpenSearchIndexer(VectorIndexer):
                         pending.append((i, j))
                     found.append(vector)
                 vectors.append(found)
+        refused_texts: set[int] = set()
         embedded = self._batch_embed(
-            [texts[i][j] for i, j in pending], failures=failures
+            [texts[i][j] for i, j in pending],
+            failures=failures,
+            refused=refused_texts,
         )
         for (i, j), vector in zip(pending, embedded, strict=True):
             vectors[i][j] = vector
+        if refused is not None:
+            refused.update(pending[k][0] for k in refused_texts)
         total = len(items) * len(spec.vector_fields)
         if total > len(pending) and len(pending) < sum(
             1 for row in digests for digest in row if digest
@@ -2963,11 +2976,22 @@ class OpenSearchIndexer(VectorIndexer):
         )
 
     def _batch_embed(
-        self, texts: list[str], *, failures: list[BaseException] | None = None
+        self,
+        texts: list[str],
+        *,
+        failures: list[BaseException] | None = None,
+        refused: set[int] | None = None,
     ) -> list[list[float] | None]:
         """Each text's vector, ``None`` for an empty text or one whose
         embedding failed; the first such failure is appended to
-        ``failures``, which a write names its failed items by."""
+        ``failures``, which a write names its failed items by.
+
+        The indices of the texts the model refused for themselves (the
+        factory's ``is_item_error``: an input too long, say) are added to
+        ``refused``. When every text failed so, one known-good text
+        (``retry.known_good_unit``'s) decides, as for a failed extraction
+        batch: refused too, the model or a setting failed them all, and
+        none is added."""
         result: list[list[float] | None] = [None] * len(texts)
 
         # Identical texts of one call are embedded once and fanned back out.
@@ -2990,12 +3014,16 @@ class OpenSearchIndexer(VectorIndexer):
 
         def _embed_batch(
             batch: list[tuple[str, str]],
-        ) -> list[tuple[str, list[float] | None]]:
+        ) -> list[tuple[str, list[float] | None, bool]]:
+            """Each text's key, vector and whether the model refused it."""
             keys = [k for k, _ in batch]
             batch_texts = [t for _, t in batch]
             try:
                 embeddings = self.embedding_model.embed_documents(batch_texts)
-                return list(zip(keys, embeddings, strict=True))
+                return [
+                    (key, vector, False)
+                    for key, vector in zip(keys, embeddings, strict=True)
+                ]
             except Exception as e:  # noqa: BLE001 - retried per item below
                 # The embedding wrapper already retried transient Bedrock errors
                 # with backoff; re-embedding per item isolates the text(s) that
@@ -3007,17 +3035,19 @@ class OpenSearchIndexer(VectorIndexer):
                     len(batch),
                     error=e,
                 )
-                out: list[tuple[str, list[float] | None]] = []
+                out: list[tuple[str, list[float] | None, bool]] = []
                 for key, text in batch:
                     try:
                         single_embs = self.embedding_model.embed_documents([text])
-                        out.append((key, single_embs[0] if single_embs else None))
+                        out.append(
+                            (key, single_embs[0] if single_embs else None, False)
+                        )
                     except Exception as item_error:  # noqa: BLE001 - one text's failure
                         # Summarized once per call in _batch_embed (WARNING).
                         logger.debug("Failed to embed text '%s': %s", key, item_error)
                         if failures is not None and not failures:
                             failures.append(item_error)
-                        out.append((key, None))
+                        out.append((key, None, self._is_refused_text(item_error)))
                 return out
 
         # Embedding is IO-bound (Bedrock InvokeModel); fan the batches out across
@@ -3036,21 +3066,59 @@ class OpenSearchIndexer(VectorIndexer):
                 len(batches),
             )
             failed_keys = 0
+            refused_keys: list[str] = []
             with ContextThreadPoolExecutor(max_workers=max_workers) as executor:
-                for pairs in executor.map(_embed_batch, batches):
-                    for key, emb in pairs:
+                for rows in executor.map(_embed_batch, batches):
+                    for key, emb, text_refused in rows:
                         if emb is None:
                             failed_keys += 1
+                        if text_refused:
+                            refused_keys.append(key)
                         _store(key, emb)
+            if (
+                refused_keys
+                and failed_keys == len(unique)
+                and not self._embeds_known_good()
+            ):
+                refused_keys = []
             if failed_keys:
                 logger.warning(
-                    "Embedding failed for %s of %s unique texts after retries; "
-                    "the affected items will be skipped from indexing",
+                    "Embedding failed for %s of %s unique texts after retries "
+                    "(%s refused by the model for their own input, such as "
+                    "one too long: counted against their documents); the "
+                    "affected items will be skipped from indexing",
                     failed_keys,
                     len(unique),
+                    len(refused_keys),
                 )
+            if refused is not None:
+                refused.update(i for key in refused_keys for i in key_to_indices[key])
 
         return result
+
+    @cached_property
+    def _is_refused_text(self) -> Callable[[BaseException], bool]:
+        """Whether an embedding call's error is the text's own (the model
+        refused the input itself, e.g. too long): the factory's
+        ``is_item_error`` (see :meth:`_batch_embed`)."""
+        return item_error_predicate(getattr(self, "embedding_factory", None))
+
+    def _embeds_known_good(self) -> bool:
+        """Whether the model embeds a known-good text (``retry.
+        known_good_unit``'s): when it refuses every text of a call, that
+        tells the texts' own refusals from the model's or a setting's."""
+        try:
+            return bool(self.embedding_model.embed_documents([known_good_unit().text]))
+        except Exception as e:  # noqa: BLE001 - the answer is the probe's result
+            log_failure(
+                logger,
+                logging.WARNING,
+                "The embedding model refused every text and a known-good one: "
+                "taken for a model or configuration failure, counted against "
+                "no document: %s",
+                error=e,
+            )
+            return False
 
     @staticmethod
     def _prepare_documents(

@@ -197,7 +197,12 @@ document, printed while it serves, has no `exit_code`. The document holds:
   - `failed_documents`: the documents the run recorded `FAILED`. A model
     outage that fails every unit records none; one that fails some units
     records their documents, retried by the next run without counting toward
-    `indexing.max_document_failures`.
+    `indexing.max_document_failures`. A document whose text unit the
+    embedding model or the store refused for its content (a chunk over the
+    model's input) is counted toward it, also by a run the indexing stage's
+    failure rate failed (exit `1`), and is skipped once it reaches it
+    (`documents_excluded`; see [Operations](../operations.md), "Text units
+    refused for their content").
   - `units_failed`: the text units a stage failed on, indexed without that
     stage's output (not indexed at all when the run stopped before its
     indexing stage) and extracted again by the next run. Counted in a full

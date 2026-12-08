@@ -389,7 +389,9 @@ corpora (the console's folders) need nothing; a moved corpus needs one
 A document is recorded `FAILED` when one of its text units failed in
 translation, extraction, gleaning or claim extraction, when a base-level
 community covering it got no report, when an artifact stage crashed in a
-`--continue-on-error` run, when writing one of its text units failed, or when
+`--continue-on-error` run, when writing one of its text units failed (counted
+toward the limit below when the embedding model or the store refused the
+unit for its content: a chunk too long for the model), or when
 the extraction record of one of its text units could not be stored. A store
 that rejects an entity, relationship, claim or report write fails no
 document: the next run writes the item again without extracting anything.

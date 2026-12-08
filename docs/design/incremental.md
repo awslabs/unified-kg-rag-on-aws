@@ -281,7 +281,11 @@ unless noted.
    errors count, here and at this commit: unparseable or cut-off output, and
    a request the model rejects for its content (the factory's
    `is_item_error`: a Bedrock `ValidationException`, HTTP 400/413/422, minus
-   rejections of the model or a setting). Any other error (an outage,
+   rejections of the model or a setting), and, at this commit, a text unit
+   refused for its content (`IndexingStats.rejected_ids`: the embedding
+   factory's `is_item_error`, confirmed by a known-good text when every text
+   of a write was refused, or a store's 4xx item error), counted by a commit
+   the failure-rate gate fails too. Any other error (an outage,
    credentials, a quota, a setting, a bug) counts for none. When every unit
    sent fails and its own errors are of one cause (alike in type, code and
    HTTP status, not message; or all unparseable or cut-off output; a unit

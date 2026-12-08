@@ -1109,21 +1109,29 @@ class IncrementalIndexer:
         )
         unnoted = {key: stats for key, stats in results.items() if key not in noted}
         outside = self._record_outside_owners(lineages, unnoted, written or [])
+        refused = _documents_with_refused_units(lineages, results)
         if succeeded:
             write_failed = self._documents_with_failed_writes(
                 lineages, unnoted, {**(owners or {}), **outside}
             )
+            refused &= write_failed
+            _warn_refused(lineages, refused)
             self._record_processed(
                 lineages,
                 fingerprints,
                 failed_doc_ids,
                 write_failed,
-                counted_failed_doc_ids,
+                {*counted_failed_doc_ids, *refused},
                 claims_missing_doc_ids,
                 gleaning_missing_doc_ids,
             )
             self._record_extraction_settings(bool(lineages), settings_changed)
             return True
+        # Not recorded, the run's documents are indexed again by the next
+        # run; one whose text unit was refused would be refused again, and
+        # a delta of it alone fail the gate again, on every run.
+        _warn_refused(lineages, refused)
+        self._record_refused(lineages, fingerprints, refused)
         logger.error(
             "Indexing failed for at least one artifact type (complete failure "
             "or failure rate above the tolerated threshold); NOT recording docs "
@@ -1131,6 +1139,68 @@ class IncrementalIndexer:
             {k: (v.successful_items, v.failed_items) for k, v in results.items()},
         )
         return False
+
+    def _record_refused(
+        self,
+        lineages: Sequence[DocumentLineage],
+        fingerprints: Mapping[str, str],
+        doc_ids: Collection[str],
+    ) -> None:
+        """Record FAILED, counted toward ``indexing.max_document_failures``,
+        the ``doc_ids`` of a commit that failed the failure-rate gate: a
+        text unit of theirs was refused for its content
+        (:func:`_documents_with_refused_units`). Counted as
+        :meth:`_record_processed` counts one; the record lists the text
+        units of its PENDING record (stored and this run's), which the next
+        run's removal prunes. The run's other documents keep their PENDING
+        records, retried uncounted."""
+        if not doc_ids:
+            return
+        records = []
+        for lineage in lineages:
+            if lineage.doc_id not in doc_ids:
+                continue
+            existing = self._prior.get(lineage.doc_id)
+            base = (
+                self._pending.get(lineage.doc_id)
+                or existing
+                or DocStatusRecord(
+                    doc_id=lineage.doc_id,
+                    content_hash=PENDING_CONTENT_HASH,
+                    suffix=lineage.suffix,
+                    scope=self.scope,
+                    file_path=lineage.file_path,
+                    text_unit_ids=lineage.text_unit_ids,
+                    source_digest=lineage.source_digest,
+                )
+            )
+            content_hash = fingerprints.get(
+                lineage.doc_id, existing.content_hash if existing else ""
+            )
+            earlier = (
+                existing.failure_count
+                if existing is not None
+                and _same_failure(existing, content_hash, self.extraction_fingerprint)
+                else 0
+            )
+            records.append(
+                base.model_copy(
+                    update={
+                        "status": DocStatus.FAILED,
+                        "content_hash": content_hash,
+                        "error_info": _WRITE_FAILED,
+                        "failure_count": earlier + 1,
+                        "retry_count": 0,
+                        "extraction_fingerprint": self.extraction_fingerprint,
+                        "attempt_count": 0,
+                        "attempted_hash": None,
+                        "attempt_batch": None,
+                        "crash_batch": 0,
+                    }
+                )
+            )
+        self._put(records)
+        self.recorded_failed_doc_ids = [r.doc_id for r in records]
 
     def _record_extraction_settings(
         self, recorded_documents: bool, settings_changed: bool
@@ -3271,6 +3341,45 @@ def documents_with_failed_units(
         for document in context.documents
         if document.document_id in run_document_ids
     }
+
+
+def _documents_with_refused_units(
+    lineages: Iterable[DocumentLineage], results: Mapping[str, IndexingStats]
+) -> set[str]:
+    """Registry ids of the ``lineages``' documents a text unit of which was
+    refused for its own content (``IndexingStats.rejected_ids``: the
+    embedding model refused its text, say as too long, or the store its
+    write). Written again unchanged it is refused again, so the failure is
+    the document's own and counts toward ``indexing.max_document_failures``,
+    as an extraction's does."""
+    refused = {i for stats in results.values() if stats for i in stats.rejected_ids}
+    return {
+        lineage.doc_id
+        for lineage in lineages
+        if not refused.isdisjoint(lineage.text_unit_ids)
+    }
+
+
+def _warn_refused(
+    lineages: Iterable[DocumentLineage], doc_ids: Collection[str]
+) -> None:
+    """Warn of the documents :func:`_documents_with_refused_units` found."""
+    if doc_ids:
+        logger.warning(
+            "%d documents have text units the embedding model or the store "
+            "refused for their own content (an input too long for the "
+            "embedding model, say): recorded FAILED and counted toward "
+            "indexing.max_document_failures, after which they are no longer "
+            "retried until their content or the extraction settings change: %s",
+            len(doc_ids),
+            first_names(
+                sorted(
+                    lineage.file_path or lineage.doc_id
+                    for lineage in lineages
+                    if lineage.doc_id in doc_ids
+                )
+            ),
+        )
 
 
 class RunFailures(NamedTuple):
