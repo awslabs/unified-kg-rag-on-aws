@@ -216,15 +216,24 @@ _CONFIGURATION_MESSAGE = re.compile(
 )
 
 
+def rejects_request(exc: BaseException) -> bool:
+    """Whether the server rejected the request for what it carries: HTTP
+    400/413/422 (``status_code`` or ``response.status_code``). The local
+    embedding factories' ``is_item_error``: an embedding request carries
+    only its texts, so a rejection of the model or a setting fails every
+    text alike, which the indexer tells apart with a known-good text
+    (``OpenSearchIndexer._batch_embed``)."""
+    return http_status(exc) in _ITEM_HTTP_STATUSES
+
+
 def looks_like_item_error(exc: BaseException) -> bool:
-    """Whether the server rejected the item's own request: HTTP 400/413/422
-    (``status_code`` or ``response.status_code``) other than a rejection of
-    the model or its settings (an unknown model, an unsupported parameter),
-    which fails every item alike. The local factories' ``is_item_error``, and
-    the classifier of a factory without one."""
-    return http_status(exc) in _ITEM_HTTP_STATUSES and not (
-        _CONFIGURATION_MESSAGE.search(str(exc))
-    )
+    """Whether the server rejected the item's own request
+    (:func:`rejects_request`) other than a rejection of the model or its
+    settings (an unknown model, an unsupported parameter, a completion
+    budget over the context), which fails every item alike. The local
+    language-model factories' ``is_item_error``, and the classifier of a
+    factory without one."""
+    return rejects_request(exc) and not _CONFIGURATION_MESSAGE.search(str(exc))
 
 
 def item_error_predicate(factory: object) -> ItemErrorPredicate:

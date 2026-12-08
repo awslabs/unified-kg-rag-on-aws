@@ -1185,9 +1185,11 @@ files: ...`), the documents whose units failed with an error of their own
 are recorded `FAILED`, so the retry limit below applies.
 
 Only an error of the unit's own counts toward the retry limit: output that
-does not parse or was cut off, or a request the model rejects for its content
-(not for the model or a setting). Throttling, 5xx, timeouts, credentials,
-quotas, bugs and failed store writes count for none: the document stays
+does not parse or was cut off, a request the model rejects for its content
+(not for the model or a setting), or a text unit the embedding model or the
+store refuses for its content (see *Write failures*). Throttling, 5xx,
+timeouts, credentials, quotas, bugs and other failed store writes count for
+none: the document stays
 `PENDING` or `FAILED` until the cause is fixed, and from its second failed run
 the run warns with the file (`retry_count`, `documents_retrying`). Output
 errors alike on several documents count as each one's own, so a server-side
@@ -1249,7 +1251,8 @@ classification and output parsing: [Design Doc §5.1](./design/incremental.md#51
   again; below it, without extracting their documents, which stay
   `PROCESSED` (a WARNING names how many were noted); a document whose own text units failed
   to write is `FAILED` (all of the run's when the backend names no item),
-  retried by the next run without counting toward the retry limit. When the
+  retried by the next run without counting toward the retry limit, unless
+  the text unit was refused for its content (below). When the
   note cannot be written (or, over the rate, a write raised without naming
   its items), the documents owning the failed items' text units
   are `FAILED` instead, over the rate too, also those outside the run (a
@@ -1269,6 +1272,22 @@ classification and output parsing: [Design Doc §5.1](./design/incremental.md#51
   (`writes_given_up`), and the stores lack it until a document it cites
   changes or a reset. A failure that is not a refusal (an outage, a timeout,
   throttling) counts toward no limit; the note keeps the item.
+- **Text units refused for their content.** A text unit the embedding model
+  refuses for its own input (the factory's `is_item_error`: a Bedrock
+  `ValidationException` such as Titan's `Too many input tokens`, an HTTP
+  400/413/422 from a local server) or the store refuses as above is refused
+  again on every run, so the failure is its document's own: the document is
+  recorded `FAILED` and counted toward `indexing.max_document_failures`,
+  also when the run fails the failure-rate gate (a retry of that document
+  alone, whose refused unit is a third of its writes, say: exit `1`), and is
+  skipped once it reaches the limit, keeping its other text units. A WARNING
+  names the files; the JSON result counts them in `failed_documents`. When
+  the embedding model refuses every text of a write, one known-good text
+  decides: refused too, the model or a setting is at fault and no document
+  counts. The usual cause is a chunk over the model's input
+  (`processing.chunking.max_chunk_size`, or a script the token estimate
+  under-counts): lower the chunk size, then edit the file or raise the limit
+  to index the document.
 - **Failed removals.** When removing the artifacts of a changed or deleted
   document fails (a store rejects a write of the removal, or a read fails),
   indexing fails before anything of the delta is committed (`Removing stale

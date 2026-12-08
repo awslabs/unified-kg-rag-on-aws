@@ -867,6 +867,8 @@ class IndexingConfig(ConfigSection):
         "claim extraction or gleaning error never counts: the document is "
         "indexed without those claims or that gleaning. A claim extraction "
         "or gleaning outage fails the document uncounted, as any outage does. "
+        "A text unit the embedding model refuses for its input (one too long "
+        "for it) or the store for its content counts against its document. "
         "Also the item writes a store refuses for their content (an HTTP 4xx "
         "bulk item error): noted for the next run, an item the stores refuse "
         "this many consecutive runs is given up, with a WARNING naming it.",

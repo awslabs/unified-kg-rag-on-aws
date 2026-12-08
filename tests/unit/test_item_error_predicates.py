@@ -24,7 +24,10 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.outputs import Generation
 
 from unified_kg_rag.adapters.aws import bedrock as bedrock_module
-from unified_kg_rag.adapters.aws.bedrock import BedrockLanguageModelFactory
+from unified_kg_rag.adapters.aws.bedrock import (
+    BedrockEmbeddingModelFactory,
+    BedrockLanguageModelFactory,
+)
 from unified_kg_rag.adapters.ingestion import claim_extractor as claim_module
 from unified_kg_rag.adapters.ingestion import gleaner as gleaner_module
 from unified_kg_rag.adapters.ingestion import graph_extractor as graph_module
@@ -34,6 +37,10 @@ from unified_kg_rag.adapters.llm.retry import (
     item_error_predicate,
     item_failed_indices,
     known_good_unit,
+)
+from unified_kg_rag.adapters.local.embeddings import (
+    OllamaEmbeddingFactory,
+    OpenAICompatibleEmbeddingFactory,
 )
 from unified_kg_rag.adapters.local.models import (
     OllamaLanguageModelFactory,
@@ -794,3 +801,51 @@ def test_a_client_errors_http_status_is_part_of_its_cause() -> None:
     assert describe_cause(error) == (
         "ClientError ServiceUnavailableException, HTTP 503"
     )
+
+
+# The embedding models' refusals of an input too long, as the providers word
+# them (Titan v2 on Bedrock; vLLM's /v1/embeddings, Ollama with truncation
+# off).
+_BEDROCK_EMBEDDING_TOO_LONG = [
+    _bedrock(
+        "ValidationException",
+        400,
+        "Too many input tokens. Max input tokens: 8192, request input token "
+        "count: 8841",
+    ),
+]
+_LOCAL_EMBEDDING_TOO_LONG = [
+    _openai(
+        openai.BadRequestError,
+        400,
+        "This model's maximum context length is 512 tokens. However, you "
+        "requested 600 tokens in the input for embedding generation.",
+    ),
+    ollama.ResponseError("input length exceeds the context length", 400),
+]
+
+
+def test_the_bedrock_embedding_factory_counts_an_input_too_long() -> None:
+    # Without its own is_item_error a ClientError carries no status_code,
+    # so the generic classifier counted none: a chunk Titan refuses was
+    # retried every run, uncounted.
+    factory = BedrockEmbeddingModelFactory.__new__(BedrockEmbeddingModelFactory)
+    predicate = item_error_predicate(factory)
+    assert predicate(_BEDROCK_EMBEDDING_TOO_LONG[0])
+    counted = [e for e in [*_NOT_ITEM_ERRORS, *_BEDROCK_NOT_ITEM] if predicate(e)]
+    assert counted == []
+
+
+@pytest.mark.parametrize(
+    "factory_cls", [OllamaEmbeddingFactory, OpenAICompatibleEmbeddingFactory]
+)
+def test_local_embedding_factories_count_an_input_too_long(factory_cls: Any) -> None:
+    # The language-model classifier reads vLLM's context-length message as a
+    # completion budget (a setting); an embedding request has none.
+    predicate = item_error_predicate(factory_cls(Config()))
+    assert all(predicate(e) for e in _LOCAL_EMBEDDING_TOO_LONG)
+    # Not the rejections of a setting (the first three): an embedding request
+    # carries only its texts, so one fails every text alike, which the
+    # indexer's known-good text tells apart (test_refused_text_units).
+    counted = [e for e in [*_NOT_ITEM_ERRORS, *_LOCAL_NOT_ITEM[3:]] if predicate(e)]
+    assert counted == []

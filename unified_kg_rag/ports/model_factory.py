@@ -358,7 +358,11 @@ class ModelFactoryPort(Protocol[ModelIdT, ModelT, InfoT]):
     against its document (``adapters.llm.retry.item_error_predicate``);
     without it ``adapters.llm.retry.looks_like_item_error`` (HTTP
     400/413/422 read from ``status_code`` or ``response.status_code``) and
-    unparseable or cut-off output count. A factory that
+    unparseable or cut-off output count. An embedding factory may define
+    it too: whether an embed call's error is the text's own (an input too
+    long for the model), which counts against the document of the item
+    whose text it is (``IndexingStats.rejected_ids``); without it the same
+    fallback applies. A factory that
     also defines ``transient_retry`` (the Bedrock and local ones) gets a
     chain-level retry of query chains from ``setup_chain`` under that policy;
     one whose client retries a whole call itself defines

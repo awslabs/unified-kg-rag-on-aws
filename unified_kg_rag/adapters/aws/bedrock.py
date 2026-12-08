@@ -931,6 +931,10 @@ class BedrockEmbeddingModelFactory(
     def _usage_role(self, purpose: ModelPurpose) -> str:
         return "embedding"
 
+    # Whether an embed call's error is the text's own (a ValidationException
+    # such as "Too many input tokens"): counted against its document.
+    is_item_error = staticmethod(is_bedrock_item_error)
+
     @staticmethod
     def _catalog_id(model_id: EmbeddingModelId | str) -> EmbeddingModelId | None:
         """The catalog member behind a model id, profile id or profile ARN."""

@@ -25,6 +25,7 @@ from unified_kg_rag.adapters.llm.retry import (
     acall_with_transient_retry,
     call_with_transient_retry,
     looks_transient,
+    rejects_request,
 )
 from unified_kg_rag.adapters.llm.token_estimate import truncate_to_estimate
 from unified_kg_rag.adapters.local.models import (
@@ -176,6 +177,9 @@ class _LocalEmbeddingFactory:
     # Whether the factory retries transient errors itself; False when the
     # provider's client already does (OpenAI), so the attempts do not multiply.
     retries_transient_errors: ClassVar[bool] = False
+    # Whether an embed call's error is the text's own (an input over the
+    # model's context): counted against its document.
+    is_item_error = staticmethod(rejects_request)
 
     def __init__(self, config: Config, *, transport: Any = None) -> None:
         """Args:
