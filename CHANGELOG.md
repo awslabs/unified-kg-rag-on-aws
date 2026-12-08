@@ -137,6 +137,11 @@ From 0.4.0.
   incremental run the document is skipped, and a noted item's write given up, after `indexing.max_document_failures`
   such runs. It said "This indicates a configuration or connectivity issue", which still stands for any other failure
   and for an index type that wrote nothing (a wrong vector dimension refuses every item).
+- Entity resolution compares entity types by the key the schema compares them by (`schema_key`: case, width and runs
+  of spaces and underscores folded), so a type label has one equality. The resolver dropped punctuation too, so it
+  merged entities whose types the schema keeps apart (`SUB-SIDIARY` and `SUB SIDIARY`, `Org.` and `ORG`); such
+  entities now stay apart, in resolution and in the incremental match against stored entities. Labels that differ
+  only in case or spacing merge as before.
 - A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
   `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
   the other source scopes it drops.

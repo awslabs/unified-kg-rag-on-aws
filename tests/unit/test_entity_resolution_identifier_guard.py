@@ -19,6 +19,7 @@ from unified_kg_rag.domain.ingestion.base_resolver import (
     FuzzyMatcher,
     discriminator_tokens,
     entity_types_compatible,
+    normalize_entity_type,
 )
 from unified_kg_rag.domain.ingestion.graph_resolver import (
     EntityResolver,
@@ -32,6 +33,7 @@ from unified_kg_rag.domain.models import (
     Relationship,
     ResolutionMethod,
 )
+from unified_kg_rag.domain.models.schema import schema_key
 
 pytestmark = pytest.mark.unit
 
@@ -94,6 +96,30 @@ def test_discriminator_tokens(name: str, expected: tuple[str, ...]) -> None:
 )
 def test_entity_types_compatible(a, b, compatible: bool) -> None:
     assert entity_types_compatible(a, b) is compatible
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("works for", "WORKS_FOR"),
+        (" Works__For ", "works for"),
+        ("Organization", "ORGANIZATION"),
+        ("ＯＲＧ", "org"),
+        ("SUB-SIDIARY", "SUB SIDIARY"),
+        ("Org.", "ORG"),
+        ("R&D_LAB", "RD LAB"),
+        ("works-for", "works for"),
+        ("PERSONS", "PERSON"),
+        ("Org", "ORGANIZATION"),
+    ],
+)
+def test_the_resolver_and_the_schema_compare_types_alike(a: str, b: str) -> None:
+    # fr-final B1-3: one equality of a type label. The resolver's merge
+    # read "SUB-SIDIARY" and "SUB SIDIARY" (punctuation dropped) as one type
+    # the schema keeps apart.
+    same = schema_key(a) == schema_key(b)
+    assert entity_types_compatible(a, b) is same
+    assert (normalize_entity_type(a) == normalize_entity_type(b)) is same
 
 
 @pytest.mark.parametrize(
