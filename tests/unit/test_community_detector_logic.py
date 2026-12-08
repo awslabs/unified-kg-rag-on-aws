@@ -141,9 +141,10 @@ class TestMergeSmallCommunities:
         assert len(merged) == 1
         assert merged[0] == {"a", "b", "c", "d", "e", "z"}
 
-    def test_iterates_to_convergence_chained_small_communities(self) -> None:
-        # Path a-b-c-d, each its own community. With min_size=2 a single pass
-        # can leave a community still too small; the loop repeats until stable.
+    def test_one_pass_absorbs_chained_small_communities(self) -> None:
+        # Path a-b-c-d, each its own community: a small community merging
+        # into another small one (or into one already processed) still
+        # leaves none below min_size in one pass.
         g = nx.path_graph(["a", "b", "c", "d"])
         communities = {0: {"a"}, 1: {"b"}, 2: {"c"}, 3: {"d"}}
         merged = merge_small_communities(communities, g, min_size=2)
@@ -151,6 +152,48 @@ class TestMergeSmallCommunities:
         all_nodes = set().union(*merged.values())
         assert all_nodes == {"a", "b", "c", "d"}
         assert all(len(nodes) >= 2 for nodes in merged.values())
+
+    @pytest.mark.parametrize("seed", range(4))
+    def test_no_small_community_is_left_with_an_eligible_neighbor(
+        self, seed: int
+    ) -> None:
+        # The pass's postcondition, which one pass reaches (see the
+        # function): a community left below min_size has no neighbor it
+        # could merge into without passing max_size. Random SYNTHETIC
+        # graphs of 3 to 12 nodes in communities of 1 to 3.
+        rng = random.Random(seed)
+        for _ in range(500):
+            n = rng.randint(3, 12)
+            g = nx.gnp_random_graph(
+                n, rng.uniform(0.15, 0.6), seed=rng.randrange(10**6)
+            )
+            nodes = list(g.nodes)
+            rng.shuffle(nodes)
+            communities: dict[int, set[Any]] = {}
+            i = 0
+            while i < n:
+                k = rng.randint(1, 3)
+                communities[len(communities)] = set(nodes[i : i + k])
+                i += k
+            max_size = rng.choice([None, 3, 4, 5])
+            merged = merge_small_communities(
+                {c: set(m) for c, m in communities.items()},
+                g,
+                min_size=3,
+                max_size=max_size,
+            )
+            assert set().union(*merged.values()) == set(nodes)
+            owner = {node: c for c, members in merged.items() for node in members}
+            for cid, members in merged.items():
+                if len(members) >= 3:
+                    continue
+                for node in members:
+                    for neighbor in g[node]:
+                        other = owner[neighbor]
+                        assert other == cid or (
+                            max_size is not None
+                            and len(merged[other]) + len(members) > max_size
+                        ), (communities, merged, max_size)
 
     def test_isolated_small_community_cannot_merge(self) -> None:
         # An isolated node has no eligible neighbor -> stays as its own

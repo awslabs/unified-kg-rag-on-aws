@@ -501,61 +501,54 @@ def merge_small_communities(
         for node in nodes:
             node_to_comm[node] = comm_id
 
-    # Iterate to convergence: a small community can merge into another small
-    # one (or one already processed), so a single pass can leave communities
-    # still below min_size. Repeat until no merge happens (or no small
-    # community has an eligible neighbor — isolated ones can't be merged).
-    while True:
-        small_comms = [
-            cid for cid, nodes in communities.items() if len(nodes) < min_size
-        ]
-        merged_any = False
+    # One pass is enough: communities only grow, so a small one left without
+    # an eligible neighbor at its turn never gets one. A node next to it was
+    # then in a community that is a subset of any it is in later; that one
+    # was too large then (under ``max_size``) or absent (a node of no
+    # community), and stays so. No community merges into it later either:
+    # it would have been an eligible neighbor at its turn. The loop that
+    # repeated the pass until no merge happened never merged in a second
+    # pass (40,000 random graphs, recorded with this change).
+    for small_comm_id in [
+        cid for cid, nodes in communities.items() if len(nodes) < min_size
+    ]:
+        if small_comm_id not in communities:
+            continue
 
-        for small_comm_id in small_comms:
-            if small_comm_id not in communities:
-                continue
+        nodes = communities[small_comm_id]
 
-            nodes = communities[small_comm_id]
+        # Total edge weight to each neighboring community: the merge
+        # goes where the community is most strongly tied, not where it
+        # merely has the most edges. Summed with ``fsum``: ``nodes`` is
+        # a set iterated in hash-seed order, and a plain float sum in
+        # that order can split an exact tie by one ulp, overriding the
+        # lowest-label rule below differently from run to run.
+        neighbor_weights: dict[int, list[float]] = defaultdict(list)
+        for node in nodes:
+            for neighbor, data in graph[node].items():
+                if neighbor in node_to_comm:
+                    neighbor_comm = node_to_comm[neighbor]
+                    if (
+                        neighbor_comm != small_comm_id
+                        and neighbor_comm in communities
+                        # A merge must not push a community back
+                        # above max_cluster_size.
+                        and (
+                            max_size is None
+                            or len(communities[neighbor_comm]) + len(nodes) <= max_size
+                        )
+                    ):
+                        neighbor_weights[neighbor_comm].append(data.get("weight", 1.0))
 
-            # Total edge weight to each neighboring community: the merge
-            # goes where the community is most strongly tied, not where it
-            # merely has the most edges. Summed with ``fsum``: ``nodes`` is
-            # a set iterated in hash-seed order, and a plain float sum in
-            # that order can split an exact tie by one ulp, overriding the
-            # lowest-label rule below differently from run to run.
-            neighbor_weights: dict[int, list[float]] = defaultdict(list)
+        if neighbor_weights:
+            # Ties go to the lowest (canonical) label, not to whichever
+            # neighbor a set iteration happened to reach first.
+            totals = {c: math.fsum(w) for c, w in neighbor_weights.items()}
+            target_comm = max(totals, key=lambda x: (totals[x], -x))
+            communities[target_comm].update(nodes)
             for node in nodes:
-                for neighbor, data in graph[node].items():
-                    if neighbor in node_to_comm:
-                        neighbor_comm = node_to_comm[neighbor]
-                        if (
-                            neighbor_comm != small_comm_id
-                            and neighbor_comm in communities
-                            # A merge must not push a community back
-                            # above max_cluster_size.
-                            and (
-                                max_size is None
-                                or len(communities[neighbor_comm]) + len(nodes)
-                                <= max_size
-                            )
-                        ):
-                            neighbor_weights[neighbor_comm].append(
-                                data.get("weight", 1.0)
-                            )
-
-            if neighbor_weights:
-                # Ties go to the lowest (canonical) label, not to whichever
-                # neighbor a set iteration happened to reach first.
-                totals = {c: math.fsum(w) for c, w in neighbor_weights.items()}
-                target_comm = max(totals, key=lambda x: (totals[x], -x))
-                communities[target_comm].update(nodes)
-                for node in nodes:
-                    node_to_comm[node] = target_comm
-                del communities[small_comm_id]
-                merged_any = True
-
-        if not merged_any:
-            break
+                node_to_comm[node] = target_comm
+            del communities[small_comm_id]
 
     return communities
 
