@@ -240,7 +240,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
     processed some and extracted none indexed no graph of them).
   - `delta`: what the doc-status registry's diff found, `new`, `changed`,
     `unchanged` and `deleted` documents (an `indexing.reset` run counts every
-    document new), or `null` with the registry off. `retried` counts the
+    document of its corpus new, and in `deleted` the documents it drops:
+    those gone from the corpus and those of the namespace's other source
+    scopes, which a WARNING names by scope), or `null` with the registry off. `retried` counts the
     `changed` documents whose content did not change: recorded `FAILED`,
     they are processed again. `reused` is `true` for a run that ran no
     diff: one that resumed its pipeline id (a finished pipeline id run

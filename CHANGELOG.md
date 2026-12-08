@@ -107,6 +107,9 @@ From 0.4.0.
 
 ### Fixed
 
+- A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
+  `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
+  the other source scopes it drops.
 - An incremental run no longer breaks the stored community hierarchy when its delta clustering makes a community of a
   stored community's members at another place in the hierarchy (after an edit, or a move of a corpus with
   `--retire-source-scope`). Community ids are their level and members, so the delta's community was written over the

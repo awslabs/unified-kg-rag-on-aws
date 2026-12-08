@@ -3102,7 +3102,15 @@ class IndexingStage(_RegistryStage):
             )
 
         drift = None
-        documents_deleted = 0
+        # Documents gone from the corpus (or of a retired scope) whose
+        # content and records the run removes; a reset's, those of the other
+        # scopes it drops too (filter_to_delta counts them in the delta).
+        # Applied once the stage completes: a failed removal fails it.
+        documents_deleted = (
+            len(context.incremental_delta.deleted)
+            if context.incremental_delta is not None
+            else 0
+        )
         # The build record, written before the registry records the run's
         # documents when the registry is on (see IncrementalIndexer.record):
         # a run killed after the registry write leaves it.
@@ -3153,8 +3161,6 @@ class IndexingStage(_RegistryStage):
                 # included: what the store keeps stale lasts until a full
                 # build.
                 warn_unreadable_unit_attributes(vector_indexer, again=True)
-            # Applied once the stage completes: a failed removal fails it.
-            documents_deleted = len(context.incremental_delta.deleted)
             indexing_results, drift = self._index_incremental(
                 context,
                 text_units,
