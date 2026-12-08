@@ -8,12 +8,15 @@ adapter layer (``adapters/llm/chain_factory.py``) turns a resolved
 ``ResolvedPrompt`` into a LangChain ``ChatPromptTemplate``.
 """
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from string import Formatter
 from typing import TYPE_CHECKING, ClassVar
 
 from unified_kg_rag.domain.ingestion.chunk_length import max_chars
+from unified_kg_rag.domain.models.config import ChunkLengthUnit
+from unified_kg_rag.shared.utils.scripts import SCRIPTS, UNMEASURED_CHARS_PER_TOKEN
 
 if TYPE_CHECKING:
     from unified_kg_rag.domain.models.config import (
@@ -31,6 +34,9 @@ if TYPE_CHECKING:
 # kana, Hangul) run at ~1 token per character (the bound estimate_token_count
 # uses), and the Claude 4.7+ tokenizer counts up to 1.35x the tokens of older
 # Claude tokenizers. English runs at ~0.25-0.35, so this is 4-5x headroom there.
+# The scripts the model tokenizers split finer still (Odia, Ethiopic, ...)
+# are covered by their own rate: a floor also covers the chunk's token
+# estimate times the same factor (:func:`max_chunk_estimate`).
 WORST_CASE_TOKENS_PER_CHAR = 1.35
 # One extracted entity or relationship record in the XML answer: ~35 tokens of
 # tags, a name or source/target pair and a type (~15), a 1-2 sentence
@@ -44,6 +50,28 @@ def max_chunk_chars(config: "Config") -> int:
     chunking = config.processing.chunking
     longest = max(chunking.max_chunk_size, chunking.fallback_chunk_size)
     return max_chars(longest, chunking.length_unit)
+
+
+# The most tokens the local token estimate counts for one character: the
+# costliest rate of the script table (``shared.utils.scripts``).
+_MAX_TOKENS_PER_CHAR = max(
+    1 / rate
+    for rate in (
+        UNMEASURED_CHARS_PER_TOKEN,
+        *(script.chars_per_token for script in SCRIPTS),
+    )
+)
+
+
+def max_chunk_estimate(config: "Config") -> int:
+    """The largest token estimate (``estimate_token_count``) a text unit the
+    chunkers emit can have: its size with ``length_unit: tokens``, else its
+    characters at the script table's costliest rate."""
+    chunking = config.processing.chunking
+    longest = max(chunking.max_chunk_size, chunking.fallback_chunk_size)
+    if chunking.length_unit == ChunkLengthUnit.TOKENS:
+        return longest
+    return math.ceil(longest * _MAX_TOKENS_PER_CHAR)
 
 
 def thinking_tokens(config: "Config", role: "ModelRole | None") -> int:
@@ -66,8 +94,12 @@ def thinking_tokens(config: "Config", role: "ModelRole | None") -> int:
 def chunk_output_floor(
     config: "Config", role: "ModelRole | None", copies: int = 1
 ) -> int:
-    """Floor for an answer up to ``copies`` x a chunk's text, plus reasoning."""
-    answer = copies * max_chunk_chars(config) * WORST_CASE_TOKENS_PER_CHAR
+    """Floor for an answer up to ``copies`` x a chunk's text, plus reasoning:
+    the larger of the chunk's characters (dense text, ~1 token each) and its
+    token estimate (the scripts whose rate is costlier still), times
+    :data:`WORST_CASE_TOKENS_PER_CHAR`'s tokenizer factor."""
+    longest = max(max_chunk_chars(config), max_chunk_estimate(config))
+    answer = copies * longest * WORST_CASE_TOKENS_PER_CHAR
     return int(answer) + thinking_tokens(config, role)
 
 
