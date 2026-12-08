@@ -896,6 +896,105 @@ def test_a_failed_stream_counts_the_output_it_sent_and_the_sdks_resends() -> Non
     assert got.request_retries == 2
 
 
+@pytest.mark.parametrize("how", ["stream", "astream"])
+async def test_a_cancelled_stream_counts_the_output_it_sent(how: str) -> None:
+    # fr-B1-10: a query stopped mid-answer (its reader's stop, its deadline)
+    # cancels a call whose chunks already reached the caller: the call keeps
+    # its estimate, with the output it streamed estimated, as a failed
+    # stream's, instead of 0 output tokens.
+    handler = UsageCallbackHandler("vendor.model-v1", role="query")
+    text = "Vendor ships parts "
+    prompt = "what does the Vendor ship"
+    model = _CutModel.build(4, handler, text=text, error=asyncio.CancelledError)
+    with usage.usage_scope() as meter:
+        with pytest.raises(asyncio.CancelledError):
+            if how == "stream":
+                list(model.stream(prompt))
+            else:
+                async for _ in model.astream(prompt):
+                    pass
+    got = LLMUsage.model_validate(meter.snapshot())
+    assert (got.llm_calls, got.estimated_calls, got.failed_calls) == (1, 1, 0)
+    assert got.input_tokens == estimate_token_count(prompt)
+    assert got.output_tokens == estimate_token_count(text * 4) > 0
+    assert not handler._calls
+
+
+async def test_a_task_cancelled_mid_stream_counts_the_output_it_sent() -> None:
+    # The task reading a stream is cancelled after two chunks (an
+    # asyncio.timeout around astream, a client disconnect).
+    from langchain_core.language_models import BaseChatModel
+    from langchain_core.messages import AIMessageChunk
+    from langchain_core.outputs import ChatGenerationChunk, ChatResult
+
+    text = "Vendor ships parts "
+    sent = asyncio.Event()
+
+    class Slow(BaseChatModel):
+        @property
+        def _llm_type(self) -> str:
+            return "slow"
+
+        def _generate(self, *args: Any, **kwargs: Any) -> ChatResult:
+            raise NotImplementedError
+
+        async def _astream(self, *args: Any, **kwargs: Any) -> Any:
+            for _ in range(2):
+                yield ChatGenerationChunk(message=AIMessageChunk(content=text))
+            sent.set()
+            await asyncio.sleep(3600)
+            yield ChatGenerationChunk(message=AIMessageChunk(content=text))
+
+    handler = UsageCallbackHandler("vendor.model-v1", role="query")
+    model = Slow(callbacks=[handler])
+
+    async def read() -> None:
+        async for _ in model.astream("what does the Vendor ship"):
+            pass
+
+    with usage.usage_scope() as meter:
+        task = asyncio.ensure_future(read())
+        await sent.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    got = LLMUsage.model_validate(meter.snapshot())
+    assert (got.llm_calls, got.estimated_calls) == (1, 1)
+    assert got.output_tokens == estimate_token_count(text * 2) > 0
+    assert not handler._calls
+
+
+async def test_a_call_let_go_with_its_cancelled_task_counts_its_chunks() -> None:
+    # LangChain reports no error for a call whose task was cancelled
+    # elsewhere: the call settles when its task ends, with what it streamed,
+    # and an error reported after that does not count it again.
+    handler = UsageCallbackHandler("vendor.model-v1", role="query")
+    tokens = ["The answer ", "is that the Vendor ", "ships parts ", "to the Buyer "]
+    run_id = uuid4()
+
+    async def call() -> None:
+        handler.on_chat_model_start(
+            {}, [[HumanMessage(content="question text here")]], run_id=run_id
+        )
+        for token in tokens:
+            handler.on_llm_new_token(token, run_id=run_id)
+        await asyncio.sleep(3600)
+
+    with usage.usage_scope() as meter:
+        task = asyncio.ensure_future(call())
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0)
+        handler.on_llm_error(asyncio.CancelledError(), run_id=run_id)
+    got = LLMUsage.model_validate(meter.snapshot())
+    assert (got.llm_calls, got.estimated_calls) == (1, 1)
+    assert got.input_tokens == estimate_token_count("question text here")
+    assert got.output_tokens == estimate_token_count("".join(tokens)) > 0
+    assert not handler._calls
+
+
 async def test_a_long_lived_handler_holds_no_call_it_cannot_settle() -> None:
     # rv46 test low: tokens of a call the handler does not hold (made
     # outside a scope, or after it settled), and a streamed call whose task

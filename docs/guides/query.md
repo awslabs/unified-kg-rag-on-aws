@@ -366,7 +366,11 @@ async for event in chain.aquery_events(RAGInput(query="...")):
   share (one embedding of a text they both embed) goes on for the others,
   and stops only once each of their readers stopped. Nothing is written to
   memory, and the query metrics record its latency and usage up to there as
-  no failure, whatever the query raised past the stop. A cancelled `ainvoke`
+  no failure, whatever the query raised past the stop. Usage up to there
+  counts each model call the stop cut at its estimated input tokens, with
+  the output it had streamed before the stop estimated from that text (no
+  provider reports the usage of a response it did not finish): such calls
+  count in `estimated_calls`. A cancelled `ainvoke`
   (its task cancelled, a caller's `asyncio.timeout` around it) is recorded
   the same way, and its model calls are closed too: a Bedrock model a query
   calls streams its response (ConverseStream, InvokeModelWithResponseStream,
