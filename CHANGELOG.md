@@ -41,7 +41,7 @@ From 0.4.0.
    for those scripts (*Fixed*): its chunks hold fewer characters, so the next build re-chunks it and re-extracts its
    documents (an incremental run re-extracts every document of the scope). No setting changes; to keep the old
    character sizes, count them in characters (`processing.chunking.length_unit: chars`).
-3. A document whose text unit the embedding model refuses for its input (a chunk over the model's limit: Titan's
+8. A document whose text unit the embedding model refuses for its input (a chunk over the model's limit: Titan's
    `Too many input tokens`) now counts toward `indexing.max_document_failures` (*Changed*): after that many runs
    (default 3) it is no longer retried, stays `FAILED` with its other text units indexed, and is counted in
    `documents_excluded`, not `failed_documents`. A job that waited for such a document to index on a later run of
