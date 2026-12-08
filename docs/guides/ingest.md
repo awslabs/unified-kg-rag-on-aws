@@ -191,7 +191,12 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   paragraphs ask for no boundary answer) and checked on ten held-out builds: MuSiQue, an injection overlay,
   KorQuAD/JSQuAD/CMRC, Korean, Japanese and Chinese Wikipedia leads (two
   builds each of the Korean, Japanese and Chinese leads) and a second build
-  of the English leads. What a call writes grows with the text it reads, not with its
+  of the English leads. Each band is the range of those builds, one build
+  of each corpus, not the spread of repeated builds of one: a later
+  incremental build of the 10 English leads (2026-12, one build) wrote 13%
+  more gleaning output than the estimate (-13%, outside the band) and its
+  extraction within it (-3%), while the gleaning USD estimate stayed above
+  the build. What a call writes grows with the text it reads, not with its
   prompt: an extraction writes about 2,500 tokens for a paragraph and
   6,500 for a lead section. Another model writes another amount (Haiku 5.5
   as the extraction model wrote 3-4 times Sonnet's on the same text). In
