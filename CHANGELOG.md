@@ -570,6 +570,11 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
+  backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
+  exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
+  maps a node id to its `CentralityMetrics` (now typed so), a graph backend without `read_communities` keeps an
+  incremental run's community ids, and an embedding factory may define `is_item_error(exc)` too (*Upgrading* 8).
 
 ## [0.4.0] - 2026-12-02
 
