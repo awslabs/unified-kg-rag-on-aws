@@ -9,16 +9,26 @@ per-character Python loop. The reference below is that loop over the
 script table (``shared.utils.scripts``): each character costs its script's
 twelfths of a token, a CJK symbol or full-width form one token, a letter
 or mark of no script of the table the unmeasured rate's.
+
+``token_units`` once scanned the text once per cost class (16 scans of
+every non-ASCII text, 2-4x slower on Korean or accented Latin than one
+scan); it now collects the non-ASCII characters once and prices each
+distinct one once. ``_class_by_class_units`` keeps that scan per class as
+the second reference, and a count of the whole-text scans pins the speed.
 """
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from unified_kg_rag.adapters.llm import token_estimate
 from unified_kg_rag.adapters.llm.token_estimate import (
     estimate_token_count,
     token_units,
@@ -114,3 +124,122 @@ def test_estimate_counts_each_block_edge() -> None:
     for ch in _EDGES:
         text = ch * 8
         assert estimate_token_count(text) == _reference_estimate(text), hex(ord(ch))
+
+
+def _class_by_class_units(text: str) -> int:
+    """``token_units`` as it was: one scan of ``text`` per cost class, one
+    more for the letters and marks of no listed script."""
+    units = token_estimate._BASE_UNITS * len(text)
+    if text.isascii():
+        return units
+    for extra, pattern in token_estimate._COST_CLASSES:
+        units += extra * len(pattern.findall(text))
+    unlisted = token_estimate._UNLISTED.findall(text)
+    units += token_estimate._UNLISTED_EXTRA * sum(
+        unicodedata.category(ch)[0] in "LM" for ch in unlisted
+    )
+    return units
+
+
+# Sentences of the scripts the rates were measured for, mixed with Latin
+# names and numbers as real context sections are.
+_SENTENCES = st.sampled_from(
+    [
+        "서울은 대한민국의 수도이며 한강을 끼고 있다. ",
+        "東京は日本の首都であり、人口は約1400万人です。",
+        "北京是中华人民共和国的首都。",
+        "Café São Paulo, Zürich and Kraków are cities. ",
+        "Москва — столица России. ",
+        "Η Αθήνα είναι η πρωτεύουσα της Ελλάδας. ",
+        "ירושלים היא בירת ישראל. ",
+        "القاهرة هي عاصمة مصر. ",
+        "नई दिल्ली भारत की राजधानी है। ",
+        "กรุงเทพมหานครเป็นเมืองหลวงของประเทศไทย ",
+        "சென்னை தமிழ்நாட்டின் தலைநகரம். ",
+        "თბილისი საქართველოს დედაქალაქია. ",
+        "አዲስ አበባ የኢትዮጵያ ዋና ከተማ ናት። ",
+        "Vendor ID 4711, Q3 2025: ",
+    ]
+)
+
+
+@settings(max_examples=500, deadline=None)
+@given(st.one_of(_MULTILINGUAL, st.lists(_SENTENCES, max_size=40).map("".join)))
+def test_units_equal_the_scan_per_class(text: str) -> None:
+    assert token_units(text) == _class_by_class_units(text)
+
+
+class _CountingPattern:
+    """A compiled pattern that counts the calls handed a whole text."""
+
+    def __init__(self, pattern: re.Pattern[str], text: str, scans: list[str]) -> None:
+        self._pattern, self._text, self._scans = pattern, text, scans
+
+    def __getattr__(self, name: str) -> Any:
+        method = getattr(self._pattern, name)
+
+        def counted(string: str, *args: Any, **kwargs: Any) -> Any:
+            if string == self._text:
+                self._scans.append(name)
+            return method(string, *args, **kwargs)
+
+        return counted
+
+
+@pytest.fixture
+def _cold_prices() -> Iterator[None]:
+    token_estimate._reset_prices()
+    yield
+    token_estimate._reset_prices()
+
+
+@pytest.mark.usefixtures("_cold_prices")
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "서울은 대한민국의 수도이며 한강을 끼고 있다. Vendor 4711. ",
+        "Café São Paulo, Zürich and Kraków are cities. ",
+        "Москва — столица России. ",
+    ],
+)
+def test_a_section_is_scanned_a_fixed_number_of_times(
+    monkeypatch: pytest.MonkeyPatch, sentence: str
+) -> None:
+    # A 1.5 KB context section, as the query path estimates each one.
+    section = (sentence * 60)[:1500]
+    scans: list[str] = []
+    for name in ("_ASCII_RUN", "_UNLISTED"):
+        if (pattern := getattr(token_estimate, name, None)) is not None:
+            monkeypatch.setattr(
+                token_estimate, name, _CountingPattern(pattern, section, scans)
+            )
+    monkeypatch.setattr(
+        token_estimate,
+        "_COST_CLASSES",
+        tuple(
+            (extra, _CountingPattern(pattern, section, scans))
+            for extra, pattern in token_estimate._COST_CLASSES
+        ),
+    )
+    expected = _class_by_class_units(section)
+    scans.clear()
+    assert token_units(section) == expected
+    # At most one regex scan of the section (the ASCII runs of a text
+    # averaging two UTF-8 bytes a character or fewer), however many cost
+    # classes there are.
+    assert len(scans) <= 1, scans
+
+
+@pytest.mark.usefixtures("_cold_prices")
+@settings(max_examples=50, deadline=None)
+@given(_MULTILINGUAL)
+def test_a_full_price_table_starts_over(text: str) -> None:
+    # More distinct characters than the table keeps: it refills, the
+    # counts stay the reference's.
+    limit = token_estimate._PRICED_CHARS
+    token_estimate._PRICED_CHARS = 0x80 + 4
+    try:
+        assert token_units(text) == _class_by_class_units(text)
+        assert len(token_estimate._PRICES) <= 0x80 + 4
+    finally:
+        token_estimate._PRICED_CHARS = limit

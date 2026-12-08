@@ -135,6 +135,12 @@ From 0.4.0.
   alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
+- The token estimate (models without a counting API: every prompt's usage record, every context section's budget)
+  prices each distinct character once and counts a text in a fixed number of passes, not one pass per script cost: the
+  per-script rates had made it 2-4x slower on non-ASCII text than in 0.4.0. Counts are unchanged (equal on 27,009 texts
+  of the MuSiQue, KorQuAD, JSQuAD, CMRC and Wikipedia corpora and random mixed-script strings). Per pass over 1.5 KB
+  sections it is 2.2x faster than 0.4.0 on MuSiQue and as fast or faster on Korean, Japanese and Chinese; `iterative`
+  queries on the embedded stores with fake models take about 15% less at the median.
 
 ### Fixed
 
