@@ -107,6 +107,12 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the CDK README's teardown list names the network stack's CDK-provided Lambda log group too (it outlives `cdk
+  destroy --all`, never expires and is not encrypted with the `use_cmk` key, as the storage stack's two are), and
+  `use_cmk` and `log_retention_days` say which log groups they cover. It says that `corpus_bucket_name` must be in
+  the deployment's region in `private` mode and that the roles get no `kms:Decrypt` for a customer managed key, that
+  an idle environment bills by the hour with no budget or cost alarm, and that a corpus synced from S3 is cited by its
+  path under `/tmp/graphrag-source`.
 - The CDK stacks grant the task and query roles Bedrock's application inference profiles of the account
   (`application-inference-profile/*`), so a model id given as such an ARN is no longer denied unless
   `bedrock_model_arns` lists it, and drop the account-less `inference-profile/*` ARN, which matched no profile

@@ -76,12 +76,14 @@ and `<env_name>-graphrag` otherwise; `<stack prefix>` is `GraphRag` in
 - The Container Insights performance log group of the cluster,
   `/aws/ecs/containerinsights/<prefix>-cluster/performance`, which
   Container Insights creates for the performance log events.
-- The log groups of the storage stack's two CDK-provided Lambda
-  functions, which log to the default `/aws/lambda/<function name>`
-  group Lambda creates on their first invocation: the S3 auto-delete
-  handler (`dev` only) and the handler that sets the OpenSearch access
-  policy and log resource policy. Their names start with
-  `/aws/lambda/<stack prefix>Storage-`.
+- The log groups of three CDK-provided Lambda functions, which log to the
+  default `/aws/lambda/<function name>` group Lambda creates on their first
+  invocation, never expire and are not encrypted with the `use_cmk` key: in
+  the storage stack the S3 auto-delete handler (`dev` only) and the handler
+  that sets the OpenSearch access policy and log resource policy (names
+  starting with `/aws/lambda/<stack prefix>Storage-`), and in the network
+  stack the handler that removes the default security group's rules (a VPC
+  the stack creates; `/aws/lambda/<stack prefix>Network-`).
 - The task-definition revisions of the query and ingestion tasks
   (families `<stack prefix>ComputeQueryTask...` and
   `<stack prefix>OrchestrationIngestionTask...`): a stack deletion
@@ -92,6 +94,8 @@ aws logs delete-log-group \
   --log-group-name /aws/ecs/containerinsights/<prefix>-cluster/performance
 aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<stack prefix>Storage- \
   --query 'logGroups[].logGroupName' --output text   # delete each with delete-log-group
+aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<stack prefix>Network- \
+  --query 'logGroups[].logGroupName' --output text
 aws ecs list-task-definitions --status INACTIVE --family-prefix <stack prefix>Compute \
   --query taskDefinitionArns --output text
 aws ecs list-task-definitions --status INACTIVE --family-prefix <stack prefix>Orchestration \
@@ -209,7 +213,7 @@ did-you-mean hint.
 | `doc_status_table` | `graphrag-doc-status-v2` (dev) / `<env>-graphrag-doc-status-v2` | Doc-status table (`UKR__AWS__DYNAMODB__TABLE_NAME`); changing it creates a new, empty registry |
 | `legacy_doc_status_table` | — | Only for the deploy that upgrades a 0.2.3 stack set: its registry table (`graphrag-doc-status` in dev, `<env>-graphrag-doc-status` otherwise, or the `doc_status_table` it set). The storage stack keeps exporting that table's ARN and name, which the 0.2.3 compute and observability stacks import, while it replaces the table; deploy once more without it (CHANGELOG *Upgrading*) |
 | `cache_bucket_name` | — | Reuse an S3 cache bucket |
-| `corpus_bucket_name` | — | A bucket the corpus (or an evaluation dataset) is read from: both task roles get read access and, in `private` mode, the S3 endpoint allows it |
+| `corpus_bucket_name` | — | A bucket the corpus (or an evaluation dataset) is read from: both task roles get read access and, in `private` mode, the S3 endpoint allows it. Keep it in the deployment's region: in `private` mode the S3 gateway endpoint serves same-region buckets only and there is no other route out. Its objects may be encrypted with SSE-S3 or the AWS managed `aws/s3` key; the roles get no `kms:Decrypt` for a customer managed key (add it to the key policy, or the reads are denied) |
 
 **Application**
 
@@ -235,7 +239,7 @@ did-you-mean hint.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `use_cmk` | `false` | Customer-managed KMS key for S3, Neptune, OpenSearch, DynamoDB, ECR and every log group. Choose it before the first deploy: ECR sets a repository's encryption only at creation, so switching it on a deployed environment fails until the compute stack is destroyed and redeployed |
+| `use_cmk` | `false` | Customer-managed KMS key for S3, Neptune, OpenSearch, DynamoDB, ECR and every log group the stacks create (not the groups Lambda and Container Insights create on their own, [Teardown](#teardown)). Choose it before the first deploy: ECR sets a repository's encryption only at creation, so switching it on a deployed environment fails until the compute stack is destroyed and redeployed |
 | `deletion_protection` | `false` (dev) / `true` | Deletion protection on the Neptune cluster and the doc-status table (OpenSearch has none; outside dev the domain is kept on stack deletion by `removal_destroy=false`, which does not stop a direct `DeleteDomain` call) |
 | `removal_destroy` | `true` (dev) / `false` | `DESTROY` or `RETAIN` on stack deletion for the stores, keys, guardrail, ECR repository and fixed-name log groups. Retained fixed-name resources fail the next deploy on the duplicate name, so delete them by hand after a `cdk destroy`. Only a retained environment writes S3 server access logs for the cache bucket ([Teardown](#teardown)) |
 | `bedrock_model_arns` | — | Scope Bedrock `InvokeModel` to these ARNs (a list, or a comma-separated string). By default the roles may invoke every foundation model and the account's inference profiles, system-defined (`inference-profile/*`, `global.` ones included) and application ones (`application-inference-profile/*`, for a model id given as such an ARN). Foundation-model ARNs keep both profile grants (models offered only through a profile, Claude 4.5 and later, are called by profile id and still authorized against the listed models); list them with a `*` region, since profiles route across regions. Any inference-profile ARN in the list makes it exact. `Rerank` and `ListInferenceProfiles` stay on `*`, but the Rerank API also checks `bedrock:InvokeModel` on the reranking model, so list its foundation-model ARN too (`amazon.rerank-v1:0` or `cohere.rerank-v3-5:0`), or reranking is denied and queries fall back to fusion without it. The missing grant shows as a `ValidationException` (`not authorized to perform: bedrock:InvokeModel on resource: ...rerank...`); a region that does not offer the model shows as an `AccessDeniedException` (`not authorized to invoke the Rerank operation`) |
@@ -256,7 +260,7 @@ did-you-mean hint.
 | `enable_cloudwatch_tracing` | `false` | Send traces to CloudWatch through an ADOT collector sidecar ([CloudWatch tracing](#cloudwatch-tracing-optional)); `env_name` may then be at most 10 characters |
 | `enable_cdk_nag` | `false` | Run the cdk-nag AwsSolutions checks at synth |
 | `owner`, `cost_center` | —, `unified-kg-rag-on-aws` | Tags applied to every resource (no `owner` tag unless set) |
-| `log_retention_days` | `30` | Retention of the task (`/graphrag/tasks`), pipeline (`/graphrag/pipeline`), OpenSearch application and custom-resource log groups; a CloudWatch Logs retention value |
+| `log_retention_days` | `30` | Retention of the task (`/graphrag/tasks`), pipeline (`/graphrag/pipeline`), OpenSearch application, Neptune audit (`neptune_audit_log`) and Nori package provider log groups (not the CDK-provided Lambdas' groups, [Teardown](#teardown)); a CloudWatch Logs retention value |
 
 **The OpenSearch engine version is pinned (2.19) and upgrades in place.**
 The domain carries the `EnableVersionUpgrade` update policy, so a changed
@@ -432,7 +436,12 @@ resource shape than `InvokeModel`; the profile list has no resource scoping);
 ## Cost drivers
 
 No prices are listed; use the [AWS Pricing Calculator](https://calculator.aws/)
-for your region and sizes. What scales each service's cost:
+for your region and sizes. An idle environment still bills every hour for
+its Neptune and OpenSearch instances, the interface endpoints (`private`)
+or NAT gateways (`public`), and the stacks create no budget or cost alarm:
+set an [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
+alert for the account, and tear `dev` down when it is not in use. What
+scales each service's cost:
 
 | Service | Cost grows with | Levers |
 |---|---|---|
@@ -598,6 +607,12 @@ aws logs tail /graphrag/tasks --region "$REGION" --follow
   key) as an incremental update of the current corpus. The CLI's integrity
   prompt does not apply: it checks the local checkpoint, which a new task
   downloads only after it.
+- **Document paths.** The task reads the corpus from the directory the
+  entrypoint syncs it to, `/tmp/graphrag-source`, so stored document
+  paths, search results and citations name `/tmp/graphrag-source/<key>`,
+  where `<key>` is the object's key under `source_directory`: the object
+  is `<source_directory><key>`. The path is the same on every run, so
+  document ids do not change between runs.
 - **Buckets.** The task role reads and writes the cache bucket only
   (`-c corpus_bucket_name=<bucket>` for another corpus bucket). In `private`
   mode the gateway endpoints allow only this deployment's buckets, table and
