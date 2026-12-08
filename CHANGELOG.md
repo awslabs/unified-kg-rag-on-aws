@@ -495,6 +495,10 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- Docs: [troubleshooting](docs/troubleshooting.md) has a row for a model response cut at the output limit or ended
+  before the provider's final message, an embedded store's full or failing disk, and an OpenSearch write block;
+  [exit codes and JSON](docs/reference/exit-codes-and-json.md) names `run-ingestion`'s `duration_seconds` and
+  `visualization_data`.
 
 ## [0.4.0] - 2026-12-02
 
