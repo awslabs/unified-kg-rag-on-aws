@@ -107,6 +107,14 @@ From 0.4.0.
 
 ### Fixed
 
+- An incremental run no longer breaks the stored community hierarchy when its delta clustering makes a community of a
+  stored community's members at another place in the hierarchy (after an edit, or a move of a corpus with
+  `--retire-source-scope`). Community ids are their level and members, so the delta's community was written over the
+  stored one with the delta's parent (or none) while the stored parent still listed it as a child: the child named
+  one parent, two named it, and the next refresh of the old parent's report covered the moved child's entities too
+  (4 entities grew to 8 in the reproduction). Such a community is now written under an id of its own, next to the
+  stored one, as a delta's communities are; one in its stored place keeps its id. Existing namespaces keep what was
+  written; `indexing.reset: true` rebuilds a consistent hierarchy.
 - A Neptune that stops answering during `run-ingestion` (connections time out: a security group change, a stopped
   cluster) fails the indexing write in bounded time. A batch that failed after its `retry.graph_store.max_attempts`
   attempts fell back to writing its items one by one, each with all its attempts again, under an outage about 9
@@ -273,14 +281,6 @@ From 0.4.0.
   which quotes the context and so can credit the gold beside a wrong answer. An emphasized line is a lead-in only
   when its emphasis ends in no sentence stop; a line ending in a colon still is. Run manifests record
   `answer_contains_reads: first_line_v3`.
-- An incremental run no longer breaks the stored community hierarchy when its delta clustering makes a community of a
-  stored community's members at another place in the hierarchy (after an edit, or a move of a corpus with
-  `--retire-source-scope`). Community ids are their level and members, so the delta's community was written over the
-  stored one with the delta's parent (or none) while the stored parent still listed it as a child: the child named
-  one parent, two named it, and the next refresh of the old parent's report covered the moved child's entities too
-  (4 entities grew to 8 in the reproduction). Such a community is now written under an id of its own, next to the
-  stored one, as a delta's communities are; one in its stored place keeps its id. Existing namespaces keep what was
-  written; `indexing.reset: true` rebuilds a consistent hierarchy.
 - The lock moves filelock (a dependency of the `eval` and `cross-encoder` extras, through datasets and
   huggingface-hub) from 4.2.5 to 4.3.3, which fixes the advisories published for it on 2026-12-06 (CVE-2026-144334
   and others, fixed in 4.3.0): `pip-audit` failed every pull request on them.
