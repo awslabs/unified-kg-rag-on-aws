@@ -107,6 +107,14 @@ From 0.4.0.
 
 ### Fixed
 
+- A Neptune that stops answering during `run-ingestion` (connections time out: a security group change, a stopped
+  cluster) fails the indexing write in bounded time. A batch that failed after its `retry.graph_store.max_attempts`
+  attempts fell back to writing its items one by one, each with all its attempts again, under an outage about 9
+  minutes an item (68 items: about 10 h for one batch) while the run kept renewing its namespace lease. A batch that
+  fails because the store is unreachable (`store_unreachable`) now fails its items at once, and the same write's later
+  batches send nothing while it stays so; an error the store answered with keeps the per-item fallback. On a local
+  Gremlin Server behind a proxy that stops answering, 60 entities in 3 batches failed in 8.5 s over 4 connections
+  instead of 528 s over 252.
 - An item write the store refuses for its content (an HTTP 4xx bulk item error such as a zero vector the vector store
   refuses for `cosinesimil`) no longer fails every later run of an unchanged corpus. Noted for the next run, the item
   was written again and refused again by each run, and a run whose only writes were the noted ones failed the stage's

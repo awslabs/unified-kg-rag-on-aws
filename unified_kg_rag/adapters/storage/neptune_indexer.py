@@ -84,7 +84,10 @@ from unified_kg_rag.shared import (
     NamespaceLeaseError,
     get_logger,
 )
-from unified_kg_rag.shared.exceptions import StoreConfigurationError
+from unified_kg_rag.shared.exceptions import (
+    StoreConfigurationError,
+    StoreConnectionError,
+)
 from unified_kg_rag.shared.logging import log_error
 from unified_kg_rag.shared.utils.concurrency import ContextThreadPoolExecutor
 from unified_kg_rag.shared.write_fence import (
@@ -117,6 +120,13 @@ _SET_VALUES_PER_REQUEST = 1000
 # A traversal source bound to no server: a write's steps are counted on the
 # traversal its builder makes on it (``_request_steps``).
 _DETACHED_SOURCE = Graph().traversal()
+
+
+def _item_ids(items: list[Any]) -> list[str] | None:
+    """The ids of ``items`` for ``IndexingStats.add_error``; ``None`` when
+    one has none (the failure then names no item)."""
+    ids = [getattr(item, "id", None) for item in items]
+    return None if None in ids else [str(i) for i in ids]
 
 
 def _request_steps(traversal: Traversal) -> int:
@@ -1840,13 +1850,19 @@ class NeptuneIndexer(GraphIndexer):
 
         batches = list(self._write_batches(items, traversal_builder))
         concurrency = min(self.neptune_config.index_concurrency, len(batches))
+        # Set while the store is unreachable (see _execute_single_batch).
+        unreachable = threading.Event()
 
         if concurrency <= 1:
             # Sequential path (default). Each batch mutates the shared `stats`
             # directly; no cross-thread access so this is safe.
             for batch in batches:
                 self._execute_single_batch(
-                    batch, traversal_builder, operation_name, stats
+                    batch,
+                    traversal_builder,
+                    operation_name,
+                    stats,
+                    unreachable=unreachable,
                 )
             return stats
 
@@ -1876,6 +1892,7 @@ class NeptuneIndexer(GraphIndexer):
                     traversal_builder,
                     operation_name,
                     IndexingStats(total_items=len(batch)),
+                    unreachable=unreachable,
                 )
                 for batch in batches
             ]
@@ -1892,6 +1909,7 @@ class NeptuneIndexer(GraphIndexer):
         stats: IndexingStats,
         *,
         started_at: float | None = None,
+        unreachable: threading.Event | None = None,
     ) -> IndexingStats:
         """Execute one batch, falling back to per-item indexing on batch failure.
 
@@ -1904,9 +1922,27 @@ class NeptuneIndexer(GraphIndexer):
         for its size (``is_request_too_large``: the same request fails on
         every try) is split in two halves written the same way, and an item
         refused alone fails.
+
+        A batch that failed because the store is unreachable
+        (``StoreConnectionError``: no connection opens, or no answer within
+        ``aws.neptune.timeout_seconds``, after every attempt) has no
+        per-item fallback: each item would wait as long, so a batch of n
+        items took n times the batch's retries (hours under an outage). Its
+        items fail at once, and so do those of the write's later batches
+        while ``unreachable`` is set (no request is sent for them); a batch
+        that then succeeds (a concurrent one) clears it. The failed items are
+        noted for the next run or fail the stage's failure-rate gate.
         """
         if started_at is None:
             started_at = time.monotonic()
+        if unreachable is not None and unreachable.is_set():
+            stats.add_error(
+                "not sent: the graph store was unreachable for an earlier batch",
+                len(batch),
+                ids=_item_ids(batch),
+                context=f"Batch {operation_name}",
+            )
+            return stats
         try:
             # Not an error yet: the per-item fallback below may still index
             # every item; one that fails there logs it.
@@ -1917,12 +1953,24 @@ class NeptuneIndexer(GraphIndexer):
                 started_at=started_at,
             )
             stats.add_success(len(batch))
+            if unreachable is not None:
+                unreachable.clear()
         except NamespaceLeaseError:
             raise
         except Exception as batch_error:  # noqa: BLE001 - retried per item below
+            if isinstance(batch_error, StoreConnectionError):
+                stats.add_error(batch_error, len(batch), ids=_item_ids(batch))
+                return self._unreachable(
+                    len(batch), batch_error, operation_name, stats, unreachable
+                )
             if is_request_too_large(batch_error) and len(batch) > 1:
                 return self._split_batch(
-                    batch, traversal_builder, operation_name, stats, started_at
+                    batch,
+                    traversal_builder,
+                    operation_name,
+                    stats,
+                    started_at,
+                    unreachable,
                 )
             if is_request_too_large(batch_error):
                 # One item that large: another try fails the same way.
@@ -1946,7 +1994,7 @@ class NeptuneIndexer(GraphIndexer):
                 len(batch),
                 error=batch_error,
             )
-            for item in batch:
+            for position, item in enumerate(batch):
 
                 def build_one(
                     g: GraphTraversalSource, item: Any = item
@@ -1960,6 +2008,14 @@ class NeptuneIndexer(GraphIndexer):
                     stats.add_success(1)
                 except NamespaceLeaseError:
                     raise
+                except StoreConnectionError as item_error:
+                    # Unreachable meanwhile: the items left would each wait
+                    # as long.
+                    left = batch[position:]
+                    stats.add_error(item_error, len(left), ids=_item_ids(left))
+                    return self._unreachable(
+                        len(left), item_error, operation_name, stats, unreachable
+                    )
                 except Exception as item_error:  # noqa: BLE001 - failed items
                     item_id = getattr(item, "id", None)
                     stats.add_error(
@@ -1975,6 +2031,30 @@ class NeptuneIndexer(GraphIndexer):
                     )
         return stats
 
+    @staticmethod
+    def _unreachable(
+        count: int,
+        error: StoreConnectionError,
+        operation_name: str,
+        stats: IndexingStats,
+        unreachable: threading.Event | None,
+    ) -> IndexingStats:
+        """Mark the store unreachable for the write's later batches (see
+        :meth:`_execute_single_batch`), its ``count`` items failed."""
+        if unreachable is not None:
+            unreachable.set()
+        log_error(
+            logger,
+            logging.WARNING,
+            "Batch %s failed (%s items): the graph store is unreachable; not "
+            "writing them one by one, nor the write's later batches while it "
+            "stays so: %s",
+            operation_name,
+            count,
+            error=error,
+        )
+        return stats
+
     def _split_batch(
         self,
         batch: list[Any],
@@ -1982,6 +2062,7 @@ class NeptuneIndexer(GraphIndexer):
         operation_name: str,
         stats: IndexingStats,
         started_at: float,
+        unreachable: threading.Event | None = None,
     ) -> IndexingStats:
         """Write the halves of ``batch``, a request too large for the
         store, each as a batch of its own."""
@@ -1993,7 +2074,12 @@ class NeptuneIndexer(GraphIndexer):
         middle = len(batch) // 2
         for half in (batch[:middle], batch[middle:]):
             self._execute_single_batch(
-                half, traversal_builder, operation_name, stats, started_at=started_at
+                half,
+                traversal_builder,
+                operation_name,
+                stats,
+                started_at=started_at,
+                unreachable=unreachable,
             )
         return stats
 
