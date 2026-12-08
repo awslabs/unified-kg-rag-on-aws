@@ -493,6 +493,10 @@ def test_the_console_server_loads_no_store_or_model_backend() -> None:
     allowed_adapters = {
         "unified_kg_rag.adapters.retrieval.strategy_registry",
         "unified_kg_rag.adapters.ingestion.parser",
+        # The SQLite plumbing the console's own records share with the
+        # embedded stores (connection, transactions, typed errors): no store
+        # of the index and no backend.
+        "unified_kg_rag.adapters.local.sqlite_util",
     }
     for path in [*package.glob("*.py"), Path(run_console.__file__)]:
         tree = ast.parse(path.read_text(encoding="utf-8"))

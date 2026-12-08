@@ -152,6 +152,8 @@ ALLOWED: dict[str, str] = {
         "adapters/storage/opensearch_indexer.py:_FIND_BATCH_SIZE",
         "adapters/storage/opensearch_indexer.py:_REPLACED_VECTORS",
         "application/cli/console/jobs.py:STOP_GRACE_SECONDS",
+        "application/cli/console/store.py:_LOCK_TIMEOUT_SECONDS",
+        "application/cli/console/store.py:_OPEN_RETRY_SECONDS",
         "application/cli/console/graph_api.py:CACHED_GRAPHS",
         "application/cli/mcp_tools.py:_BACKSTOP_GRACE_SECONDS",
         "application/cli/conventions.py:_CHILD_EXIT_SECONDS",

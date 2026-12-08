@@ -68,6 +68,10 @@ From 0.4.0.
   (`LanguageProfile.date_units`, `weekday_words`, `quarter_words`, `quarter_prefixes`, `eras`,
   `first_era_year_words`), as the month words do, instead of a word list in the claim resolver. Claim dates read as
   before.
+- The console's records (`console.sqlite3`) are opened in WAL mode, written in one transaction per change and their
+  errors typed as the embedded stores' are: a full disk is a `StoreConnectionError` that says so (`store_unreachable`),
+  another console's lock past 5 s a `StoreTimeoutError`, where SQLite's own `OperationalError` escaped. Its
+  `console.sqlite3-wal` and `-shm` files appear beside it while a console runs.
 - A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
   `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
   local server), or the store refuses for its content, counts against its document toward

@@ -16,10 +16,33 @@ import sqlite3
 import threading
 import time
 from collections.abc import Collection
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-_SCHEMA = """
+from unified_kg_rag.adapters.local.sqlite_util import (
+    DISK_HINT,
+    connect,
+    typed_errors,
+    write_transaction,
+)
+from unified_kg_rag.shared.exceptions import (
+    StoreConfigurationError,
+    StoreConnectionError,
+    StoreTimeoutError,
+)
+from unified_kg_rag.shared.utils.common import error_name
+
+# How long a statement waits for another console's write lock on the file:
+# sqlite3.connect's default, which the store waited before it opened the
+# file through sqlite_util.
+_LOCK_TIMEOUT_SECONDS = 5.0
+# How long an open waits before it tries again when SQLite refused it at once
+# (see ConsoleStore.__init__): short against the lock timeout it retries in.
+_OPEN_RETRY_SECONDS = 0.05
+
+_SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS queries (
     id TEXT PRIMARY KEY,
     created REAL NOT NULL,
@@ -37,16 +60,17 @@ CREATE TABLE IF NOT EXISTS queries (
     trace_id TEXT,
     error TEXT,
     user_id TEXT
-);
-CREATE INDEX IF NOT EXISTS queries_created ON queries (created);
+)""",
+    "CREATE INDEX IF NOT EXISTS queries_created ON queries (created)",
+    """
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
     namespace TEXT NOT NULL,
     created REAL NOT NULL,
     record TEXT NOT NULL
-);
-"""
+)""",
+)
 
 QUERY_COLUMNS = (
     "id",
@@ -77,34 +101,56 @@ _ADDED_QUERY_COLUMNS = {
 
 class ConsoleStore:
     """Thread-safe access to ``console.sqlite3`` (one connection, one lock:
-    the console writes a row per question and per job update)."""
+    the console writes a row per question and per job update), opened, written
+    and with its errors typed as the embedded stores' are
+    (``adapters.local.sqlite_util``: WAL mode, one write transaction per
+    change, a full disk said as one)."""
 
     def __init__(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        self._db.row_factory = sqlite3.Row
-        with self._lock:
-            self._db.executescript(_SCHEMA)
-            # A file an older console wrote lacks the columns added since.
-            # Only then is the write lock taken (a reader of a current file
-            # would hold its commit), and they are checked again under it:
-            # another console opening the file at once may add them first.
-            if self._missing_columns():
-                self._db.execute("BEGIN IMMEDIATE")
-                try:
-                    for name in self._missing_columns():
-                        self._db.execute(_ADDED_QUERY_COLUMNS[name])
-                except BaseException:
-                    self._db.rollback()
+        # Consoles opening a file an older one wrote (in the rollback
+        # journal) at once each switch it to WAL: SQLite answers the one that
+        # loses the race "database is locked" at once, without the busy wait
+        # (its deadlock rule), so the open is tried again until the lock
+        # timeout has passed, as a busy wait would.
+        deadline = time.monotonic() + _LOCK_TIMEOUT_SECONDS
+        while True:
+            try:
+                with self._lock, self._errors("open the console's records"):
+                    self._db = connect(
+                        str(path),
+                        timeout_seconds=_LOCK_TIMEOUT_SECONDS,
+                        schema=_SCHEMA,
+                        migrate=_add_missing_columns,
+                    )
+                break
+            except StoreTimeoutError:
+                if time.monotonic() >= deadline:
                     raise
-                self._db.commit()
+                time.sleep(_OPEN_RETRY_SECONDS)
+        self._db.row_factory = sqlite3.Row
 
-    def _missing_columns(self) -> list[str]:
-        """The added query columns the file lacks."""
-        have = {r["name"] for r in self._db.execute("PRAGMA table_info(queries)")}
-        return [name for name in _ADDED_QUERY_COLUMNS if name not in have]
+    def _errors(self, operation: str) -> AbstractContextManager[None]:
+        """Re-raise SQLite and file errors as typed store errors."""
+        return typed_errors(
+            lambda e: StoreTimeoutError(
+                f"Console store: could not {operation}: SQLite database "
+                f"'{self.path}' stayed locked for {_LOCK_TIMEOUT_SECONDS}s "
+                f"({error_name(e)}). Another console is writing to it; SQLite "
+                "allows one writer at a time."
+            ),
+            lambda e: StoreConfigurationError(
+                f"Console store: could not {operation} on SQLite database "
+                f"'{self.path}': {error_name(e)}. Check the path (under the "
+                "console's --cache-directory) is a writable SQLite file on a local "
+                "filesystem; deleting the file forgets only the console's records."
+            ),
+            lambda e: StoreConnectionError(
+                f"Console store: could not {operation} on SQLite database "
+                f"'{self.path}': {error_name(e)}: {DISK_HINT}."
+            ),
+        )
 
     def close(self) -> None:
         with self._lock:
@@ -117,16 +163,19 @@ class ConsoleStore:
         values.setdefault("created", time.time())
         if values["created"] is None:
             values["created"] = time.time()
-        with self._lock:
-            self._db.execute(
+        with (
+            self._lock,
+            self._errors("record a question"),
+            write_transaction(self._db) as db,
+        ):
+            db.execute(
                 f"INSERT OR REPLACE INTO queries ({', '.join(QUERY_COLUMNS)}) "  # nosec B608 - fixed column names
                 f"VALUES ({', '.join('?' for _ in QUERY_COLUMNS)})",
                 [values[name] for name in QUERY_COLUMNS],
             )
-            self._db.commit()
 
     def queries(self, *, since: float = 0.0, limit: int = 1000) -> list[dict[str, Any]]:
-        with self._lock:
+        with self._lock, self._errors("read the questions"):
             rows = self._db.execute(
                 "SELECT * FROM queries WHERE created >= ? ORDER BY created DESC LIMIT ?",
                 (since, limit),
@@ -134,14 +183,21 @@ class ConsoleStore:
         return [_query_row(row) for row in rows]
 
     def clear_queries(self) -> int:
-        with self._lock:
-            count = self._db.execute("DELETE FROM queries").rowcount
-            self._db.commit()
+        with (
+            self._lock,
+            self._errors("clear the questions"),
+            write_transaction(self._db) as db,
+        ):
+            count = db.execute("DELETE FROM queries").rowcount
         return int(count)
 
     def save_job(self, record: dict[str, Any]) -> None:
-        with self._lock:
-            self._db.execute(
+        with (
+            self._lock,
+            self._errors("record a job"),
+            write_transaction(self._db) as db,
+        ):
+            db.execute(
                 "INSERT OR REPLACE INTO jobs (id, kind, namespace, created, record) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (
@@ -152,7 +208,6 @@ class ConsoleStore:
                     json.dumps(record, default=str),
                 ),
             )
-            self._db.commit()
 
     def jobs(
         self,
@@ -169,7 +224,7 @@ class ConsoleStore:
             marks = ", ".join("?" for _ in statuses)
             where.append(f"json_extract(record, '$.status') IN ({marks})")
             params.extend(statuses)
-        with self._lock:
+        with self._lock, self._errors("read the jobs"):
             rows = self._db.execute(
                 f"SELECT record FROM jobs WHERE {' AND '.join(where)} "  # nosec B608 - fixed clauses, values bound
                 "ORDER BY created DESC LIMIT ?",
@@ -179,11 +234,28 @@ class ConsoleStore:
 
     def job(self, job_id: str) -> dict[str, Any] | None:
         """The record of job ``job_id``, or ``None``."""
-        with self._lock:
+        with self._lock, self._errors("read a job"):
             row = self._db.execute(
                 "SELECT record FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
         return json.loads(row["record"]) if row else None
+
+
+def _missing_columns(db: sqlite3.Connection) -> list[str]:
+    """The added query columns the file lacks."""
+    have = {r[1] for r in db.execute("PRAGMA table_info(queries)")}
+    return [name for name in _ADDED_QUERY_COLUMNS if name not in have]
+
+
+def _add_missing_columns(db: sqlite3.Connection) -> None:
+    """Add the query columns a file an older console wrote lacks. Only then
+    is the write lock taken (a reader of a current file would hold its
+    commit), and they are checked again under it: another console opening
+    the file at once may add them first."""
+    if _missing_columns(db):
+        with write_transaction(db):
+            for name in _missing_columns(db):
+                db.execute(_ADDED_QUERY_COLUMNS[name])
 
 
 def _query_row(row: sqlite3.Row) -> dict[str, Any]:

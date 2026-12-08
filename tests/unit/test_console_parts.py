@@ -1532,3 +1532,114 @@ def test_the_dashboard_sums_and_prices_the_embedding_requests() -> None:
     assert model["cost_usd"] == pytest.approx(600 * 0.1 / 1e6)
     # An embedding model without a price is named, as a language model is.
     assert dashboard.summarize(rows, [], Config())["unpriced_models"] == ["emb"]
+
+
+# The console's file is opened, written and its errors typed as the embedded
+# stores' are (adapters/local/sqlite_util): it had its own connection, in the
+# rollback journal, and raised SQLite's own errors (fr-final B1-4).
+
+
+def test_the_console_store_is_in_wal_mode(tmp_path: Path) -> None:
+    store = ConsoleStore(tmp_path / "console.sqlite3")
+    try:
+        mode = store._db.execute("PRAGMA journal_mode").fetchone()[0]
+        assert mode == "wal"
+    finally:
+        store.close()
+
+
+def _question(number: int) -> dict[str, object]:
+    return {
+        "id": f"q{number}",
+        "question": "Who ships the units? " * 200,
+        "requested_strategy": "local",
+        "outcome": "answered",
+    }
+
+
+def test_the_console_store_reports_a_full_disk(tmp_path: Path) -> None:
+    from unified_kg_rag.adapters.local.sqlite_util import DISK_HINT
+    from unified_kg_rag.shared.exceptions import (
+        ErrorClass,
+        StoreConnectionError,
+        classify,
+    )
+
+    path = tmp_path / "console.sqlite3"
+    store = ConsoleStore(path)
+    try:
+        store.record_query(_question(0))
+        # A database capped at a few pages answers SQLITE_FULL as a full disk.
+        store._db.execute("PRAGMA max_page_count=40")
+        with pytest.raises(StoreConnectionError) as raised:
+            for number in range(1, 200):
+                store.record_query(_question(number))
+        assert "SQLITE_FULL" in str(raised.value)
+        assert DISK_HINT in str(raised.value)
+        assert str(path) in str(raised.value)
+        assert classify(raised.value) is ErrorClass.STORE_UNREACHABLE
+        # The failed write was rolled back: the store still reads and writes.
+        assert not store._db.in_transaction
+        assert store.queries()
+        store.clear_queries()
+        store.record_query(_question(0))
+    finally:
+        store.close()
+
+
+@pytest.mark.timeout(30)
+def test_the_console_store_reports_another_writer_s_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    from unified_kg_rag.application.cli.console import store as store_module
+    from unified_kg_rag.shared.exceptions import StoreTimeoutError
+
+    monkeypatch.setattr(store_module, "_LOCK_TIMEOUT_SECONDS", 0.2)
+    path = tmp_path / "console.sqlite3"
+    store = ConsoleStore(path)
+    writer = sqlite3.connect(path, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(StoreTimeoutError, match="stayed locked"):
+            store.record_query(_question(0))
+    finally:
+        writer.execute("ROLLBACK")
+        writer.close()
+        store.close()
+
+
+def test_an_open_sqlite_refuses_at_once_is_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Consoles switching an older file to WAL at once: SQLite answers the
+    one that loses "database is locked" without its busy wait, and that
+    console failed to start (1 of 120 opens in a 6-process stress run)."""
+    import sqlite3
+
+    from unified_kg_rag.application.cli.console import store as store_module
+    from unified_kg_rag.shared.exceptions import StoreTimeoutError
+
+    real = store_module.connect
+    refusals = iter([True, True])
+
+    def refusing(*args: object, **kwargs: object) -> sqlite3.Connection:
+        if next(refusals, False):
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(store_module, "connect", refusing)
+    ConsoleStore(tmp_path / "console.sqlite3").close()
+
+    # A lock that outlasts the timeout still fails, once it has passed.
+    monkeypatch.setattr(store_module, "_LOCK_TIMEOUT_SECONDS", 0.2)
+
+    def always(*args: object, **kwargs: object) -> sqlite3.Connection:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(store_module, "connect", always)
+    started = time.monotonic()
+    with pytest.raises(StoreTimeoutError):
+        ConsoleStore(tmp_path / "other.sqlite3")
+    assert 0.2 <= time.monotonic() - started < 2
