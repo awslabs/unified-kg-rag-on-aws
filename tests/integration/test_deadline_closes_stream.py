@@ -37,6 +37,7 @@ from tests.integration.test_query_events_disconnect import (
     _answers,
     _held_connections,
     _loop_errors,
+    _pool_report,
     _wire_chain,
 )
 from tests.unit.test_rag_chain_streaming import _input
@@ -186,7 +187,7 @@ async def _released(port: int, models: stream_models.StreamModels) -> None:
         if not _held_connections(port):
             break
         await asyncio.sleep(0.05)
-    assert _held_connections(port) == 0
+    assert _held_connections(port) == 0, _pool_report(port)
 
 
 @pytest.mark.parametrize("where", ["in the read", "between chunks"])

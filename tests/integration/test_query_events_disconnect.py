@@ -14,6 +14,7 @@ loop error and leave the next query answering.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gc
 import threading
 from collections.abc import Iterator
@@ -68,21 +69,41 @@ def chain(models: int) -> GraphRAGChain:
     return chain
 
 
-def _held_connections(port: int) -> int:
-    """Connections the model clients of this process hold to ``port``: the
-    clients keep no idle one (no keep-alive), so each is a response left
-    open."""
+def _pool_entries(port: int) -> list[Any]:
+    """The connections in the pools of this process's model clients to
+    ``port``."""
     import httpx
 
-    held = 0
+    entries: list[Any] = []
     # By type, not isinstance: isinstance on a weak proxy whose object is
     # gone (botocore, opensearch-py and tqdm leave some) raises.
     clients = [o for o in gc.get_objects() if issubclass(type(o), httpx.AsyncClient)]
     for client in clients:
         pool = getattr(client._transport, "_pool", None)
         if pool is not None and client.base_url.port == port:
-            held += len(pool.connections)
-    return held
+            entries.extend(pool.connections)
+    return entries
+
+
+def _held_connections(port: int) -> int:
+    """Connections the model clients of this process hold open to ``port``:
+    the clients keep no idle one (no keep-alive), so each is a response left
+    open. An entry whose connection is closed is not held (the pool's
+    bookkeeping after a close a second cancellation interrupted, httpcore's,
+    can leave one): ``_pool_report`` names it, and the server's view
+    (``StreamModels.settled``) stays the leak oracle."""
+    return sum(1 for entry in _pool_entries(port) if not entry.is_closed())
+
+
+def _pool_report(port: int) -> str:
+    """Each pool entry to ``port`` with its state, for a failed check."""
+    lines = [
+        f"{'closed' if entry.is_closed() else 'OPEN'}"
+        f"{' idle' if entry.is_idle() else ''}: {entry!r}"
+        for entry in _pool_entries(port)
+    ]
+    listed = "\n".join(lines) or "(none)"
+    return f"pool entries to port {port}:\n{listed}"
 
 
 # A hang backstop (seconds), far past anything a passing run waits: these
@@ -181,12 +202,77 @@ def test_held_connections_counts_past_a_dead_weak_proxy() -> None:
     assert _held_connections(1) == 0
 
 
+def _streaming_server() -> tuple[int, list[int]]:
+    """A loopback HTTP server streaming one chunk every 10 ms until the
+    client closes the connection (each close appended to the list)."""
+    import socket
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(8)
+    closed: list[int] = []
+
+    def serve(conn: socket.socket) -> None:
+        conn.recv(65536)
+        conn.sendall(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\n"
+            b"Transfer-Encoding: chunked\r\n\r\n"
+        )
+        try:
+            while True:
+                conn.sendall(b"6\r\nchunk\n\r\n")
+                threading.Event().wait(0.01)
+        except OSError:
+            closed.append(1)
+
+    def accept() -> None:
+        while True:
+            conn, _ = listener.accept()
+            threading.Thread(target=serve, args=(conn,), daemon=True).start()
+
+    threading.Thread(target=accept, daemon=True).start()
+    return listener.getsockname()[1], closed
+
+
+async def test_held_connections_count_open_entries_and_report_closed_ones() -> None:
+    # C1 (fr-B2-2): a second cancellation inside httpx's close can leave a
+    # pool entry behind, its connection closed or still open. The probe
+    # counts an open one (a real leak, so the release tests keep failing on
+    # it), not a closed one, and names each entry's state on a failure.
+    import httpx
+
+    port, closed = _streaming_server()
+    async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+        response = await client.send(
+            client.build_request("POST", "/api/chat", content=b"{}"), stream=True
+        )
+        await anext(response.aiter_bytes())
+        assert _held_connections(port) == 1
+        assert "OPEN" in _pool_report(port)
+        # The connection closed without the pool's bookkeeping: still an
+        # entry, no longer held.
+        (entry,) = _pool_entries(port)
+        await entry.aclose()
+        assert _pool_entries(port) == [entry]
+        assert _held_connections(port) == 0
+        assert _pool_report(port).splitlines()[1].startswith("closed")
+        with contextlib.suppress(httpx.HTTPError):
+            await response.aclose()
+    assert _held_connections(port) == 0
+    assert "(none)" in _pool_report(port)
+    for _ in range(100):
+        if closed:
+            break
+        await asyncio.sleep(0.02)
+    assert closed
+
+
 async def test_a_cancelled_reader_releases_the_model_connection(
     chain: GraphRAGChain, models: int
 ) -> None:
     errors = _loop_errors()
     await _stopped_mid_answer(_CancelledReader(chain))
-    assert await _settled(models) == 0
+    assert await _settled(models) == 0, _pool_report(models)
     await _answers(chain)
     gc.collect()
     await asyncio.sleep(0.1)
@@ -226,7 +312,7 @@ async def test_a_timeout_around_astream_releases_the_model_connection(
 ) -> None:
     errors = _loop_errors()
     await asyncio.gather(*(stop(chain, i) for i in range(STOPPED)))
-    assert await _settled(models) == 0
+    assert await _settled(models) == 0, _pool_report(models)
     await _answers(chain)
     gc.collect()
     await asyncio.sleep(0.1)
@@ -240,7 +326,7 @@ def test_a_sync_stream_closed_mid_answer_releases_the_model_connection(
         stream = iter(chain.stream(_input()))
         next(stream)
         stream.close()  # type: ignore[attr-defined]
-    assert asyncio.run(_settled(models)) == 0
+    assert asyncio.run(_settled(models)) == 0, _pool_report(models)
     assert chain.invoke(_input()).answer
 
 
@@ -262,7 +348,7 @@ async def test_console_disconnects_leave_the_console_answering(
         # More disconnects than the pool's 100 connections: a leak fills it.
         for _ in range(-(-256 // STOPPED)):
             await _stopped_mid_answer(_AskReader(service, request))
-        assert await _settled(models) == 0
+        assert await _settled(models) == 0, _pool_report(models)
         async with asyncio.timeout(BACKSTOP):
             events = [e async for e in service.ask(request)]
         assert events[-1]["kind"] == "result"
@@ -385,7 +471,7 @@ async def test_a_reader_cancelled_while_the_model_reasons_stops_the_model(
         # The model stopped writing: its client closed each response.
         assert await asyncio.to_thread(models.settled) == 0
         if provider != "bedrock":
-            assert await _settled(port) == 0
+            assert await _settled(port) == 0, _pool_report(port)
         models.knobs = stream_models.StreamKnobs()
         await _answers(chain)
     finally:
@@ -424,7 +510,7 @@ async def test_a_model_that_stalls_after_a_disconnect_is_cut_off_at_once(
                 )
             )
         assert [r for r in released if r is not None]
-        assert await _settled(port) == 0
+        assert await _settled(port) == 0, _pool_report(port)
         models.knobs = stream_models.StreamKnobs()
         await _answers(chain)
     finally:
