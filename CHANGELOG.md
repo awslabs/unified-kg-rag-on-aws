@@ -63,6 +63,9 @@ From 0.4.0.
 
 ### Changed
 
+- The AWS stack's query task runs with `MALLOC_ARENA_MAX=2` (the ingestion task does not). Without it the query path's
+  worker threads grew glibc malloc arenas: a console under steady load rose +350 MB in 72 minutes before the
+  allocator gave it back, +50 MB with two arenas. The console and MCP guides say to set it on a server that stays up.
 - The console's records (`console.sqlite3`) are opened in WAL mode, written in one transaction per change and their
   errors typed as the embedded stores' are: a full disk is a `StoreConnectionError` that says so (`store_unreachable`),
   another console's lock past 5 s a `StoreTimeoutError`, where SQLite's own `OperationalError` escaped. Its
@@ -72,9 +75,6 @@ From 0.4.0.
   (`LanguageProfile.date_units`, `weekday_words`, `quarter_words`, `quarter_prefixes`, `eras`,
   `first_era_year_words`), as the month words do, instead of a word list in the claim resolver. Claim dates read as
   before.
-- The AWS stack's query task runs with `MALLOC_ARENA_MAX=2` (the ingestion task does not). Without it the query path's
-  worker threads grew glibc malloc arenas: a console under steady load rose +350 MB in 72 minutes before the
-  allocator gave it back, +50 MB with two arenas. The console and MCP guides say to set it on a server that stays up.
 - A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
   `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
   local server), or the store refuses for its content, counts against its document toward
