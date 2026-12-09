@@ -264,7 +264,8 @@ moved before stay).
 
 **Evaluate.** Pick a dataset (its questions, the unanswerable ones and
 which evaluators it feeds are shown), the strategies (the first is the
-baseline), repeats, a closed-book arm, the pairwise judge, regression gates
+baseline; `local` against `mix` when the namespace serves both, else the
+first two it serves, and one it does not serve is never sent), repeats, a closed-book arm, the pairwise judge, regression gates
 (`MEASURE:STAT<OP>VALUE`, as `run-eval --fail-if`) and a failure budget.
 Start runs `run-eval --output-format json` into its own directory under
 `evaluation.outputs_directory`; its progress counts the answers (from the

@@ -5,8 +5,9 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { higherIsBetter, MetricName } from "../components/charts";
 import { I18nProvider } from "../i18n/i18n";
-import type { QuestionScores } from "../lib/types";
-import { outcomeOf, QuestionTable } from "./EvaluatePage";
+import { TrailProvider } from "../lib/trail";
+import type { QuestionScores, Status, StrategyInfo } from "../lib/types";
+import { EvaluatePage, outcomeOf, QuestionTable } from "./EvaluatePage";
 
 const renderIn = (ui: ReactElement) => render(<I18nProvider initial="en">{ui}</I18nProvider>);
 
@@ -107,5 +108,91 @@ describe("QuestionTable", () => {
     const cells = [...container.querySelectorAll("tbody tr td.num")].map((td) => td.textContent);
     expect(cells).toEqual(["declined 1/3", "declined 2/3"]);
     expect(screen.getByRole("button", { name: "Win 1" })).toBeInTheDocument();
+  });
+});
+
+describe("the strategies an evaluation starts with", () => {
+  const info = (name: string, methodology: string, available: boolean) => ({ name, methodology, routable: true, available, reason: available ? null : "not indexed" });
+  // A namespace without graphrag (indexing.methodologies: [lightrag, hipporag]).
+  const noGraphrag = [
+    { name: "auto", methodology: null, routable: false, available: true, reason: null },
+    info("local", "graphrag", false),
+    info("global", "graphrag", false),
+    info("mix", "lightrag", true),
+    info("naive", "lightrag", true),
+    info("ppr", "hipporag", true),
+  ];
+  const both = [info("local", "graphrag", true), info("mix", "lightrag", true), info("naive", "lightrag", true)];
+  const status = { config_path: "c.yaml", namespace: "default", jobs: [] } as unknown as Status;
+
+  function serve(byNamespace: Record<string, StrategyInfo[]>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") return new Response(JSON.stringify({ id: "j1", kind: "evaluate", status: "running" }), { status: 200 });
+        const [path, query] = String(url).replace(/^\/api\//, "").split("?");
+        const answers: Record<string, unknown> = {
+          datasets: { datasets: [{ ref: "dataset:a", name: "a", items: 1 }] },
+          "datasets/preview": { items: 1, unanswerable: 0, feeds: {}, sample: [] },
+          evaluations: { runs: [] },
+          jobs: { jobs: [] },
+          strategies: { strategies: byNamespace[new URLSearchParams(query).get("namespace") ?? ""] ?? [] },
+        };
+        return new Response(JSON.stringify(answers[path!] ?? {}), { status: 200 });
+      }),
+    );
+  }
+  const pressed = () => screen.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
+  const sent = () =>
+    (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init!.body)) as { strategies: string[] });
+  const page = (namespace: string) => (
+    <I18nProvider initial="en">
+      <TrailProvider>
+        <EvaluatePage status={status} namespace={namespace} onJobsChanged={() => undefined} />
+      </TrailProvider>
+    </I18nProvider>
+  );
+  async function startAndSend() {
+    const start = await screen.findByRole("button", { name: "Start evaluation" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    return sent()[0]!.strategies;
+  }
+
+  it("keeps local and mix when the namespace serves both", async () => {
+    serve({ a: both });
+    render(page("a"));
+    await waitFor(() => expect(pressed()).toEqual(["local", "mix"]));
+    expect(await startAndSend()).toEqual(["local", "mix"]);
+  });
+
+  it("starts with the first two the namespace serves, never one it cannot", async () => {
+    serve({ b: noGraphrag });
+    render(page("b"));
+    await waitFor(() => expect(pressed()).toEqual(["mix", "naive"]));
+    expect(await startAndSend()).toEqual(["mix", "naive"]);
+  });
+
+  it("drops a picked strategy the next namespace cannot serve", async () => {
+    serve({ a: both, b: noGraphrag });
+    const { rerender } = render(page("a"));
+    await waitFor(() => expect(pressed()).toEqual(["local", "mix"]));
+    fireEvent.click(screen.getByRole("button", { name: "naive" }));
+    expect(pressed()).toEqual(["local", "mix", "naive"]);
+    rerender(page("b"));
+    await waitFor(() => expect(pressed()).toEqual(["mix", "naive"]));
+    expect(await startAndSend()).toEqual(["mix", "naive"]);
+  });
+
+  it("takes the next namespace's default while nothing was picked", async () => {
+    serve({ a: both, b: [noGraphrag[0]!, info("ppr", "hipporag", true), info("tree", "raptor", true)] });
+    const { rerender } = render(page("a"));
+    await waitFor(() => expect(pressed()).toEqual(["local", "mix"]));
+    rerender(page("b"));
+    await waitFor(() => expect(pressed()).toEqual(["ppr", "tree"]));
+    expect(await startAndSend()).toEqual(["ppr", "tree"]);
   });
 });

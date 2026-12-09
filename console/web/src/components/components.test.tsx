@@ -149,6 +149,14 @@ describe("StrategyPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "local" }));
     expect(change).toHaveBeenCalledWith([]);
   });
+  it("lets a picked strategy the index cannot serve be deselected", () => {
+    const change = vi.fn();
+    renderIn(<StrategyPicker strategies={strategies} value={["tree", "mix"]} onChange={change} multiple />);
+    const tree = screen.getByRole("button", { name: "tree" });
+    expect(tree).toBeEnabled();
+    fireEvent.click(tree);
+    expect(change).toHaveBeenCalledWith(["mix"]);
+  });
 });
 
 describe("helpers", () => {
