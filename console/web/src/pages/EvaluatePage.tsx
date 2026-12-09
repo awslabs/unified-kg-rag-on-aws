@@ -31,6 +31,19 @@ interface RunListing {
   strategies: string[];
 }
 
+/** The comparison an evaluation starts with: `local` against `mix` when the
+ * namespace serves both, else the first two it serves (`auto` routes per
+ * question, so it is no default arm). */
+const DEFAULT_STRATEGIES = ["local", "mix"];
+
+/** `picked` (null: the default) kept to the strategies the namespace serves. */
+function servedOf(strategies: StrategyInfo[], picked: string[] | null): string[] {
+  const served = strategies.filter((s) => s.available).map((s) => s.name);
+  if (picked) return picked.filter((name) => served.includes(name));
+  if (DEFAULT_STRATEGIES.every((name) => served.includes(name))) return DEFAULT_STRATEGIES;
+  return served.filter((name) => name !== "auto").slice(0, DEFAULT_STRATEGIES.length);
+}
+
 export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Status | null; namespace?: string | null; onJobsChanged: () => void }) {
   const { t, date, number } = useI18n();
   const datasets = useApi(() => get<{ datasets: DatasetInfo[] }>("datasets"), []);
@@ -40,7 +53,10 @@ export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Sta
   const runs = useApi(() => get<{ runs: RunListing[] }>("evaluations"), []);
   const jobs = useApi(() => get<{ jobs: JobRecord[] }>("jobs"), []);
   const [dataset, setDataset] = useState<string>("");
-  const [chosen, setChosen] = useState<string[]>(["local", "mix"]);
+  // What the user picked (null: not yet, the default below); shown and sent
+  // only as far as the namespace serves it, so a namespace switch drops a
+  // strategy the next one does not hold.
+  const [picked, setPicked] = useState<string[] | null>(null);
   const [repeats, setRepeats] = useState(1);
   const [closedBook, setClosedBook] = useState(false);
   const [pairwise, setPairwise] = useState(false);
@@ -50,6 +66,7 @@ export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Sta
   const [error, setError] = useState<unknown>(null);
   const [run, setRun] = useState<string | null>(null);
 
+  const chosen = useMemo(() => servedOf(strategies.data?.strategies ?? [], picked), [strategies.data, picked]);
   const datasetRef = dataset || datasets.data?.datasets[0]?.ref || "";
   const preview = useApi(() => (datasetRef ? get<DatasetPreview>("datasets/preview", { ref: datasetRef }) : Promise.resolve(null)), [datasetRef]);
   const evalJobs = (jobs.data?.jobs ?? []).filter((j) => j.kind === "evaluate");
@@ -115,7 +132,7 @@ export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Sta
             <ErrorText error={preview.error} />
             <div className="field">
               <span className="field-label">{t("evaluate.strategies")}</span>
-              {strategies.data ? <StrategyPicker strategies={strategies.data.strategies} value={chosen} onChange={setChosen} multiple /> : <Loading />}
+              {strategies.data ? <StrategyPicker strategies={strategies.data.strategies} value={chosen} onChange={setPicked} multiple /> : <Loading />}
               <span className="field-help">{chosen[0] ? t("evaluate.baselineIs", { strategy: chosen[0] }) : t("evaluate.strategiesHelp")}</span>
             </div>
             <div className="row" style={{ alignItems: "end" }}>

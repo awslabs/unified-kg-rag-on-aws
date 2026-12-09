@@ -79,7 +79,8 @@ function Chip({ info, selected, onClick }: { info: StrategyInfo; selected: boole
       type="button"
       className="chip mono"
       aria-pressed={selected}
-      disabled={!info.available}
+      // A picked strategy the index cannot serve stays clickable, to deselect it.
+      disabled={!info.available && !selected}
       title={info.available ? t(`strategy.help.${info.name}`) : (info.reason ?? undefined)}
       onClick={onClick}
     >

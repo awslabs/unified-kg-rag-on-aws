@@ -21,7 +21,15 @@ const answers: [string, unknown][] = [
   ["datasets/preview", { items: 1, unanswerable: 0, feeds: {}, sample: [] }],
   ["datasets", { datasets: [{ ref: "dataset:a", name: "a", items: 1 }] }],
   ["evaluations", { runs: [] }],
-  ["strategies", { strategies: [] }],
+  [
+    "strategies",
+    {
+      strategies: [
+        { name: "local", methodology: "graphrag", routable: true, available: true, reason: null },
+        { name: "mix", methodology: "lightrag", routable: true, available: true, reason: null },
+      ],
+    },
+  ],
   ["jobs", { jobs: [] }],
   ["config/schema", { type: "object", properties: {} }],
   [

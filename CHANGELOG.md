@@ -131,6 +131,11 @@ From 0.4.0.
 
 ### Fixed
 
+- The console's Evaluate page starts with the strategies the namespace serves (`local` against `mix` when it serves
+  both, else the first two it serves) and drops a picked one the next namespace does not serve. It always started
+  with `local` pressed and disabled, so on a namespace without `graphrag` (such as `methodologies: [lightrag,
+  hipporag]`) every evaluation started there failed at once as not indexed; a strategy chip that is picked but not
+  served can now be deselected.
 - Docs: [Getting started locally](docs/getting-started/local.md) names the `./cache/` directory `run-ingestion`
   writes beside the stores, and [local mode](docs/guides/local-mode.md) names all four CLIs that default
   `OPENBLAS_NUM_THREADS` to 1 (`run-mcp-server` and `run-console` too).
