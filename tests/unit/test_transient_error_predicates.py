@@ -184,3 +184,54 @@ def test_stage_batch_retries_follow_the_llm_factory(
     with pytest.raises(type(error)):
         call()
     assert calls["n"] == attempts_made
+
+
+# One rule for an HTTP status (fr-B1-5): the local servers' retries and the
+# query's fatal-error check read the same ``transient_http_status``.
+_STATUS_TABLE = [
+    (400, False),
+    (404, False),
+    (408, True),
+    (413, False),
+    (429, True),
+    (500, True),
+    (503, True),
+]
+
+
+def _status_errors(status: int) -> list[BaseException]:
+    return [
+        _openai_status(openai.APIStatusError, status),
+        ollama.ResponseError("synthetic", status_code=status),
+    ]
+
+
+@pytest.mark.parametrize(("status", "transient"), _STATUS_TABLE)
+def test_one_http_status_rule_for_retries_and_fatal_errors(
+    status: int, transient: bool
+) -> None:
+    from unified_kg_rag.adapters.llm.retry import transient_http_status
+    from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
+
+    assert transient_http_status(status) is transient
+    for error in _status_errors(status):
+        assert looks_transient(error) is transient
+        # A 4xx no retry gets past fails the query; a transient one or a
+        # 5xx (after the client's retries) degrades its step.
+        assert is_fatal_retrieval_error(error) is (status < 500 and not transient)
+
+
+def test_the_fatal_error_check_follows_the_retry_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Read from one place: a status the retry rule calls transient is not
+    # fatal to a query either.
+    from unified_kg_rag.adapters.llm import retry
+    from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
+
+    monkeypatch.setattr(
+        retry, "_TRANSIENT_HTTP_STATUSES", retry._TRANSIENT_HTTP_STATUSES | {404}
+    )
+    for error in _status_errors(404):
+        assert looks_transient(error)
+        assert not is_fatal_retrieval_error(error)

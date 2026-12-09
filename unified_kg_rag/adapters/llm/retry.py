@@ -176,6 +176,15 @@ ItemErrorPredicate = Callable[[BaseException], bool]
 
 # HTTP statuses that resolve on their own: request timeout, rate limit, 5xx.
 _TRANSIENT_HTTP_STATUSES = frozenset({408, 429})
+
+
+def transient_http_status(status: int) -> bool:
+    """Whether an HTTP ``status`` resolves on its own (408, 429, 5xx): the
+    one rule of the local model servers' retries (``looks_transient``) and
+    of the errors every call repeats (``store_errors``: any other 4xx)."""
+    return status in _TRANSIENT_HTTP_STATUSES or 500 <= status < 600
+
+
 # Transport-level failures of the HTTP clients the local providers use, matched
 # by class name so this module imports none of them: httpx's TransportError
 # (connect/read/write/pool timeouts, refused or dropped connections) and the
@@ -196,7 +205,7 @@ def looks_transient(exc: BaseException) -> bool:
         return True
     status = http_status(exc)
     if status is not None:
-        return status in _TRANSIENT_HTTP_STATUSES or 500 <= status < 600
+        return transient_http_status(status)
     return bool(class_names(exc) & _TRANSPORT_ERROR_NAMES)
 
 
