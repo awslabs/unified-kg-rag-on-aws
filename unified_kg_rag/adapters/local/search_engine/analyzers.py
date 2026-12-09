@@ -557,14 +557,28 @@ def _arabic_presentation_forms(text: str) -> str:
     return drop_optional_marks(unicodedata.normalize("NFKC", text))
 
 
+# The ported Lucene filters of a word, each distinct word once (a corpus
+# repeats its words), as the stemmers above.
+@lru_cache(maxsize=1 << 16)
+def _arabic_word(word: str) -> str:
+    return lucene_arabic_stem(normalize_arabic_token(decimal_digits(word)))
+
+
+@lru_cache(maxsize=1 << 16)
+def _persian_word(word: str) -> str:
+    return normalize_persian_token(decimal_digits(word))
+
+
+@lru_cache(maxsize=1 << 16)
+def _hindi_word(word: str) -> str:
+    return lucene_hindi_stem(lucene_hindi_normalize(decimal_digits(word)))
+
+
 @register_analyzer("arabic")
 def arabic_analyzer(text: str) -> list[str]:
     # Lucene's ArabicAnalyzer: decimal digits, ArabicNormalizer, ArabicStemmer
     # (lucene_filters), without its stop words.
-    return _tokens(
-        _arabic_presentation_forms(text),
-        lambda word: lucene_arabic_stem(normalize_arabic_token(decimal_digits(word))),
-    )
+    return _tokens(_arabic_presentation_forms(text), _arabic_word)
 
 
 @register_analyzer("persian")
@@ -572,20 +586,14 @@ def persian_analyzer(text: str) -> list[str]:
     # Lucene's PersianAnalyzer: a zero-width non-joiner splits the word,
     # decimal digits, ArabicNormalizer and PersianNormalizer; no stemming,
     # and no stop words here.
-    return _tokens(
-        persian_char_filter(_arabic_presentation_forms(text)),
-        lambda word: normalize_persian_token(decimal_digits(word)),
-    )
+    return _tokens(persian_char_filter(_arabic_presentation_forms(text)), _persian_word)
 
 
 @register_analyzer("hindi")
 def hindi_analyzer(text: str) -> list[str]:
     # Lucene's HindiAnalyzer: decimal digits, HindiNormalizer, HindiStemmer,
     # without its stop words or IndicNormalizer (lucene_filters).
-    return _tokens(
-        text,
-        lambda word: lucene_hindi_stem(lucene_hindi_normalize(decimal_digits(word))),
-    )
+    return _tokens(text, _hindi_word)
 
 
 @register_analyzer("thai")
