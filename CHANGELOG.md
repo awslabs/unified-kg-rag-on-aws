@@ -63,6 +63,13 @@ From 0.4.0.
 
 ### Changed
 
+- A model call before the answer that the provider's content filter stops is treated by what it read. One that read
+  the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
+  primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
+  stopped answer does: `abstained`, `abstention_reason: content_filtered`, no answer call, `run-rag` exit 0, where
+  `global` and `drift` failed with exit 1 and `iterative` answered from its earlier rounds. One that read only the
+  question still fails the query (`failure`, exit 1), its message now naming the prompt and the stop reason instead
+  of "an unexpected error (a store or model error)".
 - The embedded engine (`backend: local`) sorts a search's hits by one key a hit, not by a Python comparison of each
   pair, and the relevance order every retriever sends (score, then id) by the hit's score and id alone: on the
   MuSiQue M index built with fake models, its sorts of 87,160 hits over 72 queries of 12 strategies take 0.2 s, not
@@ -93,13 +100,6 @@ From 0.4.0.
   (`LanguageProfile.date_units`, `weekday_words`, `quarter_words`, `quarter_prefixes`, `eras`,
   `first_era_year_words`), as the month words do, instead of a word list in the claim resolver. Claim dates read as
   before.
-- A model call before the answer that the provider's content filter stops is treated by what it read. One that read
-  the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
-  primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
-  stopped answer does: `abstained`, `abstention_reason: content_filtered`, no answer call, `run-rag` exit 0, where
-  `global` and `drift` failed with exit 1 and `iterative` answered from its earlier rounds. One that read only the
-  question still fails the query (`failure`, exit 1), its message now naming the prompt and the stop reason instead
-  of "an unexpected error (a store or model error)".
 - A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
   `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
   local server), or the store refuses for its content, counts against its document toward
