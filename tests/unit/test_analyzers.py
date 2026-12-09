@@ -19,6 +19,9 @@ from unified_kg_rag.adapters.local.search_engine.analyzers import (
     register_analyzer,
     standard_analyzer,
 )
+from unified_kg_rag.adapters.local.search_engine.lucene_filters import (
+    persian_char_filter,
+)
 from unified_kg_rag.domain.models.config import DEFAULT_LANGUAGE_ANALYZERS
 from unified_kg_rag.shared import logging as shared_logging
 from unified_kg_rag.shared.utils.scripts import is_dense_script_char
@@ -424,6 +427,75 @@ def test_english_stems_each_distinct_word_once(monkeypatch: pytest.MonkeyPatch) 
         assert sorted(calls) == ["shipping", "widgets"]
     finally:
         analyzers._porter_stem.cache_clear()
+
+
+# Synthetic Arabic, Persian and Hindi text (the parity corpus of
+# tests/integration/test_store_parity.py): prefixes before the article,
+# plural suffixes, harakat and alef forms, a zero-width non-joiner, a nasal
+# half-letter, a nukta and native digits.
+_LUCENE_PORT_TEXT = {
+    "arabic": (
+        "والأرض بالقمر كالكوكب فالسفينة للمستودع وَلَدٌ المستودعات الموردون "
+        "مُحَمَّد إبراهيم آمنة مستشفى الفاتورة شحنات ١٢٣ ولد ﻣﺤﻤﺪ"
+    ),
+    "persian": "کتاب‌ها می‌خواهم یک کتاب نوشته‌ام ۱۲۳ خانه‌ای کوچک ڪتابخانه",
+    "hindi": (
+        "चन्द्रमा चंद्रमा पहुँचाईं ज़मीन आपूर्तिकर्ताओं गोदामों किताबें १२३ "
+        "अनुबन्ध अनुबंध जहाज़ पृथ्वी लड़कियाँ खाएंगे"
+    ),
+}
+_LUCENE_PORT_WORD = {
+    "arabic": analyzers._arabic_word,
+    "persian": analyzers._persian_word,
+    "hindi": analyzers._hindi_word,
+}
+
+
+@pytest.mark.parametrize("name", sorted(_LUCENE_PORT_TEXT))
+def test_a_lucene_port_analyzer_caches_without_changing_a_token(name: str) -> None:
+    # The cached word filter makes the tokens the filters make word by word,
+    # on a cold and on a warm cache.
+    word = _LUCENE_PORT_WORD[name]
+    text = _LUCENE_PORT_TEXT[name]
+    if name != "hindi":
+        text_filtered = analyzers._arabic_presentation_forms(text)
+    if name == "persian":
+        text_filtered = persian_char_filter(text_filtered)
+    expected = analyzers._tokens(
+        text if name == "hindi" else text_filtered, word.__wrapped__
+    )
+    assert len(expected) > 10
+    word.cache_clear()
+    assert get_analyzer(name)(text) == expected
+    assert get_analyzer(name)(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "filter_name", "word"),
+    [
+        ("arabic", "lucene_arabic_stem", "المستودعات"),
+        ("persian", "normalize_persian_token", "کتاب"),
+        ("hindi", "lucene_hindi_stem", "आपूर्तिकर्ताओं"),
+    ],
+)
+def test_a_lucene_port_analyzer_filters_each_distinct_word_once(
+    monkeypatch: pytest.MonkeyPatch, name: str, filter_name: str, word: str
+) -> None:
+    calls: list[str] = []
+    real = getattr(analyzers, filter_name)
+
+    def counting(token: str) -> str:
+        calls.append(token)
+        return str(real(token))
+
+    monkeypatch.setattr(analyzers, filter_name, counting)
+    _LUCENE_PORT_WORD[name].cache_clear()
+    try:
+        tokens = get_analyzer(name)(" ".join([word] * 50))
+    finally:
+        _LUCENE_PORT_WORD[name].cache_clear()
+    assert len(tokens) == 50 and len(set(tokens)) == 1
+    assert len(calls) == 1
 
 
 def test_in_word_punctuation_joins_like_opensearch() -> None:

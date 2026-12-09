@@ -63,6 +63,10 @@ From 0.4.0.
 
 ### Changed
 
+- The embedded engine's `arabic`, `persian` and `hindi` analyzers run the ported Lucene filters once per distinct word,
+  as its Snowball and English stemmers do: they ran them on every word occurrence, so analyzing a Hindi text took about
+  3x as long as in 0.4.0. Tokens are unchanged (equal on the Wikipedia Moon articles); on those articles a pass over a
+  fresh cache takes about 35% less (Hindi 6.6 to 4.1 ms), and a pass over words seen before 60-80% less.
 - The token estimate (models without a counting API: every prompt's usage record, every context section's budget)
   prices each distinct character once and counts a text in a fixed number of passes, not one pass per script cost: the
   per-script rates had made it 2-4x slower on non-ASCII text than in 0.4.0. Counts are unchanged (equal on 27,009 texts
