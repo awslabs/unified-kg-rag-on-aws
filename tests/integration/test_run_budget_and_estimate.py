@@ -764,3 +764,37 @@ def test_the_estimate_drops_the_copies_deduplication_drops(tmp_path: Path) -> No
     assert estimate.documents == len(context.documents) == 4
     assert estimate.text_units == len(context.text_units)
     assert estimate.calls == pytest.approx(sum(counted.calls.values()), rel=0.15)
+
+
+def _documented_rates() -> dict[str, tuple[float, float]]:
+    """The rows of the output-rate table of docs/guides/ingest.md: per call
+    and per text token, by stage name."""
+    page = Path(__file__).parents[2] / "docs" / "guides" / "ingest.md"
+    rows: dict[str, tuple[float, float]] = {}
+    for line in page.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) != 4 or not cells[0].startswith("`"):
+            continue
+        stage = cells[0].split("`")[1]
+        try:
+            rows[stage] = (
+                float(cells[1].replace(",", "")),
+                float(cells[2].replace(",", "")),
+            )
+        except ValueError:
+            continue
+    return rows
+
+
+def test_the_measured_output_rates_are_the_documented_ones() -> None:
+    # fr-final B5-6: the estimate's test recomputes its expectation from
+    # the same constants, so a refit or an edit of a rate (extraction 7.1
+    # -> 1.0 per text token) passed every test while the page kept the
+    # measured value. Each rate is the page's row, every stage has one.
+    from unified_kg_rag.domain.ingestion.estimate import STAGE_OUTPUT_RATES
+
+    documented = _documented_rates()
+    assert {
+        stage.value: (rate.per_call, rate.per_text_token)
+        for stage, rate in STAGE_OUTPUT_RATES.items()
+    } == documented
