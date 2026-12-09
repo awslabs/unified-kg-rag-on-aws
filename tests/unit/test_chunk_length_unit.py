@@ -46,7 +46,10 @@ from unified_kg_rag.adapters.ingestion.length_units import (
     _Window,
     chunk_length_function,
 )
-from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
+from unified_kg_rag.adapters.llm.token_estimate import (
+    estimate_token_count,
+    token_units,
+)
 from unified_kg_rag.application.ingestion.incremental import (
     run_extraction_fingerprint,
 )
@@ -62,7 +65,13 @@ from unified_kg_rag.domain.models import (
     Document,
     ExtractionSettings,
 )
-from unified_kg_rag.domain.prompts.base import max_chunk_chars
+from unified_kg_rag.domain.prompts.base import (
+    WORST_CASE_TOKENS_PER_CHAR,
+    chunk_output_floor,
+    max_chunk_chars,
+    thinking_tokens,
+)
+from unified_kg_rag.shared.utils.scripts import SCRIPTS, Script
 
 pytestmark = pytest.mark.unit
 
@@ -465,6 +474,44 @@ def test_output_floor_char_bound_follows_the_unit() -> None:
     assert max_chunk_chars(Config()) == 2000 * 4 + 3
     assert max_chars(2000, ChunkLengthUnit.TOKENS) == 8003
     assert max_chars(2000, ChunkLengthUnit.CHARS) == 2000
+
+
+@pytest.mark.parametrize("sizes", [_CHAR_SIZES, _TOKEN_SIZES], ids=["chars", "tokens"])
+@pytest.mark.parametrize(
+    "script", [*SCRIPTS, None], ids=[*(s.name for s in SCRIPTS), "unlisted"]
+)
+def test_the_output_floors_cover_a_maximum_chunk_of_every_script(
+    sizes: dict[str, Any], script: Script | None
+) -> None:
+    # fr-final B1-2: the floors priced a character at 1.35 tokens, under the
+    # script table's own rates (Odia ~3.1): a maximum chunk sized in
+    # characters got 0.44x of two copies of its estimate.
+    from unified_kg_rag.domain.prompts.data_processing import TextTranslationPrompt
+    from unified_kg_rag.domain.prompts.graph_extraction import ClaimExtractionPrompt
+
+    config = _config(sizes)
+    # A letter of the script (of no script of the table: Cherokee).
+    letter = chr(script.ranges[0][0]) if script else "\u13a0"
+    chunking = config.processing.chunking
+    longest = max(chunking.max_chunk_size, chunking.fallback_chunk_size)
+    if chunking.length_unit == ChunkLengthUnit.TOKENS:
+        # As many letters as the size's estimate holds.
+        count = longest * 12 // max(1, token_units(letter))
+    else:
+        count = longest
+    estimate = estimate_token_count(letter * count)
+    for prompt, copies in ((TextTranslationPrompt, 1), (ClaimExtractionPrompt, 2)):
+        answer = prompt.output_floor(config) - thinking_tokens(
+            config, prompt.model_role
+        )
+        assert answer >= copies * estimate, (prompt.__name__, letter, estimate)
+
+
+def test_the_default_output_floors_are_unchanged() -> None:
+    # Sized in tokens, a chunk's characters bound its answer (4 per token).
+    assert chunk_output_floor(Config(), None, copies=2) == (
+        int(2 * 8003 * WORST_CASE_TOKENS_PER_CHAR) + thinking_tokens(Config(), None)
+    )
 
 
 # --- cache keys and incremental re-extraction ----------------------------------
