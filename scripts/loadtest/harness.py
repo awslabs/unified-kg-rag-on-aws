@@ -206,10 +206,24 @@ class Gates:
     rate decides. The floor sits well above that noise, and a leak of
     about 1.2 KB a query passes it over the nightly soak's second half
     (about 6,900 queries at concurrency 8). Calibrating it on the runner
-    (the slope distribution of repeated clean soaks) is still to do."""
+    (the slope distribution of repeated clean soaks) is still to do.
+
+    The loop lag of an in-process level (a sweep level, the soak) runs
+    every in-flight query's synchronous work on the measured loop, so it
+    grows with the level's concurrency: its limit is the larger of
+    ``loop_lag_p99_ms`` and ``loop_lag_p99_ms_per_query`` times the
+    concurrency. On the 12 nightly runs of 2026-11-27 to 12-08 (unchanged
+    code, shared runners) concurrency 16 read 50 to 126 ms (median 81) and
+    failed a flat 100 ms on 4 of them, while concurrency 1 and 4 read 1 to 5
+    ms and the soak (concurrency 8) 5 to 83 ms. 12.5 ms a query keeps the
+    flat limit up to concurrency 8, where it held every night, and gives
+    concurrency 16 200 ms, 1.6 times its worst night. An ``http`` level's
+    lag is the client's, whose loop runs no query: it keeps the flat
+    ``loop_lag_p99_ms``."""
 
     max_errors: int = 0
     loop_lag_p99_ms: float = 100.0
+    loop_lag_p99_ms_per_query: float = 12.5
     rss_slope_mb_per_hour: float = 10.0
     rss_rise_floor_mb: float = 8.0
     # Answers flagged as without evidence (no sources, abstained, empty),
@@ -227,6 +241,15 @@ class Gates:
 # The sections of a report the gates read (load.py's modes, nightly.py's
 # chaos scenarios).
 REPORT_SECTIONS: tuple[str, ...] = ("sweep", "soak", "http", "chaos")
+
+
+def _in_process_lag_limit(level: Mapping[str, Any], gates: Gates) -> float:
+    """An in-process level's loop-lag limit: it scales with the queries in
+    flight (:class:`Gates`)."""
+    concurrency = level.get("concurrency")
+    if not isinstance(concurrency, int | float) or isinstance(concurrency, bool):
+        return gates.loop_lag_p99_ms
+    return max(gates.loop_lag_p99_ms, gates.loop_lag_p99_ms_per_query * concurrency)
 
 
 def check_gates(report: Mapping[str, Any], gates: Gates = Gates()) -> list[str]:
@@ -247,15 +270,27 @@ def check_gates(report: Mapping[str, Any], gates: Gates = Gates()) -> list[str]:
             + " (or only empty ones): nothing was measured"
         ]
     failures: list[str] = []
-    # (name, level, its lag key, what the lag is of)
+    # (name, level, its lag key, what the lag is of, its lag limit)
     levels = [
-        (f"concurrency {level.get('concurrency')}", level, "loop_lag_p99_ms", "")
+        (
+            f"concurrency {level.get('concurrency')}",
+            level,
+            "loop_lag_p99_ms",
+            "",
+            _in_process_lag_limit(level, gates),
+        )
         for level in report.get("sweep") or []
     ]
     soak = report.get("soak") or None
     if soak is not None:
         levels.append(
-            (f"concurrency soak {soak.get('concurrency')}", soak, "loop_lag_p99_ms", "")
+            (
+                f"concurrency soak {soak.get('concurrency')}",
+                soak,
+                "loop_lag_p99_ms",
+                "",
+                _in_process_lag_limit(soak, gates),
+            )
         )
     levels += [
         (
@@ -263,10 +298,11 @@ def check_gates(report: Mapping[str, Any], gates: Gates = Gates()) -> list[str]:
             level,
             "client_loop_lag_p99_ms",
             "client ",
+            gates.loop_lag_p99_ms,
         )
         for level in report.get("http") or []
     ]
-    for name, level, lag_key, lag_of in levels:
+    for name, level, lag_key, lag_of, lag_limit in levels:
         if not level.get("requests"):
             failures.append(f"{name}: no requests ran")
             continue
@@ -292,10 +328,10 @@ def check_gates(report: Mapping[str, Any], gates: Gates = Gates()) -> list[str]:
         lag = level.get(lag_key)
         if lag is None:
             failures.append(f"{name}: no {lag_of}event-loop lag measured")
-        elif lag >= gates.loop_lag_p99_ms:
+        elif lag >= lag_limit:
             failures.append(
                 f"{name}: {lag_of}event-loop lag p99 {lag} ms "
-                f"(limit {gates.loop_lag_p99_ms} ms)"
+                f"(limit {lag_limit} ms)"
             )
     if soak is not None:
         rss = (soak.get("trends_per_hour") or {}).get("rss_kb")

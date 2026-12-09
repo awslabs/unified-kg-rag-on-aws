@@ -212,7 +212,7 @@ writes `report.md` to the job summary. It fails when a gate fails:
 |---|---|
 | Errors on the fixed corpus (every sweep level and the soak) | 0 |
 | Flagged answers (every sweep level and the soak): no sources, abstained, empty, degraded, unresolved citations | 0 (every query of the mix is answerable from the demo corpus, and the fake models are deterministic) |
-| Event-loop lag p99 (every sweep level and the soak) | under 100 ms (holds up to concurrency 16, the nightly's highest level) |
+| Event-loop lag p99 (every sweep level and the soak) | under 100 ms, or 12.5 ms times the level's concurrency above 8 (200 ms at concurrency 16, the nightly's highest level): the loop runs every in-flight query's synchronous work, and on 12 nights of unchanged code concurrency 16 read 50 to 126 ms; the http client's lag stays under a flat 100 ms |
 | RSS over the soak's second half | fails only when it grows both at 10 MB/h or more and by 8 MB or more |
 | Http level | 0 errors and 0 flagged answers among the questions that read their answer, and `held_model_connections` 0 |
 | Streamed level (warm-up included) | its errors equal the answers the server dropped after their first chunk, and 0 flagged answers; a level during which either drop never happened is reported under "Not tested this run" |
@@ -224,7 +224,8 @@ with `--stream`), with the slow callbacks spread across the
 strategies: the CPU worker threads contend with the loop for the GIL, with
 no one blocking call to move. A sweep past 16 can fail the lag gate without
 a regression: compare its lag with the same level on the base commit, or
-pass `load.py gate --max-loop-lag-ms`.
+pass `load.py gate --max-loop-lag-ms` (the flat limit) or
+`--max-loop-lag-ms-per-query`.
 
 A faulted run that failed no document and exited 0 (the injected faults all
 retried away) left the recovery path untested: its scenario's `status` is
