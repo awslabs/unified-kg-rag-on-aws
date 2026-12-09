@@ -14,6 +14,7 @@ import re
 from difflib import SequenceMatcher
 
 from unified_kg_rag.domain.languages.legal_forms import strip_legal_forms
+from unified_kg_rag.domain.models.schema import schema_key
 from unified_kg_rag.shared.utils import entity_key, normalize_name
 from unified_kg_rag.shared.utils.scripts import (
     drop_dense_script_spaces,
@@ -208,8 +209,10 @@ def discriminator_tokens(name: str | None) -> tuple[str, ...]:
 
 
 def normalize_entity_type(entity_type: str | None) -> str:
-    """Normalize an entity type for compatibility checks ("" = unknown)."""
-    normalized = normalize_name(entity_type)
+    """Normalize an entity type for compatibility checks ("" = unknown): its
+    ``schema_key``, the one key a type label is compared by (schema
+    conformance, the type filters), with the generic types read as none."""
+    normalized = schema_key(entity_type or "")
     return "" if normalized in _GENERIC_ENTITY_TYPES else normalized
 
 

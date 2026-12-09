@@ -126,6 +126,11 @@ From 0.4.0.
 
 ### Fixed
 
+- Entity resolution compares entity types by the key the schema compares them by (`schema_key`: case, width and runs
+  of spaces and underscores folded), so a type label has one equality. The resolver dropped punctuation too, so it
+  merged entities whose types the schema keeps apart (`SUB-SIDIARY` and `SUB SIDIARY`, `Org.` and `ORG`); such
+  entities now stay apart, in resolution and in the incremental match against stored entities. Labels that differ
+  only in case or spacing merge as before.
 - With `processing.chunking.length_unit: chars`, the output floors of claim extraction and document translation cover
   a maximum chunk of every script of the token-rate table: they priced a character at 1.35 tokens, so a 2,000-character
   Odia, Gurmukhi or Ethiopic chunk got 0.44-0.49x of the two copies a claim answer may hold, and its answer could be
