@@ -1,5 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
+# Portions derived from Apache Lucene 9.12 (Copyright The Apache Software
+# Foundation, Apache License 2.0; see NOTICE).
 """Lucene's Arabic, Hindi and Persian token filters, ported.
 
 OpenSearch's ``arabic``, ``hindi`` and ``persian`` analyzers are Lucene's
