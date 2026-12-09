@@ -85,8 +85,11 @@ run-ingestion --backend local --source-directory ./sample-corpus
   the working directory (`graph.sqlite3`, `vector.sqlite3` and the
   registry's `doc-status.sqlite3`), so run every command from the
   same directory, or use a config file with `backend: local` (relative paths
-  resolve against its directory). To start over, delete the
-  `.unified-kg-rag/` directory or run once with `indexing.reset: true`.
+  resolve against its directory). `run-ingestion` also writes `./cache/`
+  (`--cache-directory`): each run's stage cache and its
+  `visualization_data.json`, the path the run prints. To start over, delete
+  the `.unified-kg-rag/` directory (and `./cache/`, to free its space) or
+  run once with `indexing.reset: true`.
 - **Incremental indexing** is on in the preset (the SQLite doc-status
   registry; the run logs its absolute path): a run again over the same
   folder processes only new, changed and failed documents.
