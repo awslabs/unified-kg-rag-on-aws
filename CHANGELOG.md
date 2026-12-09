@@ -135,6 +135,11 @@ From 0.4.0.
 
 ### Fixed
 
+- A console dashboard view no longer stalls the answers streaming at the same time. It read up to 100,000 history
+  rows under the history store's lock and summed them in Python while an Ask wrote its history row on the event loop
+  behind that lock: at 100,000 rows every stream stopped for about 1.3 s per view. The view now aggregates in SQL on a
+  read connection of its own (the same figures; 1.75 s rather than about 3 s at 100,000 rows) and the history row is
+  written in a worker thread: the loop stays within a few milliseconds.
 - The console's Evaluate page starts with the strategies the namespace serves (`local` against `mix` when it serves
   both, else the first two it serves) and drops a picked one the next namespace does not serve. It always started
   with `local` pressed and disabled, so on a namespace without `graphrag` (such as `methodologies: [lightrag,

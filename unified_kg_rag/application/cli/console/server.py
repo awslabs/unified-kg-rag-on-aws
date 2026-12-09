@@ -876,12 +876,10 @@ def create_app(
         since = time.time() - max(1, min(days, 3650)) * 86400
         jobs = state.jobs.all_jobs(since=since, limit=None)
 
-        def summary() -> dict[str, Any]:
-            # Up to 100,000 rows: read and summed off the loop.
-            queries = state.store.queries(since=since, limit=100000)
-            return dashboard.summarize(queries, jobs, config)
-
-        return await asyncio.to_thread(summary)
+        # Aggregated in SQL, off the loop.
+        return await asyncio.to_thread(
+            dashboard.summarize, state.store, jobs, config, since=since
+        )
 
     @app.delete("/api/history")
     async def clear_history() -> dict[str, Any]:

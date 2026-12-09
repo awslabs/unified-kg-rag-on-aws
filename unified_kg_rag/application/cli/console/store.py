@@ -15,14 +15,15 @@ import json
 import sqlite3
 import threading
 import time
-from collections.abc import Collection
-from contextlib import AbstractContextManager
+from collections.abc import Collection, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
 
 from unified_kg_rag.adapters.local.sqlite_util import (
     DISK_HINT,
     connect,
+    read_snapshot,
     typed_errors,
     write_transaction,
 )
@@ -130,6 +131,9 @@ class ConsoleStore:
                     raise
                 time.sleep(_OPEN_RETRY_SECONDS)
         self._db.row_factory = sqlite3.Row
+        # The dashboard's connection (``reading``), opened on its first view.
+        self._read_lock = threading.Lock()
+        self._reader: sqlite3.Connection | None = None
 
     def _errors(self, operation: str) -> AbstractContextManager[None]:
         """Re-raise SQLite and file errors as typed store errors."""
@@ -155,6 +159,10 @@ class ConsoleStore:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+        with self._read_lock:
+            if self._reader is not None:
+                self._reader.close()
+                self._reader = None
 
     def record_query(self, row: dict[str, Any]) -> None:
         values = {name: row.get(name) for name in QUERY_COLUMNS}
@@ -181,6 +189,20 @@ class ConsoleStore:
                 (since, limit),
             ).fetchall()
         return [_query_row(row) for row in rows]
+
+    @contextmanager
+    def reading(self, operation: str) -> Iterator[sqlite3.Connection]:
+        """A read connection of its own, with errors typed, in one read
+        snapshot: for a reader that aggregates in SQL (the dashboard), so a
+        row recorded between two of its statements is in neither. In WAL
+        mode the writes (a question's history row) do not wait for it."""
+        with self._read_lock, self._errors(operation):
+            if self._reader is None:
+                self._reader = connect(
+                    str(self.path), timeout_seconds=_LOCK_TIMEOUT_SECONDS
+                )
+            with read_snapshot(self._reader) as db:
+                yield db
 
     def clear_queries(self) -> int:
         with (

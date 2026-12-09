@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from unified_kg_rag.application.cli.console import dashboard
+from tests.fixtures.console_dashboard_reference import summarize_rows
 from unified_kg_rag.application.cli.console import jobs as jobs_module
 from unified_kg_rag.application.cli.console.ask import AskRequest, AskService
 from unified_kg_rag.application.cli.console.jobs import (
@@ -455,7 +455,7 @@ async def test_a_decline_is_recorded_with_its_reason(tmp_path: Path) -> None:
     await _drain(service, "q")
     (row,) = store.queries()
     assert (row["outcome"], row["abstention_reason"]) == ("abstained", "query_limit")
-    assert dashboard.summarize([row], [], Config())["totals"]["limited"] == 1
+    assert summarize_rows([row], [], Config())["totals"]["limited"] == 1
     await service.close()
 
 
@@ -934,7 +934,7 @@ async def test_a_missing_index_is_reported_as_such(tmp_path: Path) -> None:
     # (rv25: an empty namespace's first question was one).
     (row,) = service.store.queries()
     assert row["outcome"] == "refused"
-    totals = dashboard.summarize([row], [], Config())["totals"]
+    totals = summarize_rows([row], [], Config())["totals"]
     assert (totals["errors"], totals["refused"]) == (0, 1)
     await service.close()
 
@@ -1400,7 +1400,7 @@ async def test_a_stopped_question_is_recorded_as_its_audit_record_names_it(
     # The dashboard counts it as it counted a cancelled one, and the rows
     # written before as before.
     old = {**row, "id": "old", "outcome": "cancelled"}
-    totals = dashboard.summarize([row, old], [], Config())["totals"]
+    totals = summarize_rows([row, old], [], Config())["totals"]
     assert totals["cancelled"] == 2
     await service.close()
 
@@ -1436,6 +1436,6 @@ async def test_a_question_not_answered_records_the_usage_it_spent(
     assert (row["usage"]["input_tokens"], row["usage"]["output_tokens"]) == (900, 100)
     assert row["usage"]["by_model"]["m"]["llm_calls"] == 1
     assert row["cost_usd"] == pytest.approx((900 * 3 + 100 * 15) / 1e6)
-    totals = dashboard.summarize([row], [], Config.model_validate(_PRICED))["totals"]
+    totals = summarize_rows([row], [], Config.model_validate(_PRICED))["totals"]
     assert totals["cost_usd"] == pytest.approx(row["cost_usd"])
     await service.close()

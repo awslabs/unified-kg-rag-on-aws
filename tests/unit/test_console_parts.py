@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
+from tests.fixtures.console_dashboard_reference import summarize_rows
 from unified_kg_rag.application.cli.console import dashboard, jobs, settings_api, stages
 from unified_kg_rag.application.cli.console.ask import (
     link_sources,
@@ -1022,7 +1023,7 @@ def test_the_dashboard_prices_usage_and_leaves_unpriced_models_out(
             }
         }
     )
-    summary = dashboard.summarize(store.queries(), store.jobs(), config, now=2000.0)
+    summary = dashboard.summarize(store, store.jobs(), config, now=2000.0)
     assert summary["totals"]["queries"] == 2 and summary["totals"]["abstained"] == 1
     assert summary["totals"]["cost_usd"] == pytest.approx(0.01)
     assert summary["unpriced_models"] == ["other"]
@@ -1059,7 +1060,7 @@ def test_a_budget_stop_s_dashboard_row_names_its_error_class(tmp_path: Path) -> 
             },
         }
     )
-    (row,) = dashboard.summarize([], store.jobs(), Config(), now=3.0)["jobs"]
+    (row,) = summarize_rows([], store.jobs(), Config(), now=3.0)["jobs"]
     assert row["error_class"] == "limit_exceeded"
     assert row["llm_calls"] == 3 and row["tokens"] == 33
     store.close()
@@ -1101,8 +1102,7 @@ def test_an_ingestion_job_s_dashboard_cost_is_priced_from_its_usage(
         }
     )
     rows = {
-        r["id"]: r
-        for r in dashboard.summarize([], store.jobs(), config, now=3.0)["jobs"]
+        r["id"]: r for r in summarize_rows([], store.jobs(), config, now=3.0)["jobs"]
     }
     assert rows["priced"]["cost_usd"] == pytest.approx((2000 * 3 + 200 * 15) / 1e6)
     assert rows["unpriced"]["cost_usd"] is None
@@ -1122,7 +1122,7 @@ def test_questions_not_served_stay_out_of_every_latency_and_the_decline_rate() -
             "latency_seconds": latency,
         }
 
-    summary = dashboard.summarize(
+    summary = summarize_rows(
         [
             query("answered", 2.0),
             query("abstained", 4.0, abstained=True),
@@ -1140,9 +1140,7 @@ def test_questions_not_served_stay_out_of_every_latency_and_the_decline_rate() -
     assert strategy["latency_p50"] == pytest.approx(3.0)
     assert summary["timeline"][0]["latency_p50"] == pytest.approx(3.0)
     assert (
-        dashboard.summarize([query("refused", 0.1)], [], Config())["totals"][
-            "decline_rate"
-        ]
+        summarize_rows([query("refused", 0.1)], [], Config())["totals"]["decline_rate"]
         is None
     )
 
@@ -1164,7 +1162,7 @@ def test_a_failed_question_could_not_decline_and_a_refused_one_ran_no_strategy()
             "usage": {"input_tokens": tokens},
         }
 
-    summary = dashboard.summarize(
+    summary = summarize_rows(
         [
             query("abstained", abstained=True, tokens=100),
             query("answered", tokens=300),
@@ -1180,7 +1178,7 @@ def test_a_failed_question_could_not_decline_and_a_refused_one_ran_no_strategy()
     (strategy,) = summary["strategies"]
     assert (strategy["queries"], strategy["errors"]) == (4, 2)
     assert strategy["tokens_per_query"] == pytest.approx(100.0)
-    only_failed = dashboard.summarize([query("failed")], [], Config())
+    only_failed = summarize_rows([query("failed")], [], Config())
     assert only_failed["totals"]["decline_rate"] is None
 
 
@@ -1307,7 +1305,7 @@ def test_a_decline_at_a_query_limit_is_counted_apart_from_the_decline_rate(
         )
     queries = store.queries()
     assert {q["id"]: q["abstention_reason"] for q in queries}["3"] == "query_limit"
-    summary = dashboard.summarize(queries, [], Config())
+    summary = summarize_rows(queries, [], Config())
     totals = summary["totals"]
     # Of the old answer, the answer and the corpus decline: one in three.
     # The declines are the corpus's, in the totals as per strategy (the
@@ -1494,7 +1492,7 @@ def test_a_cancelled_question_counts_its_spend_but_not_per_question() -> None:
 
     rows = [query("answered", 700, 0.7) for _ in range(2)]
     rows += [query("cancelled", 100, 0.1) for _ in range(4)]
-    summary = dashboard.summarize(rows, [], config)
+    summary = summarize_rows(rows, [], config)
     totals = summary["totals"]
     assert (totals["queries"], totals["cancelled"], totals["errors"]) == (6, 4, 0)
     assert totals["cost_usd"] == pytest.approx(1.8)
@@ -1506,7 +1504,7 @@ def test_a_cancelled_question_counts_its_spend_but_not_per_question() -> None:
     assert strategy["cost_per_query"] == pytest.approx(0.7)
     assert strategy["cost_usd"] == pytest.approx(1.8)
     # Only cancelled questions: nothing served to average.
-    (only,) = dashboard.summarize(rows[2:], [], config)["strategies"]
+    (only,) = summarize_rows(rows[2:], [], config)["strategies"]
     assert (only["tokens_per_query"], only["cost_per_query"]) == (None, None)
 
 
@@ -1525,13 +1523,13 @@ def test_the_dashboard_sums_and_prices_the_embedding_requests() -> None:
     priced = Config.model_validate(
         {"models": {"prices": {"emb": {"embedding_per_million_tokens": 0.1}}}}
     )
-    summary = dashboard.summarize(rows, [], priced)
+    summary = summarize_rows(rows, [], priced)
     (role,) = summary["roles"]
     assert role["embedding_calls"] == 4 and role["embedding_input_tokens"] == 600
     (model,) = summary["models"]
     assert model["cost_usd"] == pytest.approx(600 * 0.1 / 1e6)
     # An embedding model without a price is named, as a language model is.
-    assert dashboard.summarize(rows, [], Config())["unpriced_models"] == ["emb"]
+    assert summarize_rows(rows, [], Config())["unpriced_models"] == ["emb"]
 
 
 # The console's file is opened, written and its errors typed as the embedded

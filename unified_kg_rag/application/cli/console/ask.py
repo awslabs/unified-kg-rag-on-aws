@@ -572,9 +572,11 @@ class AskService:
                         spent["meter"].snapshot(), spent["config"]
                     )
                     record.update(usage=usage, cost_usd=cost)
-                with contextlib.suppress(Exception):
-                    self.store.record_query(record)
-                queue.put_nowait(None)
+                try:
+                    with contextlib.suppress(Exception):
+                        await _record(self.store, record)
+                finally:
+                    queue.put_nowait(None)
 
         async def read() -> None:
             with query_stop_scope(stop):
@@ -743,6 +745,21 @@ class AskService:
             "sources": sources,
             "namespace": resolve_namespace(config, suffix),
         }
+
+
+async def _record(store: ConsoleStore, record: dict[str, Any]) -> None:
+    """Write a question's history row in a worker thread: the store's lock
+    may be held by a dashboard read, which the event loop (every other
+    answer's stream) must not wait for. A reader leaving mid-write (the
+    task cancelled) does not stop the write: the row is in the history
+    when the stream ends, as it was when it was written on the loop."""
+    write = asyncio.ensure_future(asyncio.to_thread(store.record_query, record))
+    try:
+        await asyncio.shield(write)
+    except asyncio.CancelledError:
+        with contextlib.suppress(Exception):
+            await write
+        raise
 
 
 def _priced_usage(
