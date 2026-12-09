@@ -179,7 +179,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `marker`, `insufficient_context`
   ([Declined answers](../guides/query.md#declined-answers)) or
   `content_filtered`, when the model provider's content filter or
-  guardrail stopped the answer model's response (Bedrock `stopReason`
+  guardrail stopped the answer model's response or a step that read the
+  retrieved context (a `global` map, a `drift` primer or expansion, the
+  `iterative` controller) (Bedrock `stopReason`
   `content_filtered` or `guardrail_intervened`, an Anthropic `refusal`, an
   OpenAI-compatible `finish_reason` `content_filter`): the answer is then
   the fixed decline, not the text the filter left, and one WARNING names
