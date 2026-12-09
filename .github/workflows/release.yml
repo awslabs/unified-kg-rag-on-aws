@@ -207,10 +207,19 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
+  fidelity:
+    # The parity tests against the original libraries (fidelity.yml) on the
+    # tagged commit: the weekly run may predate it, and no release publishes
+    # code no fidelity run saw. Tag pushes only, as the release it gates.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/fidelity.yml
+    permissions:
+      contents: read
+
   github-release:
     # Tag pushes only: the dry run stops after the build and SBOM jobs.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [build, sbom]
+    needs: [build, sbom, fidelity]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
