@@ -131,6 +131,9 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [multilingual guide](docs/guides/multilingual.md)'s query-translation rule says that on an index language
+  without a profile (`sw`, `fa`) only a question its function words tell is translated, so a Korean question on a
+  Swahili index is searched as written, its lexical half matching only words in the question's own language.
 - Three config descriptions match the code ([configuration](docs/reference/configuration.md)):
   `processing.chunking.length_unit` names the scripts the token estimate rates (Bengali or Tamil ~0.75 characters a
   token, where it said every non-CJK text is ~4), `search.tree_search.summary_top_k` says RAPTOR's collapsed tree
