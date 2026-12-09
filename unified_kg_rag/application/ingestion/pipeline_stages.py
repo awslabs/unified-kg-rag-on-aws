@@ -3849,8 +3849,47 @@ class IndexingStage(_RegistryStage):
             message = (
                 f"Indexing failed: {', '.join(failed_index_types)} "
                 f"exceeded the tolerated failure rate ({max_failure_rate:.0%}) or "
-                f"failed to index any items. This indicates a configuration or "
-                f"connectivity issue; the WARNING and ERROR lines above name "
-                "each failed write."
+                f"failed to index any items. "
+                + self._failure_cause(
+                    [indexing_results[key] for key in failed_index_types]
+                )
             ) + (f" First error: {first_error}" if first_error else "")
             raise PipelineStageError(message, own_text=True)
+
+    def _failure_cause(self, failed: list[IndexingStats]) -> str:
+        """What the failure-rate gate's ``failed`` index types (their
+        ``IndexingStats``) indicate. Each refused only some of its items,
+        each for its own content (``rejected_ids``: an embedding input too
+        long, a field that does not parse): the store refuses them again
+        unchanged, so it says that and what then happens to them. Any other
+        failure, or an index type that wrote nothing (a wrong vector
+        dimension refuses every item), is a configuration or connectivity
+        issue."""
+        refused_only = all(
+            stats.successful_items > 0
+            and stats.failed_ids
+            and not stats.unattributed_failures
+            and set(stats.failed_ids) <= set(stats.rejected_ids)
+            for stats in failed
+        )
+        if not refused_only:
+            return (
+                "This indicates a configuration or connectivity issue; the "
+                "WARNING and ERROR lines above name each failed write."
+            )
+        budget = self.config.indexing.max_document_failures
+        then = (
+            f"after {budget} consecutive such runs "
+            "(indexing.max_document_failures) a text unit's document is "
+            "skipped as unchanged and an item's write is given up, so the run "
+            "completes without them"
+            if self._registry_on
+            else "every run fails alike until that content changes (with "
+            "incremental indexing, providers.doc_status.enabled, its document "
+            "is skipped after indexing.max_document_failures runs)"
+        )
+        return (
+            "The embedding model or the store refused each failed item for "
+            "its own content (the WARNING lines above name them) and refuses "
+            f"it again while it is unchanged: {then}."
+        )
