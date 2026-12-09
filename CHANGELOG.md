@@ -131,6 +131,9 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: [Getting started locally](docs/getting-started/local.md) names the `./cache/` directory `run-ingestion`
+  writes beside the stores, and [local mode](docs/guides/local-mode.md) names all four CLIs that default
+  `OPENBLAS_NUM_THREADS` to 1 (`run-mcp-server` and `run-console` too).
 - Docs: the evidence pages agree with their records. The `ppr` table on AWS
   ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)) quotes the run's comparison record
   (`answer_contains` -2.7 [-7.3, +1.7], it quoted another bootstrap's upper bounds) and says which column is
@@ -510,9 +513,6 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
-- Docs: [Getting started locally](docs/getting-started/local.md) names the `./cache/` directory `run-ingestion`
-  writes beside the stores, and [local mode](docs/guides/local-mode.md) names all four CLIs that default
-  `OPENBLAS_NUM_THREADS` to 1 (`run-mcp-server` and `run-console` too).
 
 ## [0.4.0] - 2026-12-02
 
