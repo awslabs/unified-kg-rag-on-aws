@@ -175,10 +175,11 @@ def _venv(words: list[str]) -> str | None:
     return None
 
 
-def _check_install(words: list[str], project: dict[str, Any]) -> None:
+def _check_install(words: list[str], project: dict[str, Any]) -> set[str]:
     """An install names this distribution and only extras it defines:
     ``pip install 'unified-kg-rag-on-aws[local]'``, ``uv add <same>``,
-    ``uv pip install -e '.[local]'`` (the clone) and ``uv sync --extra local``."""
+    ``uv pip install -e '.[local]'`` (the clone) and ``uv sync --extra local``.
+    The extras it installs."""
     extras = set(project.get("optional-dependencies", {}))
     if words[:2] == ["uv", "sync"]:
         listed = [
@@ -186,11 +187,11 @@ def _check_install(words: list[str], project: dict[str, Any]) -> None:
         ]
         listed += [w.split("=", 1)[1] for w in words if w.startswith("--extra=")]
         assert set(listed) <= extras, f"{words}: extras {set(listed) - extras}"
-        return
+        return set(listed)
     if words[:2] == ["uv", "pip"]:
         words = words[1:]
     if words[:2] not in (["pip", "install"], ["uv", "add"]):
-        return
+        return set()
     specs: list[str] = []
     rest = iter(words[2:])
     for word in rest:
@@ -199,6 +200,7 @@ def _check_install(words: list[str], project: dict[str, Any]) -> None:
         elif not word.startswith("-"):
             specs.append(word)
     assert specs, f"{words}: installs nothing"
+    installed: set[str] = set()
     for spec in specs:
         match = _REQUIREMENT.fullmatch(spec)
         assert match, f"{words}: '{spec}' is not a package spec"
@@ -209,6 +211,8 @@ def _check_install(words: list[str], project: dict[str, Any]) -> None:
         named = {e.strip() for e in (match.group("extras") or "").split(",")}
         named.discard("")
         assert named <= extras, f"{words}: extras {named - extras} are not defined"
+        installed |= named
+    return installed
 
 
 class _Shell:
@@ -219,8 +223,10 @@ class _Shell:
         self.project = project
         self.made: list[str] = []
         self.active: str | None = None
-        # Each install's command (``pip install``, ``uv sync``), in order.
+        # Each install's command (``pip install``, ``uv sync``), in order,
+        # and the extras each installs.
         self.installs: list[str] = []
+        self.extras: list[set[str]] = []
 
     def setup(self, command: str) -> bool:
         """Check ``command`` if it only sets up (installs, a virtual
@@ -238,10 +244,11 @@ class _Shell:
                 if words[0] == "pip":
                     # A bare pip installs into the environment the page made.
                     assert self.made, f"{command!r}: no virtual environment made"
+                extras = _check_install(words, self.project)
                 if words[0] in ("pip", "uv"):
                     self.installs.append(" ".join(words[:2]))
+                    self.extras.append(extras)
                     self._check_active(command)
-                _check_install(words, self.project)
         return True
 
     def _check_active(self, command: str) -> None:
@@ -263,6 +270,20 @@ class _Shell:
             or _venv(words) is not None
             or _activated(words) is not None
         )
+
+
+def _extras_needed(backend: str) -> set[str]:
+    """The extras the providers of ``backend``'s preset import, read from
+    the message a CLI stops with when none of their modules is installed."""
+    from unified_kg_rag.application.cli import preflight
+    from unified_kg_rag.domain.models.config import Config
+    from unified_kg_rag.domain.models.provider_config import apply_backend_preset
+
+    config = Config.model_validate(apply_backend_preset({"backend": backend}))
+    with pytest.MonkeyPatch.context() as scoped:
+        scoped.setattr(preflight, "module_installed", lambda module: False)
+        message = preflight.missing_extras_error(config) or ""
+    return set(re.findall(r"pip install 'unified-kg-rag-on-aws\[([\w-]+)\]'", message))
 
 
 def _run_script(entry: str, argv: list[str]) -> int:
@@ -358,6 +379,7 @@ def test_the_local_quickstart_runs_as_written(
     monkeypatch.setenv("UKR__RETRY__INGESTION_ITEM__MAX_ATTEMPTS", "1")
     ran: list[str] = []
     bare_runs: list[bool] = []
+    backends: set[str] = set()
     for command in commands:
         words = shlex.split(command.split("\n", 1)[0])
         env: dict[str, str] = {}
@@ -380,6 +402,11 @@ def test_the_local_quickstart_runs_as_written(
         # uv's own flags (`uv run --no-dev <script>`) take no value here.
         words = words[:2] + list(dropwhile(lambda w: w in _UV_RUN_FLAGS, words[2:]))
         script, argv = words[2], words[3:]
+        backends |= {
+            value
+            for flag, value in zip(argv, argv[1:], strict=False)
+            if flag == "--backend"
+        }
         assert script in scripts, f"the page runs '{script}', not a console script"
         with monkeypatch.context() as scoped:
             for name, value in env.items():
@@ -399,6 +426,16 @@ def test_the_local_quickstart_runs_as_written(
     # reader runs its commands as written: bare, in the activated venv (the
     # uv project and the clone are alternatives the prose gives).
     assert shell.installs[:1] == ["pip install"], shell.installs
+    # That install holds what the commands' providers import: the test runs
+    # with every extra installed, so a page whose install dropped `[local]`
+    # would pass while its `--backend local` stops on the Ollama client.
+    assert backends, "the page selects no --backend preset"
+    for backend in backends:
+        needed = _extras_needed(backend)
+        assert needed <= shell.extras[0], (
+            f"--backend {backend} needs the extras {sorted(needed)}; the page's"
+            f" first install names {sorted(shell.extras[0])}"
+        )
     assert all(bare_runs), f"not every console script runs bare: {ran}"
     assert fake_models.chat_models and fake_models.embed_models
     # The queries asked for the preset's cross-encoder, which loaded only
