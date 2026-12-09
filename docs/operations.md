@@ -50,16 +50,22 @@ commands are in [`iac/README.md`](../iac/README.md#after-deploy).
 ### Capacity sizing
 
 Peak memory of the ingestion task grows linearly with the text units of a
-run. Plan for about 85-125 KiB of task memory per text unit on top of about
-0.2 GiB, and about 11 KiB of stage cache per unit: an estimate for real
-units (`fallback_chunk_size` 1,200 tokens, about 4,800 English characters), scaled from short units
-([Defaults and evidence: Ingestion memory and run time](./concepts/defaults-and-evidence.md#ingestion-memory-and-run-time)):
+run, and with the entities and relationships their extraction returns.
+Plan for about 200-500 KiB of task memory per text unit on top of about
+0.2 GiB, and about 11 KiB of stage cache per unit: an estimate, not a
+measurement. Builds with fake models measured 42 KiB a unit at 2-3 raw
+entities and relationships a unit, 190 KiB at about 10 and 470 KiB at
+about 77 (6-20 KiB a raw item), and a real model extracted about 27 a unit
+from MuSiQue paragraphs
+([Defaults and evidence: Ingestion memory and run time](./concepts/defaults-and-evidence.md#ingestion-memory-and-run-time)).
+Ingest a sample first and read its task's peak memory in Container
+Insights (the `IngestionTaskMemory` alarm fires at 90%) before a large run:
 
 | `fargate_memory` | Text units per run (estimate) |
 |---|---|
-| 8192 (default) | about 50,000-80,000 |
-| 16384 | about 100,000-160,000 |
-| 30720 | about 200,000-300,000 |
+| 8192 (default) | about 16,000-40,000 |
+| 16384 | about 33,000-80,000 |
+| 30720 | about 60,000-150,000 |
 
 The memory per unit grows with what extraction returns for it, so the
 table holds for the entities and relationships a real model finds in a

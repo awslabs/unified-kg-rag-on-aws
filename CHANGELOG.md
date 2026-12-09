@@ -131,6 +131,17 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the evidence pages agree with their records. The `ppr` table on AWS
+  ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)) quotes the run's comparison record
+  (`answer_contains` -2.7 [-7.3, +1.7], it quoted another bootstrap's upper bounds) and says which column is
+  recomputed; [benchmarks](docs/guides/benchmarks.md) names the draw its group intervals come from;
+  [ingest](docs/guides/ingest.md) says the estimate's bands are one build per corpus, and that a build of the fitting
+  leads wrote 13% more gleaning output than estimated; and [capacity sizing](docs/operations.md#capacity-sizing) plans
+  for 200-500 KiB of task memory per text unit (it said 85-125), after a build at about 10 raw items a unit measured
+  190 KiB, 2.3 times what the documented points predict for it (about 16,000-40,000 units on the default 8 GiB
+  task, not 50,000-80,000). The evidence page's fixed values section no longer says every number that shapes
+  results is a config field: it names each unmeasured constant that does (the lexical and fuzzy query-term caps, the
+  `structured` pools, the language-detection shares, ...), and a unit test keeps that list complete.
 - Docs: [troubleshooting](docs/troubleshooting.md) has a row for a model response cut at the output limit or ended
   before the provider's final message, an embedded store's full or failing disk, and an OpenSearch write block;
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) names `run-ingestion`'s `duration_seconds` and

@@ -461,7 +461,7 @@ baselines](#noise-floor-and-baselines)), measured against the PPR-ranked
 `local`, point the same way, without a paired interval of the
 pair: `answer_contains` 0.745 against 0.808, recall@5 0.722 against 0.741.
 
-**At tier L, on AWS.** One `run-eval` invocation on 2026-12-06 (package
+**On a larger sample, on AWS.** One `run-eval` invocation on 2026-12-06 (package
 at `f8a0868e0`) answered the test half of a larger MuSiQue sample
 (`prepare-benchmark musique --limit 400 --unanswerable 100`: 7,523
 paragraphs; 205 answerable and 54 unanswerable test questions) on the
@@ -473,19 +473,22 @@ ppr,local --repeats 2 --arm support=<text_unit_ranking: support>`,
 built with `processing.gleaning.enabled: false` (the build's cost cap), so
 both strategies read a graph with no gleaning round. Means over the 205
 answerable questions, each question's two repeats averaged, paired
-bootstrap intervals (95%):
+bootstrap intervals (95%) as the run's comparison record holds them (2,000
+resamples by question); the record compares each arm with its own
+baseline, so the column against `local` with `support` is recomputed from
+the same per-question results (2,000 resamples, outside `run-eval`):
 
 | Measure | `ppr` against `local` | `ppr` against `local` with `text_unit_ranking: support` |
 |---|---|---|
-| `answer_contains` | -2.7 [-7.3, +2.0], Holm p 0.32 (0.585 against 0.612) | +7.3 [+1.7, +12.9] (against 0.512) |
+| `answer_contains` | -2.7 [-7.3, +1.7], Holm p 0.32 (0.585 against 0.612) | +7.3 [+1.7, +12.9] (against 0.512) |
 | EM | -1.2 [-5.6, +3.2] | +3.4 [-2.2, +8.3] |
-| recall@5 | -1.1 [-3.6, +1.2] (0.694 against 0.706) | +8.4 [+4.2, +12.5] (against 0.611) |
+| recall@5 | -1.1 [-3.6, +1.3] (0.694 against 0.706) | +8.4 [+4.2, +12.5] (against 0.611) |
 | Latency and cost | p50 3.2 s against 6.4 s, one query at a time (32 tune-half questions); $0.015 against $0.032 an answer | |
 
 `local` with `support` lost 10.0 points of `answer_contains` to today's
-`local` [-14.4, -5.4] (Holm p 0.001); a copy of
+`local` [-14.6, -5.6] (Holm p 0.001); a copy of
 `ppr` with `support` (which `ppr` does not read) moved it by +1.0 [-0.7,
-+2.7], the run's noise. The test questions share MuSiQue sub-questions
++2.9], the run's noise. The test questions share MuSiQue sub-questions
 (85 of the 205 are in groups of linked questions); resampling those groups
 instead of the questions moves each interval bound by at most 0.3 points
 ([Benchmarks: Tune and test halves](../guides/benchmarks.md#tune-and-test-halves)).
@@ -804,8 +807,9 @@ the embedded stores measured:
   resolution, community detection and indexing.
 
 Real units are longer (`fallback_chunk_size` 1,200 tokens, about 4,800 English characters) and name more
-entities and relationships, so the runbook plans for 2-3 times the memory
-per unit. That factor is an estimate, not a measurement. The time excludes
+entities and relationships, so the runbook plans for several times the
+memory per unit (the builds below). That is an estimate, not a
+measurement. The time excludes
 model latency and network writes to Neptune and OpenSearch.
 
 Memory follows the extracted items more than the units. A dense full build
@@ -818,9 +822,19 @@ memory sampled every 5 s) grew from 0.19 GiB to a peak of 1.59 GiB: about
 about 1 GiB of it. For comparison, `qwen2.5:3b-instruct` on Ollama (CPU,
 the same host and package) built 449 entities and 449 relationships from
 103 MuSiQue paragraphs, one gleaning round included: about 9 per unit
-after resolution. A
-real model on 4,800-character units lies between the two: the 2-3 times
-factor stays an estimate until a real-model build measures it.
+after resolution. A build between the two densities (2026-12, the 1,895
+MuSiQue paragraphs of about 550 characters; fake models whose extraction
+returned about 9.7 raw entities and relationships per unit; the embedded
+stores; peak resident memory by `/usr/bin/time -v`) peaked at 551 MiB with
+the default methodologies and 564-587 MiB with all four (7 builds): about
+190 KiB per unit after the 0.2 GiB, or about 19-20 KiB per raw item.
+Neither figure above predicts it: the per-unit points interpolate to about
+83 KiB a unit there (2.3 times low), and 6 KiB a raw item to about 310 MiB
+(1.8 times low). So the cost of a raw item is not one number either
+(6-20 KiB across these builds), and a real model is denser still: the real
+build of the same paragraphs extracted about 27 raw items per unit, gleaning
+included. The runbook's per-unit figure is an estimate bracketing these
+builds until a real-model build's task memory measures it.
 
 A `raptor`-only run on AWS (2026-11-07, package at `1c80d7da`, 2 vCPU and
 8 GiB) over 50,000 MuSiQue paragraphs (about 500 characters each; 33,165
@@ -1242,15 +1256,65 @@ costliest measured, not at the Latin one.
 ## Fixed values in code
 
 A number that changes what is retrieved, extracted or answered is a
-configuration field with an evidence tag. Every other number bound to a
-name in the package is listed with its reason in
-`tests/fixtures/numeric_constants.py`, which a unit test keeps complete:
-the module-level constants, and the upper-case class attributes below.
-None of these is configurable. Each one's reason follows.
+configuration field with an evidence tag, or one of the fixed values
+listed below as unmeasured. Every number bound to a name in the package is
+listed with its reason in `tests/fixtures/numeric_constants.py`, which a
+unit test keeps complete: the module-level constants and the upper-case
+class attributes. None of these is configurable. The upper-case class
+attributes are listed below with their reasons, and so is every unmeasured
+constant (a unit test checks that each unmeasured one is named here).
 
 **Shape results; no run compared values.** These are candidates for the
 experiment plan. They stay fixed because a setting already covers what a
-user tunes, or because they act only in a narrow path:
+user tunes, or because they act only in a narrow path. Module-level
+constants, by where they act:
+
+- Retrieval: the lexical search keeps at most `_MAX_LEXICAL_QUERY_TERMS`
+  (150) terms of a query, and makes a query fuzzy only up to
+  `_MAX_FUZZY_QUERY_TERMS` (10) terms, each expanded into at most
+  `_FUZZY_MAX_EXPANSIONS` (10) (`opensearch_retriever.py`; the vector side
+  embeds the whole query). The `structured` strategy's pools
+  (`structured_search.py`): an entity link reads `link_candidates` x
+  `_LINK_POOL_FACTOR` (3) hits, at least `_LINK_POOL_MIN` (10), and the
+  supporting passages are ranked among `supporting_chunks` x
+  `_CITED_POOL_FACTOR` (2) cited and x `_SEARCHED_POOL_FACTOR` (10)
+  searched ones. A cut context text breaks at a space only within its last
+  `_TRUNCATION_BACKOFF_RATIO` (0.2) (`token_manager.py`), and a follow-up
+  rewrite reads each earlier answer's first `HISTORY_ANSWER_CHARS` (1000)
+  characters (`memory_manager.py`).
+- Answers: a streamed answer holds back at most `MARKER_LOOKAHEAD` (64)
+  characters while the decline marker is ruled in or out
+  (`abstention.py`), and a strategy label before a name holds at most
+  `_LABEL_WORDS` (2) words (`model_output.py`).
+- Ingestion: a description summary call reads at most `MAX_INPUT_TOKENS`
+  (12,000), never under `_MIN_INPUT_TOKENS` (1,000)
+  (`description_summarizer.py`); deduplication compares MinHashes of
+  `DEDUP_MINHASH_PERMUTATIONS` (128) permutations over character
+  `DEDUP_N_GRAMS` (3)-grams (`loader.py`); a one-line section of at most
+  `_NOTHING_MARKER_TOKENS` (3) tokens reads as "nothing here"
+  (`llm/langchain.py`); and an entity's plural form needs a stem of
+  `_MIN_PLURAL_STEM` (3) letters (`entity_grounding.py`).
+- Language detection (`domain/languages/`): the corpus sample is the first
+  `SAMPLE_CHARS` (2,000) characters of the first `SAMPLE_DOCUMENTS` (20)
+  documents, a sample of fewer than `_MIN_TOKENS` (10) tokens decides
+  nothing, a corpus with under `_MINORITY` (0.2) of its text in the
+  configured language's script is warned of, and a script decides the
+  language over `_MAJORITY` (0.5) of it; a `_SCRIPT_SHARE` (0.1) of Hangul or
+  Kana makes a text Korean or Japanese, and a text of at least
+  `_SHOUTED_WORDS` (3) capitalised words is read as shouted.
+- `run-prompt-tuning` (`tuner.py`): evidence spans of about
+  `_MAX_EVIDENCE_CHARS` (200) characters, at most `_MAX_EVIDENCE_SPAN_CHARS`
+  (400; a sentence whose names lie further apart gives none); a schema draft lists at most `MAX_DRAFT_RELATIONSHIP_TYPES` (12)
+  relationship types, and a pattern the examples state at least
+  `MIN_PATTERN_SUPPORT` (2) times. Its output is a file you review.
+- Evaluation only: an assertion's label needs over `PASS_THRESHOLD` (0.5)
+  of its trials (`assertion_evaluator.py`), a closed-book score of
+  `CLOSED_BOOK_KNOWN_SHARE` (0.5) marks a question the model knows
+  (`comparison.py`), AutoQ reduces claims in batches of `CLAIM_BATCH` (40)
+  (`autoq.py`), and a Korean answer word may carry a suffix of at most
+  `_MAX_KOREAN_SUFFIX` (3) syllables (`text_matching.py`).
+
+Class attributes:
 
 - `BedrockLanguageModelFactory.DEFAULT_TOP_K` (50): Bedrock's `top_k`,
   sent only to an in-region model id (not an inference profile) that takes

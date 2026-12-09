@@ -121,7 +121,9 @@ run-eval --data-path bench/musique/eval_data.json --namespace musique --split te
   earlier rule (153 groups, the largest 5; `ppr` against `local`, 2
   repeats), resampling the groups moved each bound of the 95% intervals by
   at most 0.3 points (answer containment -2.7, by question [-7.6, +2.0],
-  by group [-7.4, +1.9]).
+  by group [-7.4, +1.9], both from one recomputation of 4,000 resamples
+  outside `run-eval`; the run's own comparison record, 2,000 resamples by
+  question, holds [-7.3, +1.7]).
 - The halves share the index, so a test question's paragraphs are in the
   corpus while you tune (as distractors are in MuSiQue's own setting); its
   gold answer and references are not read. For corpora that share nothing,
