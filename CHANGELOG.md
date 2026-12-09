@@ -63,6 +63,9 @@ From 0.4.0.
 
 ### Changed
 
+- `NOTICE` carries the full MIT licence notice of each ported project (microsoft/graphrag, LightRAG, HippoRAG, RAPTOR)
+  and Apache Lucene's own attribution notice as its `NOTICE.txt` writes it, and the ported Lucene filters' module
+  names its origin; the wheel and sdist ship the new `NOTICE`.
 - The embedded engine's `arabic`, `persian` and `hindi` analyzers run the ported Lucene filters once per distinct word,
   as its Snowball and English stemmers do: they ran them on every word occurrence, so analyzing a Hindi text took about
   3x as long as in 0.4.0. Tokens are unchanged (equal on the Wikipedia Moon articles); on those articles a pass over a
@@ -145,9 +148,6 @@ From 0.4.0.
   alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
-- `NOTICE` carries the full MIT licence notice of each ported project (microsoft/graphrag, LightRAG, HippoRAG, RAPTOR)
-  and Apache Lucene's own attribution notice as its `NOTICE.txt` writes it, and the ported Lucene filters' module
-  names its origin; the wheel and sdist ship the new `NOTICE`.
 
 ### Fixed
 
