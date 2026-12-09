@@ -58,9 +58,7 @@ def _class(ranges: list[tuple[int, int]]) -> re.Pattern[str]:
 
 def _cost_classes() -> tuple[tuple[int, re.Pattern[str]], ...]:
     """One compiled character class per cost above the base, with that
-    extra cost: one regex scan per class runs in C (the estimate runs over
-    every context section of every query; a per-character Python loop cost
-    ~1.5 ms per 1.5 KB section)."""
+    extra cost: what :func:`_extra_units` prices a character by."""
     by_cost: dict[int, list[tuple[int, int]]] = {
         _units(1.0): list(DENSE_SCRIPT_TOKEN_RANGES)
     }
@@ -92,22 +90,79 @@ _UNLISTED = re.compile(
 _UNLISTED_EXTRA = _units(UNMEASURED_CHARS_PER_TOKEN) - _BASE_UNITS
 
 
+_ASCII_RUN = re.compile("[\\x00-\\x7f]+")
+# The distinct characters :data:`_PRICES` remembers: a corpus of a few
+# scripts uses some thousands (Hangul syllables, the common Han), so the
+# table never refills on one corpus and stays bounded on any input.
+_PRICED_CHARS = 1 << 16
+
+
 def _is_letter_or_mark(ch: str) -> bool:
     return unicodedata.category(ch)[0] in "LM"
+
+
+def _extra_units(ch: str) -> int:
+    """What the character ``ch`` costs over the base: the extra of each cost
+    class it is in, or the unmeasured rate's if it is a letter or mark of no
+    listed script."""
+    extra = sum(units for units, pattern in _COST_CLASSES if pattern.match(ch))
+    if _UNLISTED.match(ch) and _is_letter_or_mark(ch):
+        extra += _UNLISTED_EXTRA
+    return extra
+
+
+# A ``str.translate`` table: a code point to its extra cost written as one
+# character (``chr(extra)``, below ``_PRICE_MARK``), or deleted when it costs
+# the base. Filled as characters are first seen; ASCII costs the base.
+_ASCII_PRICES: dict[int, str] = dict.fromkeys(range(0x80), "")
+_PRICES = dict(_ASCII_PRICES)
+_PRICE_MARK = "\x80"
+
+
+def _price(codepoint: int) -> str:
+    extra = _extra_units(chr(codepoint))
+    if extra >= ord(_PRICE_MARK):
+        raise ValueError(f"an extra cost of {extra} units is no price mark")
+    return chr(extra) if extra else ""
+
+
+def _reset_prices() -> None:
+    """A new table (a ``translate`` running in another thread keeps the old
+    one: rebinding is atomic, clearing and refilling is not)."""
+    global _PRICES
+    _PRICES = dict(_ASCII_PRICES)
 
 
 def token_units(text: str) -> int:
     """What ``text`` costs in :data:`UNITS_PER_TOKEN` ths of a token: each
     character its script's share. Additive: a text costs what its pieces
-    do."""
+    do.
+
+    The scans run in C whatever the number of cost classes (the estimate
+    runs on every model call's prompt and every context section of every
+    query): ``str.translate`` writes each character as its extra cost
+    (:data:`_PRICES`), the few distinct costs are counted, and a character
+    not priced yet is priced once and counted where it stayed itself. A text
+    whose characters average two UTF-8 bytes or fewer (Latin, Cyrillic,
+    Greek, Arabic, Hebrew: mostly ASCII around them) first drops its ASCII
+    runs, which is faster there than translating every character and slower
+    in the dense scripts' text, whose ASCII runs are the spaces between short
+    words. Both give the same count."""
     units = _BASE_UNITS * len(text)
     if text.isascii():
         return units
-    for extra, pattern in _COST_CLASSES:
-        units += extra * len(pattern.findall(text))
-    unlisted = _UNLISTED.findall(text)
-    if unlisted:
-        units += _UNLISTED_EXTRA * sum(map(_is_letter_or_mark, unlisted))
+    if len(text.encode("utf-8", "surrogatepass")) <= 2 * len(text):
+        text = _ASCII_RUN.sub("", text)
+    costs = text.translate(_PRICES)
+    for cost in set(costs):
+        if cost < _PRICE_MARK:
+            units += ord(cost) * costs.count(cost)
+            continue
+        if len(_PRICES) >= _PRICED_CHARS:
+            _reset_prices()
+        price = _PRICES[ord(cost)] = _price(ord(cost))
+        if price:
+            units += ord(price) * costs.count(cost)
     return units
 
 

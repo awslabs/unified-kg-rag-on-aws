@@ -63,6 +63,12 @@ From 0.4.0.
 
 ### Changed
 
+- The token estimate (models without a counting API: every prompt's usage record, every context section's budget)
+  prices each distinct character once and counts a text in a fixed number of passes, not one pass per script cost: the
+  per-script rates had made it 2-4x slower on non-ASCII text than in 0.4.0. Counts are unchanged (equal on 27,009 texts
+  of the MuSiQue, KorQuAD, JSQuAD, CMRC and Wikipedia corpora and random mixed-script strings). Per pass over 1.5 KB
+  sections it is 2.2x faster than 0.4.0 on MuSiQue and as fast or faster on Korean, Japanese and Chinese; `iterative`
+  queries on the embedded stores with fake models take about 15% less at the median.
 - The AWS stack's query task runs with `MALLOC_ARENA_MAX=2` (the ingestion task does not). Without it the query path's
   worker threads grew glibc malloc arenas: a console under steady load rose +350 MB in 72 minutes before the
   allocator gave it back, +50 MB with two arenas. The console and MCP guides say to set it on a server that stays up.
