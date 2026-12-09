@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from collections.abc import Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from unified_kg_rag.application.cli.conventions import status_error_class
 from unified_kg_rag.domain.models import Config
@@ -130,7 +130,9 @@ def _params(since: float) -> dict[str, Any]:
     }
 
 
-def _quantiles(db: sqlite3.Connection, key: str) -> dict[Any, dict[float, float]]:
+def _quantiles(
+    db: sqlite3.Connection, key: Literal["0", "strategy", "day"]
+) -> dict[Any, dict[float, float]]:
     """Each ``key`` group's latency quantiles, interpolated linearly between
     the closest ranks as ``shared.utils.stats.quantile`` does; SQLite sorts
     the latencies and returns only the ranks the quantiles read."""
@@ -139,6 +141,7 @@ def _quantiles(db: sqlite3.Connection, key: str) -> dict[Any, dict[float, float]
         f"OR rank = CAST((n - 1) * {q!r} AS INTEGER) + 1"
         for q in _QUANTILES
     )
+    # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query - the column and quantiles are module constants, values bound
     rows = db.execute(f"""
         WITH ranked AS (
             SELECT {key} AS key, latency,
@@ -165,12 +168,15 @@ def _quantiles(db: sqlite3.Connection, key: str) -> dict[Any, dict[float, float]
     return result
 
 
-def _usage_rows(db: sqlite3.Connection, part: str) -> list[tuple[str, dict[str, int]]]:
+def _usage_rows(
+    db: sqlite3.Connection, part: Literal["by_model", "by_role"]
+) -> list[tuple[str, dict[str, int]]]:
     """The usage counters summed per key of ``usage.<part>`` (``by_model``,
     ``by_role``), by key."""
     sums = ", ".join(
         f"SUM({_counter('part.value', name)}) AS {name}" for name in _COUNTERS
     )
+    # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query - the JSON path and counters are module constants, values bound
     rows = db.execute(f"""
         SELECT part.key, {sums}
         FROM dashboard_q AS q, json_each(q.usage, '$.{part}') AS part
@@ -203,6 +209,7 @@ def summarize(
     now = now or time.time()
     with store.reading("summarize the questions") as db:
         db.execute("DROP TABLE IF EXISTS temp.dashboard_q")
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query - a module constant, values bound
         db.execute(_CLASSIFY, _params(since))
         totals = db.execute("""
             SELECT
