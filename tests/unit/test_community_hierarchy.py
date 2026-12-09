@@ -234,3 +234,49 @@ def test_a_report_records_the_shallowest_cut_it_belongs_to() -> None:
         "I2": 1,
         "Z": ROOT_CUT_DEPTH,
     }
+
+
+def test_a_report_whose_community_is_absent_is_left_as_it_is() -> None:
+    # fr-final B7-5c: a stored report of a community the run does not hold
+    # keeps its hierarchy fields; the others get theirs.
+    stray = CommunityReport(
+        id="r-gone", name="gone", community_id="gone", full_content="x", depth=4
+    )
+    reports = [stray, *_reports()]
+
+    attach_report_hierarchy(reports, _communities())
+
+    assert (stray.level, stray.depth, stray.parent_community_id) == (None, 4, None)
+    assert stray.child_community_ids == []
+    assert reports[1].depth == 0
+
+
+def test_lineage_replaces_only_a_reports_filters_attribute() -> None:
+    # The other attributes (the index suffix, the extraction-record key a
+    # report's cached record is found by) are kept, by the lineage and by
+    # the stored one a report written again keeps.
+    from unified_kg_rag.domain.ingestion.community_hierarchy import (
+        attach_report_lineage,
+        keep_stored_lineage,
+    )
+    from unified_kg_rag.domain.models import Constants, TextUnit
+
+    filters = Constants.FILTERS.value
+    kept = {"index": "alpha", "record_key": "k-1"}
+    report = CommunityReport(
+        id="r", name="r", community_id="c", attributes={**kept, filters: {"a": "old"}}
+    )
+    unit = TextUnit(
+        id="u", text="t", document_ids=["d"], attributes={filters: {"a": "new"}}
+    )
+
+    attach_report_lineage([report], {"c": ["u"]}, [unit])
+
+    assert report.attributes == {**kept, filters: {"a": "new"}}
+
+    stored = CommunityReport(
+        id="r", name="r", community_id="c", attributes={filters: {"a": "stored"}}
+    )
+    keep_stored_lineage(report, stored)
+
+    assert report.attributes == {**kept, filters: {"a": "stored"}}
