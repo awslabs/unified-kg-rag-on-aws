@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import random
 import time
 from collections.abc import Iterator
@@ -249,9 +250,12 @@ _ROWS = 50_000
 def test_a_dashboard_view_leaves_a_concurrent_ask_s_loop_running(
     tmp_path: Path,
 ) -> None:
-    """With 50,000 questions, a history write made while a view reads leaves
-    the event loop's ticks under 100 ms late (fr-B5-4: up to 1,316 ms at
-    100,000 rows, the write waiting on the loop for the view's lock)."""
+    """With 50,000 questions, a history write made while a view reads
+    finishes before the view does, and the event loop keeps ticking while
+    the view runs (fr-B5-4: the write waited on the loop for the view's lock,
+    up to 1,316 ms at 100,000 rows). Judged by order, not wall time, so a
+    loaded runner cannot fail it; the millisecond bounds are the perf test
+    below."""
     store = ConsoleStore(tmp_path / "console.sqlite3")
     usage = json.dumps(
         {
@@ -284,7 +288,7 @@ def test_a_dashboard_view_leaves_a_concurrent_ask_s_loop_running(
         )
         store._db.execute("COMMIT")
 
-    async def main() -> tuple[float, float]:
+    async def main() -> tuple[float, float, bool, int]:
         lags: list[float] = []
         stop = asyncio.Event()
 
@@ -322,20 +326,38 @@ def test_a_dashboard_view_leaves_a_concurrent_ask_s_loop_running(
             },
         )
         waited = time.perf_counter() - started
+        # The write did not wait for the view (its own read connection).
+        written_first = not view.done()
+        ticks_before = len(lags)
         await view
+        ticks_during = len(lags) - ticks_before
         stop.set()
         await ticking
-        return max(lags), waited
+        return max(lags), waited, written_first, ticks_during
 
     try:
-        lag, waited = asyncio.run(main())
-        assert lag < 0.1, f"the loop was {lag * 1000:.0f} ms late"
-        # Nor did the write wait for the view (its own read connection).
-        assert waited < 0.1, f"the write waited {waited * 1000:.0f} ms"
+        lag, waited, written_first, ticks = asyncio.run(main())
+        assert written_first, "the history write waited for the view"
+        # The loop kept running while the view read in its worker thread.
+        assert ticks >= 3, f"the loop ticked {ticks} times during the view"
+        if os.environ.get("DASHBOARD_TIMING"):  # the perf test's bounds
+            assert lag < 0.1, f"the loop was {lag * 1000:.0f} ms late"
+            assert waited < 0.1, f"the write waited {waited * 1000:.0f} ms"
         # Written (now: the newest row).
         assert store.queries(limit=1)[0]["id"] == "new"
     finally:
         store.close()
+
+
+@pytest.mark.perf
+def test_a_dashboard_view_s_concurrent_write_and_loop_lag_stay_under_100_ms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same run with millisecond bounds: the loop's ticks under 100 ms
+    late and the write under 100 ms (weekly perf job; too noisy for shared
+    runners)."""
+    monkeypatch.setenv("DASHBOARD_TIMING", "1")
+    test_a_dashboard_view_leaves_a_concurrent_ask_s_loop_running(tmp_path)
 
 
 @pytest.mark.timeout(60)
