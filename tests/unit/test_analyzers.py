@@ -5,12 +5,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import random
 import re
 import sys
 
 import pytest
 
+from tests.fixtures.lucene_analyze import OPENSEARCH_TOKENS
 from unified_kg_rag.adapters.local.search_engine import analyzers
 from unified_kg_rag.adapters.local.search_engine.analyzers import (
     analyzes_alike,
@@ -153,6 +155,8 @@ def test_a_language_analyzer_stems_so_inflected_forms_match(
     if name not in {"arabic", "hindi"}:
         pytest.importorskip("snowballstemmer")
     analyze = get_analyzer(name)
+    # Non-empty: an analyzer that drops every stemmed word passes the subset.
+    assert analyze(query)
     assert set(analyze(query)) <= set(analyze(text))
     # Standard keeps each form apart.
     assert not set(standard_analyzer(query)) <= set(standard_analyzer(text))
@@ -496,6 +500,43 @@ def test_a_lucene_port_analyzer_filters_each_distinct_word_once(
         _LUCENE_PORT_WORD[name].cache_clear()
     assert len(tokens) == 50 and len(set(tokens)) == 1
     assert len(calls) == 1
+
+
+_ZWNJ = "\u200c"
+
+
+@pytest.mark.parametrize("name", sorted(OPENSEARCH_TOKENS))
+def test_a_lucene_port_analyzer_makes_opensearch_s_tokens(name: str) -> None:
+    # Every rule boundary of the port (tests/fixtures/lucene_analyze.py):
+    # the tokens OpenSearch's analyzer made for each word. A word a
+    # zero-width non-joiner splits keeps the parts OpenSearch drops as stop
+    # words (the embedded analyzers keep stop words): OpenSearch's tokens are
+    # its tokens, in order.
+    analyze = get_analyzer(name)
+    for word, expected in OPENSEARCH_TOKENS[name]:
+        ours = analyze(word)
+        if _ZWNJ in word:
+            remaining = iter(ours)
+            assert all(token in remaining for token in expected), (word, ours)
+        else:
+            assert tuple(ours) == expected, word
+
+
+@pytest.mark.local_stores
+@pytest.mark.parametrize("name", sorted(OPENSEARCH_TOKENS))
+def test_the_recorded_lucene_tokens_are_opensearch_s(name: str) -> None:
+    # The fixture still holds what the docker/compose.local.yaml OpenSearch
+    # makes of each word.
+    from opensearchpy import OpenSearch
+
+    port = int(os.getenv("LOCAL_STORES_OPENSEARCH_PORT", "9200"))
+    client = OpenSearch(hosts=[{"host": "127.0.0.1", "port": port}])
+    try:
+        for word, expected in OPENSEARCH_TOKENS[name]:
+            response = client.indices.analyze(body={"analyzer": name, "text": word})
+            assert tuple(token["token"] for token in response["tokens"]) == expected
+    finally:
+        client.close()
 
 
 def test_in_word_punctuation_joins_like_opensearch() -> None:
