@@ -70,6 +70,7 @@ from unified_kg_rag.shared import (
     get_logger,
     observability,
 )
+from unified_kg_rag.shared.exceptions import filter_stop_of
 from unified_kg_rag.shared.logging import log_failure, warn_once
 from unified_kg_rag.shared.utils import (
     parse_llm_score,
@@ -1262,7 +1263,9 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         # call is the model not answering.
         refusals = [e for e in errors if not isinstance(e, ContextOverflowError)]
         if len(errors) == len(report_batches) and refusals and not self.ignore_errors:
-            raise refusals[0]
+            # The content filter stopping every batch it was shown is the
+            # reports refused: the query declines (ContextContentFilteredError).
+            raise filter_stop_of(refusals)
         if unrated:
             logger.warning(
                 "Global map phase left %s/%s reports unrated (failed or "

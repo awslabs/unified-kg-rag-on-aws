@@ -467,6 +467,16 @@ model's response (Bedrock `stopReason: content_filtered`), the answer is
 the same fixed sentence, `abstention_reason` is `content_filtered` and one
 WARNING names the stop reason; the call is not retried. `run-rag`'s text
 output says below the answer that the content filter declined it.
+A model call before the answer that the filter stops is treated by what it
+read. One that read the retrieved context, and that the query cannot do
+without, declines the query the same way, with no answer call
+(`content_filtered`, exit 0): `global`'s map when every batch it was shown
+was stopped (some batches stopped leave their reports unrated, a degraded
+step), DRIFT's primer when every fold was, and its report-shaped query
+expansion, and `iterative`'s controller. One that read only the question
+(query entity or keyword extraction, translation, a rewrite, routing)
+fails the query (`failure`, exit 1) with a message naming the prompt and the
+filter's stop reason.
 Tell a decline by `metadata.abstained`, not by the text. A model that declines in its own
 words is otherwise an ordinary answer. `search.abstention` (opt-in, off by
 default) makes declines explicit:

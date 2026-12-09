@@ -91,6 +91,10 @@ from unified_kg_rag.domain.retrieval.abstention import (
 from unified_kg_rag.domain.retrieval.degradation import DegradationStep
 from unified_kg_rag.domain.retrieval.linking import link_key
 from unified_kg_rag.shared import get_logger, observability, usage
+from unified_kg_rag.shared.exceptions import (
+    ContextContentFilteredError,
+    LLMContentFilteredError,
+)
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import interleave, text_digest
@@ -668,6 +672,10 @@ class IterativeSearchStrategy(BaseSearchStrategy):
         answer reads what the earlier ones found."""
         if is_fatal_retrieval_error(error):
             raise error
+        if isinstance(error, LLMContentFilteredError):
+            # The controller read the context the answer would: the filter
+            # refused it, so the query declines.
+            raise ContextContentFilteredError.of(error) from error
         log_failure(
             logger, logging.ERROR, "Iterative search: %s: %s", reason, error=error
         )

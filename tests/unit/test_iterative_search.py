@@ -1105,3 +1105,19 @@ async def test_any_declared_run_record_is_screened_and_cleared(
     GraphRAGChain._clear_evidence_metadata(output)
     assert "notes" not in output.metadata and output.metadata["other"] == 1
     assert "notes" not in output.search_results.metadata
+
+
+async def test_a_filtered_controller_call_declines() -> None:
+    # fr-B2-1: the controller reads the context the answer would; the
+    # content filter stopping it is that context refused: the query
+    # declines (ContextContentFilteredError), as for its answer, where it
+    # answered from the earlier rounds before.
+    from unified_kg_rag.shared.exceptions import (
+        ContextContentFilteredError,
+        LLMContentFilteredError,
+    )
+
+    script = _Script(controller=[INSUFFICIENT, LLMContentFilteredError("filtered")])
+    strategy, *_ = _strategy(script)
+    with pytest.raises(ContextContentFilteredError):
+        await strategy.asearch(_query())

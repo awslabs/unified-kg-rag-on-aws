@@ -224,6 +224,7 @@ from unified_kg_rag.shared import (
 )
 from unified_kg_rag.shared.exceptions import (
     ERROR_CLASS_KEY,
+    ContextContentFilteredError,
     ErrorClass,
     InvalidArgumentError,
     LLMContentFilteredError,
@@ -1090,6 +1091,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         def answer_or_filtered(
             state: dict[str, Any], config: RunnableConfig
         ) -> dict[str, Any]:
+            if self._context_filtered(state):
+                return self._filtered_answer(state)
             try:
                 answered: dict[str, Any] = generate.invoke(state, config)
             except LLMContentFilteredError:
@@ -1099,6 +1102,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         async def aanswer_or_filtered(
             state: dict[str, Any], config: RunnableConfig
         ) -> dict[str, Any]:
+            if self._context_filtered(state):
+                return self._filtered_answer(state)
             try:
                 answered: dict[str, Any] = await generate.ainvoke(state, config)
             except LLMContentFilteredError:
@@ -1108,6 +1113,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # A response the provider's content filter stopped is no answer: it
         # is declined (abstention reason content_filtered), not reported as
         # the empty answer it holds. The guard logged it (StopReasonGuard).
+        # So is a query whose retrieval step the filter stopped on the
+        # context it read (ContextContentFilteredError): no answer call.
         answer_step: Runnable[Any, Any] = RunnableLambda(
             answer_or_filtered, afunc=aanswer_or_filtered
         )
@@ -1822,7 +1829,21 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                         processed.standalone_query or processed.original_query,
                     )
                 ledger = current_ledger()
-                result = await strategy_instance.asearch(search_query, config=config)
+                try:
+                    result = await strategy_instance.asearch(
+                        search_query, config=config
+                    )
+                except ContextContentFilteredError:
+                    # The filter refused the retrieved context a step read
+                    # (the guard logged it): no results, and the answer
+                    # declines as one the filter stopped.
+                    return _FilteredSearchResult(
+                        query=search_query,
+                        results=[],
+                        total_results=0,
+                        search_strategy=resolved_strategy.value,
+                        processing_time=0.0,
+                    )
                 degraded = DegradationReport.of(result.metadata).degraded_error
                 if degraded and ledger is not None and not ledger.entries:
                     # A strategy that reports its own (not through the ledger).
@@ -2342,6 +2363,12 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         language when the question does not tell), as the answer prompt
         writes in the query's language."""
         return no_context_answer(self._question(state), index_language(self.config))
+
+    @staticmethod
+    def _context_filtered(state: dict[str, Any]) -> bool:
+        """Whether the content filter stopped a retrieval step on the
+        context it read (``_search_step``)."""
+        return isinstance(state.get("search_results"), _FilteredSearchResult)
 
     def _filtered_answer(self, state: dict[str, Any]) -> dict[str, Any]:
         """``state`` answered with the fixed decline, as one the provider's
@@ -4468,6 +4495,12 @@ _SECTION_SOURCES = "_section_sources"
 # The state flag of an answer the provider's content filter stopped
 # (``GraphRAGChain._filtered_answer``).
 _CONTENT_FILTERED = "_content_filtered"
+
+
+class _FilteredSearchResult(SearchResult):
+    """The empty result of a search a retrieval step's content filter stop
+    ended (``GraphRAGChain._search_step``): what it reports is any empty
+    result's; the answer step declines on it (``_context_filtered``)."""
 
 
 class _InFlight(MutableMapping[tuple[str, ...], "asyncio.Future[Any]"]):

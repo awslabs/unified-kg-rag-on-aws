@@ -62,6 +62,11 @@ from unified_kg_rag.domain.prompts import (
 )
 from unified_kg_rag.domain.retrieval.degradation import DegradationStep
 from unified_kg_rag.shared import get_logger, observability, usage
+from unified_kg_rag.shared.exceptions import (
+    ContextContentFilteredError,
+    LLMContentFilteredError,
+    filter_stop_of,
+)
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils import (
     parse_llm_score,
@@ -446,6 +451,10 @@ class DriftSearchStrategy(BaseSearchStrategy):
             expanded = str(hypothetical).strip() or query.query
         except Exception as e:
             if not self.ignore_errors:
+                if isinstance(e, LLMContentFilteredError):
+                    # It read a community report (the template): a filter
+                    # stop declines the query.
+                    raise ContextContentFilteredError.of(e) from e
                 raise
             self._degrade(DegradationStep.DRIFT_EXPANSION, "DRIFT query expansion", e)
         return expanded
@@ -516,7 +525,7 @@ class DriftSearchStrategy(BaseSearchStrategy):
         primed = await gather_or_cancel(prime(fold) for fold in folds)
         failed = [p for p in primed if isinstance(p, Exception)]
         if failed and len(failed) == len(primed) and not self.ignore_errors:
-            raise failed[0]
+            raise filter_stop_of(failed)
         return [answer for answer in primed if isinstance(answer, _Answer)]
 
     @staticmethod
