@@ -131,6 +131,11 @@ From 0.4.0.
 
 ### Fixed
 
+- The console's Evaluate page starts with the strategies the namespace serves (`local` against `mix` when it serves
+  both, else the first two it serves) and drops a picked one the next namespace does not serve. It always started
+  with `local` pressed and disabled, so on a namespace without `graphrag` (such as `methodologies: [lightrag,
+  hipporag]`) every evaluation started there failed at once as not indexed; a strategy chip that is picked but not
+  served can now be deselected.
 - Docs: [Getting started locally](docs/getting-started/local.md) names the `./cache/` directory `run-ingestion`
   writes beside the stores, and [local mode](docs/guides/local-mode.md) names all four CLIs that default
   `OPENBLAS_NUM_THREADS` to 1 (`run-mcp-server` and `run-console` too).
@@ -176,11 +181,6 @@ From 0.4.0.
   incremental run the document is skipped, and a noted item's write given up, after `indexing.max_document_failures`
   such runs. It said "This indicates a configuration or connectivity issue", which still stands for any other failure
   and for an index type that wrote nothing (a wrong vector dimension refuses every item).
-- The console's Evaluate page starts with the strategies the namespace serves (`local` against `mix` when it serves
-  both, else the first two it serves) and drops a picked one the next namespace does not serve. It always started
-  with `local` pressed and disabled, so on a namespace without `graphrag` (such as `methodologies: [lightrag,
-  hipporag]`) every evaluation started there failed at once as not indexed; a strategy chip that is picked but not
-  served can now be deselected.
 - A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
   `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
   the other source scopes it drops.
