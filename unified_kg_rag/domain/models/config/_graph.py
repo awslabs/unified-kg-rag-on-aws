@@ -238,7 +238,10 @@ class InteractiveGraphSettings(ConfigSection):
         default=False, description="Run the pyvis physics simulation."
     )
     cdn_resources: str = Field(
-        default="in_line", description="pyvis cdn_resources: in_line, local or remote."
+        default="in_line",
+        description="pyvis cdn_resources: in_line, local or remote. Where vis.js "
+        "comes from; pyvis's page links Bootstrap's CSS and JS from jsDelivr "
+        "whatever it says, so a page opened offline loses that styling.",
     )
     background_color: str = Field(default="#f8fafc", description="Canvas colour.")
     font_family: str = Field(default="Arial", description="Label font.")

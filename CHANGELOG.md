@@ -131,6 +131,12 @@ From 0.4.0.
 
 ### Fixed
 
+- Three config descriptions match the code ([configuration](docs/reference/configuration.md)):
+  `processing.chunking.length_unit` names the scripts the token estimate rates (Bengali or Tamil ~0.75 characters a
+  token, where it said every non-CJK text is ~4), `search.tree_search.summary_top_k` says RAPTOR's collapsed tree
+  takes its 10 nodes of all layers together (not of every layer), and `graph.visualization.interactive.cdn_resources`
+  says pyvis's page links Bootstrap from jsDelivr whatever it is set to, as the
+  [visualization guide](docs/guides/visualize.md) now says too.
 - Entity resolution compares entity types by the key the schema compares them by (`schema_key`: case, width and runs
   of spaces and underscores folded), so a type label has one equality. The resolver dropped punctuation too, so it
   merged entities whose types the schema keeps apart (`SUB-SIDIARY` and `SUB SIDIARY`, `Org.` and `ORG`); such

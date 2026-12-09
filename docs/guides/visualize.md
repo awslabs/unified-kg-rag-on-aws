@@ -83,6 +83,12 @@ Ingestion itself renders nothing. Another renderer plugs in through
   by degree, with their degree, betweenness and PageRank) and
   `community_size_distribution.html` (level 0): each is one page with an
   SVG chart and a tooltip on every bar, which needs no script or network.
+  The `interactive` pages carry vis.js inline
+  (`graph.visualization.interactive.cdn_resources: in_line`, the default),
+  but pyvis's page template links Bootstrap's CSS and JS from jsDelivr
+  whatever that setting says: opened offline, or where jsDelivr is not
+  reachable, a page loses Bootstrap's styling, and opening it sends a
+  request to that host.
   They go to `--output-directory`, by default
   `visualization_outputs/<namespace>` (the namespace the data names, else
   `--namespace`'s), so two namespaces' pages never replace each other's. A

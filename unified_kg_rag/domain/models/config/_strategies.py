@@ -861,7 +861,8 @@ class TreeSearchConfig(ConfigSection):
         le=100,
         description="Summaries the summary buckets search for, and the most "
         "the fused result keeps, on top of the text_top_k leaves (RAPTOR's "
-        "collapsed tree takes top_k 10 nodes of every layer, leaves included).",
+        "collapsed tree takes the top_k 10 nodes of all layers together, leaves "
+        "included).",
         json_schema_extra=evidence(
             "deviation",
             "RAPTOR's collapsed tree keeps top_k 10 nodes, leaves included",
