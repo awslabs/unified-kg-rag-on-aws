@@ -30,6 +30,7 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.llm.chain_factory import (
     completion_key,
+    create_json_output_parser,
     create_robust_xml_output_parser,
     setup_chain,
 )
@@ -279,6 +280,12 @@ class _ConverseFactory(_Factory):
 def test_completion_key_reads_a_bound_model_and_skips_unknown_ones() -> None:
     assert completion_key(_ConverseFactory("", {}).get_model("m")) == "stopReason"
     assert completion_key(_StopReasonModel(text="", metadata={})) is None
+    # Only a runnable's ``bound`` is followed: a stand-in whose every
+    # attribute exists (a mock factory's model, as the fixer now reads too)
+    # is no endless chain.
+    from unittest.mock import MagicMock
+
+    assert completion_key(MagicMock()) is None
 
 
 @pytest.mark.parametrize(
@@ -453,3 +460,143 @@ def test_format_instructions_list_each_top_level_tag() -> None:
     ).get_format_instructions()
     assert "<entities>" in instructions
     assert "<relationships>" in instructions
+
+
+# --------------------------------------------------------------------------- #
+# The fixer's repair call passes the same stop-reason checks
+# --------------------------------------------------------------------------- #
+class _OllamaTypedModel(_StopReasonModel):
+    """Reports the ``_llm_type`` of langchain-ollama's model, whose
+    responses always end with a ``done`` line."""
+
+    @property
+    def _llm_type(self) -> str:
+        return "chat-ollama"
+
+
+class _RepairFactory(_Factory):
+    """A fixing model of ``model_class`` answering ``text`` with
+    ``metadata``; records the ``get_model`` keyword arguments."""
+
+    def __init__(
+        self, model_class: type[_StopReasonModel], text: str, metadata: dict[str, Any]
+    ) -> None:
+        super().__init__(text, metadata)
+        self.model_class = model_class
+        self.requests: list[dict[str, Any]] = []
+
+    def get_model(self, model_id: Any, **kwargs: Any) -> Any:
+        self.requests.append(kwargs)
+        return self.model_class(text=self.text, metadata=self.metadata)
+
+
+# A repair that stopped short of an answer: cut at the output limit
+# (Converse), or ended without the protocol's final ``done`` line (Ollama).
+_STOPPED_REPAIRS = [
+    pytest.param(
+        _ConverseTypedModel, {"stopReason": "max_tokens"}, id="converse-limit"
+    ),
+    pytest.param(_OllamaTypedModel, {}, id="ollama-no-done"),
+]
+# Complete as far as its text goes: only the stop reason says it was cut.
+_CUT_XML_REPAIR = "<entities><entity><name>Vendor</name></entity></entities>"
+
+
+@pytest.mark.parametrize(("model_class", "metadata"), _STOPPED_REPAIRS)
+def test_a_stopped_xml_repair_fails_as_cut(model_class, metadata, caplog) -> None:
+    factory = _RepairFactory(model_class, _CUT_XML_REPAIR, metadata)
+    parser = create_robust_xml_output_parser(
+        factory,
+        True,
+        "fake-fixer",
+        output_tags=["entities", "relationships"],
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    with caplog.at_level(logging.WARNING), pytest.raises(LLMOutputTruncatedError):
+        parser.parse("Vendor supplies Buyer, but no XML here")
+    assert "'OutputFixingParser' response (ingestion, model 'fake-fixer')" in (
+        caplog.text
+    )
+
+
+@pytest.mark.parametrize(("model_class", "metadata"), _STOPPED_REPAIRS)
+async def test_a_stopped_xml_repair_fails_as_cut_async(model_class, metadata) -> None:
+    factory = _RepairFactory(model_class, _CUT_XML_REPAIR, metadata)
+    parser = create_robust_xml_output_parser(
+        factory, True, "fake-fixer", output_tags=["entities", "relationships"]
+    )
+    with pytest.raises(LLMOutputTruncatedError):
+        await parser.aparse("Vendor supplies Buyer, but no XML here")
+
+
+@pytest.mark.parametrize(
+    ("model_class", "metadata"),
+    [
+        (_ConverseTypedModel, {"stopReason": "end_turn"}),
+        (_OllamaTypedModel, {"done": True, "done_reason": "stop"}),
+    ],
+)
+def test_a_complete_xml_repair_still_parses(model_class, metadata) -> None:
+    parser = create_robust_xml_output_parser(
+        _RepairFactory(model_class, _COMPLETE, metadata),
+        True,
+        "fake-fixer",
+        output_tags=["entities", "relationships"],
+    )
+    assert parser.parse("Vendor supplies Buyer, but no XML here")["entities"]
+
+
+def test_an_extraction_item_whose_repair_was_cut_is_a_failed_item() -> None:
+    # The first answer is complete but malformed; its repair is cut: the
+    # item fails (``units_failed``) instead of keeping what came before
+    # the cut.
+    parser = create_robust_xml_output_parser(
+        _RepairFactory(
+            _ConverseTypedModel, _CUT_XML_REPAIR, {"stopReason": "max_tokens"}
+        ),
+        True,
+        "fake-fixer",
+        output_tags=["entities", "relationships"],
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    chain = _chain(
+        "I could not format this as XML.", {"stopReason": "end_turn"}, parser
+    )
+    results = BatchProcessor(retry=RetryPolicy(max_attempts=1)).execute_with_fallback(
+        items_to_process=[_INPUT],
+        prepare_inputs_func=lambda items: list(items),
+        sequential_func=chain.invoke,
+        task_name="extraction",
+        show_progress=False,
+    )
+    assert results == [BATCH_ITEM_FAILED]
+
+
+@pytest.mark.parametrize(("model_class", "metadata"), _STOPPED_REPAIRS)
+async def test_a_stopped_json_repair_leaves_the_answer_unrepaired(
+    model_class, metadata
+) -> None:
+    # The JSON reader's callers record an unreadable answer as a degraded
+    # step (``OutputParserException``); a repair that stopped short
+    # repaired nothing, so the answer stays unrepaired, with the stop as
+    # its cause, instead of reading the cut repair as the answer.
+    factory = _RepairFactory(model_class, '{"verdict": "yes"}', metadata)
+    parser = create_json_output_parser(
+        factory, "fake-fixer", answer_keys=("verdict",), min_output_tokens=900
+    )
+    with pytest.raises(OutputParserException) as raised:
+        parser.parse("verdict: yes")
+    assert isinstance(raised.value.__cause__, LLMOutputTruncatedError)
+    with pytest.raises(OutputParserException) as raised:
+        await parser.aparse("verdict: yes")
+    assert isinstance(raised.value.__cause__, LLMOutputTruncatedError)
+    # The fixing model gets the repaired prompt's output floor.
+    assert {r.get("min_output_tokens") for r in factory.requests} == {900}
+
+
+def test_a_complete_json_repair_still_parses() -> None:
+    factory = _RepairFactory(
+        _ConverseTypedModel, '{"verdict": "yes"}', {"stopReason": "end_turn"}
+    )
+    parser = create_json_output_parser(factory, "fake-fixer", answer_keys=("verdict",))
+    assert parser.parse("verdict: yes") == {"verdict": "yes"}

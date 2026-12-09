@@ -290,9 +290,9 @@ _COMPLETION_KEYS: dict[str, str] = {
 
 def completion_key(llm: Any) -> str | None:
     """The metadata key a complete response of ``llm`` carries
-    (``_COMPLETION_KEYS``; a bound model is read through its ``bound``), or
-    None for a model whose responses are not checked."""
-    while (bound := getattr(llm, "bound", None)) is not None:
+    (``_COMPLETION_KEYS``; a bound model is read through its ``bound``
+    runnable), or None for a model whose responses are not checked."""
+    while isinstance(bound := getattr(llm, "bound", None), Runnable):
         llm = bound
     llm_type = getattr(llm, "_llm_type", None)
     return _COMPLETION_KEYS.get(llm_type) if isinstance(llm_type, str) else None
@@ -1019,6 +1019,19 @@ class XMLOutputFixingParser(OutputFixingParser[Any]):
             READ_TEXT_SECTIONS_AS_EMPTY.reset(token)
 
 
+def _checked_model(
+    llm: Any, prompt_name: str, model_id: str, model_purpose: ModelPurpose
+) -> Runnable[Any, Any]:
+    """``llm`` followed by what every answer passes before a parser reads
+    it: the stop-reason check (``StopReasonGuard``, with the protocol's
+    ``completion_key``) and the stripping of a leading reasoning block
+    (``ReasoningStripper``). The one model step of a chain (``setup_chain``)
+    and of an output fixer's repair call (``_with_fixer``)."""
+    guard = StopReasonGuard(prompt_name, model_id, model_purpose, completion_key(llm))
+    checked: Runnable[Any, Any] = llm | guard | ReasoningStripper(prompt_name)
+    return checked
+
+
 def usage_model_id(factory: object, model_id: str) -> str:
     """The id ``factory`` records ``model_id``'s usage under (``shared.usage``):
     the Bedrock factory's resolved inference profile, else ``model_id``. A
@@ -1066,7 +1079,12 @@ def create_robust_xml_output_parser(
         logger.info(
             "Created OutputFixingParser with model: '%s'", output_fixing_model_id
         )
-        return _with_fixer(base_parser, fixing_llm)
+        return _with_fixer(
+            base_parser,
+            fixing_llm,
+            output_fixing_model_id,
+            model_purpose,
+        )
     except ConfigurationError:
         raise
     except Exception as e:
@@ -1083,12 +1101,18 @@ def create_robust_xml_output_parser(
 
 
 def _with_fixer(
-    parser: BaseOutputParser[Any], fixing_llm: Any
+    parser: BaseOutputParser[Any],
+    fixing_llm: Any,
+    model_id: str,
+    model_purpose: ModelPurpose,
 ) -> BaseOutputParser[Any]:
-    """``parser`` wrapped in one repair call to ``fixing_llm`` (its answer
-    stripped of leading reasoning, as every chain's)."""
+    """``parser`` wrapped in one repair call to ``fixing_llm``, whose answer
+    passes the checks every chain's does (``_checked_model``): a repair cut
+    at the output limit, or stopped by the content filter, fails as the
+    answer it repairs would, instead of parsing what came before the stop."""
     fixer = XMLOutputFixingParser.from_llm(
-        parser=parser, llm=fixing_llm | ReasoningStripper("OutputFixingParser")
+        parser=parser,
+        llm=_checked_model(fixing_llm, "OutputFixingParser", model_id, model_purpose),
     )
     _serialize_once(*getattr(fixer.retry_chain, "steps", ()))
     return fixer
@@ -1111,6 +1135,7 @@ class FixingJsonOutputParser(LLMJsonOutputParser):
     _factory: Any = PrivateAttr(default=None)
     _fixing_model_id: str | None = PrivateAttr(default=None)
     _model_purpose: ModelPurpose = PrivateAttr(default=ModelPurpose.QUERY)
+    _min_output_tokens: int = PrivateAttr(default=0)
     _fixer: BaseOutputParser[Any] | None = PrivateAttr(default=None)
     _fixer_lock: threading.Lock = PrivateAttr(default_factory=threading.Lock)
 
@@ -1121,13 +1146,19 @@ class FixingJsonOutputParser(LLMJsonOutputParser):
                     llm = self._factory.get_model(
                         model_id=self._fixing_model_id,
                         model_purpose=self._model_purpose,
+                        min_output_tokens=self._min_output_tokens,
                     )
                     plain = LLMJsonOutputParser(
                         answer_keys=self.answer_keys,
                         schema_model=self.schema_model,
                         instructions=self.instructions,
                     )
-                    self._fixer = _with_fixer(plain, llm)
+                    self._fixer = _with_fixer(
+                        plain,
+                        llm,
+                        str(self._fixing_model_id),
+                        self._model_purpose,
+                    )
                 except ConfigurationError:
                     raise
                 except Exception as e:
@@ -1187,9 +1218,15 @@ class FixingJsonOutputParser(LLMJsonOutputParser):
         (``OptionalCallSkipped``), or one that failed as the chain's
         transient retry would retry (``transient_error_predicate``, a
         server that could be reached), which would re-run the model call
-        that answered, paid again. Any other failure (an unreachable
-        server, denied access) fails the answer, as the model's own would."""
-        if isinstance(failure, OptionalCallSkipped):
+        that answered, paid again, or a repair that stopped short of an
+        answer (``StopReasonGuard``: cut at its output limit, stopped by the
+        content filter), which repaired nothing. Any other failure (an
+        unreachable server, denied access) fails the answer, as the model's
+        own would."""
+        if isinstance(
+            failure,
+            OptionalCallSkipped | LLMOutputTruncatedError | LLMContentFilteredError,
+        ):
             return True
         is_transient = _reachable_and(transient_error_predicate(self._factory))
         if not is_transient(failure):
@@ -1211,6 +1248,7 @@ def create_json_output_parser(
     schema: type[BaseModel] | None = None,
     instructions: str = "",
     model_purpose: ModelPurpose = ModelPurpose.QUERY,
+    min_output_tokens: int = 0,
 ) -> FixingJsonOutputParser:
     """The JSON answer parser every JSON prompt uses
     (:class:`FixingJsonOutputParser`), repairing through
@@ -1220,7 +1258,8 @@ def create_json_output_parser(
     ``answer_keys`` and ``schema`` pick and check the answer
     (``parse_model_object``); ``instructions`` tells the fixer what the
     prompt allows besides the object (a sentinel), so it does not dress a
-    refusal up as an answer.
+    refusal up as an answer. ``min_output_tokens`` is the repaired prompt's
+    output floor, as ``create_robust_xml_output_parser``'s.
     """
     parser = FixingJsonOutputParser(
         answer_keys=answer_keys, schema_model=schema, instructions=instructions
@@ -1228,6 +1267,7 @@ def create_json_output_parser(
     parser._factory = factory
     parser._fixing_model_id = output_fixing_model_id
     parser._model_purpose = model_purpose
+    parser._min_output_tokens = min_output_tokens
     return parser
 
 
@@ -1311,15 +1351,12 @@ def setup_chain(
             _prompt_cache_ttl(factory, model_info, cache_marker, model_purpose),
         )
         _serialize_once(prompt, llm)
-        guard = StopReasonGuard(
-            prompt_class.__name__, model_id, model_purpose, completion_key(llm)
-        )
-        # Every parser reads the answer without a leading reasoning block.
-        normalizer = ReasoningStripper(prompt_class.__name__)
         # Named after the prompt, so a trace shows "AnswerGenerationPrompt"
         # instead of an anonymous "RunnableSequence".
         chain: Runnable[Any, Any] = (
-            prompt | llm | guard | normalizer | parser
+            prompt
+            | _checked_model(llm, prompt_class.__name__, model_id, model_purpose)
+            | parser
         ).with_config(run_name=prompt_class.__name__)
         logger.debug("Successfully created LLM chain with model: '%s'", model_id)
         chain = _named_configuration_errors(chain, factory, model_id_value(model_id))

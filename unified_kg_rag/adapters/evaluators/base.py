@@ -60,17 +60,23 @@ def judge_model_kwargs(config: Config) -> dict[str, Any]:
 
 
 def judge_answers(
-    factory: Any, config: Config, answer_keys: Collection[str]
+    factory: Any,
+    config: Config,
+    answer_keys: Collection[str],
+    *,
+    min_output_tokens: int = 0,
 ) -> FixingJsonOutputParser:
     """The JSON reader of an LLM judge's answers: every model family's JSON
-    (``parse_model_object``), then one repair by ``models.roles.fixing``;
-    what still fails raises ``OutputParserException``, which the judge
-    counts as a failed item."""
+    (``parse_model_object``), then one repair by ``models.roles.fixing``
+    (with the judge prompt's output floor, ``min_output_tokens``); what
+    still fails raises ``OutputParserException``, which the judge counts as
+    a failed item."""
     return create_json_output_parser(
         factory,
         config.model_id(ModelRole.FIXING),
         answer_keys=tuple(answer_keys),
         model_purpose=ModelPurpose.EVALUATION,
+        min_output_tokens=min_output_tokens,
     )
 
 

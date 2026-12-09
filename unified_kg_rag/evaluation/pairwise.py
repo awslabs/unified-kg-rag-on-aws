@@ -265,15 +265,26 @@ class PairwiseJudge:
             model_purpose=ModelPurpose.EVALUATION,
             **judge_model_kwargs(config),
         )
+        overlap_floor = overlap_output_floor(config)
         self.overlap_chain = (
             setup_chain(
                 providers.llm_factory,
                 config.model_id(ModelRole.PAIRWISE_OVERLAP),
                 PairwiseOverlapPrompt,
-                judge_answers(providers.llm_factory, config, _OVERLAP_KEYS),
+                # Its repair re-emits the same statements: the same floor.
+                judge_answers(
+                    providers.llm_factory,
+                    config,
+                    _OVERLAP_KEYS,
+                    min_output_tokens=(
+                        PairwiseOverlapPrompt.min_output_tokens
+                        if overlap_floor is None
+                        else overlap_floor
+                    ),
+                ),
                 custom_prompts=config.custom_prompts,
                 model_purpose=ModelPurpose.EVALUATION,
-                min_output_tokens=overlap_output_floor(config),
+                min_output_tokens=overlap_floor,
                 **judge_model_kwargs(config),
             )
             if self.mode == "differential"

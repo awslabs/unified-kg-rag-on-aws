@@ -156,6 +156,12 @@ From 0.4.0.
 
 ### Fixed
 
+- The output fixer's repair call passes the stop-reason check every model call does: a repair cut at the output-token
+  limit, ended before the protocol's final message (an Ollama response without its `done` line) or stopped by the
+  content filter fails its extraction, claim, gleaning, community report or chunk-boundary item (`units_failed`)
+  instead of parsing what came before the stop, which could store a truncated entity name. A JSON answer whose repair
+  stopped so stays unrepaired (its caller degrades, as for a repair that does not parse), and the pairwise overlap
+  judge's repair gets the judge's output floor.
 - A console dashboard view no longer stalls the answers streaming at the same time. It read up to 100,000 history
   rows under the history store's lock and summed them in Python while an Ask wrote its history row on the event loop
   behind that lock: at 100,000 rows every stream stopped for about 1.3 s per view. The view now aggregates in SQL on a
