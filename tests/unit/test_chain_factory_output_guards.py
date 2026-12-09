@@ -29,6 +29,8 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.llm.chain_factory import (
+    ConfigurationErrorNamer,
+    TransientRetryRunnable,
     completion_key,
     create_json_output_parser,
     create_robust_xml_output_parser,
@@ -600,3 +602,78 @@ def test_a_complete_json_repair_still_parses() -> None:
     )
     parser = create_json_output_parser(factory, "fake-fixer", answer_keys=("verdict",))
     assert parser.parse("verdict: yes") == {"verdict": "yes"}
+
+
+# --------------------------------------------------------------------------- #
+# The guard over a synchronous stream, through a query chain's wrappers
+# --------------------------------------------------------------------------- #
+class _WrappedQueryFactory(_ConverseFactory):
+    """A Converse-typed model whose query chains get the transient retry
+    (``is_transient_error`` + ``transient_retry``) and the configuration
+    error namer (``configuration_error``): ``chain.stream`` reaches the
+    guard's synchronous ``transform`` through ``TransientRetryRunnable``
+    and ``ConfigurationErrorNamer``."""
+
+    transient_retry = RetryPolicy(max_attempts=2)
+
+    def is_transient_error(self, exc: BaseException) -> bool:
+        return False
+
+    def configuration_error(self, exc: BaseException, model_id: Any) -> None:
+        return None
+
+
+def _wrapped_stream_chain(metadata: dict[str, Any]) -> Any:
+    chain = setup_chain(
+        factory=_WrappedQueryFactory("Vendor ships parts", metadata),
+        model_id="fake-model",
+        prompt_class=GraphExtractionPrompt,
+        parser=StrOutputParser(),
+        model_purpose=ModelPurpose.QUERY,
+    )
+    assert isinstance(chain, TransientRetryRunnable)
+    assert isinstance(chain.bound, ConfigurationErrorNamer)
+    return chain
+
+
+@pytest.mark.parametrize(
+    ("metadata", "reason"),
+    [({}, r"\(no stopReason\)"), ({"stopReason": "max_tokens"}, "max_tokens")],
+    ids=["unended", "limit"],
+)
+def test_a_stopped_sync_stream_raises_under_strict_streaming(metadata, reason) -> None:
+    # A stream without its protocol's final message is cut as one that
+    # reports the limit: after its last chunk, under strict streaming.
+    from unified_kg_rag.adapters.llm.chain_factory import STRICT_STREAM_TRUNCATION
+
+    chunks: list[str] = []
+    token = STRICT_STREAM_TRUNCATION.set(True)
+    try:
+        with pytest.raises(LLMOutputTruncatedError, match=reason):
+            for chunk in _wrapped_stream_chain(metadata).stream(_INPUT):
+                chunks.append(chunk)
+    finally:
+        STRICT_STREAM_TRUNCATION.reset(token)
+    assert "".join(chunks) == "Vendor ships parts "
+
+
+def test_a_stopped_sync_stream_warns_otherwise(caplog) -> None:
+    with caplog.at_level(logging.WARNING):
+        chunks = list(_wrapped_stream_chain({}).stream(_INPUT))
+    assert "".join(chunks) == "Vendor ships parts "
+    assert "mid-generation) (no stopReason)" in caplog.text
+
+
+def test_a_complete_sync_stream_passes_under_strict_streaming(caplog) -> None:
+    from unified_kg_rag.adapters.llm.chain_factory import STRICT_STREAM_TRUNCATION
+
+    token = STRICT_STREAM_TRUNCATION.set(True)
+    try:
+        with caplog.at_level(logging.WARNING):
+            chunks = list(
+                _wrapped_stream_chain({"stopReason": "end_turn"}).stream(_INPUT)
+            )
+    finally:
+        STRICT_STREAM_TRUNCATION.reset(token)
+    assert "".join(chunks) == "Vendor ships parts "
+    assert "'GraphExtractionPrompt' response" not in caplog.text
