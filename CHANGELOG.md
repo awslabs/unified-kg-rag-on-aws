@@ -131,6 +131,10 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: [troubleshooting](docs/troubleshooting.md) has a row for a model response cut at the output limit or ended
+  before the provider's final message, an embedded store's full or failing disk, and an OpenSearch write block;
+  [exit codes and JSON](docs/reference/exit-codes-and-json.md) names `run-ingestion`'s `duration_seconds` and
+  `visualization_data`.
 - The container images upgrade libc6 and libc-bin to Debian's 2.41-12+deb13u6, which fixes CVE-2026-136270 (HIGH):
   the pinned python:3.12-slim base still carries 2.41-12+deb13u5, and the image scan failed on it.
 - Docs: the [multilingual guide](docs/guides/multilingual.md)'s query-translation rule says that on an index language
