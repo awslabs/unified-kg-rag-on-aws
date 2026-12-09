@@ -204,6 +204,64 @@ def test_each_gate_fails_its_report(report: dict[str, Any], expected: str) -> No
     assert expected in failures[0]
 
 
+# The loop lag p99 (ms) of the 12 nightly runs of 2026-11-27 to 12-08 on
+# unchanged code (load-test.yml artifacts): concurrency 1, 4 and 16, the
+# soak (concurrency 8) and the http client (16). Four failed the flat 100 ms
+# at concurrency 16 (100, 113, 105, 126).
+_NIGHTS = [
+    (2.0, 3.0, 50.0, 5.0, 1.9),
+    (2.0, 3.0, 71.0, 63.0, 2.0),
+    (2.0, 3.0, 83.0, 6.0, 2.0),
+    (2.0, 3.0, 100.0, 5.0, 2.0),
+    (1.3, 3.0, 68.0, 5.0, 2.0),
+    (1.5, 5.0, 113.0, 5.0, 2.0),
+    (1.5, 3.0, 105.0, 5.0, 1.8),
+    (1.9, 3.0, 75.0, 5.0, 2.0),
+    (1.5, 3.0, 80.0, 6.0, 2.0),
+    (1.1, 2.0, 126.0, 83.0, 2.0),
+    (1.4, 2.0, 76.0, 70.0, 1.6),
+    (1.4, 2.0, 92.0, 80.0, 1.2),
+]
+
+
+def _night(
+    c1: float, c4: float, c16: float, soak: float, http: float
+) -> dict[str, Any]:
+    return _report(
+        sweep=[
+            _level(concurrency=1, loop_lag_p99_ms=c1),
+            _level(concurrency=4, loop_lag_p99_ms=c4),
+            _level(concurrency=16, loop_lag_p99_ms=c16),
+        ],
+        soak=_soak(4.5, 1.5, loop_lag_p99_ms=soak),
+        http=[_http_level(concurrency=16, loop_lag_p99_ms=http)],
+    )
+
+
+@pytest.mark.parametrize("night", _NIGHTS)
+def test_the_recorded_nights_pass_the_lag_gate(night: tuple[float, ...]) -> None:
+    assert harness.check_gates(_night(*night)) == []
+
+
+def test_the_lag_limit_grows_with_the_queries_in_flight() -> None:
+    # A loop blocked well past the recorded nights fails at every level: the
+    # limit is 100 ms up to concurrency 8 and 12.5 ms a query above it.
+    blocked = _night(1.5, 3.0, 250.0, 5.0, 2.0)
+    assert harness.check_gates(blocked) == [
+        "concurrency 16: event-loop lag p99 250.0 ms (limit 200.0 ms)"
+    ]
+    assert harness.check_gates(_night(1.5, 120.0, 80.0, 5.0, 2.0)) == [
+        "concurrency 4: event-loop lag p99 120.0 ms (limit 100.0 ms)"
+    ]
+    assert harness.check_gates(_night(1.5, 3.0, 80.0, 101.0, 2.0)) == [
+        "concurrency soak 8: event-loop lag p99 101.0 ms (limit 100.0 ms)"
+    ]
+    # The http client's loop runs no query: its limit stays flat.
+    assert harness.check_gates(_night(1.5, 3.0, 80.0, 5.0, 150.0)) == [
+        "http concurrency 16: client event-loop lag p99 150.0 ms (limit 100.0 ms)"
+    ]
+
+
 def _http_level(**overrides: Any) -> dict[str, Any]:
     """An ``http`` level as load.py writes it: the loop lag is the client's."""
     level = _level(**overrides)

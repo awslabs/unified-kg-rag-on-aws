@@ -623,6 +623,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-errors", type=int, default=Gates.max_errors)
     parser.add_argument("--max-loop-lag-ms", type=float, default=Gates.loop_lag_p99_ms)
     parser.add_argument(
+        "--max-loop-lag-ms-per-query",
+        type=float,
+        default=Gates.loop_lag_p99_ms_per_query,
+        help="an in-process level's lag limit grows to this times its concurrency",
+    )
+    parser.add_argument(
         "--max-rss-mb-per-hour", type=float, default=Gates.rss_slope_mb_per_hour
     )
     parser.add_argument(
@@ -648,6 +654,7 @@ def main(argv: list[str] | None = None) -> int:
         gates = Gates(
             max_errors=args.max_errors,
             loop_lag_p99_ms=args.max_loop_lag_ms,
+            loop_lag_p99_ms_per_query=args.max_loop_lag_ms_per_query,
             rss_slope_mb_per_hour=args.max_rss_mb_per_hour,
             rss_rise_floor_mb=args.rss_rise_floor_mb,
             max_flags=args.max_flags,

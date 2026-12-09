@@ -10,7 +10,8 @@ name: load-test
 # to converge with a full build. Gates: 0 errors and 0 answers without
 # evidence on the fixed corpus (the streamed level's errors exactly its
 # answers dropped after their first chunk), no model connection left held by
-# the disconnected questions, event-loop lag p99 under 100 ms, RSS not growing
+# the disconnected questions, event-loop lag p99 under 100 ms (12.5 ms a query
+# in flight above concurrency 8), RSS not growing
 # both 10 MB/h or more and 8 MB or more over the soak's second half, every
 # chaos scenario converging. The report (report.md, report.json, the logs and
 # exports) is uploaded as an artifact. It reports only: no branch protection
