@@ -21,6 +21,8 @@ from typing import Any
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from opensearchpy.exceptions import NotFoundError
 
 from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
@@ -916,6 +918,166 @@ def test_top_hits_and_sort_hits_select_the_head_of_the_full_sort() -> None:
                 sort_hits(hits, parse_sort(sort), size)
                 == _sorted_in_full(hits, sort)[:size]
             )
+
+
+_SORT_MAPPINGS = {
+    "properties": {
+        "n": {"type": "integer"},
+        "k": {"type": "keyword"},
+        "mixed": {"type": "keyword"},
+    }
+}
+# The second index maps "mixed" as a number (one sort field, two kinds), and
+# "id" too (its keyword ids sort as missing).
+_SORT_MAPPINGS_2 = {
+    "properties": {
+        **_SORT_MAPPINGS["properties"],
+        "mixed": {"type": "float"},
+        "id": {"type": "float"},
+    }
+}
+_SORT_SOURCE_VALUES = st.one_of(
+    st.integers(-3, 3),
+    st.sampled_from(
+        [0.5, -0.0, 0.0, 1e9, float("inf"), float("nan"), "a", "b", "B", "", "é"]
+    ),
+    st.booleans(),
+)
+_SORT_SOURCES = st.lists(
+    st.dictionaries(
+        st.sampled_from(["n", "k", "mixed", "x.y"]),
+        st.one_of(_SORT_SOURCE_VALUES, st.lists(_SORT_SOURCE_VALUES, max_size=3)),
+    ),
+    min_size=0,
+    max_size=30,
+)
+_SORT_FIELDS = st.lists(
+    st.tuples(st.sampled_from(["_score", "n", "k", "mixed", "x.y"]), st.booleans()),
+    min_size=1,
+    max_size=3,
+)
+
+
+def _comparator_sort(hits: list, fields: list, size: int) -> list:
+    """``sort_hits`` with its comparator, as before the key path."""
+    keys, relevance = query_module._sort_keys, query_module._relevance_top
+    query_module._sort_keys = lambda keyed, fields: None
+    query_module._relevance_top = lambda hits, size: None
+    try:
+        return sort_hits(hits, fields, size)
+    finally:
+        query_module._sort_keys, query_module._relevance_top = keys, relevance
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    _SORT_SOURCES,
+    _SORT_SOURCES,
+    st.one_of(_SORT_FIELDS, st.just(query_module.RELEVANCE_SORT)),
+    st.integers(0, 70),
+    st.lists(st.sampled_from([0.0, 1.0, 2.5, math.nan]), min_size=60, max_size=60),
+    st.sampled_from(["none", "own", "some"]),
+)
+def test_the_sort_key_orders_as_the_comparator(
+    first: list, second: list, fields: list, size: int, scores: list, ids: str
+) -> None:
+    # Random hits of two indexes: missing, multi-valued, numeric and keyword
+    # values, a keyword field whose values are numbers or booleans, a field
+    # one index maps as a keyword and the other as a number, NaN, equal
+    # scores; the relevance order with every, some or no source holding the
+    # hit's id. A field the comparator cannot order (a number against a
+    # keyword) raises on both paths alike.
+    indices = [
+        LoadedIndex(
+            name=name,
+            generation=1,
+            mappings=mappings,
+            settings={},
+            sources={
+                f"d{i:02d}": (
+                    {**source, "id": f"d{i:02d}"}
+                    if ids == "own" or (ids == "some" and i % 3)
+                    else source
+                )
+                for i, source in enumerate(sources)
+            },
+            vectors={},
+        )
+        for name, mappings, sources in (
+            ("i1", _SORT_MAPPINGS, first),
+            ("i2", _SORT_MAPPINGS_2, second),
+        )
+    ]
+    hits = [
+        (index, doc_id, scores[i % len(scores)])
+        for index in indices
+        for i, doc_id in enumerate(index.sources)
+    ]
+    try:
+        expected = _comparator_sort(hits, fields, size)
+    except StoreRequestRejectedError:
+        with pytest.raises(StoreRequestRejectedError):
+            sort_hits(hits, fields, size)
+        return
+    assert sort_hits(hits, fields, size) == expected
+
+
+def test_a_nan_score_keeps_the_comparator_order() -> None:
+    # NaN has no order: the comparator's (which a key cannot reproduce) is
+    # the one kept, on the relevance order too.
+    index = LoadedIndex(
+        name="things",
+        generation=1,
+        mappings={"properties": {"id": {"type": "keyword"}}},
+        settings={},
+        sources={f"d{i}": {"id": f"d{i}"} for i in range(8)},
+        vectors={},
+    )
+    scores = [1.0, math.nan, 2.0, math.nan, 0.5, 2.0, math.nan, 1.0]
+    hits = [(index, f"d{i}", score) for i, score in enumerate(scores)]
+    for fields in (query_module.RELEVANCE_SORT, [("_score", True)]):
+        for size in (3, 8):
+            assert sort_hits(hits, fields, size) == _comparator_sort(hits, fields, size)
+
+
+def test_a_relevance_sort_of_5000_hits_compares_in_c(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The order every relevance search sends ([_score desc, id asc]): no
+    # Python comparison per pair of hits.
+    rng = np.random.default_rng(3)
+    index = LoadedIndex(
+        name="things",
+        generation=1,
+        mappings={"properties": {"id": {"type": "keyword"}}},
+        settings={},
+        sources={f"d{i:04d}": {"id": f"d{i:04d}"} for i in range(5000)},
+        vectors={},
+    )
+    hits = [(index, doc_id, float(rng.integers(0, 50))) for doc_id in index.sources]
+    fields = parse_sort([{"_score": {"order": "desc"}}, {"id": {"order": "asc"}}])
+    expected = _comparator_sort(hits, fields, 100)
+    calls = 0
+    compare = query_module._compare_values
+
+    def counting(*args: Any) -> int:
+        nonlocal calls
+        calls += 1
+        return compare(*args)
+
+    monkeypatch.setattr(query_module, "_compare_values", counting)
+    resolved = 0
+    resolve = query_module.resolve_path
+
+    def counting_resolve(*args: Any) -> list[Any]:
+        nonlocal resolved
+        resolved += 1
+        return resolve(*args)
+
+    monkeypatch.setattr(query_module, "resolve_path", counting_resolve)
+    assert sort_hits(hits, fields, 100) == expected
+    # Nor a read of each hit's id field: the hit holds it.
+    assert calls == 0 and resolved == 0
 
 
 def test_sort_orders_by_each_field_in_turn_missing_last(engine) -> None:

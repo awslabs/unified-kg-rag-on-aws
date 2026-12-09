@@ -148,6 +148,11 @@ From 0.4.0.
   alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
+- The embedded engine (`backend: local`) sorts a search's hits by one key a hit, not by a Python comparison of each
+  pair, and the relevance order every retriever sends (score, then id) by the hit's score and id alone: on the
+  MuSiQue M index built with fake models, its sorts of 87,160 hits over 72 queries of 12 strategies take 0.2 s, not
+  0.6 s, in the same order, and the `simple` strategy's median query is about 15% faster. A sort with `search_after`,
+  a field whose values mix numbers and keywords, or a NaN keeps the comparison.
 
 ### Fixed
 

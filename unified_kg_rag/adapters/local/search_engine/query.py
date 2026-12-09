@@ -734,6 +734,9 @@ def sort_hits(
     descending; a document without the field comes last either way. Ties
     keep the score order (``rank_key``).
     """
+    if after is None and fields == RELEVANCE_SORT:
+        if (top := _relevance_top(hits, size)) is not None:
+            return top
     keyed = [(sort_values(hit, fields), hit) for hit in hits]
     if after is not None:
         if not isinstance(after, list) or len(after) != len(fields):
@@ -746,6 +749,21 @@ def sort_hits(
             if _compare_values(fields, values, after) > 0
         ]
 
+    if after is None and (keys := _sort_keys(keyed, fields)) is not None:
+        # One key a hit, compared in C: the comparator below runs a Python
+        # call per comparison (most of a `simple` search's package time).
+        return [
+            hit
+            for _, _, hit in heapq.nsmallest(
+                size,
+                (
+                    (key, rank_key(hit), hit)
+                    for key, (_, hit) in zip(keys, keyed, strict=True)
+                ),
+                key=lambda entry: (entry[0], entry[1]),
+            )
+        ]
+
     def compare(a: tuple[list[Any], Hit], b: tuple[list[Any], Hit]) -> int:
         order = _compare_values(fields, a[0], b[0])
         if order:
@@ -754,3 +772,71 @@ def sort_hits(
         return -1 if first < second else int(first > second)
 
     return [hit for _, hit in heapq.nsmallest(size, keyed, key=cmp_to_key(compare))]
+
+
+# The order of a search scored by relevance (the retrievers'
+# ``_RELEVANCE_ORDER``), as parsed: by score, equal scores by id.
+RELEVANCE_SORT: SortFields = [(SCORE_SORT_FIELD, True), ("id", False)]
+
+
+def _relevance_top(hits: list[Hit], size: int) -> list[Hit] | None:
+    """:data:`RELEVANCE_SORT`'s first ``size`` of ``hits``, keyed by the
+    score and the hit's id: a document indexed by its ``id`` keeps it in its
+    source (``bulk_index``), so the id field's keyword is the hit's id.
+    ``None`` (the general path) where a hit's source holds another id or
+    none, or an index maps ``id`` as a number."""
+    numeric_ids: dict[str, bool] = {}
+    for index, doc_id, _ in hits:
+        if index.name not in numeric_ids:
+            spec = index.spec("id")
+            numeric_ids[index.name] = spec is not None and spec.type in NUMERIC_TYPES
+        if numeric_ids[index.name] or index.sources[doc_id].get("id") != doc_id:
+            return None
+    return heapq.nsmallest(size, hits, key=lambda hit: (-hit[2], hit[1], hit[0].name))
+
+
+class _Descending:
+    """A keyword that sorts in reverse (a key of a descending keyword sort)."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value: str) -> None:
+        self.value = value
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Descending) and self.value == other.value
+
+    def __hash__(self) -> int:
+        return hash(self.value)
+
+    def __lt__(self, other: _Descending) -> bool:
+        return self.value > other.value
+
+
+def _sort_keys(
+    keyed: list[tuple[list[Any], Hit]], fields: SortFields
+) -> list[tuple[tuple[int, Any], ...]] | None:
+    """A key per hit that orders as :func:`_compare_values` does: per field,
+    a missing value last, then the value (negated, or reversed, descending).
+    ``None`` where no key does: a field whose values mix keywords and numbers
+    (the comparator rejects them when it meets a pair), or a NaN value or
+    score (no order: the comparator's order is the one kept)."""
+    if any(hit[2] != hit[2] for _, hit in keyed):
+        return None
+    columns: list[list[tuple[int, Any]]] = []
+    for i, (_, descending) in enumerate(fields):
+        values = [values[i] for values, _ in keyed]
+        present = [value for value in values if value is not None]
+        kinds = {isinstance(value, str) for value in present}
+        if len(kinds) > 1:
+            return None
+        if kinds == {True}:
+            wrap: Any = _Descending if descending else str
+        elif any(value != value for value in present):  # NaN
+            return None
+        else:
+            wrap = (lambda value: -value) if descending else (lambda value: value)
+        columns.append(
+            [(1, 0) if value is None else (0, wrap(value)) for value in values]
+        )
+    return list(zip(*columns, strict=True)) if columns else [()] * len(keyed)
