@@ -172,7 +172,8 @@ _MAX_PROFILES = 256
 # design widths, not tuned on any dataset). An entity link's first search
 # reads link_candidates x 3 hits, at least 10, for the exact name among
 # near names (choose_links "cover"): a hybrid search ranks a longer name
-# sharing the words above the exact one.
+# sharing the words above the exact one. Below link_candidates 4 (the
+# default is 3) the floor decides and the factor has no effect.
 _LINK_POOL_FACTOR = 3
 _LINK_POOL_MIN = 10
 # The supporting passages: the most-cited units fetched by id, twice the

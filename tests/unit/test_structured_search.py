@@ -441,6 +441,60 @@ async def test_the_passage_search_lists_at_most_max_terms_count_ids() -> None:
     assert searches and all(len(q.filters["id"]) <= 1 for q in searches)
 
 
+@pytest.mark.parametrize(("candidates", "pool"), [(3, 10), (5, 15)])
+async def test_a_mention_is_linked_from_a_pool_wider_than_the_candidates(
+    candidates: int, pool: int
+) -> None:
+    # The link search reads link_candidates x 3 hits, at least 10: a hybrid
+    # search ranks a longer name sharing the words above the exact one. At
+    # the default 3 the floor decides; from 4 on the factor does.
+    plan = _with(
+        {
+            "nodes": [
+                {"var": "x", "mention": "Acme Supplies"},
+                {"var": "b", "types": ["BUYER"]},
+            ],
+            "edges": [{"types": ["SUPPLIES"]}],
+            "returns": {"kind": "rows", "vars": ["b"]},
+        }
+    )
+    config = Config()
+    config.search.structured.link_candidates = candidates
+    strategy, _, documents, _ = _strategy(_Planner(plan), config=config)
+    await strategy.asearch(_query("Which buyers does Acme Supplies supply?"))
+    link = next(
+        c
+        for c in documents.calls
+        if c.query == "Acme Supplies" and c.search_type is SearchType.HYBRID
+    )
+    assert link.top_k * link.retrieval_multiplier == pool
+
+
+async def test_the_supporting_passages_come_from_pools_wider_than_kept() -> None:
+    # The cited units fetched by id are twice the passages kept, and the
+    # question's text search ranks among ten times as many of the best
+    # cited, so the rerank picks from both.
+    plan = {
+        "nodes": [{"var": "v", "types": ["VENDOR"]}],
+        "returns": {"kind": "rows"},
+        "entities": [],
+    }
+    config = Config()
+    config.search.structured.supporting_chunks = 1
+    strategy, _, documents, _ = _strategy(_Planner(plan), config=config)
+    result = await strategy.asearch(_query("Which vendors are there?"))
+    assert result.metadata["structured"]["status"] == "answered"
+    units = [q for q in documents.calls if q.index_prefixes == [TEXT_UNITS]]
+    cited = [q for q in units if not q.query]
+    searched = [q for q in units if q.query]
+    vendors = sum(
+        e.type == "VENDOR" and bool(e.text_unit_ids) for e in procurement_entities()
+    )
+    assert vendors > 2
+    assert [len(q.filters["id"]) for q in cited] == [2]
+    assert [len(q.filters["id"]) for q in searched] == [min(vendors, 10)]
+
+
 async def test_a_refused_plan_is_repaired_once_with_the_refusal() -> None:
     bad = _with(
         {"nodes": [{"var": "v", "types": ["SUPPLIER"]}], "returns": {"kind": "count"}}
