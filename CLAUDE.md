@@ -37,12 +37,12 @@ allowlist of exceptions is empty; keep it so).
   imports, direct or transitive (`tests/unit/test_domain_purity.py` imports
   every domain module in a clean interpreter and checks `sys.modules`).
 - **`ports/`**: the interfaces the application wires and the adapters
-  implement, written in terms of the domain models — `DocStatusPort`,
-  `ContentGuardPort`, `ModelFactoryPort` (+ `LLMFactoryPort`/
-  `EmbeddingFactoryPort`/`RerankFactoryPort`)/`TokenCounterPort`
-  (`Protocol`s) and the
-  write-side indexer ABCs `BaseIndexer`/`GraphIndexer`/`VectorIndexer`
-  (+ `IndexingStats`). `ports/__init__` is the port catalog. The
+  implement, written in terms of the domain models: `Protocol`s (the
+  doc-status registry, content guard, model factories and token counter,
+  graph queries, the vector store's concerns) and the write-side indexer
+  ABCs `BaseIndexer`/`GraphIndexer`/`VectorIndexer`. `ports/__init__` is
+  the port catalog (every port, by name); `docs/design/architecture.md`
+  §2.2 maps each to its adapters. The
   retrieval/evaluation abstract bases are *adapter bases* (they construct infra
   in `__init__`): `ports/__init__` names them but does not export them; import
   them from `adapters.retrieval.base` / `adapters.evaluators.base`.
@@ -61,7 +61,9 @@ allowlist of exceptions is empty; keep it so).
   `retrieval/` (bases + strategy registry + hybrid scorer + token/memory
   managers), `ingestion/` (LLM/IO-coupled chunker/extractor/loader/parser/
   translator/document converter), `renderers/`, `evaluators/` (incl. the
-  evaluator bases).
+  evaluator bases), and the plugin registries' and shared readers' packages.
+  The full package list, each one's kind, is the tree in
+  `docs/design/architecture.md` §2.1; keep it there, not here.
 - **`application/`**: orchestration — `ingestion/` (pipeline + stages, stage
   cache and resume managers, `resume`, `pipeline_metrics`),
   `storage/indexing_manager` (with `cross_run_merge`, `removal`,
