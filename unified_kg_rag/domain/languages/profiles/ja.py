@@ -33,6 +33,15 @@ PROFILE = LanguageProfile(
         "不明確",
     ),
     open_date_words=("未定", "現在", "進行中"),
+    date_units=("年", "月", "日"),
+    # The weekday's character, with or without 曜 or 曜日.
+    weekday_words=tuple(
+        f"{day}{suffix}" for day in "月火水木金土日" for suffix in ("", "曜", "曜日")
+    ),
+    quarter_words=("四半期",),
+    quarter_prefixes=("第",),
+    eras={"明治": 1868, "大正": 1912, "昭和": 1926, "平成": 1989, "令和": 2019},
+    first_era_year_words=("元",),
     # Kabushiki kaisha romanized.
     legal_forms={"kk": "kk"},
     # Kabushiki, yugen, godo, goshi and gomei kaisha (with the traditional

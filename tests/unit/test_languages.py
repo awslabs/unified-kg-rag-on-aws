@@ -5,8 +5,12 @@ script decides."""
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
+from unified_kg_rag.domain.ingestion import claim_resolver
 from unified_kg_rag.domain.languages import (
     PROFILES,
     LanguageCode,
@@ -20,6 +24,7 @@ from unified_kg_rag.domain.languages.detection import text_evidence
 from unified_kg_rag.shared.utils.scripts import (
     ScriptCounts,
     count_letters,
+    is_dense_script_char,
     script_named,
 )
 
@@ -154,6 +159,10 @@ _FACETS = (
     "no_value_words",
     "open_date_words",
     "month_words",
+    "date_units",
+    "weekday_words",
+    "quarter_words",
+    "eras",
     "legal_forms",
     "leading_legal_forms",
     "articles",
@@ -166,6 +175,8 @@ _FACETS = (
 _DIGIT_DATES = {"ja", "ko", "zh"}
 # Languages added with their analyzer, decline and placeholders only.
 _NEW = {"ar", "he", "hi", "th", "vi"}
+# The languages whose dates are words or digits around them, not units.
+_WORD_DATES = {code.value for code in PROFILES} - _DIGIT_DATES
 _GAPS: dict[str, set[str]] = {
     # Function words tell apart languages that share a script only.
     "function_words": {"ar", "he", "hi", "ja", "ko", "ru", "th", "zh"},
@@ -173,6 +184,13 @@ _GAPS: dict[str, set[str]] = {
     "open_date_words": {"de", "es", "fr", "it", "pt", "ru"} | _NEW,
     # English month names are strptime's own; CJK dates are in digits.
     "month_words": {"en"} | _DIGIT_DATES | _NEW,
+    # Only Chinese, Japanese and Korean write a date's parts with unit
+    # characters, a weekday after it and a quarter word; Korean counts no
+    # era.
+    "date_units": _WORD_DATES,
+    "weekday_words": _WORD_DATES,
+    "quarter_words": _WORD_DATES,
+    "eras": _WORD_DATES | {"ko"},
     # Korean and Chinese forms are in dense_legal_forms, Vietnamese ones lead.
     "legal_forms": {"ko", "vi", "zh"},
     # Thai writes no spaces, so no word boundary sets its yes/no words
@@ -193,6 +211,31 @@ _GAPS: dict[str, set[str]] = {
     "leading_legal_forms": {"de", "en", "es", "fr", "he", "hi", "it", "ja", "ko", "pt"}
     | {"zh"},
 }
+
+
+def test_claim_dates_read_the_profiles_date_words() -> None:
+    # fr-final B1-9: the claim resolver kept its own Japanese, Chinese and
+    # Korean date words beside the profiles. Its code holds no dense-script
+    # word (its docstrings and comments may quote some).
+    path = Path(claim_resolver.__file__)
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+    words = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+        and any(is_dense_script_char(ch) for ch in node.value)
+    ]
+    assert words == []
 
 
 @pytest.mark.parametrize("facet", _FACETS)

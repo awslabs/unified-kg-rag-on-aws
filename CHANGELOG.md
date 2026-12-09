@@ -63,6 +63,11 @@ From 0.4.0.
 
 ### Changed
 
+- The Chinese, Japanese and Korean date words that claim dates read (the date unit characters, the weekdays written
+  after a day, the quarter words and the calendar eras with their first years) live in the language profiles
+  (`LanguageProfile.date_units`, `weekday_words`, `quarter_words`, `quarter_prefixes`, `eras`,
+  `first_era_year_words`), as the month words do, instead of a word list in the claim resolver. Claim dates read as
+  before.
 - A text unit the embedding model refuses for its own input (the embedding factory's new `is_item_error`: a Bedrock
   `ValidationException` such as Titan v2's `Too many input tokens. Max input tokens: 8192`, an HTTP 400/413/422 from a
   local server), or the store refuses for its content, counts against its document toward
