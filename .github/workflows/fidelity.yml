@@ -1,6 +1,7 @@
 name: fidelity
 
-# Weekly differential tests against the original libraries. The parity tests
+# Weekly differential tests against the original libraries, and on a release
+# tag's commit before it is published (release.yml calls this workflow). The parity tests
 # skip themselves where the original is missing (none is a dependency), so
 # the quality job never runs them; this one installs each at a pinned
 # version or commit, outside the lock, and fails if any test still skips.
@@ -23,12 +24,15 @@ on:
   schedule:
     - cron: "41 4 * * 1" # Mondays 04:41 UTC
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: fidelity
+  # By ref: a release tag's run (called by release.yml, which runs on the
+  # tag) never queues behind, or replaces, a pending weekly run of main.
+  group: fidelity-${{ github.ref }}
   cancel-in-progress: false
 
 env:

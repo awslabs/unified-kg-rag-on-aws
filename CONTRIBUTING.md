@@ -439,8 +439,8 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
    the sdist and wheel, runs `twine check --strict`, checks the package description (below) and that both carry
    LICENSE and NOTICE, installs the wheel in a clean environment, writes a CycloneDX SBOM of the locked dependencies
    with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
-   attests the build provenance of the distributions and
-   the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
+   runs the parity tests against the original libraries on the tagged commit (`fidelity.yml`), attests the build
+   provenance of the distributions and the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
    section's notes (`scripts/changelog_section.py`): the section's introduction, *Highlights*, *Breaking changes*,
    *Upgrading*, *Deprecated* and *Security*, then a link to the version's heading in the tagged `CHANGELOG.md` for
    *Added*, *Changed* and *Fixed*. A release body resolves no relative link, so `--link-base` points the section's repo-relative links at
