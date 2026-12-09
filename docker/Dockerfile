@@ -83,7 +83,8 @@ FROM ${BASE_IMAGE} AS runtime
 # the base image). libzstd1 is upgraded to the Debian security release that
 # fixes CVE-2026-124851 (HIGH), and libssl3t64, openssl and
 # openssl-provider-legacy to the one that fixes CVE-2026-107494 and
-# CVE-2026-124709 (HIGH): the base image still carries the vulnerable builds,
+# CVE-2026-124709 (HIGH), and libc6 and libc-bin to the one that fixes
+# CVE-2026-136270 (HIGH): the base image still carries the vulnerable builds,
 # so the image scan would fail; drop a pin once the base digest ships the
 # fixed version (as zlib1g's was, once the base shipped its fix).
 RUN apt-get update \
@@ -93,6 +94,8 @@ RUN apt-get update \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
+        libc6=2.41-12+deb13u6 \
+        libc-bin=2.41-12+deb13u6 \
     && rm -rf /var/lib/apt/lists/*
 
 # GIT_PYTHON_REFRESH=quiet: GitPython (pulled in transitively by ragas, in an
