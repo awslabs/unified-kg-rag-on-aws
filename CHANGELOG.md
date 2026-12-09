@@ -63,6 +63,10 @@ From 0.4.0.
 
 ### Changed
 
+- The console's records (`console.sqlite3`) are opened in WAL mode, written in one transaction per change and their
+  errors typed as the embedded stores' are: a full disk is a `StoreConnectionError` that says so (`store_unreachable`),
+  another console's lock past 5 s a `StoreTimeoutError`, where SQLite's own `OperationalError` escaped. Its
+  `console.sqlite3-wal` and `-shm` files appear beside it while a console runs.
 - The Chinese, Japanese and Korean date words that claim dates read (the date unit characters, the weekdays written
   after a day, the quarter words and the calendar eras with their first years) live in the language profiles
   (`LanguageProfile.date_units`, `weekday_words`, `quarter_words`, `quarter_prefixes`, `eras`,
