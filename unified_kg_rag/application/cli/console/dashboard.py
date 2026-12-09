@@ -10,19 +10,19 @@ counting it as free.
 
 from __future__ import annotations
 
-import statistics
+import sqlite3
 import time
-from collections import defaultdict
-from collections.abc import Iterable, Mapping
-from datetime import datetime
-from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from unified_kg_rag.application.cli.conventions import status_error_class
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
 from unified_kg_rag.domain.pricing import price_of, usage_cost_usd
 from unified_kg_rag.domain.retrieval.abstention import REASON_QUERY_LIMIT
-from unified_kg_rag.shared.utils.stats import quantile
+
+if TYPE_CHECKING:
+    from unified_kg_rag.application.cli.console.store import ConsoleStore
 
 # The usage counters a role's and a model's rows sum (LLMUsageCounts): a
 # role's or a model's requests of each kind, so the embedding model's row
@@ -55,36 +55,129 @@ _STOPPED = ("stopped", "cancelled")
 # asked (a namespace without an index, a filter to change). Neither has a
 # latency to report or could have declined.
 _UNSERVED = (*_STOPPED, "refused")
-
-
 # Questions served that ended in no answer: raised (``failed``) or returned
 # an error (``error``). Neither could decline.
 _FAILED = ("failed", "error")
 
-
-def _served(query: Mapping[str, Any]) -> bool:
-    return query.get("outcome") not in _UNSERVED
-
-
-def _could_decline(query: Mapping[str, Any]) -> bool:
-    """Whether the question was served and ended in an answer or a decline:
-    the decline rate's denominator."""
-    return _served(query) and query.get("outcome") not in _FAILED
+# The newest questions a view reads (the window's, newest first): the bound
+# the dashboard read before it aggregated in SQL.
+ROW_LIMIT = 100_000
+# The latency quantiles the views report.
+_QUANTILES = (0.5, 0.95)
 
 
-def _limited(query: Mapping[str, Any]) -> bool:
-    """Whether the question declined at a query limit (``limits.*``): the
-    caller's budget left no room to answer, which says nothing of the corpus
-    the decline rate reads."""
-    return bool(query.get("abstained")) and (
-        query.get("abstention_reason") == REASON_QUERY_LIMIT
+def _listed(name: str, values: Sequence[str]) -> tuple[str, dict[str, str]]:
+    """An SQL ``IN`` list of named parameters for ``values``, and the
+    parameters."""
+    params = {f"{name}{i}": value for i, value in enumerate(values)}
+    return "(" + ", ".join(f":{key}" for key in params) + ")", params
+
+
+_STOPPED_IN, _STOPPED_PARAMS = _listed("stopped", _STOPPED)
+_UNSERVED_IN, _UNSERVED_PARAMS = _listed("unserved", _UNSERVED)
+_FAILED_IN, _FAILED_PARAMS = _listed("failed", _FAILED)
+
+
+def _counter(column: str, name: str) -> str:
+    # Each counter an integer, 0 when absent or null (as int(x or 0)).
+    return f"CAST(COALESCE(json_extract({column}, '$.{name}'), 0) AS INTEGER)"
+
+
+# Each question of the window with what the figures read of it: its
+# strategy, day (local time), whether it was served, stopped, failed or
+# declined at a query limit, its latency (served only), cost and tokens.
+# Written once per view into a temporary table (of the connection, rolled
+# back with the view's read snapshot) that every figure's statement reads:
+# a common table expression is evaluated again by each statement, its JSON
+# decoded each time.
+_CLASSIFY = f"""
+CREATE TEMP TABLE dashboard_q AS
+WITH recent AS (
+    SELECT * FROM queries WHERE created >= :since
+    ORDER BY created DESC LIMIT :limit
+), q AS (
+    SELECT
+        COALESCE(NULLIF(strategy, ''), NULLIF(requested_strategy, ''), 'unknown')
+            AS strategy,
+        created,
+        date(created, 'unixepoch', 'localtime') AS day,
+        outcome,
+        outcome = 'refused' AS refused,
+        outcome IN {_STOPPED_IN} AS stopped,
+        outcome IN {_FAILED_IN} AS failed,
+        outcome NOT IN {_UNSERVED_IN} AS served,
+        abstained != 0 AS abstained,
+        abstained != 0 AND COALESCE(abstention_reason = :limit_reason, 0) AS limited,
+        CASE WHEN outcome NOT IN {_UNSERVED_IN} THEN latency_seconds END AS latency,
+        cost_usd,
+        {_counter("usage", "input_tokens")} + {_counter("usage", "output_tokens")}
+            AS tokens,
+        usage
+    FROM recent
+)
+SELECT * FROM q
+"""  # nosec B608 - fixed clauses, values bound
+
+
+def _params(since: float) -> dict[str, Any]:
+    return {
+        "since": since,
+        "limit": ROW_LIMIT,
+        "limit_reason": REASON_QUERY_LIMIT,
+        **_STOPPED_PARAMS,
+        **_UNSERVED_PARAMS,
+        **_FAILED_PARAMS,
+    }
+
+
+def _quantiles(db: sqlite3.Connection, key: str) -> dict[Any, dict[float, float]]:
+    """Each ``key`` group's latency quantiles, interpolated linearly between
+    the closest ranks as ``shared.utils.stats.quantile`` does; SQLite sorts
+    the latencies and returns only the ranks the quantiles read."""
+    ranks = " OR ".join(
+        f"rank = CAST((n - 1) * {q!r} AS INTEGER) "
+        f"OR rank = CAST((n - 1) * {q!r} AS INTEGER) + 1"
+        for q in _QUANTILES
     )
+    rows = db.execute(f"""
+        WITH ranked AS (
+            SELECT {key} AS key, latency,
+                ROW_NUMBER() OVER (PARTITION BY {key} ORDER BY latency) - 1 AS rank,
+                COUNT(*) OVER (PARTITION BY {key}) AS n
+            FROM dashboard_q AS q WHERE latency IS NOT NULL
+        )
+        SELECT key, rank, n, latency FROM ranked WHERE {ranks}
+        """).fetchall()  # nosec B608 - fixed clauses, values bound
+    ranked: dict[Any, dict[int, float]] = {}
+    sizes: dict[Any, int] = {}
+    for group, rank, n, latency in rows:
+        ranked.setdefault(group, {})[rank] = latency
+        sizes[group] = n
+    result: dict[Any, dict[float, float]] = {}
+    for group, values in ranked.items():
+        last = sizes[group] - 1
+        result[group] = {}
+        for q in _QUANTILES:
+            rank = last * q
+            low = int(rank)
+            high = min(low + 1, last)
+            result[group][q] = values[low] + (values[high] - values[low]) * (rank - low)
+    return result
 
 
-def _latency(query: Mapping[str, Any]) -> float | None:
-    """A served question's latency (``None`` for one not served)."""
-    latency = query.get("latency_seconds")
-    return latency if latency is not None and _served(query) else None
+def _usage_rows(db: sqlite3.Connection, part: str) -> list[tuple[str, dict[str, int]]]:
+    """The usage counters summed per key of ``usage.<part>`` (``by_model``,
+    ``by_role``), by key."""
+    sums = ", ".join(
+        f"SUM({_counter('part.value', name)}) AS {name}" for name in _COUNTERS
+    )
+    rows = db.execute(f"""
+        SELECT part.key, {sums}
+        FROM dashboard_q AS q, json_each(q.usage, '$.{part}') AS part
+        WHERE q.usage IS NOT NULL
+        GROUP BY part.key ORDER BY part.key
+        """).fetchall()  # nosec B608 - fixed clauses, values bound
+    return [(row[0], dict(zip(_COUNTERS, row[1:], strict=True))) for row in rows]
 
 
 def _model_cost(model: str, counts: Mapping[str, Any], config: Config) -> float | None:
@@ -96,188 +189,185 @@ def _model_cost(model: str, counts: Mapping[str, Any], config: Config) -> float 
 
 
 def summarize(
-    queries: list[dict[str, Any]],
+    store: ConsoleStore,
     jobs: Iterable[dict[str, Any]],
     config: Config,
     *,
+    since: float = 0.0,
     now: float | None = None,
 ) -> dict[str, Any]:
-    """The dashboard's figures over ``queries`` (store rows) and ``jobs``."""
+    """The dashboard's figures over the questions ``store`` recorded at or
+    after ``since`` (the newest :data:`ROW_LIMIT`) and over ``jobs``,
+    aggregated in SQL in one read snapshot: the view reads a few rows per
+    strategy, day, model and role, not every question."""
     now = now or time.time()
-    latencies = [t for t in map(_latency, queries) if t is not None]
-    by_strategy: dict[str, dict[str, Any]] = defaultdict(
-        lambda: {
-            "queries": 0,
-            "cancelled": 0,
-            "abstained": 0,
-            "limited": 0,
-            "errors": 0,
-            "latencies": [],
-            "cost_usd": 0.0,
-            "priced": 0,
-            # The questions served: the per-question figures' tokens, cost
-            # and count (a cancelled question's spend counts in the totals).
-            "served": 0,
-            "served_tokens": 0,
-            "served_cost_usd": 0.0,
-            "served_priced": 0,
-        }
-    )
-    by_model: dict[str, dict[str, float]] = defaultdict(dict)
-    by_role: dict[str, dict[str, float]] = defaultdict(dict)
-    days: dict[str, dict[str, Any]] = defaultdict(
-        lambda: {"queries": 0, "cost_usd": 0.0, "latencies": []}
-    )
-    unpriced: set[str] = set()
-    total_cost = 0.0
-    priced_queries = 0
-    for query in queries:
-        strategy = query.get("strategy") or query.get("requested_strategy") or "unknown"
-        latency = _latency(query)
-        usage = query.get("usage") or {}
+    with store.reading("summarize the questions") as db:
+        db.execute("DROP TABLE IF EXISTS temp.dashboard_q")
+        db.execute(_CLASSIFY, _params(since))
+        totals = db.execute("""
+            SELECT
+                COUNT(*),
+                TOTAL(outcome = 'answered'),
+                TOTAL(abstained AND NOT limited),
+                TOTAL(limited),
+                TOTAL(served AND NOT failed) - TOTAL(limited),
+                TOTAL(failed),
+                TOTAL(refused),
+                TOTAL(stopped),
+                AVG(latency),
+                TOTAL(cost_usd),
+                COUNT(cost_usd)
+            FROM dashboard_q AS q
+            """).fetchone()
         # A question refused as asked ran no strategy: it is counted in the
-        # totals (``refused``), not as one of a strategy's questions.
-        if query.get("outcome") != "refused":
-            row = by_strategy[strategy]
-            row["queries"] += 1
-            # A decline at a query limit apart, as in the totals.
-            row["limited"] += int(_limited(query))
-            row["abstained"] += int(
-                bool(query.get("abstained")) and not _limited(query)
-            )
-            row["errors"] += int(query.get("outcome") in _FAILED)
-            row["cancelled"] += int(query.get("outcome") in _STOPPED)
-            if latency is not None:
-                row["latencies"].append(latency)
-            cost = query.get("cost_usd")
-            if cost is not None:
-                row["cost_usd"] += cost
-                row["priced"] += 1
-            if _served(query):
-                row["served"] += 1
-                row["served_tokens"] += int(usage.get("input_tokens") or 0) + int(
-                    usage.get("output_tokens") or 0
-                )
-                if cost is not None:
-                    row["served_cost_usd"] += cost
-                    row["served_priced"] += 1
-        if query.get("cost_usd") is not None:
-            total_cost += query["cost_usd"]
-            priced_queries += 1
-        for model, counts in (usage.get("by_model") or {}).items():
-            _add(by_model[model], counts)
-            if (
-                any(counts.get(name) for name in _PRICED_REQUESTS)
-                and price_of(config.models.prices, model) is None
-            ):
-                unpriced.add(model)
-        for role, counts in (usage.get("by_role") or {}).items():
-            _add(by_role[role], counts)
-        day = datetime.fromtimestamp(query["created"]).strftime("%Y-%m-%d")
-        days[day]["queries"] += 1
-        days[day]["cost_usd"] += query.get("cost_usd") or 0.0
-        if latency is not None:
-            days[day]["latencies"].append(latency)
-
+        # totals (``refused``), not as one of a strategy's questions. The
+        # most asked first; of as many, the one asked last first (the order
+        # the rows were read in, newest first).
+        strategy_rows = db.execute("""
+            SELECT
+                strategy,
+                COUNT(*),
+                TOTAL(stopped),
+                TOTAL(abstained AND NOT limited),
+                TOTAL(limited),
+                TOTAL(failed),
+                TOTAL(cost_usd),
+                COUNT(cost_usd),
+                TOTAL(served),
+                TOTAL(CASE WHEN served THEN tokens ELSE 0 END),
+                TOTAL(CASE WHEN served THEN cost_usd END),
+                COUNT(CASE WHEN served THEN cost_usd END)
+            FROM dashboard_q AS q WHERE NOT refused
+            GROUP BY strategy
+            ORDER BY COUNT(*) DESC, MAX(created) DESC, strategy
+            """).fetchall()
+        day_rows = db.execute("""
+            SELECT day, COUNT(*), TOTAL(cost_usd) FROM dashboard_q GROUP BY day ORDER BY day
+            """).fetchall()
+        overall = _quantiles(db, "0").get(0, {})
+        by_strategy = _quantiles(db, "strategy")
+        by_day = _quantiles(db, "day")
+        models = _usage_rows(db, "by_model")
+        roles = _usage_rows(db, "by_role")
+    (
+        count,
+        answered,
+        abstained,
+        limited,
+        decided,
+        errors,
+        refused,
+        cancelled,
+        latency_mean,
+        total_cost,
+        priced_queries,
+    ) = totals
     strategies = [
         {
             "strategy": name,
-            "queries": row["queries"],
-            "cancelled": row["cancelled"],
-            "abstained": row["abstained"],
-            "limited": row["limited"],
-            "errors": row["errors"],
-            "latency_p50": quantile(row["latencies"], 0.5),
-            "latency_p95": quantile(row["latencies"], 0.95),
+            "queries": queries,
+            "cancelled": int(stopped),
+            "abstained": int(declined),
+            "limited": int(at_limit),
+            "errors": int(failed),
+            "latency_p50": by_strategy.get(name, {}).get(0.5),
+            "latency_p95": by_strategy.get(name, {}).get(0.95),
             # None when none was served (each was cancelled): no per-question
             # figure, as for the cost.
-            "tokens_per_query": (
-                row["served_tokens"] / row["served"] if row["served"] else None
-            ),
-            "cost_usd": row["cost_usd"] if row["priced"] else None,
-            "cost_per_query": (
-                row["served_cost_usd"] / row["served_priced"]
-                if row["served_priced"]
-                else None
-            ),
+            "tokens_per_query": served_tokens / served if served else None,
+            "cost_usd": cost if priced else None,
+            "cost_per_query": served_cost / served_priced if served_priced else None,
         }
-        for name, row in sorted(by_strategy.items(), key=lambda kv: -kv[1]["queries"])
+        for (
+            name,
+            queries,
+            stopped,
+            declined,
+            at_limit,
+            failed,
+            cost,
+            priced,
+            served,
+            served_tokens,
+            served_cost,
+            served_priced,
+        ) in strategy_rows
     ]
-    models = [
-        {"model": model, **counts, "cost_usd": _model_cost(model, counts, config)}
-        for model, counts in sorted(by_model.items())
-    ]
-    roles = [{"role": role, **counts} for role, counts in sorted(by_role.items())]
+    unpriced = sorted(
+        model
+        for model, counts in models
+        if any(counts[name] for name in _PRICED_REQUESTS)
+        and price_of(config.models.prices, model) is None
+    )
     timeline = [
         {
             "day": day,
-            "queries": row["queries"],
-            "cost_usd": row["cost_usd"],
-            "latency_p50": quantile(row["latencies"], 0.5),
+            "queries": queries,
+            "cost_usd": cost,
+            "latency_p50": by_day.get(day, {}).get(0.5),
         }
-        for day, row in sorted(days.items())
+        for day, queries, cost in day_rows
     ]
-    job_rows = []
-    for job in jobs:
-        usage = _job_usage(job)
-        duration = (
-            (job.get("ended") or now) - job["started"] if job.get("started") else None
-        )
-        job_rows.append(
-            {
-                "id": job["id"],
-                "kind": job["kind"],
-                "status": job["status"],
-                # A failed run's error class (an ingestion's budget stop,
-                # limit_exceeded, is no failure the page marks red).
-                "error_class": status_error_class(job.get("result")),
-                "created": job["created"],
-                "duration_seconds": duration,
-                "llm_calls": usage.get("llm_calls"),
-                "tokens": (
-                    (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
-                    if usage
-                    else None
-                ),
-                "cost_usd": job_cost(job, config),
-            }
-        )
-    limited = sum(map(_limited, queries))
-    decided = sum(map(_could_decline, queries)) - limited
-    # The declines of the corpus, as each strategy's row counts them: those
-    # at a query limit are counted apart (``limited``).
-    abstained = sum(bool(q.get("abstained")) and not _limited(q) for q in queries)
     return {
         "totals": {
-            "queries": len(queries),
-            "answered": sum(q["outcome"] == "answered" for q in queries),
-            "abstained": abstained,
+            "queries": count,
+            "answered": int(answered),
+            # The declines of the corpus, as each strategy's row counts them:
+            # those at a query limit are counted apart (``limited``).
+            "abstained": int(abstained),
             # Of the questions served that answered or declined: neither
             # refused, cancelled nor failed, nor declined at a query limit.
             "decline_rate": abstained / decided if decided else None,
-            "limited": limited,
-            "errors": sum(q["outcome"] in _FAILED for q in queries),
+            "limited": int(limited),
+            "errors": int(errors),
             # Questions refused as asked (a namespace without an index, a
             # filter to change): the caller's to fix, not errors, and left
             # out of the latencies and the decline rate.
-            "refused": sum(q["outcome"] == "refused" for q in queries),
+            "refused": int(refused),
             # Questions whose reader left before the answer (the page
             # closed or stopped it): their spend counts in the cost and the
             # model rows, not in the latencies or the per-question figures.
-            "cancelled": sum(q["outcome"] in _STOPPED for q in queries),
-            "latency_p50": quantile(latencies, 0.5),
-            "latency_p95": quantile(latencies, 0.95),
-            "latency_mean": statistics.fmean(latencies) if latencies else None,
+            "cancelled": int(cancelled),
+            "latency_p50": overall.get(0.5),
+            "latency_p95": overall.get(0.95),
+            "latency_mean": latency_mean,
             "cost_usd": total_cost if priced_queries else None,
             "priced_queries": priced_queries,
         },
         "strategies": strategies,
-        "models": models,
-        "roles": roles,
+        "models": [
+            {"model": model, **counts, "cost_usd": _model_cost(model, counts, config)}
+            for model, counts in models
+        ],
+        "roles": [{"role": role, **counts} for role, counts in roles],
         "timeline": timeline,
-        "jobs": job_rows,
-        "unpriced_models": sorted(unpriced),
+        "jobs": [_job_row(job, config, now) for job in jobs],
+        "unpriced_models": unpriced,
         "prices_configured": bool(config.models.prices),
+    }
+
+
+def _job_row(job: Mapping[str, Any], config: Config, now: float) -> dict[str, Any]:
+    usage = _job_usage(job)
+    duration = (
+        (job.get("ended") or now) - job["started"] if job.get("started") else None
+    )
+    return {
+        "id": job["id"],
+        "kind": job["kind"],
+        "status": job["status"],
+        # A failed run's error class (an ingestion's budget stop,
+        # limit_exceeded, is no failure the page marks red).
+        "error_class": status_error_class(job.get("result")),
+        "created": job["created"],
+        "duration_seconds": duration,
+        "llm_calls": usage.get("llm_calls"),
+        "tokens": (
+            (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
+            if usage
+            else None
+        ),
+        "cost_usd": job_cost(job, config),
     }
 
 

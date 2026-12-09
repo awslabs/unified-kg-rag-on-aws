@@ -185,6 +185,11 @@ From 0.4.0.
   incremental run the document is skipped, and a noted item's write given up, after `indexing.max_document_failures`
   such runs. It said "This indicates a configuration or connectivity issue", which still stands for any other failure
   and for an index type that wrote nothing (a wrong vector dimension refuses every item).
+- A console dashboard view no longer stalls the answers streaming at the same time. It read up to 100,000 history
+  rows under the history store's lock and summed them in Python while an Ask wrote its history row on the event loop
+  behind that lock: at 100,000 rows every stream stopped for about 1.3 s per view. The view now aggregates in SQL on a
+  read connection of its own (the same figures; 1.75 s rather than about 3 s at 100,000 rows) and the history row is
+  written in a worker thread: the loop stays within a few milliseconds.
 - A reset run's metrics count the documents it drops (`total_documents_deleted`, the indexing stage's
   `documents_deleted`), as its `delta.deleted` does: they stayed 0 on a reset, whose deleted documents include those of
   the other source scopes it drops.
