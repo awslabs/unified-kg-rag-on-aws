@@ -222,7 +222,10 @@ extra가 없고, 스택의 질의 태스크는 서비스, 포트, 로드 밸런�
   추가한 호스트(인증 프록시 뒤의 ECS 서비스나 AgentCore Runtime)에서
   `run-mcp-server --transport streamable-http --host 0.0.0.0 --allow-remote`를 컨테이너
   명령으로 실행합니다. 저장소에 닿는 VPC 안에서, 질의 태스크 역할과 같은 권한으로 실행해야
-  합니다.
+  합니다. 스택의 질의 태스크처럼 환경에 `MALLOC_ARENA_MAX=2`를 두세요. 계속 떠 있는 서버는
+  질의의 CPU 작업을 작업자 스레드에서 실행하므로, 그러지 않으면 glibc malloc 아레나 때문에
+  부하가 이어질 때 메모리가 수백 MB씩 오르내립니다(같은 경로로 답하는 콘솔에서 측정:
+  [콘솔의 한계](console.ko.md#한계)).
 - **에이전트 옆에서 실행.** 저장소에 닿는 컴퓨터(로컬 모드나 VPC 안의 호스트)에서
   `uv sync --inexact --extra mcp`로 설치하고, 같은 컴퓨터의 에이전트에는 stdio로 연결합니다.
 

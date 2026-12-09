@@ -16,7 +16,9 @@ stack), each with a least-privilege task role.
   Bedrock, and the cache bucket's ``eval/`` prefix. No DynamoDB, no store
   writes.
 
-Both run the same image with the same environment. Store endpoints are injected as the env vars the app reads
+Both run the same image with the same environment, except that queries read
+the Neptune reader endpoint and cap glibc's malloc arenas
+(``QUERY_MALLOC_ARENA_MAX``). Store endpoints are injected as the env vars the app reads
 (UKR__AWS__NEPTUNE__ENDPOINT / UKR__AWS__OPENSEARCH__ENDPOINT / UKR__AWS__BEDROCK__REGION_NAME / UKR__AWS__S3__BUCKET_NAME).
 
 With ``observability_secret_arn`` both task definitions read the
@@ -59,6 +61,15 @@ EVAL_PREFIX = "eval/"
 # app, every collector): lines past it are dropped, so it is set rather than
 # left to the ECS default (docs/operations.md, "Log delivery"). Not measured.
 LOG_BUFFER = Size.mebibytes(25)
+
+# glibc's malloc arenas of the query task's process (MALLOC_ARENA_MAX). The
+# query path's CPU-bound steps run on worker threads, whose per-thread arenas
+# grow RSS without a leak: a console under steady load rose +350 MB in
+# 72 min with the default and +50 MB with two arenas, no request failing
+# either way (docs/guides/console.md, "Limits"); the nightly soak runs with
+# it (docs/guides/load-testing.md). Not set on the ingestion task, whose
+# threaded allocation was not measured with it.
+QUERY_MALLOC_ARENA_MAX = 2
 
 
 def log_driver(
@@ -266,7 +277,11 @@ class ComputeStack(Stack):
         # leaves the writer to ingestion; a single-instance cluster routes it
         # to the writer.
         self.query_task_definition = self.build_task_definition(
-            self, "QueryTask", self.query_role, neptune_reader=True
+            self,
+            "QueryTask",
+            self.query_role,
+            neptune_reader=True,
+            malloc_arena_max=QUERY_MALLOC_ARENA_MAX,
         )
         CfnOutput(
             self,
@@ -606,12 +621,15 @@ class ComputeStack(Stack):
         ephemeral_storage_gib: int | None = None,
         neptune_reader: bool = False,
         blocking_logs: bool = False,
+        malloc_arena_max: int | None = None,
     ) -> ecs.FargateTaskDefinition:
         """A data-plane task definition in ``scope`` (this stack or another
         one of the same app and environment), running ``role``; with
         ``neptune_reader``, against the Neptune reader endpoint; with
         ``blocking_logs``, its app's log lines (the EMF records the alarms
-        read among them) are never dropped (:func:`log_driver`)."""
+        read among them) are never dropped (:func:`log_driver`); with
+        ``malloc_arena_max``, its process uses that many glibc malloc arenas
+        (:data:`QUERY_MALLOC_ARENA_MAX`)."""
         storage = self.storage
         neptune = storage.neptune_cluster
         neptune_endpoint = (
@@ -682,6 +700,8 @@ class ComputeStack(Stack):
             # config model only accepts "structured" | "plain".
             "UKR__LOGGING__LOG_FORMAT": "structured",
         }
+        if malloc_arena_max is not None:
+            environment["MALLOC_ARENA_MAX"] = str(malloc_arena_max)
         if self.config.methodologies:
             # On both tasks: ingestion builds the profile on every state
             # machine run, and a query of a namespace without a build record

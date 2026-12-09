@@ -252,7 +252,11 @@ To serve agents from AWS:
   --allow-remote` as the container command on a host you add (an ECS
   service behind an authenticating proxy, or AgentCore Runtime), inside the
   VPC that reaches the stores, under a role with the query task role's
-  permissions.
+  permissions. Set `MALLOC_ARENA_MAX=2` in its environment, as the stack's
+  query task does: a server that stays up runs the queries' CPU-bound steps
+  on worker threads, whose glibc malloc arenas otherwise swing its memory
+  by hundreds of MB under steady load (measured on the console, which
+  answers through the same path: [console limits](console.md#limits)).
 - **Or run it next to the agent.** `uv sync --inexact --extra mcp` on a machine that
   reaches the stores (local mode, or a host in the VPC), with stdio for an
   agent on the same machine.

@@ -263,9 +263,9 @@ first ten minutes and then level off: measured on a development host, a
 arenas the 300 s soak rose 2.6 MB. The 10-minute soak's second half falls
 in that growth, which would read as a leak against the 8 MB floor. Two
 arenas leave the gate the memory the code holds; set the same when you run
-`load.py soak` yourself to compare with the nightly. Whether the deployed
-query task should set it is a separate measurement (its steady RSS under
-load).
+`load.py soak` yourself to compare with the nightly. The AWS stack's
+query task sets it too ([console limits](console.md#limits) has the
+measurement under load).
 
 It only reports: no branch protection requires it, and pull requests do not
 run it. Run it locally with

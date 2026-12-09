@@ -63,6 +63,9 @@ From 0.4.0.
 
 ### Changed
 
+- The AWS stack's query task runs with `MALLOC_ARENA_MAX=2` (the ingestion task does not). Without it the query path's
+  worker threads grew glibc malloc arenas: a console under steady load rose +350 MB in 72 minutes before the
+  allocator gave it back, +50 MB with two arenas. The console and MCP guides say to set it on a server that stays up.
 - The console's records (`console.sqlite3`) are opened in WAL mode, written in one transaction per change and their
   errors typed as the embedded stores' are: a full disk is a `StoreConnectionError` that says so (`store_unreachable`),
   another console's lock past 5 s a `StoreTimeoutError`, where SQLite's own `OperationalError` escaped. Its

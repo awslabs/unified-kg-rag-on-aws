@@ -506,3 +506,11 @@ npm run build
   that shows INFO lines (`logging.level`).
 - Running the console against the AWS stack's Neptune and OpenSearch works
   as the CLIs do, through the config, but has not been measured there yet.
+- Its memory swings under steady load unless glibc's malloc arenas are
+  capped: run a console that stays up with `MALLOC_ARENA_MAX=2` in its
+  environment. The queries' CPU-bound steps run on worker threads, each of
+  which can grow its own arena. In a 2-hour run at about 1.5 requests a
+  second, a console's RSS rose from 322 MB to 673 MB in 72 minutes with the
+  default before the allocator gave much of it back, and stayed within
+  +50 MB with two arenas; no request failed either way, and no Python object
+  leaked. The AWS stack's query task sets it (the ingestion task does not).
