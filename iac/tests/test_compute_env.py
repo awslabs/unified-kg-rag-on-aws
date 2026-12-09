@@ -194,6 +194,14 @@ def test_a_methodology_profile_reaches_both_tasks() -> None:
         ]
 
 
+def test_the_query_task_alone_caps_the_malloc_arenas() -> None:
+    # fr-B5-3: no deployment set it, and the query path's worker threads
+    # grew RSS by +350 MB in 72 min under load without a leak.
+    assert _query_environment()["MALLOC_ARENA_MAX"] == "2"
+    # The ingestion task's threaded allocation was not measured with it.
+    assert "MALLOC_ARENA_MAX" not in _task_environment()
+
+
 def test_without_a_methodology_profile_the_image_config_decides() -> None:
     for env in (_task_environment(), _query_environment()):
         assert "UKR__INDEXING__METHODOLOGIES" not in env
@@ -627,9 +635,11 @@ def test_query_task_definition_runs_the_same_app_with_the_query_role() -> None:
     (q_app,) = query["Properties"]["ContainerDefinitions"]
     (i_app,) = ingestion["Properties"]["ContainerDefinitions"]
     assert q_app["Name"] == i_app["Name"] == "app"
-    graph = "UKR__AWS__NEPTUNE__ENDPOINT"
-    assert [e for e in q_app["Environment"] if e["Name"] != graph] == [
-        e for e in i_app["Environment"] if e["Name"] != graph
+    # Apart from the graph endpoint (the reader) and the query task's malloc
+    # arenas (test_the_query_task_alone_caps_the_malloc_arenas).
+    differ = {"UKR__AWS__NEPTUNE__ENDPOINT", "MALLOC_ARENA_MAX"}
+    assert [e for e in q_app["Environment"] if e["Name"] not in differ] == [
+        e for e in i_app["Environment"] if e["Name"] not in differ
     ]
     assert "EphemeralStorage" not in query["Properties"]
     outputs = template.find_outputs("*")
