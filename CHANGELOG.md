@@ -63,6 +63,11 @@ From 0.4.0.
 
 ### Changed
 
+- The embedded engine (`backend: local`) sorts a search's hits by one key a hit, not by a Python comparison of each
+  pair, and the relevance order every retriever sends (score, then id) by the hit's score and id alone: on the
+  MuSiQue M index built with fake models, its sorts of 87,160 hits over 72 queries of 12 strategies take 0.2 s, not
+  0.6 s, in the same order, and the `simple` strategy's median query is about 15% faster. A sort with `search_after`,
+  a field whose values mix numbers and keywords, or a NaN keeps the comparison.
 - `NOTICE` carries the full MIT licence notice of each ported project (microsoft/graphrag, LightRAG, HippoRAG, RAPTOR)
   and Apache Lucene's own attribution notice as its `NOTICE.txt` writes it, and the ported Lucene filters' module
   names its origin; the wheel and sdist ship the new `NOTICE`.
