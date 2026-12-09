@@ -21,6 +21,12 @@ PROFILE = LanguageProfile(
     },
     no_value_words=("미상", "불명", "알수없음", "없음", "해당없음", "모름"),
     open_date_words=("미정", "현재", "진행중"),
+    date_units=("년", "월", "일"),
+    # The weekday's syllable, with or without 요일.
+    weekday_words=tuple(
+        f"{day}{suffix}" for day in "월화수목금토일" for suffix in ("", "요일")
+    ),
+    quarter_words=("분기",),
     # Stock, limited, limited liability, limited partnership and general
     # partnership companies; incorporated associations, foundations.
     dense_legal_forms=(

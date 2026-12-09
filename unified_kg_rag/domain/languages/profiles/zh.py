@@ -50,6 +50,17 @@ PROFILE = LanguageProfile(
     },
     no_value_words=("不明", "未知", "不详", "不詳", "无", "無"),
     open_date_words=("未定", "待定", "现在", "現在", "至今", "进行中", "進行中"),
+    date_units=("年", "月", "日"),
+    weekday_words=tuple(
+        f"{prefix}{day}"
+        for prefix in ("星期", "周", "週")
+        for day in "一二三四五六日天"
+    ),
+    quarter_words=("季度", "季"),
+    quarter_prefixes=("第",),
+    # The Minguo calendar, in traditional and simplified characters.
+    eras={"民國": 1912, "民国": 1912},
+    first_era_year_words=("元",),
     # Company limited by shares, limited liability company, limited company.
     dense_legal_forms=(
         "股份有限公司",

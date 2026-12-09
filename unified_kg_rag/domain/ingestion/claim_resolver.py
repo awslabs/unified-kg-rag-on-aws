@@ -117,35 +117,46 @@ def _english_month_words(text: str) -> str:
     return _DATE_WORD.sub(word, _DAY_DOT.sub(" ", _FIRST_DAY.sub("", text)))
 
 
+def _one_of(words: Iterable[str]) -> str:
+    """A regex group matching any of ``words`` (the longest first)."""
+    ordered = sorted(set(words), key=lambda word: (-len(word), word))
+    return "(?:" + "|".join(map(re.escape, ordered)) + ")"
+
+
 # A Chinese, Japanese or Korean date: a year, a year and month, or a full
 # date written with their unit characters ("2024年3月15日", "2024년 3월 15일",
 # "2024年3月"), and a quarter ("2024年第3四半期", "2024年第3季度",
-# "2024년 3분기").
+# "2024년 3분기"): the date words of the languages that write them
+# (``LanguageProfile.date_units``, ``weekday_words``, ``quarter_words``,
+# ``eras``).
+_YEAR_UNIT, _MONTH_UNIT, _DAY_UNIT = (
+    _one_of(language.date_units[part] for language in profiles() if language.date_units)
+    for part in range(3)
+)
 # A weekday in parentheses after a day: (金), (金曜日), (星期五), (周五), (금),
 # (금요일).
 _WEEKDAY = (
-    r"(?:\s*\((?:[月火水木金土日](?:曜日?)?|(?:星期|周|週)[一二三四五六日天]"
-    r"|[월화수목금토일](?:요일)?)\))?"
-)
-# A year written with its unit character: four digits, or a Japanese era's
-# year (令和6年, 平成31年, 元年 its first) or the Minguo calendar's (民國113年).
-_CJK_YEAR = (
-    r"(?:(?P<era>令和|平成|昭和|大正|明治|民國|民国)\s*(?P<ey>\d{1,3}|元)|(?P<y>\d{4}))"
+    r"(?:\s*\("
+    + _one_of(word for language in profiles() for word in language.weekday_words)
+    + r"\))?"
 )
 # The first year of each era, so era year n is that year plus n - 1.
 _ERA_START = {
-    "明治": 1868,
-    "大正": 1912,
-    "昭和": 1926,
-    "平成": 1989,
-    "令和": 2019,
-    "民國": 1912,
-    "民国": 1912,
+    era: start for language in profiles() for era, start in language.eras.items()
 }
+_FIRST_ERA_YEAR = frozenset(
+    word for language in profiles() for word in language.first_era_year_words
+)
+# An era's year: 令和6年, 平成31年, 元年 its first, the Minguo calendar's 民國113年.
+_ERA_YEAR = (
+    rf"(?P<era>{_one_of(_ERA_START)})\s*(?P<ey>\d{{1,3}}|{_one_of(_FIRST_ERA_YEAR)})"
+)
+# A year written with its unit character: four digits, or an era's year.
+_CJK_YEAR = rf"(?:{_ERA_YEAR}|(?P<y>\d{{4}}))"
 _CJK_DATE = re.compile(
     _CJK_YEAR
-    + r"\s*[年년]"
-    + r"(?:\s*(?P<m>\d{1,2})\s*[月월](?:\s*(?P<d>\d{1,2})\s*[日일]"
+    + rf"\s*{_YEAR_UNIT}"
+    + rf"(?:\s*(?P<m>\d{{1,2}})\s*{_MONTH_UNIT}(?:\s*(?P<d>\d{{1,2}})\s*{_DAY_UNIT}"
     + _WEEKDAY
     + r")?)?"
 )
@@ -154,9 +165,13 @@ _CJK_DATE = re.compile(
 _DOTTED_DATE = re.compile(
     r"(?P<y>\d{4})\s*\.\s*(?P<m>\d{1,2})(?:\s*\.\s*(?P<d>\d{1,2}))?\s*\.?" + _WEEKDAY
 )
+_QUARTER_PREFIX = _one_of(
+    word for language in profiles() for word in language.quarter_prefixes
+)
 _CJK_QUARTER = re.compile(
-    r"(?:(?P<era>令和|平成|昭和|大正|明治|民國|民国)\s*(?P<ey>\d{1,3}|元)\s*年|(?P<y>\d{4})\s*[年년]?)"
-    r"\s*第?\s*(?P<q>[1-4])\s*(?:四半期|季度|季|분기)"
+    rf"(?:{_ERA_YEAR}\s*{_YEAR_UNIT}|(?P<y>\d{{4}})\s*{_YEAR_UNIT}?)"
+    rf"\s*{_QUARTER_PREFIX}?\s*(?P<q>[1-4])\s*"
+    + _one_of(word for language in profiles() for word in language.quarter_words)
 )
 
 
@@ -376,7 +391,7 @@ def _cjk_year(found: re.Match[str]) -> int:
     era = found.groupdict().get("era")
     if era is None:
         return int(found["y"])
-    era_year = 1 if found["ey"] == "元" else int(found["ey"])
+    era_year = 1 if found["ey"] in _FIRST_ERA_YEAR else int(found["ey"])
     return _ERA_START[era] + era_year - 1
 
 

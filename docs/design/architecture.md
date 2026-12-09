@@ -63,6 +63,7 @@ down (the application imports the domain directly, every layer the kernel).
   one set of sentence marks. `domain/languages/` holds one `LanguageProfile`
   per `LanguageCode` under `profiles/` (name, script, OpenSearch analyzer,
   decline reply, function words, claim status, placeholder and month words,
+  date unit, weekday, quarter and era words,
   legal forms, yes/no words, quote pairs) and the rule by which a text's
   script decides its language (`dense_language`, `text_language`). A
   consumer reads the union over the profiles, not a word list of its own;

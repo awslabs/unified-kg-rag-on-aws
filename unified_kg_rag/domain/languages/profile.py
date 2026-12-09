@@ -56,6 +56,22 @@ class LanguageProfile:
     month_words: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     # Words a written-out date carries around its parts ("15 de marzo").
     date_fillers: tuple[str, ...] = ()
+    # The characters it writes after a date's year, month and day, in that
+    # order ("2024年3月15日", "2024년 3월 15일"); a language that writes dates
+    # otherwise has none.
+    date_units: tuple[str, str, str] | None = None
+    # The weekday words it writes in parentheses after a day ("(金)",
+    # "(金曜日)", "(星期五)", "(금요일)").
+    weekday_words: tuple[str, ...] = ()
+    # Its words for a quarter of a year ("2024年第3四半期", "2024년 3분기"),
+    # and the ordinal prefix it may write before the quarter's number ("第").
+    quarter_words: tuple[str, ...] = ()
+    quarter_prefixes: tuple[str, ...] = ()
+    # The calendar eras it counts years in, each with the Gregorian year of
+    # its first year (令和: 2019, so 令和6年 is 2024; 民國: 1912), and its word
+    # for an era's first year ("元年").
+    eras: Mapping[str, int] = field(default_factory=dict)
+    first_era_year_words: tuple[str, ...] = ()
     # Legal-form designators written as words after the name, dot-free and
     # casefolded, each with the canonical short form its spellings share
     # ("corporation" -> "corp"); a key of several words is one designator
