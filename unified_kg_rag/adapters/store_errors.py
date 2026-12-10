@@ -14,12 +14,14 @@ then by type alone; no error message is matched.
 
 import sys
 
+from unified_kg_rag.adapters.llm.retry import transient_http_status
 from unified_kg_rag.shared import (
     ConfigurationError,
     EmbeddingModelError,
     IndexNotFoundError,
     InvalidFilterError,
 )
+from unified_kg_rag.shared.utils.common import http_status
 
 # Errors that fail every later query the same way: a store that cannot be
 # reached or keeps failing, a missing suffix, a configuration the store or the
@@ -105,10 +107,14 @@ def is_bad_request(exc: BaseException) -> bool:
     return overflow is None or not isinstance(exc, overflow.ContextOverflowError)
 
 
-def _is_fatal_status(status: object) -> bool:
-    # 408 and 429 resolve on their own, as does a 5xx; a 4xx is the same on
-    # every call. A status-less error (Ollama's mid-stream ones: -1) is not.
-    return isinstance(status, int) and 400 <= status < 500 and status not in (408, 429)
+def _is_fatal_status(exc: BaseException) -> bool:
+    # A 4xx is the same on every call, but those that resolve on their own
+    # (transient_http_status: 408, 429). A status-less error (Ollama's
+    # mid-stream ones: -1) is not.
+    status = http_status(exc)
+    return (
+        status is not None and 400 <= status < 500 and not transient_http_status(status)
+    )
 
 
 def _is_fatal_provider_error(exc: BaseException) -> bool:
@@ -122,13 +128,13 @@ def _is_fatal_provider_error(exc: BaseException) -> bool:
     openai = sys.modules.get("openai")
     if openai is not None:
         if isinstance(exc, openai.APIStatusError):
-            return _is_fatal_status(exc.status_code)
+            return _is_fatal_status(exc)
         # The server could not be reached or did not answer (APITimeoutError)
         # after the client's own retries.
         if isinstance(exc, openai.APIConnectionError):
             return True
     ollama = sys.modules.get("ollama")
     if ollama is not None and isinstance(exc, ollama.ResponseError):
-        return _is_fatal_status(exc.status_code)
+        return _is_fatal_status(exc)
     httpx = sys.modules.get("httpx")
     return httpx is not None and isinstance(exc, httpx.TransportError)
