@@ -166,6 +166,8 @@ From 0.4.0.
 
 ### Fixed
 
+- The WARNING a `search.auto_routable_strategies` listing `ppr` logs quotes the comparison's recorded interval for
+  `answer_contains` against today's `local`, -2.7 [-7.3, +1.7] (it said [-7.3, +2.0], a separate bootstrap's bound).
 - A model call a query's stop cuts mid-stream (its reader's stop, its deadline, a cancelled `ainvoke`) counts the
   output it had streamed, estimated from the chunks that arrived, in the query's usage and metrics, as a failed
   stream's does: it counted 0 output tokens, so a stopped Bedrock answer (every query call streams) was recorded
@@ -215,8 +217,6 @@ From 0.4.0.
   takes its 10 nodes of all layers together (not of every layer), and `graph.visualization.interactive.cdn_resources`
   says pyvis's page links Bootstrap from jsDelivr whatever it is set to, as the
   [visualization guide](docs/guides/visualize.md) now says too.
-- The WARNING a `search.auto_routable_strategies` listing `ppr` logs quotes the comparison's recorded interval for
-  `answer_contains` against today's `local`, -2.7 [-7.3, +1.7] (it said [-7.3, +2.0], a separate bootstrap's bound).
 - Entity resolution compares entity types by the key the schema compares them by (`schema_key`: case, width and runs
   of spaces and underscores folded), so a type label has one equality. The resolver dropped punctuation too, so it
   merged entities whose types the schema keeps apart (`SUB-SIDIARY` and `SUB SIDIARY`, `Org.` and `ORG`); such
