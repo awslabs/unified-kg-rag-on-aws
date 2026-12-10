@@ -89,15 +89,19 @@ def _step_numbers(upgrading: str) -> list[int]:
     return [int(n) for n in re.findall(r"^(\d+)\. ", upgrading, re.M)]
 
 
+# "step N", "steps N-M", or "*Upgrading* N" (the form an entry outside the
+# subsection uses); not a version ("upgrading 0.4.0 indexes").
+_STEP_REFERENCE = re.compile(
+    r"(?:\bsteps?|\*?\bUpgrading\*?)\s+(\d+)(?![.\d])(?:\s*-\s*(\d+))?", re.I
+)
+
+
 def _step_references(section: str) -> list[int]:
-    """Every step number a "step N" or "steps N-M" names, across line
-    breaks."""
+    """Every step number a "step N", "steps N-M" or "*Upgrading* N" names,
+    across line breaks."""
     text = " ".join(section.split())
     return [
-        int(n)
-        for match in re.finditer(r"\bsteps?\s+(\d+)(?:\s*-\s*(\d+))?", text, re.I)
-        for n in match.groups()
-        if n
+        int(n) for match in _STEP_REFERENCE.finditer(text) for n in match.groups() if n
     ]
 
 
@@ -106,8 +110,8 @@ def _code_spans(text: str) -> set[str]:
 
 
 def _misdirected_step_references(section: str) -> list[tuple[int, str]]:
-    """``(line, reference)`` of each "step N" or "steps N-M" an entry outside
-    *Upgrading* names whose step (or steps) shares no code span with the
+    """``(line, reference)`` of each step reference (``_STEP_REFERENCE``) an
+    entry outside *Upgrading* names whose step (or steps) shares no code span with the
     entry that no other step holds. The step a *Breaking changes* or *Fixed*
     entry points at carries out what the entry changed, so both name it
     (the CDK entry and its step name `cjk_script_split`); a reference a
@@ -128,7 +132,7 @@ def _misdirected_step_references(section: str) -> list[tuple[int, str]]:
         if start < entry[0][0] <= end and re.match(r"\d+\. ", entry[0][1]):
             continue  # a step
         text = " ".join(line.strip() for _, line in entry)
-        for match in re.finditer(r"\bsteps?\s+(\d+)(?:\s*-\s*(\d+))?", text, re.I):
+        for match in _STEP_REFERENCE.finditer(text):
             first = int(match.group(1))
             named = set(range(first, int(match.group(2) or first) + 1))
             if not named <= set(steps):
@@ -721,6 +725,9 @@ def test_the_step_reference_scan() -> None:
     text = "delete it in step\n   13); follows steps 6-9 above; Step 2 first"
     assert _step_references(text) == [13, 6, 9, 2]
     assert _step_references("a two-step upgrade, 3 steps") == []
+    # The form an entry outside the subsection uses; a version is none.
+    assert _step_references("(*Upgrading*\n   4); Upgrading 2-3") == [4, 2, 3]
+    assert _step_references("upgrading 0.4.0 indexes (*Upgrading* step 5)") == [5]
 
 
 def test_the_repeat_scan() -> None:
@@ -741,6 +748,8 @@ def test_the_repeat_scan() -> None:
     assert _repeated_passages(f"- {short}\n{lines}\n- {short}\n") == []
     assert [r[:2] for r in _repeated_passages(adjacent)] == [(1, 2)]
     assert [r[:2] for r in _repeated_passages(far)] == [(1, SHINGLE_MIN_DISTANCE + 2)]
+    # The distance is counted from the first occurrence, wherever it starts.
+    assert _repeated_passages(f"- a b c {near[2:]}") == []
 
 
 def test_the_fragment_scan() -> None:
@@ -766,6 +775,16 @@ def test_the_fragment_scan() -> None:
     assert [r[:2] for r in _repeated_fragments(f"- {run} x {run}\n")] == [(1, 1)]
     short = " ".join(run.split()[:-1])
     assert _repeated_fragments(f"- {short} x {short}\n") == []
+
+
+def test_the_stem_keeps_three_letters() -> None:
+    assert [_stem(w) for w in ("uses", "exports", "loaded", "is", "ring")] == [
+        "use",
+        "export",
+        "load",
+        "is",
+        "ring",
+    ]
 
 
 def test_the_contradiction_scan() -> None:
@@ -840,6 +859,12 @@ def test_the_misdirected_step_reference_scan() -> None:
         (3, "steps 2-3")
     ]
     assert _misdirected_step_references(section.replace("step 2)", "step 9)")) == []
+    # The reference form entries use, and a numbered entry outside the
+    # subsection is an entry, not a step.
+    upgrading_form = moved.replace("(*Upgrading* step 1)", "(*Upgrading* 1)")
+    assert _misdirected_step_references(upgrading_form) == [(2, "*Upgrading* 1")]
+    numbered = moved.replace("- `cjk_script_split` maps", "1. `cjk_script_split` maps")
+    assert _misdirected_step_references(numbered) == [(2, "step 1")]
 
 
 def test_the_late_lead_scan() -> None:
