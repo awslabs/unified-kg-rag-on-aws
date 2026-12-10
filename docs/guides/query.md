@@ -470,7 +470,11 @@ When the model provider's content filter or guardrail stops the answer
 model's response (Bedrock `stopReason: content_filtered`), the answer is
 the same fixed sentence, `abstention_reason` is `content_filtered` and one
 WARNING names the stop reason; the call is not retried. `run-rag`'s text
-output says below the answer that the content filter declined it.
+output says below the answer that the content filter declined it (a
+`Declined:` line). With stdout redirected or piped (`> answer.txt`), stdout
+holds only the answer and its sources, and that line, like every outcome
+line, goes to stderr: a script reads `--output-format json`, whose
+`metadata.abstention_reason` says why.
 A model call before the answer that the filter stops is treated by what it
 read. One that read the retrieved context, and that the query cannot do
 without, declines the query the same way, with no answer call

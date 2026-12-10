@@ -382,7 +382,9 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 수집한 경우. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`). 모델 제공자의 콘텐츠
 필터나 가드레일이 답변 모델의 응답을 중단하면(Bedrock `stopReason: content_filtered`) 같은 정해진 문장으로
 답하고 `abstention_reason`은 `content_filtered`이며, 중단 사유를 밝히는 WARNING을 한 번 남깁니다. 이 호출은
-재시도하지 않습니다. `run-rag`의 텍스트 출력은 답변 아래에 콘텐츠 필터가 거절했다고 표시합니다.
+재시도하지 않습니다. `run-rag`의 텍스트 출력은 답변 아래에 콘텐츠 필터가 거절했다고 표시합니다(`Declined:` 줄).
+표준 출력을 파일이나 파이프로 보내면(`> answer.txt`) 표준 출력에는 답변과 출처만 남고, 이 줄은 다른 결과 줄처럼
+표준 오류로 갑니다. 스크립트는 `--output-format json`을 읽고 `metadata.abstention_reason`으로 이유를 확인합니다.
 답변 전의 모델 호출을 필터가 중단하면 그 호출이 무엇을 읽었는지에 따라 처리합니다. 검색한 컨텍스트를 읽었고
 질의에 꼭 필요한 호출이면 답변 호출 없이 같은 방식으로 거절합니다(`content_filtered`, 종료 코드 0). `global`의
 맵 단계에서 보여 준 모든 배치가 중단된 경우(일부 배치만 중단되면 그 리포트는 평가하지 않은 채 남고 저하된
