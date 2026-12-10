@@ -406,3 +406,30 @@ def test_the_library_guides_root_errors_are_exported_from_the_root() -> None:
     ]
     assert "ConfigurationError" in names and "PipelineInterrupted" in names
     assert [n for n in names if n not in unified_kg_rag.__all__] == []
+
+
+def test_the_token_rate_upgrading_step_says_indexed_documents_keep_their_chunks() -> (
+    None
+):
+    # Regression (fr-final B8-1): the step said the next build re-chunks a
+    # corpus in the newly rated scripts and that `length_unit: chars` keeps
+    # the old sizes. The per-document chunking key holds the chunking config
+    # only, not the estimate's rates: an incremental run reports such a
+    # document unchanged, and a unit switch re-chunks and re-extracts it.
+    changelog = " ".join(
+        (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split()
+    )
+    step = re.search(r"\d+\. A corpus in Bengali, Tamil, .*?(?= \d+\. |$)", changelog)
+    assert step is not None
+    text = step.group(0)
+    for stated in (
+        "keeps its chunks",
+        "`unchanged`",
+        "`--reset`",
+        "`--confirm-reset`",
+        "re-chunked when it is retried",
+        "does not keep the old chunks",
+    ):
+        assert stated in text, stated
+    for wrong in ("the next build re-chunks", "to keep the old character sizes"):
+        assert wrong not in text, wrong

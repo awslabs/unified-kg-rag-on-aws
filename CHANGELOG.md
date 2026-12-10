@@ -38,9 +38,13 @@ From 0.4.0.
    tune and test results published under the earlier rule (`prepared.json` without `split_rule`) as that rule's.
 7. A corpus in Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Sinhala, Tibetan, Georgian,
    Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac or Thaana text is chunked at the token estimate's measured rates
-   for those scripts (*Fixed*): its chunks hold fewer characters, so the next build re-chunks it and re-extracts its
-   documents (an incremental run re-extracts every document of the scope). No setting changes; to keep the old
-   character sizes, count them in characters (`processing.chunking.length_unit: chars`).
+   for those scripts (*Fixed*): a new chunk holds fewer characters. A document indexed before keeps its chunks, sized
+   at the old rate, until its file is edited or a reset run (`--reset`) re-chunks and re-extracts every document of
+   the scope; an incremental run reports them `unchanged` and warns about nothing. A reset of a namespace that also
+   holds other source scopes asks first and drops their documents (step 3: `--confirm-reset`). A document recorded
+   `FAILED` (a chunk the embedding model refused, step 8) is re-chunked when it is retried. No setting changes.
+   Switching to `processing.chunking.length_unit: chars` does not keep the old chunks either: like any chunking
+   setting, it re-chunks and re-extracts every document of the scope.
 8. A document whose text unit the embedding model refuses for its input (a chunk over the model's limit: Titan's
    `Too many input tokens`) now counts toward `indexing.max_document_failures` (*Changed*): after that many runs
    (default 3) it is no longer retried, stays `FAILED` with its other text units indexed, and is counted in
