@@ -26,6 +26,8 @@ from unified_kg_rag.shared.registry import Registry
 if TYPE_CHECKING:
     import networkx as nx
 
+    from unified_kg_rag.domain.ingestion.graph_analyzer import CentralityMetrics
+
 logger = get_logger(__name__)
 
 # How to install what the interactive renderer imports (pyvis).
@@ -40,7 +42,9 @@ class RenderContext:
     layout: dict[str, Any] = field(default_factory=dict)
     communities: list[Any] = field(default_factory=list)
     community_hierarchy: list[Any] = field(default_factory=list)
-    centrality: dict[str, Any] = field(default_factory=dict)
+    # Node id to its metrics (computed only for a renderer that sets
+    # needs_centrality).
+    centrality: dict[str, CentralityMetrics] = field(default_factory=dict)
 
 
 class BaseRenderer(ABC):

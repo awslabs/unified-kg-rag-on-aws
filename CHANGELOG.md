@@ -166,6 +166,11 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
+  backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
+  exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
+  maps a node id to its `CentralityMetrics` (now typed so), a graph backend without `read_communities` keeps an
+  incremental run's community ids, and an embedding factory may define `is_item_error(exc)` too (*Upgrading* 8).
 - The WARNING a `search.auto_routable_strategies` listing `ppr` logs quotes the comparison's recorded interval for
   `answer_contains` against today's `local`, -2.7 [-7.3, +1.7] (it said [-7.3, +2.0], a separate bootstrap's bound).
 - A model call a query's stop cuts mid-stream (its reader's stop, its deadline, a cancelled `ainvoke`) counts the
