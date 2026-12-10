@@ -327,10 +327,15 @@ From 0.4.0.
   context budgets for models without CountTokens and `run-ingestion --estimate` counted 3 to 7 times low. A script
   no tokenizer was measured on, and a letter of no listed script, counts at the costliest measured rate
   (`docs/concepts/defaults-and-evidence.md#token-estimate`).
-- [Defaults and evidence: The ppr strategy](docs/concepts/defaults-and-evidence.md#the-ppr-strategy) adds the tier L
-  measurement on AWS (205 answerable MuSiQue test questions, two repeats, gleaning off): `ppr` against today's `local`
-  -2.7 [-7.3, +2.0] `answer_contains` and -1.1 recall@5, n.s., at half the cost and median latency; +7.3 [+1.7, +12.9]
-  against `local` with the earlier `support` ranking. The page read the 70-question run's -6.7 as `ppr`'s answer gap.
+- Docs: the `ppr` strategy's evidence names its baseline and its measurement on AWS
+  ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)). The published comparison (answers within the
+  noise of `local`, 2.4x cheaper) was measured on 2026-11-06 against `local` with `text_unit_ranking: support`, the
+  default then. On the 205 answerable test questions of a 7,523-paragraph MuSiQue sample, on the CDK dev stack (two
+  repeats, gleaning off), `ppr` against today's `local` (its PPR ranking) is -2.7 [-7.3, +1.7] `answer_contains` and
+  -1.1 recall@5, n.s., at half the cost and median latency; against `local` with the `support` ranking it is +7.3
+  [+1.7, +12.9]. The page had read a 70-question run's -6.7 [-13.1, -0.5] (Holm p 0.054) as `ppr`'s answer gap. The
+  WARNING of a `search.auto_routable_strategies` that lists `ppr`, the retrieval concept page, the query guide and the
+  design doc say so.
 - The fidelity record ([Design: retrieval](docs/design/retrieval-graphrag-lightrag.md#612-fidelity-to-ms-graphrag))
   no longer calls global search's one-cut selection MS GraphRAG's: at the pinned commit `read_indexer_reports` groups
   by the community title, one per community, so upstream maps every report at a level up to `community_level` (and
@@ -436,7 +441,7 @@ From 0.4.0.
   the real runs (it was exceeded by up to 41% in input), and an intelligent chunking that asks for boundary answers
   makes every per-unit row `about` (gleaning's stayed `at most` over units the run cuts differently); one that asks
   for none keeps the fixed chunking's bounds. Estimates rise: the extraction's 3-6x, gleaning's USD by 15% to 66% on
-  the campaign's corpora. The JSON `output_tokens_per_input_token` is now the estimate's own ratio (its output over
+  the measured corpora. The JSON `output_tokens_per_input_token` is now the estimate's own ratio (its output over
   its input).
 - `answer_match`: a gold number matches the answer that writes it with an attached unit: a unit symbol (`8,848.86m`,
   `130TW`, `5km`, `64GB`: an SI prefix before an SI unit or one accepted for use with it, in the case the SI writes it,
@@ -539,16 +544,6 @@ From 0.4.0.
   `providers.llm.max_output_tokens`, not the timeout, bounds what a runaway answer costs (it advised raising the
   timeout instead of lowering it), with measured answer lengths, and that a Bedrock language-model id unknown to
   the catalog is warned of at load, not refused (only the embedding and rerank ids validate against it).
-- Docs: the `ppr` strategy's evidence names its baseline. The published comparison (answers within the noise of
-  `local`, 2.4x cheaper) was measured on 2026-11-06 against `local` with `text_unit_ranking: support`, the default
-  then; against today's `local` (its PPR ranking), on 70 MuSiQue questions and six repeats, `ppr`'s retrieval is lower
-  but not significantly after the Holm correction the page's rule requires (supporting paragraphs in the context
-  -5.3 [-9.3, -1.5], Holm p 0.10 in the run's secondary family; recall@5 Holm p 0.21), its answers cite fewer
-  reference files (citation recall Holm p 0.03) and are lower but short of significance (`answer_contains` -6.7
-  [-13.1, -0.5], Holm p 0.054), at 2.1x lower cost
-  ([evidence](docs/concepts/defaults-and-evidence.md#the-ppr-strategy)). The WARNING of a
-  `search.auto_routable_strategies` that lists `ppr`, the retrieval concept page, the query guide and the design doc
-  say so.
 - An answer the model provider's content filter stopped (Bedrock `stopReason` `content_filtered` or
   `guardrail_intervened`, an Anthropic `refusal`, an OpenAI-compatible `finish_reason` `content_filter`) is reported as
   declined, `metadata.abstained: true` with the new `abstention_reason` value `content_filtered`, the fixed decline as
