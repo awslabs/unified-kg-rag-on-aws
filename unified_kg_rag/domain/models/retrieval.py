@@ -142,7 +142,7 @@ STRATEGY_TRAITS: dict[SearchStrategy, StrategyTraits] = {
     SearchStrategy.PPR: StrategyTraits(
         route_warning="against today's local (its PPR text-unit ranking) on "
         "205 MuSiQue test questions x 2 repeats (gleaning off) its answers "
-        "were not significantly different (answer_contains -2.7 [-7.3, +2.0]) "
+        "were not significantly different (answer_contains -2.7 [-7.3, +1.7]) "
         "at about half the cost and median latency; on 70 questions of a "
         "smaller index its supporting paragraphs were lower (-5.3, not "
         "significant after a Holm correction) and it cited fewer reference "
