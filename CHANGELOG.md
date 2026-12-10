@@ -51,6 +51,9 @@ From 0.4.0.
 
 ### Added
 
+- `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
+  GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
+  unusable, and had to import it from an internal module.
 - Python 3.13 is supported: `requires-python` is `>=3.11.5, <3.14` and the package carries the 3.13 classifier. CI
   runs the suite on 3.13 as a required check (`newest-python`, which replaces the non-blocking `python-3-13` early
   warning that lifted the cap in its own checkout), and the optional-parser and licence checks on 3.13 too. The lock

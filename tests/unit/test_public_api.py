@@ -79,6 +79,7 @@ PUBLIC_API = sorted(
         "ConfigurationError",
         "ConfirmationDeclinedError",
         "DocumentNotFoundError",
+        "GraphQueryExecutionError",
         "EmbeddingModelError",
         "ErrorClass",
         "GraphRAGException",
