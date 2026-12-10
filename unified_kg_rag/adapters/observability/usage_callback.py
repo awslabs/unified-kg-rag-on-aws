@@ -17,9 +17,10 @@ attempts count in the usage; a query's limits count a retried call once,
 ``shared.usage.RetriedCall``), or one whose response
 reports no token usage (a model or server that returns none), keeps its estimate
 (``estimated_calls``; the output tokens of such a response are estimated
-from its text). LangChain
+from its text, a cancelled stream's from the chunks that arrived before the
+cancel). LangChain
 reports no end or error for a call whose task was cancelled, so such a call
-is let go when its task ends. Outside a scope a call costs one
+is settled when its task ends. Outside a scope a call costs one
 context-variable read.
 
 A call past a scope's limits (``shared.usage.UsageLimits``: a query's
@@ -38,7 +39,7 @@ import logging
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, ClassVar, ParamSpec
 from uuid import UUID
@@ -139,11 +140,30 @@ def _current_task() -> asyncio.Future[Any] | None:
 
 @dataclass
 class _Tracked:
-    """A call started and not yet settled, and whether its response has
-    started (a chunk arrived)."""
+    """A call started and not yet settled, and the text of the chunks that
+    arrived (its response started once one did)."""
 
     call: usage.LLMCall
     streamed: bool = False
+    chunks: list[str] = field(default_factory=list)
+
+    def finish_streamed(self, request_retries: int = 0) -> None:
+        """Settle a call whose response started and returned no usage
+        (failed or cancelled mid-stream): at its start estimate, with the
+        output it streamed estimated from the chunks that arrived."""
+        self.call.finish_estimated(
+            output_tokens=estimate_token_count("".join(self.chunks)),
+            request_retries=request_retries,
+        )
+
+
+def _chunk_text(token: Any, chunk: Any) -> str:
+    """The text a streamed chunk carries: its generation's ``text`` (content
+    blocks read as text), else the token when it is a string."""
+    text = getattr(chunk, "text", None)
+    if isinstance(text, str):
+        return text
+    return token if isinstance(token, str) else ""
 
 
 class UsageCallbackHandler(BaseCallbackHandler):
@@ -264,22 +284,25 @@ class UsageCallbackHandler(BaseCallbackHandler):
         if task is not None:
             task.add_done_callback(ended)
 
+    @_logged
     def _ended(self, run_id: UUID, task: asyncio.Future[Any]) -> None:
-        """Let go of the call of a cancelled ``task`` (it gets no end).
+        """Settle the call of a cancelled ``task`` (it gets no end).
         One whose task finished keeps waiting for its end: LangChain starts
         a streamed call in a short-lived task and ends it in the task that
         read the stream (letting it go counted that end as a second call)."""
         with self._lock:
             self._tasks.pop(run_id, None)
-            if task.cancelled():
-                self._calls.pop(run_id, None)
+            tracked = self._calls.pop(run_id, None) if task.cancelled() else None
+        # One whose response never started keeps its start estimate.
+        if tracked is not None and tracked.streamed:
+            tracked.finish_streamed()
 
     def _take(self, run_id: UUID) -> usage.LLMCall | None:
-        call, _ = self._take_streamed(run_id)
-        return call
+        tracked = self._take_tracked(run_id)
+        return None if tracked is None else tracked.call
 
-    def _take_streamed(self, run_id: UUID) -> tuple[usage.LLMCall | None, bool]:
-        """The call of ``run_id``, let go, and whether its response started."""
+    def _take_tracked(self, run_id: UUID) -> _Tracked | None:
+        """The call of ``run_id``, let go, with what it streamed."""
         with self._lock:
             tracked = self._calls.pop(run_id, None)
             started = self._tasks.pop(run_id, None)
@@ -290,9 +313,7 @@ class UsageCallbackHandler(BaseCallbackHandler):
             # callback stays and finds nothing to let go.
             if current is not None and current.get_loop() is task.get_loop():
                 task.remove_done_callback(ended)
-        if tracked is None:
-            return None, False
-        return tracked.call, tracked.streamed
+        return tracked
 
     def _record(self, run_id: UUID, response: LLMResult) -> None:
         call = self._take(run_id)
@@ -371,6 +392,7 @@ class UsageCallbackHandler(BaseCallbackHandler):
             tracked = self._calls.get(run_id)
             if tracked is not None:
                 tracked.streamed = True
+                tracked.chunks.append(_chunk_text(token, kwargs.get("chunk")))
 
     @_logged
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
@@ -382,7 +404,8 @@ class UsageCallbackHandler(BaseCallbackHandler):
     ) -> None:
         # A stream the consumer stopped reading (GeneratorExit) was a call
         # all the same; a cancelled one keeps its estimate (the request was
-        # sent); a failed call returned no usage: one whose response had
+        # sent), with the output it streamed before the cancel estimated; a
+        # failed call returned no usage: one whose response had
         # started keeps its estimate (the model read its prompt, as a
         # cancelled call's), with the output it streamed estimated, and one
         # whose response never started is a failed call (an invoke of a
@@ -391,18 +414,15 @@ class UsageCallbackHandler(BaseCallbackHandler):
         if isinstance(error, GeneratorExit) and isinstance(response, LLMResult):
             self._record(run_id, response)
             return
-        call, streamed = self._take_streamed(run_id)
-        if call is None or isinstance(error, asyncio.CancelledError):
+        tracked = self._take_tracked(run_id)
+        if tracked is None:
+            return
+        if isinstance(error, asyncio.CancelledError):
+            if tracked.streamed:
+                tracked.finish_streamed()
             return
         retries = error_retry_attempts(error)
-        if streamed:
-            call.finish_estimated(
-                output_tokens=(
-                    _estimated_output_tokens(response)
-                    if isinstance(response, LLMResult)
-                    else 0
-                ),
-                request_retries=retries,
-            )
+        if tracked.streamed:
+            tracked.finish_streamed(request_retries=retries)
         else:
-            call.fail(request_retries=retries)
+            tracked.call.fail(request_retries=retries)

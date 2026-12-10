@@ -163,6 +163,10 @@ From 0.4.0.
 
 ### Fixed
 
+- A model call a query's stop cuts mid-stream (its reader's stop, its deadline, a cancelled `ainvoke`) counts the
+  output it had streamed, estimated from the chunks that arrived, in the query's usage and metrics, as a failed
+  stream's does: it counted 0 output tokens, so a stopped Bedrock answer (every query call streams) was recorded
+  below its bill. Such a call stays in `estimated_calls`.
 - The output fixer's repair call passes the stop-reason check every model call does: a repair cut at the output-token
   limit, ended before the protocol's final message (an Ollama response without its `done` line) or stopped by the
   content filter fails its extraction, claim, gleaning, community report or chunk-boundary item (`units_failed`)

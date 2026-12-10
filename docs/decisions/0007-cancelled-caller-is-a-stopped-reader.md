@@ -9,9 +9,10 @@ disconnects, an `asyncio.timeout` wraps `astream`, a task is cancelled,
 **Decision.** The query stops for that reader: its model responses are
 closed, no request is sent after the stop (resends included), nothing is
 written to memory, and the query metrics record its latency and usage up
-to there as no failure. A call concurrent queries share goes on until each
-of their readers stopped. A deadline is not a stop: it still fails the
-query.
+to there as no failure (a call the stop cut counts at its estimated input
+and the estimated output it had streamed, as an estimated call). A call
+concurrent queries share goes on until each of their readers stopped. A
+deadline is not a stop: it still fails the query.
 
 **Rejected.** Recording a stop as a failure (an alarm per client
 disconnect); letting the query's calls run to the end (spend for an answer
