@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 import signal
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
 from typing import Any, Literal, Self, TypeVar
 
@@ -311,8 +311,44 @@ class LLMContentFilteredError(LLMOutputTruncatedError):
     Anthropic ``stop_reason`` ``refusal``, OpenAI-compatible
     ``finish_reason`` ``content_filter``): what it holds, often nothing, is
     not an answer. An answer reports it as abstained (``abstention_reason:
-    content_filtered``); an ingestion item counts it as its own failure,
-    not retried."""
+    content_filtered``), as does a call that read the query's retrieved
+    context (:class:`ContextContentFilteredError`); one that read only the
+    question fails the query naming the filter; an ingestion item counts it
+    as its own failure, not retried.
+
+    Its message is the package's own (the prompt, the model id and the stop
+    reason the guard read: ``chain_factory.StopReasonGuard``), so a surface
+    shows it rather than the generic text of an unexpected failure."""
+
+    own_text = True
+
+
+class ContextContentFilteredError(LLMContentFilteredError):
+    """The provider's content filter stopped a call that read the query's
+    retrieved context, one the query cannot do without (a global map whose
+    every batch was stopped, DRIFT's primer or report-shaped expansion, the
+    iterative controller): the context is what the filter refused, so the
+    query declines as for its answer (``abstention_reason:
+    content_filtered``) instead of failing."""
+
+    @classmethod
+    def of(cls, error: BaseException) -> BaseException:
+        """``error`` as this class (raise it ``from error``) when it is a
+        filter stop, else ``error`` itself."""
+        if isinstance(error, cls) or not isinstance(error, LLMContentFilteredError):
+            return error
+        found = cls(str(error))
+        found.__cause__ = error
+        return found
+
+
+def filter_stop_of(errors: Sequence[BaseException]) -> BaseException:
+    """What a step that read the query's context raises when every one of
+    its calls failed with ``errors``: a :class:`ContextContentFilteredError`
+    when the content filter stopped them all (the query declines), else the
+    first error that was not a filter stop (the query fails on it)."""
+    other = [e for e in errors if not isinstance(e, LLMContentFilteredError)]
+    return other[0] if other else ContextContentFilteredError.of(errors[0])
 
 
 class PipelineExecutionError(GraphRAGException):

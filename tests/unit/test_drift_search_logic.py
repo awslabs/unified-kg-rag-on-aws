@@ -920,3 +920,19 @@ async def test_an_unreadable_primer_answer_is_a_degraded_step() -> None:
     steps = {(e["step"], e["error_type"]) for e in result.metadata["degraded"]}
     assert ("drift_primer", "OutputParserException") in steps
     assert result.metadata["degraded_error"] == "OutputParserException"
+
+
+@pytest.mark.parametrize("step", ["hyde", "primer"])
+async def test_a_filtered_report_reading_step_declines(step: str) -> None:
+    # fr-B2-1: the expansion reads a community report (its template), the
+    # primer the reports: the content filter stopping it is the reports
+    # refused, so the query declines (ContextContentFilteredError) instead of
+    # failing as an unexpected error.
+    from unified_kg_rag.shared.exceptions import (
+        ContextContentFilteredError,
+        LLMContentFilteredError,
+    )
+
+    strat = _strategy(**{step: lambda _: LLMContentFilteredError("filtered")})
+    with pytest.raises(ContextContentFilteredError):
+        await strat.asearch(SearchQuery(query="question"))

@@ -1471,3 +1471,47 @@ async def test_reports_passed_through_without_map_reduce_cite_their_findings(
     else:
         assert out.metadata["findings_text_unit_ids"] == ["tu-ko-1", "tu-ko-2"]
         assert "degraded_error" not in result.metadata
+
+
+async def test_map_phase_filtered_on_every_batch_declines() -> None:
+    # fr-B2-1: the content filter stopping every map call (the reports it
+    # was shown) failed the query as an unexpected error; the answer call's
+    # filter stop declines. A context-reading step's stop declines too.
+    from unified_kg_rag.shared.exceptions import (
+        ContextContentFilteredError,
+        LLMContentFilteredError,
+    )
+
+    strat = _strategy(ignore_errors=False, map_batch_size=1)
+    strat.map_rater = _DeniedMapChain(LLMContentFilteredError("filtered"))
+    with pytest.raises(ContextContentFilteredError) as raised:
+        await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert isinstance(raised.value.__cause__, LLMContentFilteredError)
+
+
+async def test_map_phase_failing_otherwise_on_a_batch_fails_on_that_error() -> None:
+    # One batch filtered, the other failing otherwise: the query fails on
+    # the other error, as before.
+    from unified_kg_rag.shared.exceptions import LLMContentFilteredError
+
+    strat = _strategy(
+        ignore_errors=False,
+        map_batch_size=1,
+        map_outputs=[LLMContentFilteredError("filtered"), TimeoutError("timed out")],
+    )
+    with pytest.raises(TimeoutError, match="timed out"):
+        await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+
+
+async def test_map_phase_filtered_on_one_batch_degrades() -> None:
+    from unified_kg_rag.shared.exceptions import LLMContentFilteredError
+
+    strat = _strategy(
+        ignore_errors=False,
+        map_batch_size=1,
+        map_outputs=[LLMContentFilteredError("filtered"), _map_payload(("p", 80))],
+    )
+    with degradation_scope() as ledger:
+        out = await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert out
+    assert _types(ledger) == [("global_map", "LLMContentFilteredError")]

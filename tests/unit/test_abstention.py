@@ -7,6 +7,7 @@ the streamed filter, and the chain's prompt, metadata and sources."""
 from __future__ import annotations
 
 import ast
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -677,3 +678,71 @@ async def test_a_filtered_answer_is_not_an_error_under_strict_errors(
     out = await _filtered_chain(config, "Partial text").ainvoke(_query())
     assert out.metadata["abstention_reason"] == "content_filtered"
     assert out.answer == NO_CONTEXT_ANSWER
+
+
+class _FilteredSearch:
+    """A strategy whose retrieval step the content filter stopped."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    async def asearch(self, query: SearchQuery, config: Any = None) -> Any:
+        raise self.error
+
+
+def _search_filtered_chain(
+    config: Config, error: Exception
+) -> tuple[GraphRAGChain, list[str]]:
+    chain, systems = _chain(config, _declining)
+    chain._get_strategy_instance = lambda strategy: _FilteredSearch(error)  # type: ignore[method-assign]
+    return chain, systems
+
+
+async def test_a_filtered_context_reading_step_declines(config: Config) -> None:
+    # fr-B2-1 (M8): a step that read the retrieved context (global's map,
+    # DRIFT's primer, the iterative controller) and was stopped by the
+    # content filter declines as the answer does: no answer call, no error.
+    from unified_kg_rag.shared.exceptions import ContextContentFilteredError
+
+    config.processing.ignore_errors = False
+    chain, systems = _search_filtered_chain(
+        config, ContextContentFilteredError("'GlobalMapPrompt' response ... filter")
+    )
+    out = await chain.ainvoke(_query())
+    assert out.metadata["abstained"] is True
+    assert out.metadata["abstention_reason"] == "content_filtered"
+    assert out.answer == NO_CONTEXT_ANSWER
+    assert not out.metadata.get("error")
+    assert systems == []
+    chunks = [chunk async for chunk in chain.astream(_query())]
+    assert "".join(chunks) == NO_CONTEXT_ANSWER
+    assert systems == []
+
+
+async def test_a_filtered_question_only_call_fails_naming_the_filter(
+    config: Config,
+) -> None:
+    # A call that read only the question (query extraction, a rewrite)
+    # fails the query, its text naming the filter rather than "an
+    # unexpected error (a store or model error)".
+    from unified_kg_rag.shared.exceptions import (
+        INTERNAL_ERROR_MESSAGE,
+        ErrorClass,
+        LLMContentFilteredError,
+        classify,
+        operator_error_text,
+        shown_error_text,
+    )
+
+    text = (
+        "'EntityExtractionPrompt' response from model 'm' was stopped by the "
+        "provider's content filter (stopReason=content_filtered)"
+    )
+    chain, _ = _search_filtered_chain(config, LLMContentFilteredError(text))
+    with pytest.raises(LLMContentFilteredError) as raised:
+        await chain.ainvoke(_query())
+    assert classify(raised.value) is ErrorClass.FAILURE
+    assert operator_error_text(raised.value) == text
+    assert shown_error_text(raised.value, audience="operator") != (
+        INTERNAL_ERROR_MESSAGE
+    )

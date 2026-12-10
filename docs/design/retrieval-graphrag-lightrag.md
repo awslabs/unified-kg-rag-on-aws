@@ -404,7 +404,10 @@ the fixer could not repair is *unrated*; when no point passed but some reports w
 reports pass through, so global search still answers, and the search
 metadata records it (`degraded_error`). When every map call failed (other than
 on a prompt longer than the model's context) and `processing.ignore_errors` is
-off, the query fails with the first error, as DRIFT does; a fatal error (no
+off, the query fails with the first error, as DRIFT does, unless the content
+filter stopped every one of them: the reports were refused, and the query
+declines as for its answer (`content_filtered`,
+[Declined answers](../guides/query.md#declined-answers)); a fatal error (no
 model access) fails it even under `ignore_errors`. When every batch was
 rated and every point rejected, it returns nothing
 (`map_reduce_no_relevant_points`) and the chain says it cannot answer, as MS
