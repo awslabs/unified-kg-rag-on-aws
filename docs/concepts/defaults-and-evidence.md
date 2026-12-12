@@ -321,8 +321,7 @@ No change was significantly better on the answers, so both defaults stayed
 ([Search strategies](./retrieval.md#search-strategies--when-to-use-which)).
 These runs took each hit's chunks in chunk-id order. `weight` now orders
 them as upstream LightRAG does, those more matched hits cite first, then by
-chunk id; no run compared the two orders yet, and a run on `mix` and
-`hybrid` is queued.
+chunk id; no run has compared the two orders, on `mix` or `hybrid`.
 
 ## Retrieval switches
 
@@ -685,7 +684,8 @@ empowerment 0.657 (0.030) and directness 0.636 (0.030), with diversity
   `retrieval_multiplier` hits in all, about two or three per index, before
   fusion and the reranker saw them. That is fixed (each index keeps that
   many, the union is fused and reranked, and the summary tree is read); the
-  re-measure is queued.
+  fixed strategy has not been measured
+  ([decision 0001](../decisions/0001-simple-strategy-kept.md)).
 
 No default changed. Limits: one corpus of short Wikipedia paragraphs, one
 judge (Opus 5.5), and questions written from the level-0 report summaries
@@ -1513,5 +1513,5 @@ when an unadjusted 95% interval excludes zero.
     every `global` result on this page ran with the default cap, not the
     whole cut. The root cut is the coarsest cut the step-down now reaches
     too, so it still would not fit; the depth-2 cut now holds other reports
-    and is not re-measured (the store is a real-model build). A run of the cap against
-    the whole cut is queued.
+    and is not re-measured (the store is a real-model build). No run has
+    compared the cap with the whole cut.

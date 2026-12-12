@@ -329,7 +329,7 @@ How to read it:
   share the extraction, so their deltas compare retrieval on the same
   keywords: those that ask together share the call in flight (the first
   pays, the others count a cache hit; under ABBA the payer alternates).
-  `reuse` extracts once for every repeat (the earlier behaviour).
+  `reuse` extracts once for every repeat.
 
 Every field, the failure and fill rules, the warnings and what the cost
 counts: [Evaluation output: Comparison](../reference/evaluation-output.md#comparison).
