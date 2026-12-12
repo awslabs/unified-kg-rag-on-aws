@@ -44,8 +44,8 @@ choices:
   each query by every run before the next, the runs' order reversed on
   every other query (ABBA) and again on every other repeat, each run with its own usage meter
   (`shared.usage.metering`) and span attributes; answered one run after
-  another, later runs answer later, and runs of one configuration
-  showed 0.5 to 2.3 s latency "differences" a query on average
+  another, later runs answer later and show latency "differences" between
+  runs of one configuration
   ([Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). Each repeat extracts the query
   again in its own extraction cache scope (`extraction_cache_scope`), so
   `repeat_stdev` includes that variance while the arms of a repeat still
@@ -129,18 +129,13 @@ choices:
   quotes the context, so it names the gold beside a wrong answer (11 of 72
   hits on a 3B local model's answers). Containment reads the first line
   (`first_answer_line`, the same line `first_line` and a number gold read),
-  whatever `answer_span` says; a set gold reads as before. The first line
-  is the first line with a letter or digit that is no Markdown heading (a
-  thematic break or a code fence carries no answer), read with the next
-  such line while it is a lead-in: wholly in emphasis (`**Parent
-  company**`, `**Answer**`) unless the emphasis ends in a sentence stop (a
-  bold answer sentence, `**It was founded in 1968.**`, is the answer), or
-  ending in a colon (`Answer:`, `Based on the data:`). Citation markers are stripped first with the line breaks kept,
-  so a support line opening with `[2]` stays apart. The rule is the same
-  for every `search.answer_prompt_style`: a `comprehensive` answer
-  (`global`'s default) opens with the direct answer, and a markdown
-  paragraph is one line, so its first line is its first paragraph. Its
-  limits: a bold-only answer line without a stop (`**EMI**`) is read with
+  whatever `answer_span` says; a set gold reads as before. How the first
+  line is found (headings, lead-ins, citation markers) is in
+  [Evaluation output: answer_match](../reference/evaluation-output.md#answer_match).
+  The rule is the same for every `search.answer_prompt_style`: a
+  `comprehensive` answer (`global`'s default) opens with the direct answer,
+  and a markdown paragraph is one line, so its first line is its first
+  paragraph. Its limits: a bold-only answer line without a stop (`**EMI**`) is read with
   the line after it, which may name the gold, and a first paragraph that quotes the gold
   beside a wrong answer still matches (reading a comprehensive answer whole
   would bring the support back). A lead-in is joined, not skipped, so an
