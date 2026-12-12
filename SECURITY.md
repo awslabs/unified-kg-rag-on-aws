@@ -11,25 +11,15 @@ or directly via email to aws-security@amazon.com.
 
 ## Logging policy
 
-Log records at `INFO` and above carry only lengths, counts, ids and a short
-stable hash for user queries, corpus text (including entity names) and model
-output; the text itself is logged only at `DEBUG`. An error whose text may
-come from a model provider or a library is logged at `INFO` and above by
-what it is, never by what it says: its type, a service error code and HTTP
-status, and for an error whose text holds no data the OS error number and
-path or a decode position; a digest of its message; and where it happened
-(the type chain and `file:line` frames). Its text and traceback are logged
-only at `DEBUG`. An expected outcome with its own message (an unreachable
-store or model, the deadline, a refusal) and a message the package composes
-itself (a stage failure named by its cause) are logged with their text; one
-that wraps an unexpected error (the operation that failed, named with the
-error it caught) also says where that error happened, as above. A
-library's own records at `INFO` and above (on the CLIs' handlers) keep their
-logger, level and message template; their arguments and traceback are
-replaced by digests, and a library's Python warning is logged by its
-category and code location with its text digested. `DEBUG` logs therefore
-contain user and corpus data, and every error's full message, and must be
-handled with the same controls as that data.
+Log records at `INFO` and above carry no user query, corpus text (entity
+names included) or model output, only their lengths, counts, ids and a short
+stable hash, and an error whose text may come from a model provider or a
+library is logged by what it is (type, error code, a digest of its message,
+where it happened), never by what it says. `DEBUG` logs contain that text and
+every error's full message, and must be handled with the same controls as
+the data. What each level holds, which messages keep their text and how to
+set the levels:
+[What the logs contain](docs/guides/configure.md#what-the-logs-contain).
 
 The rule is applied where an error's text enters: an error kept to be
 logged or shown later (a store write's recorded errors, a worker's outcome,
@@ -52,22 +42,16 @@ text remains outside it, by design or out of the package's reach:
   anyone who hashes guesses
   ([fields](docs/reference/telemetry.md#audit-record)).
 
-Result output is not a log record and holds corpus and model text by design:
-`run-ingestion` prints entity names, community titles and summaries and
-claim descriptions, `run-rag` the answer and its sources, and the saved
-evaluation results hold the questions and answers. `run-rag`'s settings
-panel on stderr shows the question and the `--filters` it was given; with
-`--output-format json` it shows each by its length and digest instead, as
-the log does (the JSON document on stdout holds them). An error's text in the
-output, in the JSON status' `error`, in a stage's recorded `error_message`
-(the run's `pipeline_metadata.json`, also its S3 checkpoint) and in a failed
-answer's result follows the rule above: an unexpected failure's text is
-replaced by its type and a generic message, an outage's (naming its
-endpoint) is kept.
+Result output (`run-ingestion`'s panels, `run-rag`'s answer and sources, the
+saved evaluation results) is not a log record and holds corpus and model
+text by design
+([What the logs contain](docs/guides/configure.md#what-the-logs-contain)).
+`run-rag`'s settings panel on stderr shows the question and the `--filters`
+it was given; with `--output-format json` it shows each by its length and
+digest instead, as the log does (the JSON document on stdout holds them).
 On AWS the CDK tasks send stdout and stderr to the same CloudWatch log group
 as the structured records, so that log group holds corpus and model text:
-control access to it as to the corpus. See the logging section of the
-[user guide](docs/guides/configure.md#what-the-logs-contain).
+control access to it as to the corpus.
 
 ## Dependency advisories
 
