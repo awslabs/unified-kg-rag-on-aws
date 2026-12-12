@@ -10,9 +10,11 @@ from __future__ import annotations
 import statistics
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
+
+import numpy as np
 
 from unified_kg_rag.application.cli.console.dashboard import _job_usage, job_cost
 from unified_kg_rag.application.cli.conventions import status_error_class
@@ -20,7 +22,13 @@ from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
 from unified_kg_rag.domain.pricing import price_of, usage_cost_usd
 from unified_kg_rag.domain.retrieval.abstention import REASON_QUERY_LIMIT
-from unified_kg_rag.shared.utils.stats import quantile
+
+
+def quantile(values: Sequence[float], q: float) -> float | None:
+    """numpy's default (linear) ``q`` quantile of ``values``, or None for
+    none: the definition the dashboard's SQL quantiles keep to."""
+    return float(np.quantile(values, q)) if values else None
+
 
 # The usage counters a role's and a model's rows sum (LLMUsageCounts): a
 # role's or a model's requests of each kind, so the embedding model's row
