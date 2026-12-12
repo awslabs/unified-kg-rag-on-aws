@@ -321,9 +321,6 @@ async def test_an_absorbed_keyword_failure_degrades_the_answer(
     config.processing.ignore_errors = True
     chain = _chain(config)
 
-    async def keywords_fail(*_args, **_kwargs):
-        raise ValueError("no JSON")
-
     def fake_get_chain(prompt_class, parser, **kwargs):
         return _FakeChain(ValueError("no JSON"))
 
