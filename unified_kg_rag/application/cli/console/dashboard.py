@@ -134,7 +134,7 @@ def _quantiles(
     db: sqlite3.Connection, key: Literal["0", "strategy", "day"]
 ) -> dict[Any, dict[float, float]]:
     """Each ``key`` group's latency quantiles, interpolated linearly between
-    the closest ranks as ``shared.utils.stats.quantile`` does; SQLite sorts
+    the closest ranks as numpy's default ``quantile`` does; SQLite sorts
     the latencies and returns only the ranks the quantiles read."""
     ranks = " OR ".join(
         f"rank = CAST((n - 1) * {q!r} AS INTEGER) "
