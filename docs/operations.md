@@ -1088,9 +1088,9 @@ deployed stack:
    with `Cannot delete export ... as it is in use` (or `Cannot update
    export`), which is why some notes ask for one stack first, or for a
    setting that keeps an old export for one deploy (the 0.2.3 upgrade's
-   `legacy_doc_status_table`). A move to CDK's weak references, which would
-   drop that ordering, is not made yet: it needs a `both` deploy of every
-   environment before `weak`.
+   `legacy_doc_status_table`). CDK's weak references would drop that
+   ordering, but moving to them needs a `both` deploy of every environment
+   before `weak`, so the stacks keep strong references.
 5. When the notes call for a rebuild, run one reset ([Re-ingest](#re-ingest))
    as a one-off task with `UKR__INDEXING__RESET=true`
    ([Run a one-off ingestion task](#run-a-one-off-ingestion-task)), and

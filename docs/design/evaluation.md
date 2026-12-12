@@ -16,8 +16,8 @@ choices:
 - **LLM-free evaluators are first-class.** `answer_match`, `retrieval` and
   `graph_aware` are deterministic and free, so they are the default. The RAGAS
   judge is opt-in (several judge calls per answer, and the `eval` extra).
-  The LangChain judge was removed: its correctness metrics repeated RAGAS'
-  `answer_correctness`.
+  There is no second correctness judge: a LangChain judge's correctness
+  metrics would repeat RAGAS' `answer_correctness`.
 - **`graph_aware` emits recall only.** Precision and F1 would need every
   entity of a free-text answer enumerated, so they would only re-label recall.
   Because answer-text coverage grows with length, it also reports the
@@ -149,11 +149,11 @@ choices:
   whether the answer's first line (or extracted span) states the gold: a
   gold other than 0 when the line writes it anywhere, a gold of 0 when it
   states there is none and writes no number the question does not
-  (`text_matching.states_number`). Earlier versions picked the count among
-  the line's numbers (the first one, then rules for conditions,
-  comparatives, clauses, years, partitives and the question's numbers);
-  each rule moved other answers, and the count kept regressing across
-  reviews in other languages. The rule now reads only what is
+  (`text_matching.states_number`). Picking the count among the line's
+  numbers (the first one, then rules for conditions, comparatives,
+  clauses, years, partitives and the question's numbers) was rejected:
+  each rule moved other answers, and the count kept regressing in other
+  languages. The rule reads only what is
   language-independent apart from number words and words for none, and
   over-counts by design (a gold written as a condition matches); telling a
   count from a condition is the LLM judges' job in the same run. The exact
