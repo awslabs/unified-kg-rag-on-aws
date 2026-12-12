@@ -11,7 +11,7 @@ import { useI18n } from "../i18n/i18n";
 import { answerSegments } from "../lib/citations";
 import type { Citation } from "../lib/types";
 
-export interface AnswerTextProps {
+interface AnswerTextProps {
   text: string;
   /** The answer's citations; undefined while it streams. */
   citations?: Citation[];
@@ -73,12 +73,12 @@ export function AnswerText({ text, citations, onOpen, cites = true }: AnswerText
 }
 
 /** What a citation names: its document (file and pages) or its section. */
-export function citationLabel(citation: Citation): string | null {
+function citationLabel(citation: Citation): string | null {
   return citation.file_path ?? citation.file_name ?? citation.title ?? citation.source_id;
 }
 
 /** The cited pages: "3" or "3–5", null when unknown. */
-export function citationPages(citation: Citation): string | null {
+function citationPages(citation: Citation): string | null {
   if (citation.page == null) return null;
   return citation.page_end != null && citation.page_end !== citation.page ? `${citation.page}–${citation.page_end}` : String(citation.page);
 }

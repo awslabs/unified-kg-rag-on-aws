@@ -115,7 +115,7 @@ export function stageName(t: (key: string) => string, id: string): string {
   return name === key ? id : name;
 }
 
-export function Stages({ stages }: { stages: StageProgress[] }) {
+function Stages({ stages }: { stages: StageProgress[] }) {
   const { t, number, seconds } = useI18n();
   return (
     <ol className="stages" aria-label={t("job.stages")}>

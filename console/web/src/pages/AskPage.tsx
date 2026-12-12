@@ -399,7 +399,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
 /** The degraded reasons (the reason itself, or its "<reason>: " head) of
  * a step left out on purpose, to keep within the query's limits
  * (search.query_max_*), rather than failed: the notice words them apart. */
-export const SKIPPED_REASONS = ["query_limit"] as const;
+const SKIPPED_REASONS = ["query_limit"] as const;
 
 /** Why `entry` is degraded: one of SKIPPED_REASONS, else "failed". */
 export function degradedKind(entry: Degradation): string {

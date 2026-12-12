@@ -510,9 +510,6 @@ html {
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 }
-.sheet-pad {
-  padding: var(--space-4) var(--space-5);
-}
 .sheet-head {
   display: flex;
   align-items: baseline;

@@ -23,7 +23,7 @@ export function higherIsBetter(metric: string): boolean | null {
 
 /** The catalog key of a metric's description: `metric.<type>` (the
  * abstention measures `metric.abstention_<type>`). */
-export function metricKey(metric: string): string {
+function metricKey(metric: string): string {
   const [evaluator, type] = metric.includes("/") ? metric.split("/", 2) : ["", metric];
   return evaluator === "abstention" ? `metric.abstention_${type}` : `metric.${type}`;
 }
