@@ -317,9 +317,6 @@ class ValidatedPlan(_Closed):
     def vars(self) -> tuple[str, ...]:
         return tuple(node.var for node in self.nodes)
 
-    def node(self, var: str) -> ResolvedNode:
-        return next(node for node in self.nodes if node.var == var)
-
     @property
     def reads_seed_properties(self) -> bool:
         """Whether a seed property is a condition, the group key or the

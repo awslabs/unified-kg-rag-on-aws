@@ -573,7 +573,7 @@ class KnowledgeGraphTools:
     ``namespace`` is the suffix served (``None``: the config's
     ``processing.document_parsing.namespace``, else ``default``);
     ``settings`` the ``mcp`` section (the chain config's by default). The
-    chain is the caller's (never changed here): :meth:`aclose` closes it.
+    chain is the caller's: never changed or closed here.
     With ``mcp.strategies`` set, the chain must have been built with
     ``allowed_strategies`` within that list (``GraphRAGChain(config,
     allowed_strategies=config.mcp.strategies)``), so no query of it runs
@@ -1596,7 +1596,3 @@ class KnowledgeGraphTools:
         return await self._call(
             "kg_describe_schema", {"namespace": namespace}, run, namespace
         )
-
-    async def aclose(self) -> None:
-        """Close the chain (its store connections)."""
-        await self.chain.aclose()
