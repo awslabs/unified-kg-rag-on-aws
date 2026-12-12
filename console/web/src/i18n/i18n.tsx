@@ -20,7 +20,7 @@ import ru from "./locales/ru.json";
 import zh from "./locales/zh.json";
 import { loadScriptFonts } from "../lib/scriptFonts";
 
-export type Catalog = Record<string, string>;
+type Catalog = Record<string, string>;
 
 /** The UI locales: the languages the library supports (LanguageCode). */
 export const LOCALES = {
@@ -37,7 +37,7 @@ export const LOCALES = {
 } as const;
 
 export type Locale = keyof typeof LOCALES;
-export const STORAGE_KEY = "ukr-console-locale";
+const STORAGE_KEY = "ukr-console-locale";
 
 export function isLocale(value: string | null | undefined): value is Locale {
   return !!value && Object.prototype.hasOwnProperty.call(LOCALES, value);
@@ -94,7 +94,7 @@ export function joinSentences(sentences: readonly string[], t: (key: string) => 
   return sentences.join(t("common.sentenceSeparator"));
 }
 
-export function formatNumber(locale: Locale, value: number, options?: Intl.NumberFormatOptions): string {
+function formatNumber(locale: Locale, value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(LOCALES[locale].tag, options).format(value);
 }
 

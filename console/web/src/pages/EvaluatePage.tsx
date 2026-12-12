@@ -488,7 +488,7 @@ function RunView({ refName }: { refName: string }) {
   );
 }
 
-export type Outcome = "win" | "tie" | "loss";
+type Outcome = "win" | "tie" | "loss";
 
 /** A question's outcome for `candidate` against `baseline` on `metric`:
  * better, equal or worse by the metric's direction; null when either has no
@@ -514,7 +514,7 @@ function declinedShare(answer: Answer | undefined): number | null {
 /** A question's outcome for `candidate` against `baseline`: on `metric`,
  * or, for a question marked unanswerable, by the share of repeats that
  * declined (a decline is its right answer). */
-export function questionOutcome(question: QuestionScores["questions"][number], metric: string | null, candidate: string, baseline: string): Outcome | null {
+function questionOutcome(question: QuestionScores["questions"][number], metric: string | null, candidate: string, baseline: string): Outcome | null {
   if (question.unanswerable) return outcomeBy(true, declinedShare(question.answers[candidate]), declinedShare(question.answers[baseline]));
   return metric ? outcomeOf(metric, question.scores[candidate], question.scores[baseline]) : null;
 }
@@ -546,7 +546,7 @@ function DeclineBadge({ answer, style }: { answer: Answer | undefined; style?: C
   );
 }
 // Questions the table shows at once.
-export const QUESTION_PAGE = 50;
+const QUESTION_PAGE = 50;
 
 /** Per question: each strategy's score on the primary metric and, for the
  * shown candidate, its outcome against its baseline; a question opens the

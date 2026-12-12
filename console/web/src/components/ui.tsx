@@ -84,7 +84,7 @@ export function isBudgetStop(job: JobStatusOf): boolean {
 
 /** What a job's status reads: its record (the error class in its result),
  * or a dashboard row (the error class beside it). */
-export type JobStatusOf = Pick<JobRecord, "kind" | "status"> & {
+type JobStatusOf = Pick<JobRecord, "kind" | "status"> & {
   result?: JobRecord["result"];
   error_class?: string | null;
 };

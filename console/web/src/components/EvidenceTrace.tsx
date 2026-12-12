@@ -31,7 +31,7 @@ export function excerptBody(source: Source): string {
     .join("\n");
 }
 
-export interface EvidenceTraceProps {
+interface EvidenceTraceProps {
   sources: Source[];
   question: string;
   onOpenInGraph?: (source: Source) => void;

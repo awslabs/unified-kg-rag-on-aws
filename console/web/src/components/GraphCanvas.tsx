@@ -36,7 +36,7 @@ const LABEL_COVER = 0.1;
 // The fit's margin around the graph, in pixels.
 const FIT_PAD = 40;
 
-export interface GraphCanvasProps {
+interface GraphCanvasProps {
   data: GraphData;
   colorOf: (nodeId: string) => string;
   selected: string | null;
@@ -148,7 +148,7 @@ export interface LabelCandidate {
 }
 
 /** A placed label's box (its text is centred in it). */
-export interface PlacedLabel {
+interface PlacedLabel {
   id: string;
   x: number;
   y: number;
@@ -174,7 +174,7 @@ const overlaps = (a: PlacedLabel, b: PlacedLabel) => !(a.x + a.width <= b.x || b
 
 /** A drawn node's disc on screen (a label box must not cover it, unless
  * the label's node is more connected: ``degree``, 0 when not given). */
-export interface Disc {
+interface Disc {
   id: string;
   cx: number;
   cy: number;
@@ -222,7 +222,7 @@ function discGrid(discs: Disc[]): (box: PlacedLabel, own: string, under?: number
 /** Where labels may go: a density bound (``area`` square pixels), the
  * canvas (``width`` × ``height``: a box must lie inside it) and the drawn
  * nodes' ``discs`` (a box must cover none). */
-export interface LabelBounds {
+interface LabelBounds {
   area?: number;
   width?: number;
   height?: number;

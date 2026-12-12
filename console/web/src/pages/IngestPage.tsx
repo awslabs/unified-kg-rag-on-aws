@@ -386,7 +386,7 @@ export function IngestPage({ status, namespace, onJobsChanged }: { status: Statu
 
 /** The reasons a reset applies that a finished ingestion reported for the
  * namespaces it wrote (its result's `rebuild_due`), one per kind. */
-export function resetReasons(job: Pick<JobRecord, "result">): RebuildReason[] {
+function resetReasons(job: Pick<JobRecord, "result">): RebuildReason[] {
   const due = job.result?.rebuild_due;
   if (!due || typeof due !== "object") return [];
   const kinds = new Map<string, RebuildReason>();
@@ -569,7 +569,7 @@ function IngestCounts({
 /** Whether ingestion skips the file at `path` (relative to the folder
  * picked, its first segment): a segment that starts with "." or is
  * __pycache__, the loader's rule (is_excluded_source_path). */
-export function hidden(path: string): boolean {
+function hidden(path: string): boolean {
   return path
     .split("/")
     .slice(1)
