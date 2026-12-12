@@ -31,13 +31,10 @@ a,b`), LLM이 필요 없는 세 개가 기본으로 켜져 있고 데이터셋 �
 | `ragas` | 심사 | `answer` | `answer_correctness`, `answer_relevancy`, `context_precision`, `context_recall`, `faithfulness` |
 | `assertion` | 심사 | `assertions` | `assertion_recall`, `assertion_contradiction_rate`, `negative_assertion_violation_rate`(선택 사항) |
 
-`answer_contains`는 문맥을 인용하는 뒷받침 부분이 아니라 답변의 첫 줄을 읽습니다. 첫 줄은
-글자나 숫자가 있고 Markdown 제목이 아닌 첫 줄이며(`---` 구분선과 코드 펜스는 건너뜀), 그
-줄이 도입 줄이면 다음 줄과 이어서 읽습니다. 도입 줄은 전체가 강조 표시인 줄(`**Answer**`,
-굵은 제목)이나 콜론으로 끝나는 줄(`Answer:`, `Based on the data:`)입니다. 인용 표시는
-줄바꿈을 남긴 채 먼저 지우므로 `[2]`로 시작하는 뒷받침 줄은 읽지 않습니다. 답변 형식과
-관계없이 같은 규칙을 쓰며, `comprehensive` 답변의 첫 줄은 첫 문단입니다
-([Evaluation output: answer_match](../reference/evaluation-output.md#answer_match), 영문).
+`answer_contains`는 답변 프롬프트가 요구하는 한 문장 답인 첫 줄을 읽고, 문맥을 인용하는
+그 뒤의 뒷받침 부분은 읽지 않습니다. 답변 형식과 관계없이 같은 규칙을 씁니다. 첫 줄을 찾는
+방법(도입 줄, 제목, 인용 표시)은
+[Evaluation output: answer_match](../reference/evaluation-output.md#answer_match)(영문)에 있습니다.
 
 `assertion`도 선택 사항입니다(`enabled_evaluators`에 추가). 답변마다 항목의 단언문(assertion)을
 확인하며, 답변당 심사 호출을 `evaluation.assertion_trials`번(기본값 3) 하고 extra는 필요 없습니다.
@@ -260,10 +257,8 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
   있습니다.
 - **실행 순서.** 기본값은 번갈아 답하기입니다(`--run-order interleaved`,
   `evaluation.run_order`). 질의 하나를 모든 전략과 반복이 답한 뒤 다음 질의로 넘어가며,
-  질의마다 실행 순서를 뒤집고, 반복마다 한 번 더 뒤집습니다(`--repeats`가 짝수이면 질의
-  수가 홀수여도 모든 질의의 순서가 균형을 이룹니다). 그래서 실행 도중 느려지는 서비스나 앞선 실행이 데운
-  캐시가 지연 시간 차이로 나타나지 않습니다(같은 설정의 실행을 차례로 답하면 질의당 평균
-  0.5-2.3초 차이가 났습니다. [기본값과 근거](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)(영문)). `--run-order sequential`은 실행을 하나씩 차례로 답하고,
+  질의마다 실행 순서를 뒤집습니다. 그래서 실행 도중 느려지는 서비스나 앞선 실행이 데운
+  캐시가 지연 시간 차이로 나타나지 않습니다([측정 결과](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)(영문)). `--run-order sequential`은 실행을 하나씩 차례로 답하고,
   도중에 멈추면 끝난 실행을 남기며, 지연 시간 차이가 시간의 영향도 잰다고 경고합니다.
   따로 실행한 결과를 비교할 때(`--from-results`, `--baseline-results`)도 같은 경고가 나옵니다.
 - **반복.** 반복마다 질의의 엔티티와 키워드를 다시 추출하므로

@@ -34,15 +34,11 @@ without it.
 | `ragas` | judge | `answer` | `answer_correctness`, `answer_relevancy`, `context_precision`, `context_recall`, `faithfulness` |
 | `assertion` | judge | `assertions` | `assertion_recall`, `assertion_contradiction_rate`, `negative_assertion_violation_rate` (opt-in) |
 
-`answer_contains` reads the answer's first line, not the support after it
-(which quotes the context): the first line with a letter or digit that is
-no Markdown heading (a `---` rule or a code fence is skipped), read with the
-next one while it is a lead-in, a line wholly in emphasis (`**Answer**`, a
-bold title, but not a bold sentence ending in a stop) or ending in a colon (`Answer:`, `Based on the data:`). Citation
-markers are stripped first and the line breaks kept, so a support line
-opening with `[2]` is not read. The same rule reads every answer style; a
-`comprehensive` answer's first line is its first paragraph
-([Evaluation output: answer_match](../reference/evaluation-output.md#answer_match)).
+`answer_contains` reads the answer's first line, the one-sentence answer
+the answer prompt asks for, not the support after it, which quotes the
+context. The same rule reads every answer style; how it finds the first
+line (lead-ins, headings, citation markers):
+[Evaluation output: answer_match](../reference/evaluation-output.md#answer_match).
 
 `assertion` is opt-in too (add it to `enabled_evaluators`): it checks each
 answer against the item's assertions, `evaluation.assertion_trials` (default
@@ -321,11 +317,8 @@ How to read it:
   (`--run-order interleaved`, `evaluation.run_order`): each query by every
   strategy and repeat before the next query, their order reversed on every
   other query, so a service that slows down over the run, or caches the
-  first runs warmed, do not show up as latency deltas (and reversed again
-  on every other repeat, so an even `--repeats` balances an odd-sized
-  dataset's every query; runs of one configuration answered one after
-  the other differed by 0.5 to 2.3 s a query on average: see
-  [Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). `--run-order sequential` answers one run after another, keeps
+  first runs warmed, do not show up as latency deltas
+  ([measured](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). `--run-order sequential` answers one run after another, keeps
   the finished runs when stopped part-way, and warns that its latency
   deltas measure time too; so does a comparison of runs from separate
   invocations (`--from-results`, `--baseline-results`).

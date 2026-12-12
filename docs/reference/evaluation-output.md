@@ -477,9 +477,8 @@ strategies, or `--repeats`) saves every run's files and adds
   hit. Answered one run after another
   (`sequential`), every later run answers later, and a service whose
   latency drifts over the run, or caches warmed by the earlier runs, show
-  up as latency deltas: runs of one configuration answered so differed by
-  0.5 to 2.3 s a query on average
-  ([Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). A comparison whose runs were not answered
+  up as latency deltas
+  ([measured](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). A comparison whose runs were not answered
   interleaved in one `run-eval` (a `sequential` run, `--from-results` of
   several invocations, any `--baseline-results`, runs saved before
   `run_order` was recorded) warns that its latency, and possibly usage,
