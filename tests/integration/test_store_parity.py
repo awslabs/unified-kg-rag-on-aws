@@ -487,17 +487,28 @@ def test_every_default_language_analyzer_is_built_into_opensearch(
 ) -> None:
     # A language profile names an analyzer the cluster has (nori from the
     # container's plugin): an unknown one fails the index creation. The
-    # embedded engine registers every one of them too.
+    # embedded engine registers every one of them too. A custom analyzer
+    # (PLUGIN_ANALYZERS) is defined per index, not globally: on a cluster
+    # without its plugin the indexer maps its languages to default_analyzer.
     from unified_kg_rag.adapters.local.search_engine import analyzers
+    from unified_kg_rag.adapters.storage.opensearch_analysis import PLUGIN_ANALYZERS
     from unified_kg_rag.domain.models.config import DEFAULT_LANGUAGE_ANALYZERS
 
     opened = open_harness("container", tmp_path)
     try:
-        client = next(opened).vector_indexer.opensearch_client.client
+        indexer = next(opened).vector_indexer
+        client = indexer.opensearch_client.client
         for name in sorted(set(DEFAULT_LANGUAGE_ANALYZERS.values())):
+            assert name in analyzers._ANALYZERS, name
+            if name in PLUGIN_ANALYZERS:
+                continue
             response = client.indices.analyze(body={"analyzer": name, "text": "x 1"})
             assert response["tokens"], name
-            assert name in analyzers._ANALYZERS, name
+        for language, name in DEFAULT_LANGUAGE_ANALYZERS.items():
+            plugin = PLUGIN_ANALYZERS.get(name)
+            if plugin and not indexer.opensearch_client.has_plugin(plugin):
+                default = indexer.opensearch_config.default_analyzer
+                assert indexer._analyzer_for(language) == default, language
     finally:
         opened.close()
 
