@@ -229,6 +229,10 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
 - Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
   with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
   agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
