@@ -70,6 +70,14 @@ From 0.4.0.
 
 ### Changed
 
+- A query in a script no language profile writes (Greek, Khmer, Georgian, Amharic, Sinhala, Armenian, Bengali, Tamil,
+  Telugu, Lao, Myanmar) is translated into the index language when that script is not the index language's
+  ([multilingual guide](docs/guides/multilingual.md)), where it was searched as written because its words tell no
+  language: on an English index its lexical (BM25) half found nothing. Measured on FLORES-200 dev (997 English
+  documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
+  0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
+  "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
+
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
