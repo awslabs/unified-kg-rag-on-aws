@@ -15,18 +15,23 @@ import "./styles/app.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { I18nProvider } from "./i18n/i18n";
+import { I18nProvider, loadCatalog, startLocale } from "./i18n/i18n";
 import { TrailProvider } from "./lib/trail";
 
 const root = document.getElementById("root");
 if (root) {
-  createRoot(root).render(
-    <StrictMode>
-      <I18nProvider>
-        <TrailProvider>
-          <App />
-        </TrailProvider>
-      </I18nProvider>
-    </StrictMode>,
+  // The first render waits for the start locale's catalog (a chunk of its
+  // own), so a page in another language never shows in English first.
+  const locale = startLocale();
+  void loadCatalog(locale).then(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <I18nProvider initial={locale}>
+          <TrailProvider>
+            <App />
+          </TrailProvider>
+        </I18nProvider>
+      </StrictMode>,
+    ),
   );
 }
