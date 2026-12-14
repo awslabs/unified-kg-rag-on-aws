@@ -247,6 +247,10 @@ From 0.4.0.
   that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
   [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
   `publish-pypi`.
+- A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
+  `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
+  guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the
+  setting's type, not by its current value.
 - The `kg_rag.ingestion.run` span's `kg_rag.mode` says what the build record says: a reset, or a first build with
   the doc-status registry, is `full` (it said `incremental` for any run with a delta). The run summary no longer counts
   the `cached` and `skipped` stage statuses, which no stage writes (a restored stage is counted from the stages the

@@ -147,6 +147,16 @@ def env_var(path: str) -> str:
     return ENV_PREFIX + path.replace(".", "__").upper()
 
 
+def _takes_json(annotation: Any) -> bool:
+    """Whether a field of ``annotation`` holds a list or a mapping (bare or
+    ``| None``): its variable's value is JSON, whatever its current value
+    (``None`` for one that defaults to it)."""
+    return any(
+        get_origin(arg) in (list, dict, tuple, set, frozenset) or arg in (list, dict)
+        for arg in (annotation, *get_args(annotation))
+    )
+
+
 def _is_mapping(annotation: Any) -> bool:
     return any(
         get_origin(arg) is dict or arg is dict
@@ -691,8 +701,11 @@ def _set_env_value(
         parsed_value = int(value)
     elif isinstance(current_value, float):
         parsed_value = float(value)
-    elif isinstance(current_value, (list, dict)):
-        # A list or mapping setting takes JSON: UKR__X__Y='["a", "b"]'.
+    elif isinstance(current_value, (list, dict)) or (
+        current_value is None and annotation is not None and _takes_json(annotation)
+    ):
+        # A list or mapping setting takes JSON: UKR__X__Y='["a", "b"]', also
+        # one that defaults to null (mcp.strategies).
         parsed_value = json.loads(value)
     else:
         parsed_value = value
