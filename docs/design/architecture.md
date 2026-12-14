@@ -563,7 +563,11 @@ by default**.
   `docs/getting-started/local.md` as written against a fake Ollama.
 - **Markers**: `unit`, `integration`, `property`, `aws` (real AWS, excluded in
   CI), `slow`, `perf` and `weekly` (both deselected by default and run by the
-  weekly workflows). Run `uv run pytest --cov=unified_kg_rag`.
+  weekly workflows) and `quarantine` (a known flaky test with its issue and an
+  expiry at most 14 days ahead; deselected by default and run by the
+  non-required `quarantine` job,
+  [CONTRIBUTING.md](../../CONTRIBUTING.md#flaky-tests)). Run
+  `uv run pytest --cov=unified_kg_rag`.
 
 ---
 
@@ -586,7 +590,7 @@ by default**.
 
   | Workflow | Runs on | Jobs (required ones marked *) |
   |---|---|---|
-  | `quality` | pull requests, pushes to `main` | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process, in two shards: `unit` and `integration-property`), `coverage-combined` (informational), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `console-wheel`* (a wheel built with the console's web client, installed in a clean environment: `run-console --backend local` serves it), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
+  | `quality` | pull requests, pushes to `main` | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process, in two shards: `unit` and `integration-property`), `coverage-combined` (informational), `quarantine` (the quarantined flaky tests, reported in the job summary; not required), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `console-wheel`* (a wheel built with the console's web client, installed in a clean environment: `run-console --backend local` serves it), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
   | `security` | pull requests, pushes to `main` | `ash-scan`* (ASH; fails on an unsuppressed finding at MEDIUM or above, suppressions in `.ash/.ash.yaml`), `pip-audit`* (known vulnerabilities of the locked runtime dependencies), `gitleaks`* (secrets in the tree and the pushed or proposed commits) |
   | `licenses` | pull requests and pushes that change `pyproject.toml` or `uv.lock` | `licenses` (3.11, 3.12 and 3.13; copyleft, source-available or unlabeled runtime licenses; not required, as it runs only on those changes) |
   | `fidelity` | weekly, on demand | `parity`: the parity tests and recorded answers against the original HippoRAG 2, RAPTOR, MS GraphRAG, LightRAG and BenchmarkQED at pinned commits and versions; fails on a skipped test |

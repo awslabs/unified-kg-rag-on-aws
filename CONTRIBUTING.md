@@ -235,8 +235,9 @@ its reason and an expiry.
 - Markers: `unit`, `integration`, `property`, `aws` (real AWS, excluded in CI), `slow` (over 5 s; CI still runs
   them), `perf` (timing assertions; deselected by default and run only by the weekly `hypothesis-explore` job) and
   `weekly` (heavy fidelity cases; deselected by default, pull requests run a sample and the weekly `fidelity` job all
-  of them). `tests/conftest.py` applies `unit`, `integration` or `property` by the directory a test lives in. Each test
-  times out after 120 s.
+  of them), and `quarantine` (known flaky; deselected by default, see [Flaky tests](#flaky-tests)).
+  `tests/conftest.py` applies `unit`, `integration` or `property` by the directory a test lives in. Each test times
+  out after 120 s.
 - `tests/integration/test_local_stores.py`, the `container` cases of the store conformance suites and of
   `test_embedded_e2e.py` run against the local containers in `docker/compose.local.yaml` when `LOCAL_STORES=1` is
   set (`LOCAL_STORES_GREMLIN_PORT` / `LOCAL_STORES_OPENSEARCH_PORT` point them at other ports).
@@ -256,6 +257,28 @@ its reason and an expiry.
 - Tests, fixtures and evaluation data use synthetic content only (generic entities such as "Vendor" and "Buyer",
   made-up amounts). Never add real corpus text, customer names, account ids, endpoints or hostnames to code, tests,
   docs or commit messages.
+
+### Flaky tests
+
+A test that fails without a change that explains it and passes when run again is flaky. A rerun only classifies a
+failure as flaky; it never counts as a pass, and nothing retries a test automatically.
+
+1. Open an issue (label `flaky`) with the failing run, the error and how often it failed.
+2. Fix it, or, when the fix takes longer, quarantine the test in its own pull request:
+
+   ```python
+   @pytest.mark.quarantine(issue=1234, expires="2026-12-28", reason="batch order differs under load")
+   def test_the_batches_keep_their_order(): ...
+   ```
+
+   `issue` is the issue's number, `expires` a date at most 14 days ahead and `reason` how it fails. The marker
+   deselects the test from every job but `quarantine`, a non-required CI job that runs the quarantined tests and
+   lists each outcome in its job summary without failing.
+3. Before the expiry, fix the test and drop the marker. Past it, collection fails in every job
+   (`tests/fixtures/quarantine.py`), as it does for a marker without an issue or an expiry further than 14 days
+   out: renewing a quarantine is a reviewed change with a new date, noted in the issue.
+
+A quarantined test guards nothing while it is set aside; the expiry bounds how long.
 
 ### Single-owner guards
 
