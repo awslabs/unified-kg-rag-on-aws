@@ -167,7 +167,7 @@ Guide: [Inspect and export](../guides/inspect.md). Also takes the [provider flag
 | `--namespace` | — | Namespace to describe (default: the config's processing.document_parsing.namespace, else 'default'). --suffix is its deprecated alias. |
 | `--output-path` | — | Also export the namespace's graph to this file (entities, relationships, communities, claims, summary nodes, with the text units and documents they cite). An existing file is refused unless --force, and so are the --config-path file and the schema file the config loads, always. |
 | `--force` | off | Let --output-path replace an existing file (never the --config-path file or the schema file the config loads). |
-| `--export-format` | `jsonl` | Export format: jsonl (one record per line, every stored field but the vectors) or graphml (entities as nodes, relationships as edges, communities as nodes linked to their parent). |
+| `--export-format` | `jsonl` | Export format: jsonl (one record per line, every stored field but the vectors), graphml (entities as nodes, relationships as edges, communities as nodes linked to their parent) or nquads (the entities and relationships as RDF, each statement in the named graph of every document that states it; reads back as a kind: rdf seed graph). |
 | `--max-items` | — | Export at most this many items of each kind (default: all); a sample export takes no graph-store census. |
 | `--include-text` | off | Export each text unit's text too (jsonl only). |
 | `--documents` `STATUSES` |  | Also list the doc-status registry's documents of these comma-separated statuses (failed, quarantined, pending, processed): file, status, error_info, failure, retry and attempt counts, the pipeline id that wrote the record and when (needs providers.doc_status.enabled). |
@@ -176,6 +176,9 @@ Guide: [Inspect and export](../guides/inspect.md). Also takes the [provider flag
 | `--output-format` | `text` | 'text' (default) for people; 'json' prints one JSON result to stdout (for a run that failed or was stopped before it, a status with the exit code and the error) and everything else to stderr. |
 | `--log-level` | — | Log level of this run (default: logging.level, INFO; DEBUG logs hold user and corpus text). With --output-format text the logs are plain lines unless logging.log_format is set. One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `--version` | — | Print the version and exit. |
+| `--entity` `NAME|ID` | — | Look up one entity instead of describing the namespace: by its id, else its exact name, else the closest names (a lexical search), as the MCP server's kg_get_entity does; prints the entities found. |
+| `--max-hops` | — | With --entity, print the entities within this many hops of it and the relationships among them, as kg_neighbors does (at most mcp.max_hops). |
+| `--limit` | — | With --entity, the most entities (default 5, at most mcp.max_top_k) or, with --max-hops, neighbours (default 20, at most mcp.max_neighbors) to print. |
 
 ## `run-prompt-tuning`
 

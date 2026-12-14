@@ -383,6 +383,19 @@ class DocumentDelta(BaseModel):
         "run JSON counts those still changed",
     )
 
+    registry_held: bool | None = Field(
+        default=None,
+        description="Whether a commit of an earlier run recorded a document "
+        "of the run's index namespace: the diff read a record of another "
+        "scope, an unchanged one, or a changed or deleted one other than the "
+        "PENDING attempt record a run opens for a new document "
+        "(``delta_detector.committed_record``). A namespace that held "
+        "nothing is built in full, even from documents a run that died "
+        "before its commit left PENDING. Set by ``detect_delta``; ``None`` "
+        "from a bare ``diff`` (or a run saved before this field existed), "
+        "read from the lists then (``delta_detector.namespace_was_empty``)",
+    )
+
     @classmethod
     def classify(
         cls,

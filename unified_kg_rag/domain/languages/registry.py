@@ -20,7 +20,14 @@ from types import MappingProxyType
 from unified_kg_rag.domain.languages.codes import LanguageCode
 from unified_kg_rag.domain.languages.profile import LanguageProfile
 
-__all__ = ["BUILT_IN_ANALYZERS", "PROFILES", "language_name", "profile", "profiles"]
+__all__ = [
+    "BUILT_IN_ANALYZERS",
+    "PROFILES",
+    "SEGMENTING_ANALYZERS",
+    "language_name",
+    "profile",
+    "profiles",
+]
 
 # OpenSearch's built-in language analyzers of codes without a profile (the
 # primary subtag): such a code's text fields get its language's stemming
@@ -57,6 +64,16 @@ BUILT_IN_ANALYZERS: Mapping[str, str] = MappingProxyType(
         "sv": "swedish",
         "tr": "turkish",
     }
+)
+
+# The codes without a profile whose script writes no space between words
+# (Lao, Khmer, Myanmar), mapped to the indexer's ICU word segmentation
+# (``icu_words``, adapters/storage/opensearch_analysis): ``standard`` keeps a
+# whole run of their letters as one token, so a word inside it matched
+# nothing lexically (measured on FLORES-200 dev; docs/guides/multilingual.md).
+# Thai has a profile and OpenSearch's ``thai`` analyzer.
+SEGMENTING_ANALYZERS: Mapping[str, str] = MappingProxyType(
+    {"lo": "icu_words", "km": "icu_words", "my": "icu_words"}
 )
 
 # Every module of ``profiles/``, by code, in the order of their names (read
