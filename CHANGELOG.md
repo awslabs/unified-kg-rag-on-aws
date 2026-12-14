@@ -92,6 +92,14 @@ From 0.4.0.
 
 ### Changed
 
+- The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
+  a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
+  stays uncompressed, so its events arrive as they are sent.
+
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
 - In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
   --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
   panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
@@ -229,6 +237,12 @@ From 0.4.0.
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
   model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
   under the kept id with no AWS call.
+- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
+  one polite live region present from the panel's first render, where only a progress bar showed them and the end
+  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
+  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
+  24 px (WCAG 2.2 2.5.8).
+
 - Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
   `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
   copy.
