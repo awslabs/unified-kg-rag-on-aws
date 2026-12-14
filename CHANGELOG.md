@@ -170,6 +170,11 @@ From 0.4.0.
 
 ### Fixed
 
+- The release SBOM step and the `licenses` workflow resolve `pip-licenses` and its own dependencies as of a fixed date
+  (the release build's `--exclude-newer` date), as the workflows resolve their other tools outside `uv.lock`:
+  `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
+  the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
+  the workflows without `--exclude-newer`.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`

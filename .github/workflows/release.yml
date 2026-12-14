@@ -187,7 +187,9 @@ jobs:
         # another platform (pywin32, colorama) is not installed here, and one
         # without licence metadata (cuda-toolkit) has none to read: both keep
         # no licence (the step lists them apart, the latter with its licence
-        # review in check_licenses.py).
+        # review in check_licenses.py). pip-licenses and its own dependencies
+        # (prettytable is not in uv.lock) resolve as of the build job's date;
+        # move it when bumping pip-licenses.
         shell: bash
         run: |
           version="$(uv run --no-project python scripts/changelog_section.py --print-package-version)"
@@ -195,7 +197,7 @@ jobs:
           mkdir sbom
           uv export --quiet --frozen --no-dev --all-extras --format cyclonedx1.5 \
             --output-file "$sbom"
-          uv run --no-sync --with pip-licenses==5.5.5 \
+          uv run --no-sync --exclude-newer 2026-11-01T00:00:00Z --with pip-licenses==5.5.5 \
             pip-licenses --format=json --with-system > "$RUNNER_TEMP/licenses.json"
           uv run --no-sync python .github/scripts/sbom_licenses.py \
             "$sbom" "$RUNNER_TEMP/licenses.json" --version "$version"
