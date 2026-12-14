@@ -217,6 +217,10 @@ _RUNTIME_NAMED_IMPORTS: dict[str, str] = {
         "import_optional: the [local]-extra module its caller names "
         "(langchain_ollama, langchain_openai, sentence_transformers)"
     ),
+    "domain.languages.registry": (
+        "PROFILES: every module of domain/languages/profiles/ (its own "
+        "package's language profiles, read so a new one needs no list entry)"
+    ),
     "application.plugins": (
         "load_plugins: the plugin modules of other distributions that the "
         "unified_kg_rag.plugins entry points or UKR_PLUGINS name"
