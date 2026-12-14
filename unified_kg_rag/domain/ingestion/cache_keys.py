@@ -1413,16 +1413,46 @@ def community_report_fingerprint(config: Config) -> str:
 # incremental run for its delta's alone (their names in _answer_fingerprint).
 COMMUNITY_REPORT_ANSWERS = "community_report"
 DESCRIPTION_SUMMARY_ANSWERS = "description_summary"
+# The communities themselves: clustered over the whole graph by a full build,
+# over its delta by an incremental run.
+COMMUNITY_SETTINGS = "communities"
+
+
+def community_settings_fingerprint(config: Config) -> str:
+    """Fingerprint the settings the communities are clustered and their
+    reports' inputs packed under: the keyed settings in effect that
+    ``CONFIG_KEYING`` assigns to the community detection stage
+    (``graph.community_detection``: the clustering, the hierarchy, the
+    report packing budgets), but the report answers' own model and prompts,
+    which ``community_report_fingerprint`` keys. A full build records it
+    (``corpus_answer_fingerprints``): an incremental run clusters its delta
+    under the configuration's settings beside the stored communities, so
+    ``rebuild_due`` names settings changed since. A field added to the
+    section is covered by the table's own classification."""
+    return _digest(
+        {
+            "record": COMMUNITY_SETTINGS,
+            "settings": {
+                path: value
+                for path, value in _settings(
+                    config, lambda rule: rule.stage is _P.COMMUNITY_DETECTION
+                ).items()
+                if not path.startswith(("custom_prompts.", _ROLES_PREFIX))
+            },
+        }
+    )
 
 
 def corpus_answer_fingerprints(
     config: Config, building: Collection[IndexArtifact]
 ) -> dict[str, str | None]:
-    """The settings fingerprints of the corpus-wide answers a run of
-    ``config`` building ``building`` writes: its community reports'
-    (``community_report_fingerprint``; None without ``COMMUNITY_REPORTS``)
-    and its description summaries' (``description_summary_fingerprint``;
-    None without entities or with summarization off). An incremental run
+    """The settings fingerprints of the corpus-wide artifacts a run of
+    ``config`` building ``building`` writes: its communities'
+    (``community_settings_fingerprint``; None without ``COMMUNITIES``), its
+    community reports' (``community_report_fingerprint``; None without
+    ``COMMUNITY_REPORTS``) and its description summaries'
+    (``description_summary_fingerprint``; None without entities or with
+    summarization off). An incremental run
     writes them for its delta alone and reuses a stored summary whatever
     it was made with, so the build record keeps its full build's
     (``IndexBuildRecord.answer_fingerprints``) and ``rebuild_due`` tells a
@@ -1432,6 +1462,11 @@ def corpus_answer_fingerprints(
         and config.processing.graph_extraction.description_summarization.enabled
     )
     return {
+        COMMUNITY_SETTINGS: (
+            community_settings_fingerprint(config)
+            if IndexArtifact.COMMUNITIES in building
+            else None
+        ),
         COMMUNITY_REPORT_ANSWERS: (
             community_report_fingerprint(config)
             if IndexArtifact.COMMUNITY_REPORTS in building

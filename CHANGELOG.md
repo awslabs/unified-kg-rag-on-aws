@@ -237,6 +237,18 @@ From 0.4.0.
 
 ### Fixed
 
+- `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
+  3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
+  (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
+  now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
+  `run-eval --from-results <results> --rescore`.
+
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
 - Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
   translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
   naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
