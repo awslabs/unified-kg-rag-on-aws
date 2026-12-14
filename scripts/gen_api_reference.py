@@ -214,7 +214,7 @@ def _row(name: str, module: str) -> str:
     return f"| `{name}` | {_kind(node)} | `{defining}` | {_summary(node, lines)} |"
 
 
-def _anchor(title: str) -> str:
+def _heading_id(title: str) -> str:
     slug = re.sub(r"[^\w\- ]", "", title.lower()).strip()
     return re.sub(r"\s", "-", slug)
 
@@ -229,14 +229,14 @@ def render() -> str:
         "The names a first program uses, in the order it meets them (each",
         "links its group):",
         "",
-        ", ".join(f"[`{name}`](#{_anchor(group_of[name])})" for name in START_HERE)
+        ", ".join(f"[`{name}`](#{_heading_id(group_of[name])})" for name in START_HERE)
         + ".",
         "",
         "## Groups",
         "",
         "",
     ]
-    contents = [f"- [{title}](#{_anchor(title)})" for title, _ in groups]
+    contents = [f"- [{title}](#{_heading_id(title)})" for title, _ in groups]
     sections: list[str] = []
     for title, rows in groups:
         sections += [
