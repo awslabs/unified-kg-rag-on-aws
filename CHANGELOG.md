@@ -70,6 +70,12 @@ From 0.4.0.
 
 ### Changed
 
+- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
+  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
+  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
+  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
+  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
+
 - A query in a script no language profile writes (Greek, Khmer, Georgian, Amharic, Sinhala, Armenian, Bengali, Tamil,
   Telugu, Lao, Myanmar) is translated into the index language when that script is not the index language's
   ([multilingual guide](docs/guides/multilingual.md)), where it was searched as written because its words tell no
@@ -77,12 +83,6 @@ From 0.4.0.
   documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
-
-- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
-  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
-  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
-  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
-  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
 
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
