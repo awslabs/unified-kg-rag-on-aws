@@ -37,15 +37,26 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from unified_kg_rag.domain.models import DocStatus, DocStatusRecord, DocumentDelta
+from unified_kg_rag.domain.models import (
+    DocStatus,
+    DocStatusRecord,
+    DocumentDelta,
+    settings_changed,
+)
 from unified_kg_rag.shared import get_logger
 
 __all__ = [
     "closed_attempt",
+    "earlier_retries",
+    "failed_record",
+    "failure_counts",
     "opened_attempt",
     "plan_attempts",
     "release_quarantined",
+    "same_failure",
     "settled_attempts",
+    "still_excluded",
+    "still_quarantined",
     "unproductive_attempt",
 ]
 
@@ -108,6 +119,127 @@ def unproductive_attempt(record: DocStatusRecord, content_hash: str) -> DocStatu
             "attempted_hash": content_hash,
             "attempt_batch": None,
         }
+    )
+
+
+# The failure ledger: every rule that counts a document's failed runs, and
+# the two tests of whether a document is still stopped by them, live here so
+# each is written once.
+
+
+def same_failure(
+    record: DocStatusRecord | None,
+    content_hash: str,
+    extraction_fingerprint: str | None,
+) -> bool:
+    """Whether ``record`` recorded this content FAILED at the extraction
+    settings of ``extraction_fingerprint`` (a record or a run without one
+    compares by content): the failures it counts continue."""
+    return (
+        record is not None
+        and record.status is DocStatus.FAILED
+        and record.content_hash == content_hash
+        and not settings_changed(record.extraction_fingerprint, extraction_fingerprint)
+    )
+
+
+def earlier_retries(record: DocStatusRecord | None, content_hash: str) -> int:
+    """``record``'s ``retry_count`` when it is of ``content_hash`` (its
+    recorded or its attempted content), else 0: new content starts over."""
+    if record is None or content_hash not in (
+        record.content_hash,
+        record.attempted_hash,
+    ):
+        return 0
+    return record.retry_count
+
+
+def failure_counts(
+    record: DocStatusRecord | None,
+    content_hash: str,
+    extraction_fingerprint: str | None,
+    *,
+    counted: bool,
+) -> tuple[int, int]:
+    """``(failure_count, retry_count)`` of a document recorded FAILED for
+    this content over its stored ``record``.
+
+    A failure of its own (``counted``) is one more consecutive failure of
+    the content at these settings (:func:`same_failure`; new content or
+    other settings start over) and ends a run of retries. One not its own
+    (an outage, credentials, a setting, a failed write) neither counts nor
+    resets the failures: it is one more consecutive retry
+    (:func:`earlier_retries`)."""
+    earlier = (
+        record.failure_count
+        if record is not None
+        and same_failure(record, content_hash, extraction_fingerprint)
+        else 0
+    )
+    if counted:
+        return earlier + 1, 0
+    return earlier, earlier_retries(record, content_hash) + 1
+
+
+def failed_record(
+    record: DocStatusRecord,
+    content_hash: str,
+    extraction_fingerprint: str | None,
+    error_info: str,
+    *,
+    counted_over: DocStatusRecord | None = None,
+) -> DocStatusRecord:
+    """``record`` FAILED for this content, for an error of its own: counted
+    (:func:`failure_counts`) at the run's ``extraction_fingerprint``, over
+    ``counted_over`` when given (the record stored before a PENDING
+    ``record``; ``None``: ``record`` itself), its attempt closed and settled
+    (a run that records the failure did not die)."""
+    failure_count, retry_count = failure_counts(
+        counted_over or record, content_hash, extraction_fingerprint, counted=True
+    )
+    return record.model_copy(
+        update={
+            "status": DocStatus.FAILED,
+            "content_hash": content_hash,
+            "error_info": error_info,
+            "failure_count": failure_count,
+            "retry_count": retry_count,
+            "extraction_fingerprint": extraction_fingerprint,
+            "attempt_count": 0,
+            "attempted_hash": None,
+            "attempt_batch": None,
+            "crash_batch": 0,
+        }
+    )
+
+
+def still_excluded(
+    record: DocStatusRecord | None,
+    content_hash: str,
+    extraction_fingerprint: str | None,
+    max_failures: int,
+) -> bool:
+    """Whether ``record``'s failures of this content at these settings
+    reached ``max_failures`` (``indexing.max_document_failures``): the
+    document is not retried until its content or the settings change."""
+    return (
+        record is not None
+        and same_failure(record, content_hash, extraction_fingerprint)
+        and record.failure_count >= max_failures
+    )
+
+
+def still_quarantined(
+    record: DocStatusRecord | None, content_hash: str, max_attempts: int
+) -> bool:
+    """Whether ``record`` is QUARANTINED for this content with deaths the
+    current ``max_attempts`` (``indexing.max_document_attempts``) still
+    quarantines (a raised limit releases it; new content is retried)."""
+    return (
+        record is not None
+        and record.status is DocStatus.QUARANTINED
+        and record.content_hash == content_hash
+        and record.attempt_count >= max_attempts
     )
 
 
@@ -190,7 +322,7 @@ def release_quarantined(
         for doc_id in delta.quarantined_unchanged
         if (record := stored.get(doc_id)) is not None
         and record.status is DocStatus.QUARANTINED
-        and record.attempt_count < max_attempts
+        and not still_quarantined(record, record.content_hash, max_attempts)
     )
     if not released:
         return
