@@ -20,6 +20,7 @@ from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.domain.models import Claim, Entity
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.utils import entity_key, generate_stable_id
+from unified_kg_rag.shared.utils.common import ascii_digits
 
 # See graph_resolver: log progress every N items instead of pulling tqdm
 # (a terminal-UI dependency) into the technology-agnostic domain layer.
@@ -221,12 +222,16 @@ def claim_date_value(value: str | None, *, end: bool = False) -> str | None:
     (the week's Sunday, 2022-09-30, 2024-03-31, 2024-12-31: the claim prompt
     asks for ``YYYY-12-31`` for the end of a year), else as written
     (whitespace collapsed; ``10/08/2024``, whose day and month order is
-    unknown, say). Applied to its own result (in the same mode) it returns
+    unknown, say). The decimal digits of every script read as ASCII digits
+    ("٢٠٢٤-٠٣-١٥" is 2024-03-15). Applied to its own result (in the same mode) it returns
     it unchanged. Called for every statement of every claim, often with the
     same values: memoised (per mode)."""
-    text = " ".join((value or "").split())
-    if placeholder_key(text) in _UNKNOWN_DATE_VALUES:
+    written = " ".join((value or "").split())
+    if placeholder_key(written) in _UNKNOWN_DATE_VALUES:
         return None
+    # Read in ASCII digits ("٢٠٢٤-٠٣-١٥", "१५ March २०२४"); kept as written
+    # when it does not read as a date.
+    text = ascii_digits(written)
     if (cjk := _cjk_date_value(text, end=end)) is not None:
         return cjk
     if week := _ISO_WEEK.fullmatch(text):
@@ -270,7 +275,7 @@ def claim_date_value(value: str | None, *, end: bool = False) -> str | None:
             month = 12 if date_format == "%Y" else parsed.month
             parsed = _last_day(parsed.year, month)
         return parsed.isoformat()
-    return text
+    return written
 
 
 def _cjk_date_value(text: str, *, end: bool) -> str | None:

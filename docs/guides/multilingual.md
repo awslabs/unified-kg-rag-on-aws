@@ -110,8 +110,18 @@ unit holds any more are deleted by the next full build
   Thai), `ja: cjk` and `zh: cjk` (overlapping character pairs, so "首都"
   matches inside "日本の首都は"; no plugin), `ko: nori`, and `he: standard`
   and `vi: standard` (OpenSearch has no built-in Hebrew or Vietnamese
-  analyzer; a plugin's can be named instead). A language without an entry
-  uses `default_analyzer`.
+  analyzer; a plugin's can be named instead). Lao, Khmer and Myanmar
+  (`lo`, `km`, `my`), written without spaces between words, get
+  `icu_words`, which the indexer defines from the `analysis-icu` plugin's
+  `icu_tokenizer` (dictionary word segmentation; every Amazon OpenSearch
+  Service domain includes the plugin): `standard` kept a whole run of their
+  letters as one token, so a word inside it matched nothing lexically (on
+  FLORES-200 dev a query word's documents were found at 0.04-0.14 recall
+  with `standard`, 0.33-0.50 with `icu_tokenizer`). A cluster without the
+  plugin keeps `default_analyzer` for them (one WARNING), and an index built
+  before keeps its analyzer: a reset (`indexing.reset: true`) rebuilds it
+  with `icu_words`. The embedded engine splits such a run into character
+  pairs, as for Thai. A language without an entry uses `default_analyzer`.
   Amazon OpenSearch Service lists the analysis plugins per engine version
   ([Plugins by engine version](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-plugins.html),
   read 2026-12-14): **Hebrew Analysis** (OpenSearch 2.11 or later),
