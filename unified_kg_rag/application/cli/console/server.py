@@ -1349,8 +1349,8 @@ code{{background:#fff;padding:.1rem .3rem;border-radius:4px}}</style></head><bod
 <pre><code>cd console/web
 npm ci
 npm run build</code></pre>
-<p>Or set <code>UKR_CONSOLE_WEB_DIRECTORY</code> to a built copy (a wheel
-install carries none: build it in a source checkout).</p>
+<p>Or set <code>UKR_CONSOLE_WEB_DIRECTORY</code> to a built copy (a release
+wheel carries one; a package built from source without it does not).</p>
 </body></html>"""
 
 

@@ -95,6 +95,12 @@ From 0.4.0.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
+- The wheel carries the console's built web client (about 8 MB more, mostly the fonts, with the licences of the fonts
+  and npm packages it bundles), so `pip install 'unified-kg-rag-on-aws[console]'` and `run-console` open the console
+  with no Node.js and no clone: an installed `run-console` serves the copy in the package when neither
+  `UKR_CONSOLE_WEB_DIRECTORY` nor a source checkout's `console/web/dist` applies. A `console-wheel` CI job installs a
+  wheel built that way in a clean environment and checks that `run-console --backend local` serves the client's
+  `index.html`; the release build runs the same check on the wheel it publishes.
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.

@@ -328,7 +328,13 @@ packages, FastAPI, Uvicorn and python-multipart, are the `console` extra;
 without them `run-console` exits 2 naming the extra. The web client is a
 Vite + React + TypeScript app in `console/web/` (source and npm lockfile
 committed, the build output not); `run-console` serves `console/web/dist`
-when it is built and otherwise says how to build it.
+when it is built and otherwise says how to build it. A release wheel
+carries the build: the release workflow stages it into the package
+(a `web/` directory beside `unified_kg_rag/application/cli/console/server.py`,
+with the licences of the fonts and npm packages it bundles;
+`.github/scripts/stage_console_web.py`),
+where an installed `run-console` finds it, and the `console-wheel` CI job
+checks that a wheel built that way serves it.
 
 **Data flow.**
 
