@@ -57,7 +57,7 @@ From 0.4.0.
    once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
    indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
    before.
-9. A namespace indexed with `aws.bedrock.ingestion_effort` set and `aws.bedrock.default_effort` at another value
+10. A namespace indexed with `aws.bedrock.ingestion_effort` set and `aws.bedrock.default_effort` at another value
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
