@@ -138,9 +138,10 @@ def test_each_setting_names_the_layer_that_set_it(
 def test_the_effective_config_masks_secrets(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    key = "sk-secret"  # pragma: allowlist secret
     file = {
         "backend": "local",
-        "providers": {"llm": {"kind": "openai_compatible", "api_key": "sk-secret"}},
+        "providers": {"llm": {"kind": "openai_compatible", "api_key": key}},
         "models": {"default": "m"},
     }
     text = _show(tmp_path, capsys, file)
