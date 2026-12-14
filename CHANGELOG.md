@@ -325,6 +325,14 @@ From 0.4.0.
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
 
+### Deprecated
+Each name below warns and still works, and is removed in 0.5.0
+([deprecation policy](CONTRIBUTING.md#deprecating-a-public-name)).
+
+- `ToolArgumentError` (`unified_kg_rag.shared.exceptions`), the name before 0.3.0 of `InvalidArgumentError`: each
+  read of it warns (a `DeprecationWarning` naming `InvalidArgumentError`, the same class, which the package root
+  exports). Catch `InvalidArgumentError`.
+
 ### Removed
 
 - The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
