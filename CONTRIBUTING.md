@@ -445,8 +445,9 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 
    The tag push runs [.github/workflows/release.yml](./.github/workflows/release.yml). It fails unless the tagged commit
    is on `main`, the tag is `v` plus `__version__` and the changelog has a non-empty section for that version; it builds
-   the sdist and wheel, runs `twine check --strict`, checks the package description (below) and that both carry
-   LICENSE and NOTICE, installs the wheel in a clean environment, writes a CycloneDX SBOM of the locked dependencies
+   the sdist and wheel, builds them a second time and fails unless both builds are byte-identical, runs `twine check
+   --strict`, checks the package description (below) and that both carry LICENSE and NOTICE, installs the wheel in a
+   clean environment, writes a CycloneDX SBOM of the locked dependencies
    with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
    runs the parity tests against the original libraries on the tagged commit (`fidelity.yml`), attests the build
    provenance of the distributions and the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
