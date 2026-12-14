@@ -100,6 +100,10 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
 - In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
   --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
   panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
@@ -231,6 +235,15 @@ From 0.4.0.
   written, and the vector search, are unchanged.
 
 ### Fixed
+
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
+- Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
+  with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
+  agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
+  the Context Ontology Accelerator as complementary and notes that microsoft/graphrag is in maintenance mode.
 
 - A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
   2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
