@@ -6,7 +6,9 @@ A stage, a strategy or a methodology added in code without the docs (or a
 sentence edited without the code) fails here: the number of ingestion stages,
 the strategy tables, the default ``auto`` routable list, the number of
 methodologies, of strategies and of CLIs, wherever the tracked Markdown states
-them. The stage list sits
+them, and, in the runbook and the troubleshooting page, the strategies whose
+start-up check reads Neptune, the low-memory alarm's threshold and a quoted
+refusal. The stage list sits
 under an explicit ``<a id="pipeline-stages">`` so its links survive a count
 change.
 """
@@ -249,6 +251,80 @@ def test_the_readme_method_table_covers_every_methodology_strategy(page: str) ->
     after = text.split(table[-1], 1)[1].split("\n## ", 1)[0]
     for name in _NOT_A_METHOD:
         assert f"`{name}`" in after, f"{page} does not name `{name}` after its table"
+
+
+def test_the_runbook_lists_the_strategies_whose_start_up_check_reads_neptune() -> None:
+    # The runbook names the strategies run-rag and run-eval check Neptune's
+    # endpoint for, and those that read OpenSearch only: the lists are the
+    # start-up check's (preflight), so a new strategy must be in one of them.
+    from unified_kg_rag.application.cli.preflight import (
+        missing_endpoints_error,
+        strategy_roles,
+    )
+    from unified_kg_rag.domain.models import Config
+
+    config = Config()
+    checks = {
+        name: missing_endpoints_error(
+            config, strategy_roles(config, SearchStrategy(name)), name
+        )
+        or ""
+        for name in PICKABLE
+    }
+    assert all("aws.opensearch.endpoint" in error for error in checks.values())
+    neptune = {
+        name for name, error in checks.items() if "aws.neptune.endpoint" in error
+    }
+    assert neptune and neptune != set(PICKABLE)
+    stated = re.search(
+        r"check OpenSearch for every strategy and Neptune too for (.*?) "
+        r"\((.*?) read OpenSearch only\)",
+        PAGES["docs/operations.md"],
+    )
+    assert stated is not None, "docs/operations.md no longer lists the strategies"
+    assert set(_STRATEGY_NAME.findall(stated.group(1))) == neptune
+    assert set(_STRATEGY_NAME.findall(stated.group(2))) == set(PICKABLE) - neptune
+
+
+def test_the_troubleshooting_row_quotes_the_unneeded_stage_refusal() -> None:
+    # The row quotes run-ingestion's exit-2 refusal of a stage no selected
+    # methodology needs; the pipeline's WARNING words it otherwise. Only
+    # raptor reads summary_tree, whatever the default methodologies are.
+    from unified_kg_rag.application.ingestion.pipeline import unneeded_stage_error
+    from unified_kg_rag.domain.models import Config
+
+    (quoted,) = re.findall(
+        r"\| `(Stage '<stage>' is in [^`]*)` \(`run-ingestion` exit 2",
+        PAGES["docs/troubleshooting.md"],
+    )
+    pattern = ".*?".join(
+        re.escape(part).replace("<stage>", "[^']+") for part in quoted.split("...")
+    )
+    config = Config()
+    config.indexing.methodologies = [Methodology.LIGHTRAG]
+    message = unneeded_stage_error(config, [PipelineStageType.SUMMARY_TREE])
+    assert message is not None
+    assert re.match(pattern, message), f"{quoted!r} is not a part of {message!r}"
+
+
+def test_the_runbook_states_the_low_memory_alarm_threshold_of_the_stack() -> None:
+    # Both runbook rows of NeptuneLowFreeableMemory (under "Alarms" and under
+    # "Where each threshold comes from") state the stack's share of the
+    # instance's memory and its fixed value. The unit tests run without the
+    # CDK, so this reads the source (iac/tests/test_observability_alarms.py
+    # checks the thresholds they give).
+    stack = (REPO_ROOT / "iac" / "stacks" / "observability_stack.py").read_text(
+        encoding="utf-8"
+    )
+    share = re.search(r"^_LOW_MEMORY_SHARE = (\d+)\b", stack, flags=re.M)
+    fixed = re.search(r"^_LOW_MEMORY_DEFAULT = (\d+) \* 1024\*\*2\b", stack, flags=re.M)
+    assert share is not None and fixed is not None, "the stack's constants moved"
+    runbook = (REPO_ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `NeptuneLowFreeableMemory` \| ([^|]*) \|", runbook, re.M)
+    assert len(rows) == 2, rows
+    for row in rows:
+        assert f"1/{share.group(1)} of the instance's memory" in row, row
+        assert f"{fixed.group(1)} MiB" in row, row
 
 
 @pytest.mark.parametrize(

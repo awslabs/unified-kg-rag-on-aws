@@ -170,6 +170,16 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) step names the new cluster parameter
+  group that a cluster with `neptune_audit_log` must pass (without it, Neptune refuses the step's command with
+  `InvalidParameterCombination`) and the reboot that applies it. In [Alarms](docs/operations.md#alarms), the
+  threshold of `NeptuneLowFreeableMemory` is 1/32 of the instance's memory (it said 512 MiB). The replica lag to check
+  before an evaluation is `ClusterReplicaLagMaximum` (it said `ReplicaLag`, which Neptune does not publish), and the
+  [start-up endpoint check](docs/operations.md#start-up-endpoint-check) names `structured` with the strategies that
+  need the Neptune endpoint. [Troubleshooting](docs/troubleshooting.md) quotes the `run-ingestion` refusal of a stage
+  that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
+  [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
+  `publish-pypi`.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
