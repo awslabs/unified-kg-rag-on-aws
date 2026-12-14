@@ -120,40 +120,60 @@ rebuilds, reuses and costs:
 [Ingestion: Methodology profiles](../guides/ingest.md#methodology-profiles)
 (internals: [Design §4.6](../design/ingestion.md#46-methodology-profiles)).
 
-## Compared with Amazon Bedrock Knowledge Bases GraphRAG
+## Compared with Amazon Bedrock Knowledge Bases
 
-[Amazon Bedrock Knowledge Bases GraphRAG](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)
-is the managed way to run graph RAG on AWS: it builds and maintains the graph
+Amazon Bedrock Knowledge Bases is the managed way to run RAG on AWS, in two
+forms ([Bedrock Managed vs Customer-managed Knowledge Bases](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)).
+A customer-managed knowledge base with
+[GraphRAG](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html) builds and maintains a graph
 in Amazon Neptune Analytics from documents in Amazon S3, with no graph
-infrastructure to run. This framework is code you run and operate in your
-account, in exchange for control over how the graph is built and searched.
-The managed column restates the Amazon Bedrock documentation (read
-2026-11-07); check the linked pages for changes.
+infrastructure to run. A
+[Bedrock Managed Knowledge Base](https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-bedrock-managed-knowledge-base/)
+also manages the store, the parsing, the embedding and the reranking, reads
+enterprise sources through native connectors and retrieves agentically; it
+builds no graph. This framework is code you run and operate in your account,
+in exchange for control over how the graph is built and searched. The
+managed columns restate the AWS documentation and announcements each cell
+links (read 2026-12-14); check those pages for changes.
 
-| | Amazon Bedrock Knowledge Bases GraphRAG | This framework |
-|---|---|---|
-| Operation | Fully managed: the knowledge base creates and updates the graph by extracting entities, facts and relationships ([build a knowledge base with Neptune Analytics graphs](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs-build.html)) | You run the CLIs or the Python library, on your own Neptune cluster and OpenSearch domain or the bundled CDK stack; the MCP server's HTTP transport and the local console authenticate no caller, so no authenticated serving layer is included ([Limitations](#limitations)) |
-| Stores | Neptune Analytics for graph and vector storage; autoscaling is not supported for Neptune Analytics graphs ([considerations and limitations](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)) | Neptune (graph) and OpenSearch (BM25 and vectors), DynamoDB for the document-status registry; embedded SQLite stores in local mode |
-| Retrieval | One method: a vector search, then the graph nodes linked to the retrieved chunks, expanded by graph traversal ([how GraphRAG works](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)) | Four methods (GraphRAG, LightRAG, HippoRAG 2, RAPTOR), `iterative` and the opt-in `structured` graph queries, chosen per query or by the `auto` router ([Retrieval](./retrieval.md)) |
-| Keyword search | Hybrid (vector and raw-text) search is supported only for Amazon RDS, OpenSearch Serverless and MongoDB vector stores with a filterable text field; other stores use semantic search ([search type](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html)) | BM25, vector search and graph signals fused by RRF and reranked, for every strategy but `global` |
-| Graph build control | Configuration options to customize the graph build are not supported; you choose the graph construction model | Extraction schema or OWL/RDFS ontology, domain-tuned prompts, seed graphs of a graph you already have, and the methodologies to build ([Extraction schema](../guides/extraction-schema.md), [Seed graphs](../guides/seed-graphs.md)) |
-| Data sources | Amazon S3 only, up to 1,000 files per data source (a limit increase raises it to 10,000) | Files in a directory (the CDK ingestion pipeline copies its corpus from S3): PDF, TXT, CSV, JSON, Markdown and HTML in a core install (the `unstructured` extra parses Markdown and HTML more richly), and Word (`.docx`) with the `docx` extra |
-| Updates | Syncing is incremental: added, modified and deleted documents are re-ingested or removed ([sync your data](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html)) | Incremental indexing by content hash; a deleted document removes only what no surviving text unit states ([Incremental indexing](../guides/incremental.md)) |
-| Sources in answers | `RetrieveAndGenerate` returns citations: response segments with their retrieved references ([Citation](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_Citation.html)) | Every answer returns the sources that were in the model's context, and cites them with `[n]` markers naming their documents and pages, except `global` and `drift` answers by default ([Citations](../guides/query.md#citations)) |
-| Measurement | — | `run-eval` with LLM-free metrics, LLM judges and paired comparisons; the defaults are backed by published measurements ([Defaults and evidence](./defaults-and-evidence.md)) |
-| Regions | Seven Regions (US East (N. Virginia), US West (Oregon), Europe (Frankfurt, London, Ireland), Asia Pacific (Tokyo, Singapore)) | Any Region with the Bedrock models you configure, Neptune and OpenSearch, or a Bedrock Region other than the stores' ([Required models](../getting-started/aws.md#required-models)) |
+| | Bedrock Knowledge Bases GraphRAG (customer-managed) | Bedrock Managed Knowledge Base | This framework |
+|---|---|---|---|
+| Operation | Fully managed: the knowledge base creates and updates the graph by extracting entities, facts and relationships ([build a knowledge base with Neptune Analytics graphs](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs-build.html)) | Fully managed: no infrastructure to provision ([comparison table](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)); agents call it as MCP tools through an AgentCore Gateway target ([connect through AgentCore Gateway](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-gateway-target.html)); ACL-aware retrieval filters by the user context the application passes and does not authenticate users ([ACL-aware retrieval](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve-acl.html)) | You run the CLIs or the Python library, on your own Neptune cluster and OpenSearch domain or the bundled CDK stack; the MCP server's HTTP transport and the local console authenticate no caller, so no authenticated serving layer is included ([Limitations](#limitations)) |
+| Stores | Neptune Analytics for graph and vector storage; autoscaling is not supported for Neptune Analytics graphs ([considerations and limitations](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)) | An auto-scaling datastore of embeddings, text, metadata and raw files, managed by Bedrock ([comparison table](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)) | Neptune (graph) and OpenSearch (BM25 and vectors), DynamoDB for the document-status registry; embedded SQLite stores in local mode |
+| Retrieval | One method: a vector search, then the graph nodes linked to the retrieved chunks, expanded by graph traversal ([how GraphRAG works](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)) | Hybrid retrieval with a managed reranker, and agentic retrieval, which splits a query into sub-queries over one or more managed knowledge bases and retrieves until the results suffice ([agentic retrieval](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-agentic-retrieve.html)) | Four methods (GraphRAG, LightRAG, HippoRAG 2, RAPTOR), `iterative` and the opt-in `structured` graph queries, chosen per query or by the `auto` router ([Retrieval](./retrieval.md)) |
+| Keyword search | Hybrid (vector and raw-text) search is supported only for Amazon RDS, OpenSearch Serverless and MongoDB vector stores with a filterable text field; other stores use semantic search ([search type](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html)) | Semantic hybrid retrieval on its managed store ([comparison table](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)) | BM25, vector search and graph signals fused by RRF and reranked, for every strategy but `global` |
+| Graph build control | Configuration options to customize the graph build are not supported; you choose the graph construction model | No graph: built-in or fixed-size chunking of the parsed files ([comparison table](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)) | Extraction schema or OWL/RDFS ontology, domain-tuned prompts, seed graphs of a graph you already have, and the methodologies to build ([Extraction schema](../guides/extraction-schema.md), [Seed graphs](../guides/seed-graphs.md)) |
+| Data sources | Amazon S3 only, up to 1,000 files per data source (a limit increase raises it to 10,000) | Native connectors (S3, SharePoint, Confluence, Web Crawler, Google Drive, OneDrive, Custom; [comparison table](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html)) and a direct ingestion API for documents in no supported source ([AWS Machine Learning Blog](https://aws.amazon.com/blogs/machine-learning/build-enterprise-search-for-agents-with-amazon-bedrock-managed-knowledge-base/)) | Files in a directory (the CDK ingestion pipeline copies its corpus from S3): PDF, TXT, CSV, JSON, Markdown and HTML in a core install (the `unstructured` extra parses Markdown and HTML more richly), and Word (`.docx`) with the `docx` extra |
+| Updates | Syncing is incremental: added, modified and deleted documents are re-ingested or removed ([sync your data](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html)) | A later sync processes only new or modified documents ([AWS Machine Learning Blog](https://aws.amazon.com/blogs/machine-learning/build-enterprise-search-for-agents-with-amazon-bedrock-managed-knowledge-base/)) | Incremental indexing by content hash; a deleted document removes only what no surviving text unit states ([Incremental indexing](../guides/incremental.md)) |
+| Sources in answers | `RetrieveAndGenerate` returns citations: response segments with their retrieved references ([Citation](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_Citation.html)) | `Retrieve` returns passages with their source references; agentic retrieval can stream a synthesized, citation-backed answer ([connect through AgentCore Gateway](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-gateway-target.html)) | Every answer returns the sources that were in the model's context, and cites them with `[n]` markers naming their documents and pages, except `global` and `drift` answers by default ([Citations](../guides/query.md#citations)) |
+| Measurement | — | — | `run-eval` with LLM-free metrics, LLM judges and paired comparisons; the defaults are backed by published measurements ([Defaults and evidence](./defaults-and-evidence.md)) |
+| Regions | Seven Regions (US East (N. Virginia), US West (Oregon), Europe (Frankfurt, London, Ireland), Asia Pacific (Tokyo, Singapore); [Region availability](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)) | US East (N. Virginia), US West (Oregon), Asia Pacific (Sydney, Tokyo), Europe (Dublin, Frankfurt, London) and AWS GovCloud (US-West) at general availability ([announcement](https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-bedrock-managed-knowledge-base/)) | Any Region with the Bedrock models you configure, Neptune and OpenSearch, or a Bedrock Region other than the stores' ([Required models](../getting-started/aws.md#required-models)) |
 
-Choose the managed service when an S3 corpus, one retrieval method and no
-infrastructure to run fit the need; choose this framework when you need to
-pick or compare methods, keyword search beside vectors, control over what
-the graph extracts, or a corpus that is not in S3.
+Choose a managed knowledge base when its sources and one retrieval path fit
+the need: the Managed Knowledge Base now covers enterprise connectors,
+ACL-aware filtering, agentic multi-step retrieval and MCP access through
+AgentCore Gateway, with no infrastructure to run. Choose this framework when
+you need to pick or compare retrieval methods, BM25 fused with vectors and
+graph signals, control over what the graph extracts, or defaults measured on
+your own data.
+
+The [Context Ontology Accelerator](https://github.com/aws/context-ontology-accelerator)
+(COA, read 2026-12-14) is complementary rather than an alternative: a
+governed semantic layer over structured data and ontologies (SPARQL
+federation, reasoning, MCP tools for agents), whose document sources are
+built into a graph by one method (the GraphRAG Toolkit). The two meet at the
+ontology and the graph: an OWL/RDFS ontology can drive this framework's
+extraction (a `kind: owl` schema source, [Ontology](../guides/ontology.md)),
+and an RDF graph can seed its index ([Seed graphs](../guides/seed-graphs.md)).
 
 ## Beyond the papers
 
 The framework keeps each methodology's retrieval algorithm and adds what a
 production corpus on AWS needs around it. The upstream columns describe the
 reference libraries, [microsoft/graphrag](https://github.com/microsoft/graphrag)
-3.1.0, [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) 1.5.4,
+3.1.0 (its README now says the project is "largely in maintenance mode", with
+3.3.0 the latest release on PyPI, read 2026-12-14, so the pinned fidelity
+target is stable), [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) 1.5.4,
 [OSU-NLP-Group/HippoRAG](https://github.com/OSU-NLP-Group/HippoRAG) 2.0.0a5
 and [parthsarthi03/raptor](https://github.com/parthsarthi03/raptor) (its
 main branch, read 2026-11-08), as read in their source. A file named in a
