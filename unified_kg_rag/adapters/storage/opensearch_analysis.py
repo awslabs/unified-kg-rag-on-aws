@@ -26,6 +26,15 @@ OpenSearch cluster without a plugin.
   a combining mark written after a Hangul letter off the run, where the
   embedded engine does not (Korean text writes none). The CDK deployment maps Korean to it
   (``-c opensearch_korean_analyzer``).
+- ``icu_words``: the ``icu_tokenizer`` (Unicode text segmentation with
+  dictionaries for Lao, Khmer, Myanmar and Thai, from the ``analysis-icu``
+  plugin, which every Amazon OpenSearch Service domain includes) and
+  ``lowercase``: the default of Lao, Khmer and Myanmar, scripts written
+  without spaces between words, which ``standard`` keeps as one token per
+  run (FLORES-200 dev, a query word's documents found: 0.04-0.14 of them
+  with ``standard``, 0.33-0.50 with ``icu_tokenizer``, at full precision).
+  It needs the plugin (:data:`PLUGIN_ANALYZERS`): on a cluster without it
+  the indexer maps those languages to ``default_analyzer``, as before.
 """
 
 from __future__ import annotations
@@ -37,9 +46,19 @@ from typing import Any
 
 from unified_kg_rag.shared.utils.scripts import SCRIPTS, Spacing, script_named
 
-__all__ = ["CJK_SCRIPT_SPLIT", "CUSTOM_ANALYZERS", "with_analysis"]
+__all__ = [
+    "CJK_SCRIPT_SPLIT",
+    "CUSTOM_ANALYZERS",
+    "ICU_WORDS",
+    "PLUGIN_ANALYZERS",
+    "with_analysis",
+]
 
 CJK_SCRIPT_SPLIT = "cjk_script_split"
+ICU_WORDS = "icu_words"
+# The analysis plugin each custom analyzer's components need, by analyzer
+# (one built from built-in components needs none).
+PLUGIN_ANALYZERS: Mapping[str, str] = MappingProxyType({ICU_WORDS: "analysis-icu"})
 
 
 def _java_class(ranges: Iterable[tuple[int, int]]) -> str:
@@ -103,7 +122,16 @@ CUSTOM_ANALYZERS: Mapping[str, Mapping[str, Mapping[str, Any]]] = MappingProxyTy
                     "filter": ["cjk_width", "lowercase", "cjk_bigram"],
                 }
             },
-        }
+        },
+        ICU_WORDS: {
+            "analyzer": {
+                ICU_WORDS: {
+                    "type": "custom",
+                    "tokenizer": "icu_tokenizer",
+                    "filter": ["lowercase"],
+                }
+            },
+        },
     }
 )
 

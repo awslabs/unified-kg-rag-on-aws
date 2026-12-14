@@ -387,6 +387,9 @@ unit test fails when a page is stale):
   when most deployments set it.
 - [docs/reference/cli.md](./docs/reference/cli.md): every CLI flag has a user-facing `help=`. After adding or
   changing a flag, run `uv run python scripts/gen_cli_reference.py`.
+- [docs/reference/python-api.md](./docs/reference/python-api.md): every export of `unified_kg_rag/__init__.py`, in the
+  groups its `_EXPORTS` comments head, with the first sentence of its docstring. After adding, removing or
+  documenting an export, run `uv run python scripts/gen_api_reference.py`.
 
 ### Deprecating a public name
 

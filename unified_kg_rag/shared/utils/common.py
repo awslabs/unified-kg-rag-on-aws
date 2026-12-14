@@ -25,6 +25,7 @@ from .scripts import (
     QUOTE_MARKS,
     WORD_DASHES,
     drop_optional_marks,
+    fold_width,
     join_dense_middle_dots,
 )
 
@@ -425,14 +426,6 @@ def strip_invisible(text: str) -> str:
     return text[start:end]
 
 
-# The full-width ASCII forms and the half-width Katakana and CJK
-# punctuation forms (U+FF01-FF5E, U+FF61-FF9F), what OpenSearch's
-# cjk_width filter folds to their usual width, and the ideographic space
-# (U+3000) a CJK IME types for a space.
-_WIDTH_FORMS = re.compile("[\u3000\uff01-\uff5e\uff61-\uff9f]+")
-_INVISIBLE_FORMAT = str.maketrans(dict.fromkeys(INVISIBLE_FORMAT_CHARS))
-
-
 def search_text(text: str) -> str:
     """``text`` as a search reads it: NFC, without the invisible format
     characters anywhere in it (a zero-width space or soft hyphen pasted
@@ -442,8 +435,8 @@ def search_text(text: str) -> str:
     analyzer's ``cjk_width`` folds them ("ＡＷＳ" is "AWS", "ｶﾞｽ"
     "ガス"), and an ideographic space as a space. What a query typed with an IME or pasted from a page is
     searched as: the stored text is the documents' own."""
-    text = text.translate(_INVISIBLE_FORMAT)
-    text = _WIDTH_FORMS.sub(lambda m: unicodedata.normalize("NFKC", m.group()), text)
+    text = text.translate(_DROP_INVISIBLE)
+    text = fold_width(text)
     return unicodedata.normalize("NFC", text)
 
 
@@ -500,6 +493,10 @@ _RE_KEY_DASHES = re.compile(
 _RE_KEY_TRAILING_PUNCT = re.compile(r"[\s.;:!?\u3002]+$")
 
 
+def _key_dash(match: re.Match[str]) -> str:
+    return "-" if match["sign"] is not None else " "
+
+
 # A decimal digit of any script (str patterns match Unicode digits).
 _RE_DIGIT = re.compile(r"\d")
 
@@ -510,7 +507,10 @@ def _ascii_digit(match: re.Match[str]) -> str:
 
 def ascii_digits(text: str) -> str:
     """``text`` with the decimal digits of every script read as ASCII
-    ("১৮১৫" and "۱۸۱۵" are "1815"); NFKC folds only the full-width ones."""
+    ("১৮১৫" and "۱۸۱۵" are "1815"; zeros kept); NFKC folds only the
+    full-width ones. The one digit fold: name keys, the evaluation, the
+    deduplication digest and the embedded analyzers' port of Lucene's
+    ``DecimalDigitFilter`` read it."""
     return text if text.isascii() else _RE_DIGIT.sub(_ascii_digit, text)
 
 
@@ -536,10 +536,6 @@ def _fold_case_and_digits(text: str, *, keep_case: bool = False) -> str:
         # sequence ("ß" + U+0301 folds to "ss" + U+0301).
         folded = unicodedata.normalize("NFKC", folded.casefold())
     return ascii_digits(folded)
-
-
-def _key_dash(match: re.Match[str]) -> str:
-    return "-" if match["sign"] is not None else " "
 
 
 def strip_trailing_punctuation(key: str) -> str:

@@ -55,6 +55,17 @@ From 0.4.0.
 
 ### Added
 
+- An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
+  ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
+  `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
+  checks every `run-*` command line in it, the guides, the READMEs and CONTRIBUTING.md against the CLI parsers (a
+  page that names a removed flag now fails) and the skill's JSON keys against the references.
+
+- Docs: a generated [Python API Reference](docs/reference/python-api.md) lists every name `unified_kg_rag` exports, by
+  group, with its kind, defining module and summary, and a "Start here" list of the names a first program uses.
+  Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
+  `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
+
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.
@@ -78,6 +89,14 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
+  `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
+  `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at
+  0.04-0.14 recall, 0.33-0.50 with it (FLORES-200 dev). An index built before keeps `standard` (no reset is asked);
+  a reset (`indexing.reset: true`) rebuilds it with `icu_words`. A cluster without the plugin keeps
+  `default_analyzer` for these languages, with one WARNING. The embedded engine splits such runs into character
+  pairs, as for Thai.
+
 - The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
   folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
   Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
@@ -191,6 +210,16 @@ From 0.4.0.
   written, and the vector search, are unchanged.
 
 ### Fixed
+
+- A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
+  2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
+  that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
+  keep the date they were stored with until a full build (`indexing.reset: true`) stores them again.
+
+- Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
+  plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
+  Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
+  `language_analyzers`, where it said only that "a plugin's can be named".
 
 - `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
   3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
