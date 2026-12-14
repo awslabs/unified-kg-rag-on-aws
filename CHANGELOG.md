@@ -224,6 +224,10 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
 - Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
   with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
   agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
@@ -244,10 +248,6 @@ From 0.4.0.
   (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
-
-- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
-  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
-  copy.
 
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
