@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useState } from "react";
 import { ErrorText, Loading, Notice, PageHead, Sheet } from "../components/ui";
-import { joinList, LOCALES, useI18n } from "../i18n/i18n";
+import { catalogOf, joinList, useI18n } from "../i18n/i18n";
 import { errorMessage, get, send } from "../lib/api";
 import { fieldsOf, flatten, parseValue, valueAt, type JsonSchema, type SchemaField } from "../lib/schema";
 import { useApi } from "../lib/useApi";
@@ -34,7 +34,7 @@ interface RemovedKey {
  * English (a reason a newer server adds). */
 function removedReason(r: RemovedKey, t: (key: string) => string): { text: string; english: boolean } {
   const key = `settings.removedReason.${r.reason_id ?? ""}`;
-  return r.reason_id && key in LOCALES.en.catalog ? { text: t(key), english: false } : { text: r.reason, english: true };
+  return r.reason_id && key in (catalogOf("en") ?? {}) ? { text: t(key), english: false } : { text: r.reason, english: true };
 }
 
 interface ConfigView {

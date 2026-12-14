@@ -92,6 +92,10 @@ From 0.4.0.
 
 ### Changed
 
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
 - In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
   --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
   panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
