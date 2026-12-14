@@ -64,6 +64,11 @@ From 0.4.0.
 
 ### Added
 
+- The MCP server sends a client that asks for progress (a `progressToken`, an SDK's `progress_callback`) the steps
+  of a `kg_answer` call as `notifications/progress`: `start <query_id>`, `routed <strategy>`, `sources` and
+  `answering` (on the fake models over stdio the first arrives at 0.02 s of a 0.64 s call); `kg_search` sends
+  `routed <strategy>`. A client that asks for none gets the same result, read as before; a failed notification
+  never fails the call.
 - Every query's outcome is computed once, by the chain, and every surface reports that one: a result's
   `metadata.outcome` (`RAGOutput`, `SearchOutput`, `run-rag --output-format json`), a failed query's `outcome` in the
   `run-rag` failure keys, and the console's history row, which re-derived it; the value is its audit record's
