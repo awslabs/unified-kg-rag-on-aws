@@ -124,6 +124,10 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
