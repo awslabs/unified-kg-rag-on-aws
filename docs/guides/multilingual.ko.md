@@ -27,6 +27,9 @@ processing:
 수집한 뒤 영어로 질문하면 번역 호출을 하지 않습니다. 질의 언어는 문자 체계로, 라틴 문자
 언어끼리는 기능어로 판단하며, 이것으로 구분되지 않는 질의(이름이나 키워드:
 "Acme Corp", "GPT-4o")는 색인 언어와 상관없이 쓰인 그대로 검색합니다.
+어떤 언어 프로필도 쓰지 않는 문자로 쓴 질문(그리스어, 크메르어, 조지아어, 벵골어: 단어로는
+언어를 알 수 없음)은 그 문자가 색인 언어의 문자가 아니면 다른 언어로 쓴 질문이므로 번역합니다.
+영어 색인에서는 영어로 검색합니다.
 언어 프로필이 없는 색인 언어(`sw`, `fa`: [분석기](#분석기)의 **다른 언어**)에서는 기능어로만
 질의 언어를 판단하므로, 다른 문자로 쓴 질문(스와힐리어 색인의 한국어 질문 등)도 쓰인 그대로
 검색합니다.
@@ -85,6 +88,16 @@ BM25는 단어가 일치해야 하므로 번역문만으로는 질문과 같은 
   "首都"가 "日本の首都は" 안에서 맞음), `ko: nori`이며, `he: standard`와
   `vi: standard`는 OpenSearch에 히브리어·베트남어 기본 분석기가 없어서입니다(플러그인
   분석기를 대신 지정할 수 있음). 항목이 없는 언어는 `default_analyzer`를 씁니다.
+  Amazon OpenSearch Service는 엔진 버전별 분석 플러그인을 안내합니다
+  ([Plugins by engine version](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-plugins.html),
+  2026-12-14 확인). **Hebrew Analysis**(OpenSearch 2.11 이상), **Vietnamese Analysis**,
+  **Ukrainian Analysis**, **Stempel Polish Analysis**가 있고 **ICU Analysis**는 모든 도메인에
+  포함됩니다. 선택형(optional) 플러그인은 `ZIP-PLUGIN` 패키지이므로 먼저 도메인에 연결하고(콘솔의
+  **Packages** 페이지나 `AssociatePackage` API,
+  [Importing and managing packages](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/custom-packages.html),
+  2026-12-14 확인) `GET _cat/plugins?v`로 확인한 뒤, 플러그인이 등록하는 분석기 이름(플러그인 문서에
+  나옴)을 `language_analyzers`에 지정합니다(예: `he: <플러그인의 분석기>`). 다른 분석기 변경과 같이
+  `indexing.reset: true` 실행이 한 번 필요합니다.
   `backend: local`의 내장 엔진은 어간 추출 언어를 Snowball(`[local]` extra)로, 아랍어·힌디어·페르시아어는
   OpenSearch 분석기가 쓰는 Lucene 필터를 옮긴 구현으로 처리하고("الأرض"가 "والأرض"를, "चंद्रमा"가 "चन्द्रमा"를
   두 엔진에서 모두 찾음) 태국어 연속 문자열을 두 글자 단위로 나누며, 불용어는 OpenSearch와 같은 체인을 따르는
