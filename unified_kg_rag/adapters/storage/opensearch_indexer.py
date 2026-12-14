@@ -26,7 +26,10 @@ from unified_kg_rag.adapters.storage.embedding_settings import (
     stored_embedding_settings,
 )
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
-from unified_kg_rag.adapters.storage.opensearch_analysis import with_analysis
+from unified_kg_rag.adapters.storage.opensearch_analysis import (
+    PLUGIN_ANALYZERS,
+    with_analysis,
+)
 from unified_kg_rag.adapters.storage.search_engine import (
     ROOT_DEPTH_REPORT_SEARCH,
     SearchEngineClient,
@@ -492,9 +495,35 @@ class OpenSearchIndexer(VectorIndexer):
         return storage
 
     def _analyzer_for(self, language: str) -> str:
-        return self.opensearch_config.language_analyzers.get(
-            language, self.opensearch_config.default_analyzer
+        """The analyzer of ``language``'s text fields: its
+        ``language_analyzers`` entry, else ``default_analyzer``; a custom
+        one whose plugin the cluster lacks (``PLUGIN_ANALYZERS``: the
+        default ``icu_words`` of Lao, Khmer and Myanmar) is
+        ``default_analyzer`` there, as before it was their default."""
+        default = self.opensearch_config.default_analyzer
+        analyzer = self.opensearch_config.language_analyzers.get(language, default)
+        plugin = PLUGIN_ANALYZERS.get(analyzer)
+        if plugin is None or self._has_plugin(plugin):
+            return analyzer
+        warn_once(
+            logger,
+            f"analyzer_plugin_missing:{analyzer}",
+            "The search cluster has no %s plugin, which the '%s' analyzer of "
+            "'%s' text needs: its fields use '%s' (install the plugin, which "
+            "every Amazon OpenSearch Service domain includes, for word "
+            "segmentation in new indexes)",
+            plugin,
+            analyzer,
+            language,
+            default,
         )
+        return default
+
+    def _has_plugin(self, plugin: str) -> bool:
+        """Whether the cluster has ``plugin``; a client that cannot tell (the
+        embedded engine, which analyzes every name it maps) has it."""
+        has_plugin = getattr(self.opensearch_client, "has_plugin", None)
+        return not callable(has_plugin) or bool(has_plugin(plugin))
 
     def _resolve_embedding_dimension(self) -> int:
         return resolve_embedding_dimension(self.embedding_factory, self.config)

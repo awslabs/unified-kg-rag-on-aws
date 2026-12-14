@@ -87,7 +87,14 @@ BM25는 단어가 일치해야 하므로 번역문만으로는 질문과 같은 
   사전 기반 단어 분할), `ja: cjk`와 `zh: cjk`는 겹치는 두 글자 단위(플러그인 불필요,
   "首都"가 "日本の首都は" 안에서 맞음), `ko: nori`이며, `he: standard`와
   `vi: standard`는 OpenSearch에 히브리어·베트남어 기본 분석기가 없어서입니다(플러그인
-  분석기를 대신 지정할 수 있음). 항목이 없는 언어는 `default_analyzer`를 씁니다.
+  분석기를 대신 지정할 수 있음). 단어 사이에 공백을 쓰지 않는 라오어, 크메르어, 미얀마어(`lo`, `km`,
+  `my`)는 인덱서가 `analysis-icu` 플러그인의 `icu_tokenizer`(사전 기반 단어 분할, 모든 Amazon
+  OpenSearch Service 도메인에 포함)로 정의하는 `icu_words`를 씁니다. `standard`는 이 문자들의 연속
+  문자열 전체를 토큰 하나로 두어 그 안의 단어가 어휘 검색에 걸리지 않았습니다(FLORES-200 dev에서
+  질의 단어가 든 문서를 찾은 재현율이 `standard` 0.04-0.14, `icu_tokenizer` 0.33-0.50). 플러그인이
+  없는 클러스터에서는 이 언어들도 `default_analyzer`를 쓰고(WARNING 한 번), 이전에 만든 인덱스는
+  기존 분석기를 유지하며 리셋(`indexing.reset: true`)하면 `icu_words`로 다시 만듭니다. 내장 엔진은
+  태국어처럼 이 연속 문자열을 두 글자 단위로 나눕니다. 항목이 없는 언어는 `default_analyzer`를 씁니다.
   Amazon OpenSearch Service는 엔진 버전별 분석 플러그인을 안내합니다
   ([Plugins by engine version](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-plugins.html),
   2026-12-14 확인). **Hebrew Analysis**(OpenSearch 2.11 이상), **Vietnamese Analysis**,

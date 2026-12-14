@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.languages import LanguageCode
+from unified_kg_rag.domain.languages import PROFILES, LanguageCode
 from unified_kg_rag.domain.models.evidence import evidence
 from unified_kg_rag.domain.models.namespace import deprecated_namespace_warning
 from unified_kg_rag.shared.utils.deprecation import warn_deprecated
@@ -35,6 +35,9 @@ from ..schema import (
 )
 from ._common import ChunkingStrategy, ChunkLengthUnit, ConfigSection, ResolutionMethod
 from ._seed import SeedGraphConfig
+
+# The codes with a language profile, as the field descriptions name them.
+_PROFILED_CODES = ", ".join(sorted(code.value for code in PROFILES))
 
 
 class DocumentParsingConfig(ConfigSection):
@@ -298,8 +301,7 @@ class TranslationConfig(ConfigSection):
     source_language: LanguageCode = Field(
         default=LanguageCode.EN,
         description="Predominant source language of the corpus: a code with a "
-        "language profile (ar, de, en, es, fr, he, hi, it, ja, ko, pt, ru, th, "
-        "vi, zh) or another BCP-47 language code, which gets the defaults of a "
+        f"language profile ({_PROFILED_CODES}) or another BCP-47 language code, which gets the defaults of a "
         "language without one (OpenSearch's built-in analyzer of it, else the "
         "default_analyzer; English declines; one WARNING). Selects the "
         "OpenSearch analyzer of the original chunk text and drives the "
