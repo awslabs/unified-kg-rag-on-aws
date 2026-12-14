@@ -149,6 +149,9 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
+- `get_config()` without a path loads a new config on every call, as it does with one: it kept one module-wide
+  config, so a `UKR__` variable set after the first call was never read and one caller's change to it was the next
+  caller's. Loading takes a fraction of a millisecond.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
