@@ -86,6 +86,12 @@ from unified_kg_rag.domain.models.schema import (
     schema_key,
 )
 from unified_kg_rag.shared.utils.common import compute_hash
+from unified_kg_rag.shared.utils.scripts import (
+    DENSE_SCRIPT_TOKEN_RANGES,
+    LATIN_CHARS_PER_TOKEN,
+    SCRIPTS,
+    UNMEASURED_CHARS_PER_TOKEN,
+)
 
 FINGERPRINT_LENGTH = 12
 
@@ -819,6 +825,49 @@ def _digest(payload: Any) -> str:
     )
 
 
+# --- code inputs ---------------------------------------------------------------
+
+# token_rates_digest() of the token-rate tables every record key so far was
+# written with: such a key leaves the digest out (token_rates_input), so it
+# stays the key it was, and any change to the tables re-keys what they shape.
+_TOKEN_RATES_BASELINE = "b15caea779d1"  # pragma: allowlist secret
+
+
+def token_rates_digest() -> str:
+    """Digest of the local token estimate's rate tables
+    (``shared.utils.scripts``: each script's letters, spacing and
+    characters per token, the Latin and unmeasured rates, the dense
+    ranges), which set lengths no setting shows: an entity-grounding span's
+    length, the summary tree's length hint and where a local embedding
+    model's input is cut."""
+    return _digest(
+        {
+            "scripts": [
+                [
+                    script.name,
+                    script.spacing.value,
+                    script.chars_per_token,
+                    script.ranges,
+                ]
+                for script in SCRIPTS
+            ],
+            "latin": LATIN_CHARS_PER_TOKEN,
+            "unmeasured": UNMEASURED_CHARS_PER_TOKEN,
+            "dense": DENSE_SCRIPT_TOKEN_RANGES,
+        }
+    )
+
+
+def token_rates_input() -> dict[str, str]:
+    """``{"token_rates": token_rates_digest()}`` for a record key whose
+    output the token-rate tables shape, empty under the tables every key so
+    far was written with (``_TOKEN_RATES_BASELINE``): a release that changes
+    a rate re-keys the grounded extractions, the tree summaries and a local
+    embedding model's vectors, and keys written before it stay."""
+    digest = token_rates_digest()
+    return {} if digest == _TOKEN_RATES_BASELINE else {"token_rates": digest}
+
+
 def prompt_digest(
     config: Config, prompt: Any, slots: dict[str, str] | None = None
 ) -> str:
@@ -1205,6 +1254,12 @@ def _unit_record_fingerprint(
             # target language keeps its records.
             "target_language": index_language(config),
             "prompts": [prompt_digest(config, prompt) for prompt in prompts],
+            # Grounding measures a span by the token-rate tables.
+            **(
+                token_rates_input()
+                if config.processing.graph_extraction.entity_grounding.enabled
+                else {}
+            ),
         }
     )
 
@@ -1454,6 +1509,8 @@ def tree_summary_fingerprint(config: Config) -> str:
             "length": 2,
             "language": index_language(config),
             "prompt": prompt_digest(config, TreeSummaryPrompt),
+            # The length hint is counted by the token-rate tables.
+            **token_rates_input(),
         }
     )
 
@@ -1527,6 +1584,28 @@ def _stage_prompts(config: Config, stage_type: PipelineStageType) -> dict[str, s
         name: prompt_digest(config, prompt, prompt.code_slots())
         for name, prompt, path, rule in _stage_prompt_classes()
         if upstream(rule) and _in_effect(config, path, False)
+    }
+
+
+def builtin_extraction_prompts(config: Config) -> dict[str, str]:
+    """``{prompt class: digest of its built-in template}`` of every prompt
+    in effect that the stages up to claim extraction ask (chunking,
+    translation, extraction, gleaning, claims) and that ``config`` does not
+    override. A document's extraction settings key the overrides but not
+    the built-in templates (code): a release that edits one extracts the
+    changed documents with it and keeps what the earlier template extracted
+    of the others, so the full build records these
+    (``IndexBuildRecord.extraction_prompts``) and ``rebuild_due`` names a
+    template changed since."""
+    upstream = _upstream_of(_P.CLAIM_EXTRACTION)
+    built_in = config.model_copy(update={"custom_prompts": None})
+    return {
+        name: prompt_digest(built_in, prompt, prompt.code_slots())
+        for name, prompt, path, rule in _stage_prompt_classes()
+        if rule.per_document
+        and upstream(rule)
+        and _in_effect(config, path, False)
+        and prompt.resolve(config.custom_prompts) == prompt.resolve(None)
     }
 
 
