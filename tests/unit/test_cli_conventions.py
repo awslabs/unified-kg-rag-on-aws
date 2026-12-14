@@ -3539,3 +3539,50 @@ def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
 
     asyncio.run(run())
     assert len(abandoned) == 1
+
+
+async def test_an_answer_document_always_names_whether_it_declined(mocker) -> None:
+    # imp A10-12: metadata.abstained and abstention_reason were absent on an
+    # answer (the MCP result always has them), so a script read
+    # `.metadata.abstained // false` here and `.abstained` there.
+    from unified_kg_rag.application.retrieval.rag_chain import (
+        ProcessedQuery,
+        RAGInput,
+        RAGOutput,
+    )
+    from unified_kg_rag.domain.models import SearchQuery, SearchResult
+
+    def output(**metadata: Any) -> RAGOutput:
+        return RAGOutput(
+            answer="Vendor ships parts.",
+            sources=[],
+            search_results=SearchResult(
+                query=SearchQuery(query="q"),
+                results=[],
+                total_results=0,
+                search_strategy="local",
+                processing_time=0.0,
+            ),
+            conversation_id=None,
+            processed_query=ProcessedQuery(original_query="q", final_query="q"),
+            metadata={"search_strategy": "local", "outcome": "answered", **metadata},
+        )
+
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        ["-q", "hi"]
+    )
+    runner.metrics_sink = MagicMock()
+    runner.rag_chain = MagicMock()
+    runner.rag_chain.ainvoke = mocker.AsyncMock(return_value=output())
+    answered = await runner._run_query(RAGInput(query="hi"))
+    assert answered["success"] is True
+    assert answered["metadata"]["abstained"] is False
+    assert answered["metadata"]["abstention_reason"] is None
+    assert answered["metadata"]["outcome"] == "answered"
+    runner.rag_chain.ainvoke = mocker.AsyncMock(
+        return_value=output(abstained=True, abstention_reason="no_context")
+    )
+    declined = await runner._run_query(RAGInput(query="hi"))
+    assert declined["metadata"]["abstained"] is True
+    assert declined["metadata"]["abstention_reason"] == "no_context"

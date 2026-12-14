@@ -340,6 +340,19 @@ def test_shutdown_waits_the_documented_stop_grace() -> None:
 
 
 def _output(**metadata: Any) -> RAGOutput:
+    # The outcome the chain stamps on every result (its audit record's).
+    from unified_kg_rag.application.retrieval.query_audit import outcome_of
+    from unified_kg_rag.shared.exceptions import error_class_of
+
+    metadata.setdefault(
+        "outcome",
+        outcome_of(
+            error_class_of(metadata["error_class"]) if metadata.get("error") else None,
+            raised=False,
+            blocked=bool(metadata.get("blocked")),
+            abstained=bool(metadata.get("abstained")),
+        ).value,
+    )
     return RAGOutput(
         answer="Refused.",
         sources=[],

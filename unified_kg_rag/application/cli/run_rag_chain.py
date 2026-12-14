@@ -74,6 +74,7 @@ from unified_kg_rag.application.cli.query_args import (
 from unified_kg_rag.application.config import env_var, load_cli_dotenv
 from unified_kg_rag.domain.models import Citation, SearchStrategy
 from unified_kg_rag.domain.retrieval.abstention import (
+    ABSTENTION_REASON_KEY,
     REASON_CONTENT_FILTERED,
     REASON_QUERY_LIMIT,
     skipped_at_limit,
@@ -870,6 +871,13 @@ class RAGChainRunner:
                 else await self.rag_chain.ainvoke(rag_input)
             )
             dumped = result.model_dump()
+            _load_chain()
+            if isinstance(result, RAGOutput):
+                # An answer's document always names whether it declined, as
+                # the MCP result does: a script reads metadata.abstained.
+                metadata = dumped.setdefault("metadata", {})
+                metadata.setdefault("abstained", False)
+                metadata.setdefault(ABSTENTION_REASON_KEY, None)
             outcome, fields = self._view_fields(result, dumped)
             output = {**dumped, **fields}
             # With processing.ignore_errors the chain does not raise: it returns

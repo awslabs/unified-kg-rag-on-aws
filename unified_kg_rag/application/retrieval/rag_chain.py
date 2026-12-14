@@ -156,6 +156,7 @@ from unified_kg_rag.domain.models import (
     Source,
     validate_safe_name,
 )
+from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.models.config import EffortLevel
 from unified_kg_rag.domain.models.namespace import (
     deprecated_namespace_warning,
@@ -237,6 +238,7 @@ from unified_kg_rag.shared.exceptions import (
     error_class_of,
     operator_error_text,
     tag_query_failure,
+    tag_query_outcome,
 )
 from unified_kg_rag.shared.genai import ERROR_TYPE, GEN_AI_CONVERSATION_ID
 from unified_kg_rag.shared.logging import log_failure
@@ -3250,6 +3252,19 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         facts = self._query_facts(query, result=result, error=error, ran=ran)
         if not search:
             self._record_query_metrics(started, query, facts, usage=usage)
+        # The one outcome every surface reports, its audit record's too:
+        # stamped on the result (metadata["outcome"]) or the error raised.
+        outcome = query_audit.outcome_of(
+            facts.error_class,
+            raised=error is not None,
+            stopped=stopped,
+            blocked=bool(facts.metadata.get("blocked")),
+            abstained=bool(facts.metadata.get("abstained")),
+        )
+        if result is not None:
+            result.metadata[OUTCOME_KEY] = outcome.value
+        if error is not None:
+            tag_query_outcome(error, outcome.value)
         if not query_audit.audit_enabled():
             return
         try:
@@ -3264,13 +3279,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                     fields=facts.fields,
                     namespace=facts.namespace,
                     strategy=facts.ran,
-                    outcome=query_audit.outcome_of(
-                        facts.error_class,
-                        raised=error is not None,
-                        stopped=stopped,
-                        blocked=bool(facts.metadata.get("blocked")),
-                        abstained=bool(facts.metadata.get("abstained")),
-                    ),
+                    outcome=outcome,
                     error_class=facts.error_class,
                     degraded=bool(DegradationReport.of(facts.metadata).degraded),
                     query_limited=self._query_limited(

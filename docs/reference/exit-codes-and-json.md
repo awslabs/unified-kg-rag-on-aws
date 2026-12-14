@@ -184,7 +184,13 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `processing.ignore_errors`, else `null`) and an answer's `written` (the
   model-written sections it may cite). Its `metadata.query_id` and
   `metadata.trace_id` are the ids of the query's log lines and trace (no
-  trace id when tracing is off or the trace was not sampled). A declined
+  trace id when tracing is off or the trace was not sampled), and
+  `metadata.outcome` how the query ended, the value its
+  [audit record](./telemetry.md#audit-record) names (`answered`,
+  `abstained`, `blocked`, `error` for the error answer of
+  `processing.ignore_errors`, `refused`). An answer always holds
+  `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`)
+  unless it declined: a declined
   answer is a success (exit `0`) with `metadata.abstained: true` and
   `metadata.abstention_reason`: `no_context`, `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
@@ -374,6 +380,7 @@ shows the failure:
 | `error_class` | The class of the failure ([`ErrorClass`](#exit-code-2): `invalid_argument` for a refused command line, `configuration` for a config that does not load, `failure` for a run that failed without an exception); the stable key to branch on. A stopped run has none |
 | `retryable` | Whether the same request can succeed later unchanged: the class's ([table](#exit-code-2)) |
 | `error_type` | Informational, may change between releases: the exception's class name (`ConfigurationError`, `QueryTimeoutError`, `StoreConnectionError`, `ModelUnreachableError`, `PipelineExecutionError`, ...), `UsageError` for a refused command line, `FailureBudgetExceeded` or `RegressionGateFailed` for `run-eval`, `RunFailed` for a run that failed without an exception (nothing rendered), `Interrupted` for a stopped run |
+| `outcome` | A failed query's only (`run-rag`): how it ended, as its audit record names it (`failed`, or `refused` for a request to change) |
 | `query_id`, `trace_id` | A failed query's only (`run-rag`): the ids of its log lines and trace, when known (`trace_id` with a sampled trace). The MCP server ends a tool error's message with them (`(query_id: ..., trace_id: ...)`) and the console's error event carries them |
 
 A run that printed its result prints nothing more; the result shows the

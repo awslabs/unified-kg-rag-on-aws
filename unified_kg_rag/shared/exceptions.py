@@ -868,6 +868,33 @@ def tag_query_failure(
                 return
 
 
+# The attribute naming how the query an exception failed ended (an
+# ``AuditOutcome`` value: ``failed``, ``refused``), set by the chain.
+QUERY_OUTCOME = "outcome"
+
+
+def tag_query_outcome(exc: BaseException, outcome: str) -> None:
+    """Attach how the query ``exc`` failed ended (``exc.outcome``, the one
+    its audit record names), so every surface reports that one rather than
+    deriving its own (:func:`query_outcome`). An outcome already attached
+    (by an inner query) is kept; an exception that takes no attribute keeps
+    none."""
+    if not getattr(exc, QUERY_OUTCOME, None):
+        try:
+            setattr(exc, QUERY_OUTCOME, outcome)
+        except (AttributeError, TypeError):
+            return
+
+
+def query_outcome(exc: BaseException | str | None) -> str | None:
+    """The outcome :func:`tag_query_outcome` attached to ``exc``, else
+    None."""
+    value = (
+        getattr(exc, QUERY_OUTCOME, None) if isinstance(exc, BaseException) else None
+    )
+    return value if isinstance(value, str) else None
+
+
 def error_text(exc: BaseException, namespaces: Collection[str] | None = None) -> str:
     """The message a surface shows for ``exc``: with what a package error
     holds for its reader (:meth:`GraphRAGException.described`; only the
