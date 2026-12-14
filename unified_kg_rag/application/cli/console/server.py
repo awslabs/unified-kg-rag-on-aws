@@ -105,7 +105,7 @@ from unified_kg_rag.shared.exceptions import (
     GraphRAGException,
     InvalidArgumentError,
     classify,
-    shown_error_text,
+    operator_error_text,
     shows_error_text,
 )
 from unified_kg_rag.shared.logging import log_error
@@ -472,8 +472,9 @@ def _classified_error(e: Exception) -> JSONResponse:
     code = (
         "invalid" if error_class is ErrorClass.INVALID_ARGUMENT else error_class.value
     )
-    # An unexpected error's text (botocore's, with ARNs) stays in the log.
-    message = shown_error_text(e, audience="operator")
+    # An unexpected error's text (botocore's, with ARNs) stays in the log;
+    # it is named by its type, as the CLIs name it.
+    message = operator_error_text(e)
     return _error(HTTP_STATUS[error_class], code, message, error_class=error_class)
 
 
