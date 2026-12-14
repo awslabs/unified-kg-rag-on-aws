@@ -61,6 +61,12 @@ From 0.4.0.
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
+9. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+   store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
+   now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
+   exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
+   for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
+   means every read answered.
 
 ### Added
 
@@ -215,6 +221,12 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 9). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a

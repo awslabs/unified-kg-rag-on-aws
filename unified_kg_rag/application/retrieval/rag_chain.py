@@ -88,6 +88,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     answer_prompt_class,
     current_ledger,
     degradation_scope,
+    failed_store_reads,
     note_query_translation,
     query_scope,
     reading_for,
@@ -233,6 +234,7 @@ from unified_kg_rag.shared.exceptions import (
     LLMOutputTruncatedError,
     MethodologyNotIndexedError,
     OptionalCallSkipped,
+    RetrievalFailedError,
     UsageLimitExceededError,
     classify,
     error_class_of,
@@ -276,6 +278,7 @@ from unified_kg_rag.shared.utils import (
     strip_invisible,
     text_digest,
 )
+from unified_kg_rag.shared.utils.common import error_name
 from unified_kg_rag.shared.utils.concurrency import (
     cancel_on_exit,
     discard,
@@ -2412,7 +2415,11 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             state["abstention_reason"] = REASON_CONTENT_FILTERED
             return state
         if self._context_is_empty(state):
-            state["abstention_reason"] = self._no_context_reason(state)
+            reason = self._no_context_reason(state)
+            if reason == REASON_NO_CONTEXT and (failed := failed_store_reads()):
+                # Not a corpus without an answer: reads it needed failed.
+                raise _retrieval_failed(failed)
+            state["abstention_reason"] = reason
             return state
         marked = False
         if self._reads_marker(state):
@@ -5654,6 +5661,29 @@ class _DeadlineScope:
             f"{_throttled_note(throttled)}",
             timeout_seconds=limit,
         )
+
+
+def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFailedError:
+    """The failure of a query that found no context after the store reads
+    ``failed`` (``failed_store_reads``) failed: named by their count and the
+    first's label and error name (never its text, which may quote a store's
+    endpoint or a document), the first's error as its cause."""
+    label, first = failed[0]
+    # By label: a retriever called once per index pool fails alike on each.
+    others = len({read for read, _ in failed}) - 1
+    error = RetrievalFailedError(
+        f"Retrieval found no context while a store read it needed failed "
+        f"({label}: {error_name(first)}"
+        + (
+            f"; {others} other read{'s' if others > 1 else ''} failed too"
+            if others
+            else ""
+        )
+        + "): the query fails rather than declining as if the corpus held no "
+        "answer. Retry it; the log names the failed reads."
+    )
+    error.__cause__ = first
+    return error
 
 
 def _throttled_requests() -> int:

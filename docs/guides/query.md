@@ -65,9 +65,9 @@ What the text output shows:
   `--verbose` also lists the model-written sections the answer may cite
   (global search's key points, DRIFT's intermediate answers). A store
   request that failed for this query only (an HTTP 500 of one search) is
-  such a step too (`retrieval`, the index it searched): a store failing
-  every search reads as a degraded decline, never as a corpus without
-  context.
+  such a step too (`retrieval`, the index it searched); a query that then
+  found no context fails (`RetrievalFailedError`, exit 1) rather than
+  declining as if the corpus held no answer.
 - **`--output-format json`** prints the result as one document; an answer's
   `search_results` there leaves out `results`, which repeat its `sources`,
   unless `--verbose` (they also hold what the context budget cut). It also
