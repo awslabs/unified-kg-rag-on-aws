@@ -58,7 +58,9 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     filter_documents_to_process,
     fingerprint_documents,
     keep_seed_settings_unchanged,
+    namespace_was_empty,
     other_local_scopes,
+    records_hold_documents,
     registry_scope,
     retired_scope_groups,
     scope_namespace,
@@ -3737,20 +3739,13 @@ def check_registry_holds_stores(
             built without the registry is refused).
     """
     namespace = scope_namespace(scope)
-    if namespace is None or (
-        delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
-    ):
+    if namespace is None or not namespace_was_empty(delta):
         return
-    new = set(delta.new)
-    records = doc_status.list_namespace(namespace)
-    # A record the diff did not read, or one a run indexed (a run of this
-    # pipeline id resumed over its committed first build): the registry
-    # holds the namespace's documents. The run's own new documents hold
-    # only their open attempts.
-    if any(
-        r.doc_id not in new or r.status is DocStatus.PROCESSED or r.text_unit_ids
-        for r in records
-    ):
+    # A record a commit wrote since the diff (a run of this pipeline id
+    # resumed over its committed first build), or one the diff did not
+    # read: the registry holds the namespace's documents. New documents,
+    # and those a first build that died left, hold only their attempts.
+    if records_hold_documents(doc_status.list_namespace(namespace), delta):
         return
     try:
         held = stores_hold_items()
@@ -3783,17 +3778,15 @@ def _namespace_was_empty(
     incremental: IncrementalIndexer, namespace: str, delta: DocumentDelta
 ) -> bool:
     """Whether ``namespace`` held nothing before the run: the registry held
-    none of its documents (its diff read none, and every record it holds
-    now is one of the run's new documents, which ``open_attempts``
-    recorded) and the stores hold no item of the run's suffix
+    none of its documents (``namespace_was_empty``, and none it holds now
+    is one a commit wrote: ``records_hold_documents``) and the stores hold no
+    item of the run's suffix
     (``IndexingManager.stores_hold_items``). A lost or replaced registry
     leaves the stores as they were; a probe that fails is read as unknown.
     """
-    if delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes:
-        return False
-    new = set(delta.new)
-    records = incremental.doc_status.list_namespace(namespace)
-    if not all(record.doc_id in new for record in records):
+    if not namespace_was_empty(delta) or records_hold_documents(
+        incremental.doc_status.list_namespace(namespace), delta
+    ):
         return False
     try:
         return not incremental.indexing_manager.stores_hold_items(incremental.suffix)
