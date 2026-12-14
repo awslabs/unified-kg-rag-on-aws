@@ -70,6 +70,7 @@ PROFILES: Mapping[LanguageCode, LanguageProfile] = MappingProxyType(
     {
         profile.code: profile
         for profile in (
+            # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import - module names listed from the package's own directory
             importlib.import_module(f"{__package__}.profiles.{name}").PROFILE
             for name in _PROFILE_MODULES
         )
