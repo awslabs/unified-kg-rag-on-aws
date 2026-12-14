@@ -192,6 +192,11 @@ From 0.4.0.
 
 ### Fixed
 
+- A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
+  2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
+  that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
+  keep the date they were stored with until a full build (`indexing.reset: true`) stores them again.
+
 - Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
   plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
   Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
