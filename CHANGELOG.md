@@ -251,7 +251,7 @@ From 0.4.0.
 
 - Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
   ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
-  such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 9).
+  such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
 - A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
   `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
   guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the
