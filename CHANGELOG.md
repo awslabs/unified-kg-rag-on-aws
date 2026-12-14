@@ -230,6 +230,10 @@ From 0.4.0.
   only after the last count. The schema is now counted in a worker thread. The CountTokens client also sends no
   request once the query stopped (its reader's stop, its deadline), as the model clients send none (ADR-0007): the
   counts a stopped query left in worker threads went on after the stop.
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
 - Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
   with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
   agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
