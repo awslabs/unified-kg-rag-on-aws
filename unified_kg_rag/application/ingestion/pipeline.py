@@ -808,8 +808,14 @@ class DataIngestionPipeline:
                         r.status == PipelineStageStatus.COMPLETED
                         for r in context.stage_results
                     ),
-                    # What the run applied: a full build, or a delta's counts.
-                    "kg_rag.mode": "incremental" if delta is not None else "full",
+                    # What the run applied, as its build record says
+                    # (a reset or a first build is a full build), and the
+                    # counts of its delta.
+                    "kg_rag.mode": (
+                        "incremental"
+                        if is_incremental_build(context, self.config)
+                        else "full"
+                    ),
                     **(
                         {
                             "kg_rag.delta.new": len(delta.new),
