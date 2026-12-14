@@ -14,6 +14,7 @@ import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, f
 import ForceGraph2D, { type ForceGraphMethods, type LinkObject, type NodeObject } from "react-force-graph-2d";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n/i18n";
+import { escapeHtml } from "../lib/html";
 import type { GraphData } from "../lib/types";
 
 // The forces: room for labels between neighbours, and a weak pull toward
@@ -131,6 +132,13 @@ const MIN_RADIUS = 2.5;
  * a dense graph's edges do not hide its nodes. */
 export function linkAlpha(edges: number): number {
   return Math.min(0.85, Math.max(0.06, 0.85 * Math.sqrt(300 / Math.max(1, edges))));
+}
+
+/** A node's hover tooltip. The graph library sets a string tooltip as HTML
+ * (`innerHTML`), so the text is escaped one time and a name or a type shows
+ * as written (`vector<int>`, `AT&amp;T`, `<b>Acme</b>`). */
+function nodeTooltip(n: { name: string; type: string | null; degree: number }, degreeLabel: string): string {
+  return escapeHtml(`${n.name}${n.type ? ` (${n.type})` : ""} · ${degreeLabel} ${n.degree}`);
 }
 
 /** A node's label to place, in screen pixels: the node's centre and radius
@@ -623,7 +631,7 @@ export function GraphCanvas({ data, colorOf, selected, highlighted, traced, trac
         height={size.height}
         backgroundColor="rgba(0,0,0,0)"
         nodeId="id"
-        nodeLabel={(n) => `${n.name}${n.type ? ` (${n.type})` : ""} · ${t("graph.degree")} ${n.degree}`}
+        nodeLabel={(n) => nodeTooltip(n, t("graph.degree"))}
         nodeCanvasObjectMode={() => "replace"}
         nodeCanvasObject={node}
         nodePointerAreaPaint={(n, color, ctx, scale) => {

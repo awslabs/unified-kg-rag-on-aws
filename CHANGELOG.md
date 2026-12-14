@@ -170,6 +170,9 @@ From 0.4.0.
 
 ### Fixed
 
+- The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
+  HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
+  as `Acme`.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
