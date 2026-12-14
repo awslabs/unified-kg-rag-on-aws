@@ -2,36 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """The language profiles, by code.
 
-Adding a language: a module under ``profiles/`` with its ``PROFILE``, its
-code in ``LanguageCode``, and an entry below; ``tests/unit/test_languages.py``
-lists what each profile holds and which gaps are known.
+Adding a language: a module under ``profiles/`` with its ``PROFILE`` (read
+from the package, no list to edit) and its code in ``LanguageCode``;
+``tests/unit/test_languages.py`` lists what each profile holds and which
+gaps are known.
 """
 
 from __future__ import annotations
 
+import importlib
+import pkgutil
 from collections.abc import Iterator, Mapping
 from functools import cache
+from pathlib import Path
 from types import MappingProxyType
 
 from unified_kg_rag.domain.languages.codes import LanguageCode
 from unified_kg_rag.domain.languages.profile import LanguageProfile
-from unified_kg_rag.domain.languages.profiles import (
-    ar,
-    de,
-    en,
-    es,
-    fr,
-    he,
-    hi,
-    it,
-    ja,
-    ko,
-    pt,
-    ru,
-    th,
-    vi,
-    zh,
-)
 
 __all__ = ["BUILT_IN_ANALYZERS", "PROFILES", "language_name", "profile", "profiles"]
 
@@ -72,10 +59,20 @@ BUILT_IN_ANALYZERS: Mapping[str, str] = MappingProxyType(
     }
 )
 
+# Every module of ``profiles/``, by code, in the order of their names (read
+# from the directory: the package root binds ``profiles`` to the function
+# below).
+_PROFILE_MODULES = sorted(
+    module.name
+    for module in pkgutil.iter_modules([str(Path(__file__).parent / "profiles")])
+)
 PROFILES: Mapping[LanguageCode, LanguageProfile] = MappingProxyType(
     {
-        module.PROFILE.code: module.PROFILE
-        for module in (ar, de, en, es, fr, he, hi, it, ja, ko, pt, ru, th, vi, zh)
+        profile.code: profile
+        for profile in (
+            importlib.import_module(f"{__package__}.profiles.{name}").PROFILE
+            for name in _PROFILE_MODULES
+        )
     }
 )
 
