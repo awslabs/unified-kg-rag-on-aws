@@ -91,8 +91,12 @@ allowlists naming that address and the loopback names, so a web page cannot
 reach it through DNS rebinding: a foreign `Host` gets 421 and a foreign
 `Origin` 403. (The SDK turns its own check on only for exactly `127.0.0.1`,
 `localhost` and `::1`, and for an unset host, which also refused every
-request a proxy forwarded with its own `Host`.) Binding any other address
-needs `--allow-remote`, and there the headers are not checked: the proxy in
+request a proxy forwarded with its own `Host`.) Each `--allowed-host` adds a
+host, on any port, to the allowlists. Binding any other address
+needs `--allow-remote`, and there the allowlists name only the hosts
+`--allowed-host` gives (`--allowed-origin` adds an accepted `Origin`, and a
+request without an `Origin` is served). Without `--allowed-host` the headers
+are not checked: the proxy in
 front owns them (`build_mcp_app(allowed_hosts=...)` checks them for a host
 application that wants it). uvicorn's logs, access lines included, go to
 the logging setup on stderr. The server has **no authentication**: it does not
@@ -100,8 +104,9 @@ check who calls it, and the documentation claims nothing it cannot enforce.
 A remote deployment puts it behind something that authenticates every
 request and only forwards authenticated ones (AgentCore Runtime or Gateway
 inbound authorization, an authenticating reverse proxy, a private network
-whose every client may read the namespace) and keeps the port unreachable
-otherwise.
+whose every client may read the namespace with `--allowed-host` naming the
+hosts the clients use, as no proxy owns the headers there) and keeps the
+port unreachable otherwise.
 
 **Scope.** The tenant scope is fixed when the server starts: the namespace
 is `--namespace`, else `processing.document_parsing.namespace` (as for
@@ -257,6 +262,7 @@ error naming what it holds.
 | The `mcp` extra is missing | `run-mcp-server` exits 2 naming the extra (`build_mcp_server` raises `ConfigurationError`) |
 | A store endpoint is unset, an extra a provider needs is missing | exit 2 before the server starts (the CLI preflight) |
 | A non-loopback `--host` without `--allow-remote` | exit 2 |
+| `--allowed-origin` without `--allowed-host` on a non-loopback `--host` | exit 2 |
 | An argument out of bounds, an unknown namespace or strategy, a bad filter | tool error naming the argument |
 | A strategy the namespace does not hold | tool error with the chain's message (what it holds, how to add it) |
 | The deadline passes | tool error `QueryTimeoutError`; the chain cancels its calls |

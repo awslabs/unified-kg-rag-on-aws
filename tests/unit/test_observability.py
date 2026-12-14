@@ -3281,6 +3281,7 @@ _HTTP_SERVER = textwrap.dedent("""
     args = argparse.Namespace(
         metrics_sink=None, namespace=None, transport="streamable-http",
         host="127.0.0.1", port=0, trusted_identity_header=None,
+        allowed_host=None, allowed_origin=None,
     )
 
     async def run():

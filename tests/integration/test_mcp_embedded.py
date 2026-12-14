@@ -1209,6 +1209,95 @@ def test_http_on_any_loopback_address_refuses_foreign_hosts_and_origins(
 
 
 @requires_mcp
+@pytest.mark.slow
+@pytest.mark.timeout(240)
+@pytest.mark.parametrize("named", [True, False], ids=["allowed-host", "proxied"])
+def test_http_on_a_remote_address_checks_the_hosts_it_is_given(
+    index: Index, tmp_path: Path, named: bool
+) -> None:
+    # A server on a private network with no proxy in front served every
+    # Host and Origin, and the CLI could not name its hosts.
+    import socket
+    import subprocess
+    import time
+
+    import httpx
+
+    from unified_kg_rag.application.cli.conventions import is_loopback
+
+    # "127.1" is no loopback address to is_loopback (ipaddress refuses the
+    # short form), so the CLI takes its --allow-remote branch, as for
+    # 0.0.0.0, while the socket binds 127.0.0.1 alone.
+    host = "127.1"
+    assert not is_loopback(host)
+    port = _free_port(host)
+    flags = ["--allowed-host", "mcp.internal.example"] if named else []
+    flags += ["--allowed-origin", "http://localhost:6274"] if named else []
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(tmp_path),
+        "AWS_EC2_METADATA_DISABLED": "true",
+        # This checkout's package, whatever the working directory.
+        "PYTHONPATH": str(Path(__file__).resolve().parents[2]),
+    }
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "unified_kg_rag.application.cli.run_mcp_server",
+            "--config-path",
+            str(_stdio_config(index, tmp_path)),
+            "--transport",
+            "streamable-http",
+            "--host",
+            host,
+            "--port",
+            str(port),
+            "--allow-remote",
+            *flags,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=tmp_path,
+        env=environment,
+    )
+    try:
+        for _ in range(120):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                break
+            except OSError:
+                assert process.poll() is None, process.communicate()[1][-2000:]
+                time.sleep(0.5)
+        url = f"http://127.0.0.1:{port}/mcp"
+        own = f"mcp.internal.example:{port}"
+        unknown = f"other.example:{port}"
+
+        def post(**headers: str) -> int:
+            return httpx.post(
+                url, json=_INIT, headers={**_HEADERS, **headers}, timeout=30
+            ).status_code
+
+        statuses = [
+            post(Host=own),
+            post(Host=unknown, Origin=f"http://{unknown}"),
+            post(Host=own, Origin=f"http://{unknown}"),
+            post(Host=own, Origin=f"http://{own}"),
+            post(Host=own, Origin="http://localhost:6274"),
+        ]
+    finally:
+        process.terminate()
+        out, err = process.communicate(timeout=60)
+    # Named: a foreign Host 421, a foreign Origin 403, the agent's request
+    # (no Origin) and the named ones 200. Unnamed: a proxy in front owns the
+    # headers, so its forwarded Host is served, as before.
+    assert statuses == ([200, 421, 403, 200, 200] if named else [200] * 5)
+    assert process.returncode == 143, err[-2000:]
+    assert out == ""
+
+
+@requires_mcp
 async def test_a_client_that_disconnects_frees_its_call_slot(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:

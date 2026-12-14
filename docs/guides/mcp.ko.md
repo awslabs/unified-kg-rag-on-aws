@@ -183,9 +183,10 @@ id, 시드 그래프의 계보 유닛)나 호출의 `filters`가 제외한 청�
 (`shared.query_stop.await_as_reader`) 질의 자신의 스팬도 같은 방식으로
 [오류 상태 없이 `kg_rag.stopped` 표시와 함께](../reference/telemetry.md#spans-of-a-stopped-query)(영문)
 끝납니다. 호출 기한이 지난 뒤 떠난 클라이언트의 질의는 시간 초과로 남습니다.
+루프백 주소에서는 `--allowed-host`로 지정한 호스트도 받습니다.
 **서버는 호출자를 인증하지 않습니다.**
-다른 주소에 바인딩하려면 `--allow-remote`가 필요하며, 이때 헤더 검사는 앞단의 프록시에
-맡깁니다.
+다른 주소에 바인딩하려면 `--allow-remote`가 필요하며, 이때 `--allowed-host`로 클라이언트가
+쓰는 호스트를 지정하지 않으면 헤더 검사는 앞단의 프록시에 맡깁니다.
 
 ```bash
 run-mcp-server --config-path config.yaml --transport streamable-http \
@@ -194,8 +195,22 @@ run-mcp-server --config-path config.yaml --transport streamable-http \
 
 인증된 요청만 서버에 닿도록 실행하세요. 인바운드 인증을 켠 Amazon Bedrock AgentCore
 Gateway나 AgentCore Runtime 뒤, 모든 요청을 인증하는 리버스 프록시 뒤, 또는 모든
-클라이언트가 그 네임스페이스를 읽어도 되는 사설 네트워크 안이어야 합니다. 필요한 IAM
-정책은 질의 태스크의 역할(저장소 읽기 권한과 전략이 호출하는 모델)과 같습니다.
+클라이언트가 그 네임스페이스를 읽어도 되는 사설 네트워크 안에서 `--allowed-host`와 함께
+실행해야 합니다. 필요한 IAM 정책은 질의 태스크의 역할(저장소 읽기 권한과 전략이 호출하는
+모델)과 같습니다.
+
+**프록시가 없는 사설 네트워크에서는** 앞단에서 `Host`와 `Origin` 헤더를 검사하는 것이
+없지만, MCP 명세는 서버가 `Origin`을 반드시(MUST) 검증해야 한다고 정합니다. 클라이언트가
+쓰는 모든 호스트 이름과 주소를 `--allowed-host`로 지정하세요(여러 번 지정할 수 있고, 각 값은
+모든 포트에서 받습니다). 그러면 다른 `Host`의 요청은 421을, 지정한 어느 호스트도 가리키지
+않는 `Origin`의 요청은 403을 받습니다. `Origin`이 없는 요청은 처리됩니다. `--allowed-origin`은
+받을 `Origin`을 추가합니다(여러 번 지정 가능).
+
+```bash
+run-mcp-server --config-path config.yaml --transport streamable-http \
+  --host 0.0.0.0 --port 8000 --allow-remote \
+  --allowed-host mcp.example.com --allowed-host 10.0.0.5
+```
 
 **누가 물었는지.** 프록시가 인증한 호출자를 헤더에 담아 보낸다면(OIDC 인증을 켠
 Application Load Balancer는 IdP의 subject를 `x-amzn-oidc-identity`에 넣습니다)
@@ -307,6 +322,7 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `The MCP server needs the 'mcp' extra` | `uv sync --inexact --extra mcp` |
 | `Missing endpoint configuration for the MCP server` | `run-rag`처럼 저장소 엔드포인트를 설정([설정](./configure.ko.md)) |
 | `is not a loopback address ... needs --allow-remote` | `127.0.0.1`에 바인딩하거나, 인증 프록시 뒤에서 `--allow-remote` 추가 |
+| `Invalid Host header` (421), `Invalid Origin header` (403) | 루프백 이름이나 `--allowed-host`가 지정한 호스트로 서버에 접근하고, 받을 `Origin`은 `--allowed-origin`으로 추가 |
 | `Strategy '...' is not offered` / `does not hold` | `kg_describe_schema`를 호출해 목록에 있는 전략 선택 |
 | `holds no knowledge graph` | 네임스페이스를 `raptor`만으로 빌드함. 그래프 도구에는 graphrag, lightrag, hipporag 중 하나가 필요 |
 | `The call failed with an unexpected error` | 서버의 stderr 로그 확인 |
