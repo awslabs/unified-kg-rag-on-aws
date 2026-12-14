@@ -55,7 +55,7 @@ links its group):
 | `DataIngestionPipeline` | class | `unified_kg_rag.application.ingestion.pipeline` | The ingestion pipeline: documents in, an indexed knowledge graph out. |
 | `PipelineConfig` | class | `unified_kg_rag.domain.models.config._root` | How one ingestion run executes (stages, caching, resume); an unknown key is refused, not ignored. |
 | `PipelineContext` | class | `unified_kg_rag.domain.models.pipeline` |  |
-| `PipelineStageStatus` | enum | `unified_kg_rag.domain.models.pipeline` |  |
+| `PipelineStageStatus` | enum | `unified_kg_rag.domain.models.pipeline` | A stage's (and a run's) status. |
 | `PipelineStageType` | enum | `unified_kg_rag.domain.models.config._common` | Ingestion stages, declared in pipeline order. |
 | `InputDocument` | class | `unified_kg_rag.domain.models.document` | A document given from memory to `DataIngestionPipeline.insert_documents`. |
 | `describe_namespace` | function | `unified_kg_rag.application.storage.inspection` | What `namespace` (default: the config's, else `default`) holds; see `NamespaceDescription`. |

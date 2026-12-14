@@ -242,6 +242,10 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- The `kg_rag.ingestion.run` span's `kg_rag.mode` says what the build record says: a reset, or a first build with
+  the doc-status registry, is `full` (it said `incremental` for any run with a delta). The run summary no longer counts
+  the `cached` and `skipped` stage statuses, which no stage writes (a restored stage is counted from the stages the
+  run executed, as before).
 - An index namespace whose communities were clustered under other `graph.community_detection` settings than the
   configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
   rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
