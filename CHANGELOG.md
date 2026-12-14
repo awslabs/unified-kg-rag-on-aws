@@ -175,6 +175,12 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
+  3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
+  (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
+  now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
+  `run-eval --from-results <results> --rescore`.
+
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
