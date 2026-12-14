@@ -55,6 +55,17 @@ From 0.4.0.
 
 ### Added
 
+- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
+  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
+  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
+  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
+  unchanged.
+
+- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
+  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
+  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
+  Before it, only the MCP server and the console reached one entity of an index.
+
 - An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
   ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
   `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
@@ -89,6 +100,9 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
+  the text is the one the parser prints. `--help` still loads the CLI.
+
 - New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
   `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
   `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at

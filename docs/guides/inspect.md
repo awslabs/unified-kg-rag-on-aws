@@ -68,6 +68,31 @@ first build that failed is still described (`exists: false`), so
 `--documents failed,pending` lists how far it got; exporting it exits 2.
 Describing creates no store file where nothing was ingested.
 
+## Look up an entity
+
+`--entity` looks up one entity instead of describing the namespace, and
+`--max-hops` walks its neighbours: the records the MCP server's
+`kg_get_entity` and `kg_neighbors` tools return
+([MCP server](./mcp.md#tools)), read the same way, with no model call.
+
+```bash
+# The entities named "Acme Robotics" (by id, else the exact name, else the
+# closest names)
+run-describe --namespace tenant_a --entity "Acme Robotics"
+
+# The entities within one hop of it and the relationships among them
+run-describe --namespace tenant_a --entity "Acme Robotics" --max-hops 1 --output-format json
+```
+
+The value is tried as an entity id first, then as a name. `--limit` caps the
+entities printed (default 5) or, with `--max-hops`, the neighbours (default
+20); both and `--max-hops` are bounded by the `mcp` section (`mcp.max_top_k`,
+`mcp.max_neighbors`, `mcp.max_hops`), and a value past one exits 2. The JSON
+document is the tool's result: `match` (`id`, `name`, `search` or `none`),
+`records` (`kind`, `name`, `type`, `text`, `entities`, `documents`, and a
+neighbour's `attributes.hops`), with `--max-hops` the start `entity` and
+`neighbors_capped`/`relationships_capped`.
+
 ## Exported graph
 
 The export streams the vector store's items a page at a time; `--max-items`
@@ -91,8 +116,24 @@ The export's `counts`, `truncated` and `missing` (in `run-describe
   edges, the communities as nodes (`kind: community`) linked to their
   parent by `parent_of` edges; type, description, rank, weight, IRIs, text
   unit ids and documents as attributes (lists as JSON strings).
+- **N-Quads** (`nquads`): the entities and relationships as RDF statements
+  (an entity's `rdf:type`, `rdfs:label` for its name and `rdfs:comment` for
+  its description; a relationship as `source predicate target`), each in
+  the named graph of every document whose text units state it, so the
+  provenance is a graph name a SPARQL `GRAPH` pattern queries; a statement
+  stated by several documents is written once per document, and one no
+  document states (a seed graph's) in the default graph. The default graph
+  also labels each document graph with its path. Stored IRIs are kept
+  (`iri`, `type_iri`, `predicate_iri`); the others are minted as
+  `urn:ukr:<namespace>:entity:<id>`, `type:<type>`, `relation:<type>` and
+  `document:<path>` (percent-encoded). Communities, claims and summary
+  nodes are not written. The file reads back as a `kind: rdf` seed graph
+  ([Seed graph formats](../reference/seed-graph-formats.md)) with the same
+  entities and relationships, by id (from the names) and type; a type the
+  schema gives no IRI comes back in `UPPER_SNAKE` (`organization` reads as
+  `ORGANIZATION`), and a relationship's description is not stated in RDF.
 
-Both read the graph store too: the export's `graph` (in the
+Every format reads the graph store too: the export's `graph` (in the
 `--output-format json` document, under `export`) is a census of its entity
 vertices and the relationship edges between them, each with its `count`,
 `by_type` (an entity's type, an edge's label) and SHA-256 digests of the
