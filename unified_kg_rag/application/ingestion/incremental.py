@@ -92,6 +92,7 @@ from unified_kg_rag.domain.models import (
     Community,
     CommunityReport,
     Config,
+    Constants,
     DocStatus,
     DocStatusRecord,
     Document,
@@ -105,7 +106,7 @@ from unified_kg_rag.domain.models import (
     TextUnit,
     settings_changed,
 )
-from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
+from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
 from unified_kg_rag.ports import DocStatusPort
 from unified_kg_rag.ports.indexer import BaseIndexer
 from unified_kg_rag.shared import (
@@ -2170,8 +2171,11 @@ def recorded_source_scopes(context: PipelineContext, reset: bool) -> list[str] |
 
 def _source_scope_of(scope: str | None, namespace: str) -> str:
     """The source scope of a record of ``namespace`` scoped ``scope``, to
-    name it (``(no scope)`` for a record without one)."""
-    return scope_source(scope, namespace) or "(no scope)"
+    name it (``(no scope)`` for a record without one; the whole scope for a
+    record a run of another namespace wrote, ``<namespace>|<source>``)."""
+    if scope is None:
+        return "(no scope)"
+    return scope_source(scope, namespace) or scope
 
 
 def corpus_is_seeds_only(documents: Sequence[Document]) -> bool:
@@ -2271,6 +2275,7 @@ def _confirm_reset_of_other_scopes(
     source_scope: str,
     confirm: Callable[[str], bool] | None,
     seeds_only: bool = False,
+    other_namespaces: Sequence[str] = (),
 ) -> list[DocStatusRecord]:
     """Ask before a reset drops content the user may not expect to lose;
     returns the namespace's records, read once for the reset.
@@ -2284,7 +2289,11 @@ def _confirm_reset_of_other_scopes(
     seed graph's shards (``seed_graphs/...``), a seed-only corpus; and, for
     ``seeds_only``, a run whose corpus is its seed graphs alone, of a scope
     that holds seed records of its own, the documents of the other scopes
-    the rebuild from the seeds alone drops. ``None`` cannot ask: the run
+    the rebuild from the seeds alone drops. It asks too when documents of
+    the run name ``other_namespaces`` in their ``index`` (a pre-parsed
+    ``Document`` JSON): the rebuild replaces those namespaces as well
+    (``reset_namespaces``), whose write lease the run does not hold.
+    ``None`` cannot ask: the run
     stops. A seed-only reset fails without asking when its scope holds
     documents itself (``_refuse_seeds_over_documents``) or holds no record
     while other scopes hold documents (``_refuse_seeds_over_other_scopes``):
@@ -2335,6 +2344,14 @@ def _confirm_reset_of_other_scopes(
             "rebuilds it from this run's corpus alone, dropping the documents "
             f"of source scope(s) {counted} (run those corpora again afterwards, "
             "or give each corpus its own namespace)"
+        )
+    if other_namespaces:
+        clauses.append(
+            f"also rebuilds index namespace(s) {', '.join(other_namespaces)}, "
+            "which this run does not hold the write lease of, from the "
+            "documents of this run whose index metadata names them: their "
+            "stores keep only those documents and their other doc-status "
+            "records are cleared"
         )
     if not clauses:
         return records
@@ -2553,10 +2570,26 @@ def filter_to_delta(
     seeds_only = corpus_is_seeds_only(documents)
     if config.indexing.reset:
         # Before any write: the reset may drop another scope's seed graph,
-        # or, from seeds alone, every document.
+        # or, from seeds alone, every document, or rebuild a namespace whose
+        # lease the run does not hold.
+        other_namespaces = _other_rebuilt_namespaces(config, documents, namespace)
         records = _confirm_reset_of_other_scopes(
-            doc_status, namespace, source_scope, confirm, seeds_only
+            doc_status,
+            namespace,
+            source_scope,
+            confirm,
+            seeds_only,
+            other_namespaces,
         )
+        if other_namespaces:
+            logger.warning(
+                "The reset of index namespace %r also rebuilds index "
+                "namespace(s) %s from the documents of this run whose index "
+                "metadata names them (confirmed): their stores keep only those "
+                "documents",
+                namespace,
+                ", ".join(other_namespaces),
+            )
         fingerprints = fingerprint_documents(documents)
         if guard_reset_deletions:
             _confirm_mass_deletion(
@@ -3239,6 +3272,29 @@ def reset_namespaces(
         )
     )
     return namespaces
+
+
+def _other_rebuilt_namespaces(
+    config: Config, documents: Iterable[Document], namespace: str
+) -> list[str]:
+    """The registry namespaces besides the run's ``namespace`` that a reset
+    of ``documents`` rebuilds: those their ``index`` metadata names (a
+    pre-parsed ``Document`` JSON's own), as :func:`reset_namespaces` reads
+    them from the documents' text units.
+
+    Raises:
+        ConfigurationError: An ``index`` value is no safe name.
+    """
+    return sorted(
+        {
+            config_registry_namespace(
+                config.indexing,
+                index_suffix(document.metadata.get(Constants.INDEX.value)),
+            )
+            for document in documents
+        }
+        - {namespace}
+    )
 
 
 def clear_registry_namespaces(

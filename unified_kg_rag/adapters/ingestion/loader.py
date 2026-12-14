@@ -16,6 +16,11 @@ from unified_kg_rag.domain.ingestion.base_resolver import jaccard, lsh_params
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
 from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.domain.models import Document
+from unified_kg_rag.domain.models.document import (
+    IGNORED_METADATA_KEY,
+    RUN_METADATA_KEYS,
+    ignore_metadata_keys,
+)
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.logging import log_failure
@@ -230,6 +235,18 @@ class DirectoryLoader:
     def _load_and_enrich_single(self, file_path: Path) -> Document | None:
         try:
             doc = self.load_single(file_path)
+            # Only the run makes a stand-in for a file it did not parse (the
+            # run parses the file a stand-in's file_path names) or a seed
+            # graph's shard; the document's own index and filters stand:
+            # they place and filter a pre-parsed document.
+            if ignored := ignore_metadata_keys(doc.metadata, RUN_METADATA_KEYS):
+                logger.warning(
+                    "Pre-parsed document '%s' holds metadata keys that only a "
+                    "run sets (%s): ignored, kept under its %r metadata",
+                    file_path,
+                    ", ".join(ignored),
+                    IGNORED_METADATA_KEY,
+                )
             doc.metadata.update(
                 {
                     "source_directory": str(self.source_directory),

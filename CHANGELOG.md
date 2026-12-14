@@ -52,6 +52,20 @@ From 0.4.0.
    unchanged content must lower `processing.chunking.max_chunk_size` for the corpus, then edit the file or raise the
    limit (a changed file is retried at once). Library code that implements a custom embedding factory may define
    `is_item_error(exc)` to say which of its errors are the text's own; without it an HTTP 400/413/422 counts.
+9. A parsed file's metadata no longer sets a key ingestion sets (*Fixed*, see Security): a PDF whose information
+   dictionary holds an `/Index` entry is written into the run's namespace (`--namespace`), with a WARNING that names
+   the files. `run-describe --namespace <ns> --documents processed` lists each document of a namespace with the
+   pipeline id that wrote it, a document that a run of another namespace wrote included; a reset of the namespace
+   (`--reset --confirm-reset`, whose question names the namespace and source of the run that wrote it) rebuilds it
+   from its own corpus without such documents. A record whose content hash a file's `/Unparsed_content_hash` entry set
+   is read again by the first run (one re-extraction). The first run of a namespace that held such a file can stop
+   with the reset advice of `The doc-status registry lists indexed documents ...`: that reset rebuilds the run's
+   namespace alone. A pipeline id whose parsing an earlier run completed parses again when resumed (the stage cache
+   format moved; `--confirm-integrity` answers the question). A pre-parsed `Document` JSON with
+   `unparsed_content_hash`, `source_kind` or `seed_graph` is loaded as an ordinary document (a WARNING names it), and
+   `DataIngestionPipeline.insert_documents` now refuses those three metadata keys, as it refused `index` (*Changed*).
+   A reset whose documents name another namespace in their `index` metadata (a pre-parsed `Document` JSON) asks first
+   (`--confirm-reset`).
 
 ### Added
 
@@ -574,6 +588,19 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+
+### Security
+
+- A parsed file's metadata no longer sets the keys ingestion sets (`RESERVED_METADATA_KEYS`: the namespace `index`,
+  `filters`, a document's identity and the run-state keys `unparsed_content_hash`, `source_kind` and `seed_graph`). A
+  loader's metadata is the file's (the PDF loader keeps the information dictionary, for `PyPDFLoader` parity), and
+  nothing filtered it, so a file's entries could set those keys: the namespace a document was written into, its
+  content hash or its registry record. The document converter now moves each such key a loader returns under
+  `ignored_metadata` (values no stage reads; one WARNING names the files), for every loader, a registered one
+  included. A pre-parsed `Document` JSON keeps its own `index` and `filters` and no longer sets a run-state key, and
+  `InputDocument` refuses those keys too. A model's `<attributes>` no longer set an item attribute ingestion sets
+  (`index`, `filters`, the bookkeeping ones). A reset asks before it rebuilds a namespace other than the run's, and a
+  resumed pipeline id parses again.
 
 ## [0.4.0] - 2026-12-02
 

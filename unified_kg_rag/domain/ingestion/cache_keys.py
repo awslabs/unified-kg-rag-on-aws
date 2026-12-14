@@ -1491,7 +1491,10 @@ def summary_tree_fingerprint(config: Config) -> str:
 # invisible characters and Korean's "ㆍ"; legal forms are read as written;
 # claims keep the suspected status.
 # 4: every corpus document carries its path filters (file, folder).
-_STAGE_FORMAT_VERSION = 4
+# 5: a parsed file's metadata sets no key ingestion sets (the converter moves
+# RESERVED_METADATA_KEYS under ignored_metadata): a parse cached before can
+# hold such keys.
+_STAGE_FORMAT_VERSION = 5
 
 
 @functools.cache

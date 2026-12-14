@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
@@ -450,20 +450,74 @@ class DocumentDelta(BaseModel):
 _FILTER_KEY = re.compile(r"[\w-]{1,128}")
 # The filter every seed graph item carries (SEED_GRAPH_FILTER_KEY).
 _RESERVED_FILTER_KEYS = frozenset({"seed_graph"})
-# The metadata keys ingestion sets on a document (its index, filters,
-# identity and loader fields).
-_RESERVED_METADATA_KEYS = frozenset(
+# Document.metadata key holding the values of reserved keys a document gave
+# that ingestion ignores (``ignore_metadata_keys``), by key: kept for
+# inspection; no stage reads the values (the parsing stage's WARNING names
+# the keys).
+IGNORED_METADATA_KEY = "ignored_metadata"
+# The metadata keys ingestion sets on a document: its index and filters, its
+# identity (relative path, registry namespace and source, source digest), the
+# run's own state (a stand-in for a file the run did not parse, a seed
+# graph's shard), its page offsets and the directory loader's fields. A
+# parsed file's metadata never sets them (a PDF's information dictionary
+# holds any key its author wrote): the document converter ignores them.
+# ``tests/unit/test_reserved_metadata.py`` pins every constant that names one.
+RESERVED_METADATA_KEYS = frozenset(
     {
         "file_extension",
         "file_size",
         "filters",
+        IGNORED_METADATA_KEY,
         "index",
+        "page_offsets",
         "registry_namespace",
         "registry_source",
         "relative_path",
+        "seed_graph",
+        "source_digest",
         "source_directory",
+        "source_kind",
+        "unparsed_content_hash",
+        "walked_drive_folder",
     }
 )
+# The reserved keys only a run sets, on the documents it makes itself: a
+# stand-in for a file it did not parse (``unparsed_content_hash``) and a seed
+# graph's shard (``source_kind``, ``seed_graph``). A pre-parsed ``Document``
+# JSON never sets them; its other keys stand (its ``index`` and ``filters``
+# place and filter it, and the loading stage derives its identity again).
+RUN_METADATA_KEYS = frozenset({"seed_graph", "source_kind", "unparsed_content_hash"})
+# The reserved keys an ``InputDocument`` may not give: those ingestion sets
+# on it (its index, filters, identity and the directory loader's fields) and
+# the run's own state. It may give the other four: ingestion sets
+# them only on a parsed file, or derives or ignores them, and none of them
+# places a document or makes it a stand-in or a seed graph's shard.
+_INPUT_RESERVED_METADATA_KEYS = RESERVED_METADATA_KEYS - {
+    IGNORED_METADATA_KEY,
+    "page_offsets",
+    "source_digest",
+    "walked_drive_folder",
+}
+
+
+def ignore_metadata_keys(metadata: dict[str, Any], keys: Collection[str]) -> list[str]:
+    """Move the ``keys`` that ``metadata`` holds under
+    :data:`IGNORED_METADATA_KEY`, in place, and return them, sorted.
+
+    Their values stay on the document for inspection; no stage reads them
+    there, so a document cannot set its namespace, filters, identity or run
+    state through them. A value ``metadata`` already held under that key is
+    kept inside it, under the same key.
+    """
+    moved = sorted(key for key in keys if key in metadata)
+    if moved:
+        ignored = {key: metadata.pop(key) for key in moved}
+        if IGNORED_METADATA_KEY in metadata:
+            ignored[IGNORED_METADATA_KEY] = metadata.pop(IGNORED_METADATA_KEY)
+        metadata[IGNORED_METADATA_KEY] = ignored
+    return moved
+
+
 FilterValue = str | int | float | bool
 
 
@@ -474,7 +528,8 @@ class InputDocument(BaseModel):
     for a corpus directory: inserting the same id again updates it, and
     ``delete_documents`` removes it by it. ``filters`` are its document
     attributes (queries filter on ``attr_<key>``), ``metadata`` is kept on
-    the document as given.
+    the document as given; a key ingestion sets on it, or a run's own state
+    (:data:`RUN_METADATA_KEYS`), is refused.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -544,7 +599,7 @@ class InputDocument(BaseModel):
     @field_validator("metadata")
     @classmethod
     def _check_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
-        reserved = sorted(_RESERVED_METADATA_KEYS & value.keys())
+        reserved = sorted(_INPUT_RESERVED_METADATA_KEYS & value.keys())
         if reserved:
             raise ValueError(
                 f"metadata keys {reserved} are set by ingestion (document "

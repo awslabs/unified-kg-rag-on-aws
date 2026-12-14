@@ -12,6 +12,10 @@ from unified_kg_rag.domain.ingestion.document_identity import (
 )
 from unified_kg_rag.domain.ingestion.pages import PAGE_OFFSETS_KEY
 from unified_kg_rag.domain.models import Constants, Document
+from unified_kg_rag.domain.models.document import (
+    RESERVED_METADATA_KEYS,
+    ignore_metadata_keys,
+)
 
 # What joins the pages (loader documents) of one file.
 _PAGE_SEPARATOR = "\n\n"
@@ -70,6 +74,12 @@ def convert_langchain_to_document(
     # Copy rather than alias the loader's metadata dict, so setting the INDEX
     # key does not mutate the loader's document.
     metadata = dict(langchain_docs[0].metadata) if langchain_docs else {}
+    # The loader's metadata is the file's (a PDF's information dictionary
+    # can hold any key), so it sets no key ingestion sets: the namespace, the
+    # content hash, the seed kind and the others of RESERVED_METADATA_KEYS.
+    # ignore_metadata_keys moves their values under IGNORED_METADATA_KEY, and
+    # the parsing stage names the files.
+    ignore_metadata_keys(metadata, RESERVED_METADATA_KEYS)
     if (offsets := _page_offsets(langchain_docs, page_texts, stripped)) is not None:
         metadata[PAGE_OFFSETS_KEY] = offsets
     if index_value is not None:
