@@ -315,6 +315,19 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
+  plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
+  Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
+  `language_analyzers`, where it said only that "a plugin's can be named".
+
+- `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
+  3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
+  (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
+  now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
+  `run-eval --from-results <results> --rescore`.
+
+- `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
+  strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
 - `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
   `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
   and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the
