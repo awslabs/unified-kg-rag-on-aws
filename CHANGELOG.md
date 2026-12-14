@@ -55,6 +55,12 @@ From 0.4.0.
 
 ### Added
 
+- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
+  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
+  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
+  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
+  unchanged.
+
 - `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
   neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
   `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
@@ -70,12 +76,6 @@ From 0.4.0.
   group, with its kind, defining module and summary, and a "Start here" list of the names a first program uses.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
-
-- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
-  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
-  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
-  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
-  unchanged.
 
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
