@@ -60,7 +60,11 @@ What the text output shows:
   `search.query_max_input_tokens` or their `UKR__` variables); a
   citation lineage read that failed adds `Some citations name no document`.
   `--verbose` also lists the model-written sections the answer may cite
-  (global search's key points, DRIFT's intermediate answers).
+  (global search's key points, DRIFT's intermediate answers). A store
+  request that failed for this query only (an HTTP 500 of one search) is
+  such a step too (`retrieval`, the index it searched): a store failing
+  every search reads as a degraded decline, never as a corpus without
+  context.
 - **`--output-format json`** prints the result as one document; an answer's
   `search_results` there leaves out `results`, which repeat its `sources`,
   unless `--verbose` (they also hold what the context budget cut). It also

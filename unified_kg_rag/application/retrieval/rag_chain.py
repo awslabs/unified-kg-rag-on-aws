@@ -90,6 +90,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     degradation_scope,
     note_query_translation,
     query_scope,
+    reading_for,
     record_degradation,
 )
 from unified_kg_rag.adapters.retrieval.memory_manager import (
@@ -2508,11 +2509,14 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         if not cited:
             return state
         try:
-            await citations.aresolve_documents(
-                cited,
-                functools.partial(self._fetch_text_units, state),
-                self.config.search.citations.lineage_units,
-            )
+            # A read a store failed and the retriever absorbed is this
+            # lineage's, not a step the answer was given without.
+            with reading_for(DegradationStep.CITATION_LINEAGE, unresolved=True):
+                await citations.aresolve_documents(
+                    cited,
+                    functools.partial(self._fetch_text_units, state),
+                    self.config.search.citations.lineage_units,
+                )
         except QueryTimeoutError:
             raise
         except Exception as e:  # noqa: BLE001 - citations never fail an answer
