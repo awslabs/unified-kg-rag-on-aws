@@ -655,7 +655,7 @@ jobs:
           node-version: "24"
 
       - name: Install AWS CDK CLI
-        run: npm install -g aws-cdk@2.1149.0
+        run: npm install -g aws-cdk@2.1150.0
 
       - name: Install IaC dependencies
         # iac/ is its own uv project, outside the root lock; --locked fails if
