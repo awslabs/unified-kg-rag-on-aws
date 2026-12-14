@@ -190,6 +190,11 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
+  plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
+  Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
+  `language_analyzers`, where it said only that "a plugin's can be named".
+
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`

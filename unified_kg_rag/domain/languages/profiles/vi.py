@@ -9,8 +9,9 @@ PROFILE = LanguageProfile(
     code=LanguageCode.VI,
     name="Vietnamese",
     script="latin",
-    # OpenSearch has no built-in Vietnamese analyzer (a plugin's can be
-    # named in language_analyzers).
+    # OpenSearch has no built-in Vietnamese analyzer: the Vietnamese
+    # Analysis plugin's can be named in language_analyzers
+    # (docs/guides/multilingual.md).
     analyzer="standard",
     decline=(
         "Tôi không tìm thấy thông tin liên quan trong dữ liệu hiện có để trả lời "

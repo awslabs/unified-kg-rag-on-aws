@@ -9,8 +9,9 @@ PROFILE = LanguageProfile(
     code=LanguageCode.HE,
     name="Hebrew",
     script="hebrew",
-    # OpenSearch has no built-in Hebrew analyzer (a plugin's, such as
-    # hebmorph, can be named in language_analyzers).
+    # OpenSearch has no built-in Hebrew analyzer: the Hebrew Analysis
+    # plugin's (an optional Amazon OpenSearch Service package from 2.11)
+    # can be named in language_analyzers (docs/guides/multilingual.md).
     analyzer="standard",
     decline="לא מצאתי מידע רלוונטי בנתונים הזמינים כדי לענות על שאלה זו.",
     # "unknown", "none", "not specified".
