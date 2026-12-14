@@ -1515,6 +1515,16 @@ NUMBERS: tuple[Case, ...] = (
     Case("약 1.5만 명의 직원과 3개 공장", 15000, "ko", "rv11 probe"),
     Case("1,200만 명", 12000000.0, "ko", "rv11 probe"),
     Case("2024년에 세 곳", 3, "ko", "rv11 probe"),
+    # 조 (10^12) and 경 (10^16) multiply as 억 does; before another word
+    # they start it, and the statute article 제3조 states no number.
+    Case("매출은 3조 원입니다.", 3 * 10**12, "ko", "imp A6-1"),
+    Case("3조 2천억 원", 3.2 * 10**12, "ko", "imp A6-1"),
+    Case("1.5조 원", 1.5 * 10**12, "ko", "imp A6-1"),
+    Case("자산이 3조에 달한다", 3 * 10**12, "ko", "imp A6-1"),
+    Case("3경 원", 3 * 10**16, "ko", "imp A6-1"),
+    Case("제3조에 따르면", None, "ko", "imp A6-1"),
+    Case("3조각으로 나눴다", 3, "ko", "imp A6-1"),
+    Case("3경기에 출전했다", 3, "ko", "imp A6-1"),
     Case("공급업체는 없습니다", 0, "ko", "rv11 probe"),
     Case("0.5만 명", 5000, "ko", "rv11 probe"),
     Case("3.5개 공장", None, "ko", "rv11 probe", Tradeoff((3.5,), SCALE_DIGITS)),
