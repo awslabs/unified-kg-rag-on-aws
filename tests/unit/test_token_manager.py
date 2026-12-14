@@ -11,8 +11,11 @@ word-count stub so assertions are exact and AWS is never touched.
 
 from __future__ import annotations
 
+import ast
 import threading
 import time
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -1706,3 +1709,71 @@ def test_a_section_no_cut_of_which_fits_is_passed_over_at_one_build(
     # One section measured: the run of one, the first left out cut, then
     # each section of the fallback whole and cut.
     assert builds.count(1) == 2 + 2 * len(results), builds
+
+
+# The calls that count with a token manager's counter (each a CountTokens
+# round trip for an answer model that accepts it), and the calls that run
+# what they are given off the event loop.
+_COUNTING_CALLS = frozenset(
+    {"count_tokens", "count_tokens_many", "optimize_context", "truncate_to_token_limit"}
+)
+_OFF_THE_LOOP = frozenset({"to_thread", "run_in_executor"})
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
+    """The nodes of ``scope`` outside the functions nested in it."""
+    for child in ast.iter_child_nodes(scope):
+        if not isinstance(child, _SCOPES):
+            yield child
+            yield from _own_nodes(child)
+
+
+def _counts_on_the_loop(tree: ast.AST) -> list[tuple[int, str]]:
+    """(line, coroutine) of each counting call a coroutine makes in its own
+    body, or of a call it passes ``count_tokens=`` to, other than through
+    ``asyncio.to_thread`` or ``run_in_executor``: it runs on the event
+    loop's thread. A count behind a call of another name is not seen."""
+    found = []
+    for coroutine in ast.walk(tree):
+        if not isinstance(coroutine, ast.AsyncFunctionDef):
+            continue
+        for node in _own_nodes(coroutine):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else None
+            name = func.id if isinstance(func, ast.Name) else name
+            if name in _OFF_THE_LOOP:
+                continue
+            if name in _COUNTING_CALLS or any(
+                k.arg == "count_tokens" for k in node.keywords
+            ):
+                found.append((node.lineno, coroutine.name))
+    return found
+
+
+def test_no_coroutine_counts_tokens_on_the_event_loop() -> None:
+    # Regression: the structured strategy cut its planner schema in a
+    # coroutine (schema_text(..., count_tokens=...)), one CountTokens round
+    # trip for each entry it dropped, and held every query on the loop and
+    # the query's deadline until the last one answered. count_tokens_many
+    # states the rule: "Blocking: run it off the event loop from async code."
+    planted = ast.parse(
+        "async def plan(self, profile, texts):\n"
+        "    schema_text(profile, count_tokens=self.tokens.count_tokens)\n"
+        "    await asyncio.to_thread(self.tokens.count_tokens_many, texts)\n"
+        "    def nested(text):\n"
+        "        return self.tokens.count_tokens(text)\n"
+        "    return self.tokens.count_tokens(profile)\n"
+    )
+    assert _counts_on_the_loop(planted) == [(2, "plan"), (6, "plan")]
+    package = Path(__file__).resolve().parents[2] / "unified_kg_rag"
+    found = [
+        f"{path.relative_to(package)}:{line} {coroutine}"
+        for path in sorted(package.rglob("*.py"))
+        for line, coroutine in _counts_on_the_loop(
+            ast.parse(path.read_text(encoding="utf-8"))
+        )
+    ]
+    assert found == []

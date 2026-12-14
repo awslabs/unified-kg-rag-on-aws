@@ -11,7 +11,9 @@ tests see what each step asks and what reaches the answer.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -868,6 +870,84 @@ async def test_the_profile_is_read_once_per_suffix_and_ttl() -> None:
         await strategy.asearch(_query())
     await strategy.asearch(_query(suffix="other"))
     assert graph.describes == [None, "other"]
+
+
+# A hang backstop (seconds) for a count held until the test releases it.
+_HELD = 5.0
+
+
+def _schema_counts(
+    strategy: StructuredSearchStrategy, hold: threading.Event | None = None
+) -> tuple[list[int], threading.Event, threading.Event]:
+    """Count the planner's schema text in characters (a budget of 200 cuts
+    it again and again), recording each count's thread; with ``hold``, the
+    first count waits for it (bounded), as a CountTokens round trip that
+    has not answered. Returns the threads, then whether the first count
+    started and whether it ended."""
+    threads: list[int] = []
+    started, ended = threading.Event(), threading.Event()
+    count = strategy.token_manager.count_tokens
+
+    def counted(text: str) -> int:
+        if not text.startswith("ENTITY TYPES"):
+            return count(text)
+        threads.append(threading.get_ident())
+        if hold is not None and not started.is_set():
+            started.set()
+            hold.wait(_HELD)
+            ended.set()
+        return len(text)
+
+    strategy.token_manager.count_tokens = counted  # type: ignore[method-assign]
+    return threads, started, ended
+
+
+def _cut_config() -> Config:
+    config = Config()
+    config.search.structured.max_schema_tokens = 200
+    return config
+
+
+async def test_the_schema_is_counted_off_the_event_loop() -> None:
+    # Regression: a schema over its budget is counted again for each entry
+    # it drops, and for an answer model that accepts CountTokens each count
+    # is a round trip; on the event loop they held every query on it.
+    planner = _Planner(_with(CONFORMANCE_PLANS["count_supply_pairs"]))
+    strategy, *_ = _strategy(planner, config=_cut_config())
+    threads, *_ = _schema_counts(strategy)
+    result = await strategy.asearch(_query())
+    assert result.metadata["structured"]["schema_cut"] is True
+    assert len(threads) > 1
+    assert threading.get_ident() not in threads
+
+
+async def test_the_deadline_does_not_wait_for_a_schema_count() -> None:
+    # Regression: with the schema counted on the event loop, the query's
+    # deadline fired only when the last count of the cut answered. The
+    # deadline (the query's timeout) now ends the search while a count still
+    # waits for its answer.
+    release = threading.Event()
+    strategy, *_ = _strategy(_Planner({}), config=_cut_config())
+    _, started, ended = _schema_counts(strategy, hold=release)
+    deadline: list[asyncio.Timeout] = []
+
+    async def search() -> None:
+        async with asyncio.timeout(None) as timeout:
+            deadline.append(timeout)
+            await strategy.asearch(_query())
+
+    task = asyncio.create_task(search())
+    try:
+        assert await asyncio.to_thread(started.wait, _HELD)
+        assert not ended.is_set(), "the count held the event loop until it answered"
+        deadline[0].reschedule(asyncio.get_running_loop().time())
+        with pytest.raises(TimeoutError):
+            await task
+        assert not ended.is_set(), "the deadline waited for the count's answer"
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 def test_the_query_result_section_is_budgeted() -> None:

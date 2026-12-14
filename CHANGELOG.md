@@ -170,6 +170,12 @@ From 0.4.0.
 
 ### Fixed
 
+- A `structured` query stops at its deadline (`search.query_timeout_seconds`) while it cuts the planner's schema to
+  `search.structured.max_schema_tokens`. For an answer model that accepts CountTokens, the cut counts the schema again
+  for each entry it drops, one request after another. It counted on the query's event loop, so the deadline fired
+  only after the last count. The schema is now counted in a worker thread. The CountTokens client also sends no
+  request once the query stopped (its reader's stop, its deadline), as the model clients send none (ADR-0007): the
+  counts a stopped query left in worker threads went on after the stop.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
