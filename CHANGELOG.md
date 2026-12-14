@@ -84,6 +84,14 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
+- New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
+  `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
+  `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at
+  0.04-0.14 recall, 0.33-0.50 with it (FLORES-200 dev). An index built before keeps `standard` (no reset is asked);
+  a reset (`indexing.reset: true`) rebuilds it with `icu_words`. A cluster without the plugin keeps
+  `default_analyzer` for these languages, with one WARNING. The embedded engine splits such runs into character
+  pairs, as for Thai.
+
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a

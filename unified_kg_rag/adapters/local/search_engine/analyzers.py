@@ -51,9 +51,11 @@ with it. Approximations of the OpenSearch analyzers of the same names:
   Arabic and Persian normalizers, so a word's stem is OpenSearch's; without
   the stop words and Hindi's ``IndicNormalizer``. ``arabic`` and
   ``persian`` also fold presentation forms (NFKC) and every optional mark.
-- ``thai``: ``standard`` with each Thai (or other spaceless-script) run as
-  overlapping character bigrams, standing in for OpenSearch's dictionary
-  word segmentation as the bigrams do for Han, Hangul and Kana.
+- ``thai`` and ``icu_words`` (the indexer's ICU word segmentation, the
+  default of Lao, Khmer and Myanmar): ``standard`` with each Thai (or other
+  spaceless-script) run as overlapping character bigrams, standing in for
+  OpenSearch's dictionary word segmentation as the bigrams do for Han,
+  Hangul and Kana.
 - ``english``: OpenSearch's chain — possessive strip ("'s" off a token's
   end), lowercase, Lucene's 33 English stop words (``_english_``) and Porter
   stemming as Lucene's ``PorterStemmer`` (``snowballstemmer``'s "porter" with
@@ -588,8 +590,9 @@ def hindi_analyzer(text: str) -> list[str]:
     return _tokens(text, _hindi_word)
 
 
-@register_analyzer("thai")
+@register_analyzer("thai", "icu_words")
 def thai_analyzer(text: str) -> list[str]:
-    # OpenSearch's thai tokenizer segments words with a dictionary; the
-    # bigrams of a run stand in for it, as for Han, Hangul and Kana.
+    # OpenSearch's thai tokenizer and the indexer's icu_words (Lao, Khmer,
+    # Myanmar) segment words with a dictionary; the bigrams of a run stand
+    # in for it, as for Han, Hangul and Kana.
     return _tokens(text, lambda word: word, spaceless_bigrams=True)

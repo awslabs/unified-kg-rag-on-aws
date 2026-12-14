@@ -536,6 +536,8 @@ class OpenSearchClient:
         # (close() drops it; a later use opens a fresh pool, which the
         # owner's next close() releases).
         self._closed = False
+        # The cluster's plugins, once read (has_plugin).
+        self._plugins: frozenset[str] | None = None
 
     @property
     def store_identity(self) -> tuple[str, str | None]:
@@ -1083,6 +1085,23 @@ class OpenSearchClient:
         logger.info("Deleted indices: %s", indices_str)
 
     @_handle_opensearch_errors
+    def has_plugin(self, plugin: str) -> bool:
+        """Whether every node of the cluster has ``plugin`` (``_cat/plugins``,
+        read once per client). A cluster that does not answer is taken to
+        have it: Amazon OpenSearch Service, which includes ``analysis-icu``
+        on every domain, may deny the call, and a missing analyzer still
+        fails the index creation with its own error."""
+        if self._plugins is None:
+            try:
+                rows = self.client.cat.plugins(format="json")
+            except Exception as e:  # noqa: BLE001 - see the docstring
+                logger.debug("Reading the cluster's plugins failed: %s", e)
+                return True
+            self._plugins = frozenset(
+                str(row.get("component")) for row in rows or [] if isinstance(row, dict)
+            )
+        return plugin in self._plugins
+
     def get_index_mappings(self, index_name: str) -> dict[str, Any]:
         """The ``mappings`` of ``index_name`` (its fields and ``_meta``)."""
         response = self.client.indices.get_mapping(index=index_name)
