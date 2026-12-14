@@ -18,7 +18,7 @@ from unified_kg_rag.domain.languages import (
     profile,
     profiles,
 )
-from unified_kg_rag.shared.utils.common import ascii_digits
+from unified_kg_rag.shared.utils.common import match_fold
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_LETTERS,
     SPACELESS_SCRIPT_LETTERS,
@@ -148,12 +148,17 @@ def _split_or_join_dash(match: re.Match[str]) -> str:
 
 
 def normalize_answer(text: str, language: str | None = None) -> str:
-    """SQuAD-style answer normalization, preceded by Unicode NFKC.
+    """SQuAD-style answer normalization, preceded by the fold names and
+    queries are compared by (``match_fold``).
 
-    NFKC folds compatibility forms (fullwidth digits/letters, ligatures, the
-    "…" ellipsis) to their canonical characters, and the decimal digits of
-    every script read as ASCII ("১৮১৫" is "1815", as the number rule reads
-    them); then: lowercase, delete
+    The fold drops the invisible format characters (a zero-width space or a
+    soft hyphen inside a word: "Micro\u00adsoft" is "Microsoft"); NFKC folds
+    compatibility forms (fullwidth digits/letters, ligatures, the "…"
+    ellipsis) to their canonical characters; the decimal digits of every
+    script read as ASCII ("১৮১৫" is "1815", as the number rule reads them);
+    the marks a script writes at will are dropped (Arabic short vowels,
+    Hebrew points: "مُحَمَّد" is "محمد"); then: casefold ("Straße" is
+    "strasse", as "STRASSE" is), delete
     punctuation, drop the English articles ``a``/``an``/``the``, and collapse
     whitespace. Unlike the official SQuAD v1.1 script, Unicode punctuation is
     deleted too, and punctuation that changes meaning is kept: a leading
@@ -185,9 +190,7 @@ def _normalized(text: str, language: str | None, *, as_written: bool = False) ->
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"): the same tokens, one
     for one, as each is written (``_written_tokens``)."""
-    text = ascii_digits(_nfkc(text))
-    if not as_written:
-        text = text.lower()
+    text = match_fold(_GROUP_SPACE.sub("", text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)

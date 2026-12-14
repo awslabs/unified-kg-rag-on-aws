@@ -19,6 +19,7 @@ from unified_kg_rag.domain.languages.codes import LanguageCode
 from unified_kg_rag.domain.languages.detection import (
     decided_language,
     dense_language,
+    in_other_script,
     text_language,
 )
 from unified_kg_rag.domain.languages.profile import CLAUDE_TOKENIZER, LanguageProfile
@@ -38,6 +39,7 @@ __all__ = [
     "LanguageProfile",
     "decided_language",
     "dense_language",
+    "in_other_script",
     "language_name",
     "profile",
     "profiles",
