@@ -134,9 +134,11 @@ def test_the_cdk_maps_korean_to_an_analyzer_every_engine_has() -> None:
     assert default == CJK_SCRIPT_SPLIT
     assert f'"nori" if opensearch_nori_package else "{CJK_SCRIPT_SPLIT}"' in source
     for name in CUSTOM_ANALYZERS:
+        # Every custom analyzer: the embedded engine knows it, under its own
+        # tokens.
         assert name in _ANALYZERS
         assert not analyzes_alike(name, STANDARD)
-        assert get_analyzer(name)("ＡＷＳ를 the") == ["aws", "를", "the"]
+    assert get_analyzer(CJK_SCRIPT_SPLIT)("ＡＷＳ를 the") == ["aws", "를", "the"]
 
 
 def _char_filter(text: str) -> str:

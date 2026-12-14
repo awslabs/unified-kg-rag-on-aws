@@ -208,7 +208,8 @@ exposes a best-effort `close()` / `aclose()` that never raises:
   Chinese as in English; claim dates read `2024年3月15日`, `2024년 3월`,
   `2024. 3.`, Japanese era years (`令和6年`) and CJK quarters, the month
   names of German, Spanish, French, Italian, Portuguese and Russian
-  (`15. März 2024`, `15 de marzo de 2024`), and corpus-language
+  (`15. März 2024`, `15 de marzo de 2024`), the decimal digits of every
+  script as ASCII digits (`٢٠٢٤-٠٣-١٥`), and corpus-language
   placeholders (`不明`, `미상`, `해당없음`) as unknown; an object-less claim's
   object is `NONE` whatever placeholder the model wrote.
   The follow-up rewrite and the query translation answer JSON, and a model
