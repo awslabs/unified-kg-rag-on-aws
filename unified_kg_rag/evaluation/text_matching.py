@@ -330,7 +330,7 @@ def _substring_at_boundary(
 _MAX_KOREAN_SUFFIX = 3
 # Korean magnitude numerals: after a number they scale its value ("3억" is
 # 300 million), so a bare gold number never matches a token they extend.
-_KOREAN_MAGNITUDES = frozenset("십백천만억조경")
+_KOREAN_MAGNITUDES = frozenset(profile(LanguageCode.KO).numeral_multipliers)
 # Korean counters and units that keep a number's value ("2024년", "3명",
 # "5,000원"), longest first; a particle may follow them ("2024년에").
 _KOREAN_UNITS = (
@@ -845,6 +845,10 @@ _UNIT_AFTER = (
     + rf"|[{''.join([*_HAN_DIGITS, *_MULTIPLIERS])}]"
     + rf"|[{letter_class('han')}](?:{'|'.join(_CURRENCY_COUNTERS)}))"
     + rf"[{letter_class('han', 'latin')}]"
+    # Before Hangul: anything but a run of a Korean unit and/or particles
+    # ("3조 원", "3조원을", "3조에"; not "3조각", "3경기").
+    + rf"|(?!(?:{'|'.join(_KOREAN_UNITS)})?(?:{_KOREAN_JOSA_RUN.pattern})?(?!{_HANGUL}))"
+    + _HANGUL
 )
 
 
