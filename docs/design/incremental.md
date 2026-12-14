@@ -25,7 +25,9 @@ unless noted.
 
 1. **Delta detection** (`domain/ingestion/delta_detector.py`).
    `DocStatusPort.diff(incoming, scope)` classifies documents as new, changed,
-   unchanged or deleted by content hash. A `doc_id` is
+   unchanged or deleted by content hash (the text's, and for a document given
+   with filters or a cited name of its own, those attributes too: the stored
+   items carry them, `stored_attributes`). A `doc_id` is
    `<namespace>#<hash of namespace, source scope and relative path>`, and the
    namespace is the registry partition, so a run reads only its namespace (one
    projected DynamoDB `Query`) and two corpora or tenants never share a record.
