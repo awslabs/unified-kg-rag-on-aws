@@ -64,6 +64,9 @@ From 0.4.0.
 
 ### Added
 
+- `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
+  file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
 - The MCP server sends a client that asks for progress (a `progressToken`, an SDK's `progress_callback`) the steps
   of a `kg_answer` call as `notifications/progress`: `start <query_id>`, `routed <strategy>`, `sources` and
   `answering` (on the fake models over stdio the first arrives at 0.02 s of a 0.64 s call); `kg_search` sends
