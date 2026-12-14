@@ -999,11 +999,15 @@ def _refused_fast(path: Path, message: str, **options: Any) -> None:
 @pytest.mark.parametrize(
     ("body", "message"),
     [
-        # 567 bytes whose entities expand to 10^10 characters of a label.
+        # 699 bytes whose entities expand to 10^10 characters of a label.
+        # Which limit refuses it first depends on the XML parser: expat 2.11.0
+        # refuses it at its amplification limit before any piece of text (its
+        # change log puts the change in 2.10.0, CVE-2026-115506).
         (
             '<owl:Class rdf:about="http://e/A"><rdfs:label>&j;</rdfs:label>'
             "</owl:Class>",
-            "MAX_XML_TEXT_CHUNKS",
+            r"more than 10000 pieces of text .*MAX_XML_TEXT_CHUNKS"
+            r"|does not parse as xml: limit on input amplification factor",
         ),
         # The same in an attribute: the XML parser's amplification limit.
         ('<owl:Class rdf:about="http://e/&j;"/>', "amplification"),
