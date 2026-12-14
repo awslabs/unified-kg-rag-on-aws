@@ -8,39 +8,65 @@
  * relative times go through Intl in the chosen locale.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import de from "./locales/de.json";
 import en from "./locales/en.json";
-import es from "./locales/es.json";
-import fr from "./locales/fr.json";
-import it from "./locales/it.json";
-import ja from "./locales/ja.json";
-import ko from "./locales/ko.json";
-import pt from "./locales/pt.json";
-import ru from "./locales/ru.json";
-import zh from "./locales/zh.json";
 import { loadScriptFonts } from "../lib/scriptFonts";
 
 type Catalog = Record<string, string>;
 
 /** The UI locales: the languages the library supports (LanguageCode). */
 export const LOCALES = {
-  en: { name: "English", catalog: en as Catalog, tag: "en" },
-  ko: { name: "한국어", catalog: ko as Catalog, tag: "ko" },
-  ja: { name: "日本語", catalog: ja as Catalog, tag: "ja" },
-  zh: { name: "简体中文", catalog: zh as Catalog, tag: "zh-Hans" },
-  de: { name: "Deutsch", catalog: de as Catalog, tag: "de" },
-  es: { name: "Español", catalog: es as Catalog, tag: "es" },
-  fr: { name: "Français", catalog: fr as Catalog, tag: "fr" },
-  it: { name: "Italiano", catalog: it as Catalog, tag: "it" },
-  pt: { name: "Português", catalog: pt as Catalog, tag: "pt" },
-  ru: { name: "Русский", catalog: ru as Catalog, tag: "ru" },
+  en: { name: "English", tag: "en" },
+  ko: { name: "한국어", tag: "ko" },
+  ja: { name: "日本語", tag: "ja" },
+  zh: { name: "简体中文", tag: "zh-Hans" },
+  de: { name: "Deutsch", tag: "de" },
+  es: { name: "Español", tag: "es" },
+  fr: { name: "Français", tag: "fr" },
+  it: { name: "Italiano", tag: "it" },
+  pt: { name: "Português", tag: "pt" },
+  ru: { name: "Русский", tag: "ru" },
 } as const;
+
+// English is bundled (the source and the fallback); every other catalog is
+// a chunk of its own, fetched when its locale is chosen, so a page loads
+// one catalog, not ten (the main chunk was 916 kB with all of them).
+const LOADERS = import.meta.glob<{ default: Catalog }>(["./locales/*.json", "!./locales/en.json"]);
+const CATALOGS: Partial<Record<string, Catalog>> = { en: en as Catalog };
+
+/** The catalog of `locale` once loaded (English always is). */
+export function catalogOf(locale: Locale): Catalog | undefined {
+  return CATALOGS[locale];
+}
+
+/** Load the catalog of `locale` (resolved at once when it is loaded). A
+ * catalog that fails to load leaves the locale on the English fallback. */
+export async function loadCatalog(locale: Locale): Promise<void> {
+  if (CATALOGS[locale]) return;
+  const load = LOADERS[`./locales/${locale}.json`];
+  if (!load) return;
+  try {
+    CATALOGS[locale] = (await load()).default;
+  } catch {
+    // Shown in English (translate's fallback) rather than not at all.
+  }
+}
+
+/** Load every locale's catalog (the catalog tests read them all). */
+export async function loadAllCatalogs(): Promise<void> {
+  await Promise.all((Object.keys(LOCALES) as Locale[]).map(loadCatalog));
+}
 
 export type Locale = keyof typeof LOCALES;
 const STORAGE_KEY = "ukr-console-locale";
 
 export function isLocale(value: string | null | undefined): value is Locale {
   return !!value && Object.prototype.hasOwnProperty.call(LOCALES, value);
+}
+
+/** The locale the console starts in (`initialLocale` of the saved choice
+ * and the browser's languages). */
+export function startLocale(): Locale {
+  return initialLocale(safeStorage()?.getItem(STORAGE_KEY) ?? null, navigator.languages ?? [navigator.language]);
 }
 
 /** The locale to start in: the saved choice, else the browser's languages. */
@@ -66,7 +92,7 @@ export function interpolate(text: string, vars?: Vars): string {
 /** The message of `key` in `locale`: its plural form when `vars.count` is
  * given, English when the locale lacks it, the key itself as a last resort. */
 export function translate(locale: Locale, key: string, vars?: Vars): string {
-  const catalogs = [LOCALES[locale].catalog, LOCALES.en.catalog];
+  const catalogs = [catalogOf(locale) ?? {}, en as Catalog];
   const count = vars?.count;
   for (const [index, catalog] of catalogs.entries()) {
     if (typeof count === "number") {
@@ -155,12 +181,12 @@ export function makeI18n(locale: Locale, setLocale: (l: Locale) => void): I18n {
 }
 
 export function I18nProvider({ children, initial }: { children: ReactNode; initial?: Locale }) {
-  const [locale, setLocaleState] = useState<Locale>(
-    () => initial ?? initialLocale(safeStorage()?.getItem(STORAGE_KEY) ?? null, navigator.languages ?? [navigator.language]),
-  );
+  const [locale, setLocaleState] = useState<Locale>(() => initial ?? startLocale());
+  // A locale is switched to once its catalog is loaded, so its page never
+  // shows in English first.
   const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
     safeStorage()?.setItem(STORAGE_KEY, next);
+    void loadCatalog(next).then(() => setLocaleState(next));
   }, []);
   useEffect(() => {
     document.documentElement.lang = LOCALES[locale].tag;

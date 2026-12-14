@@ -50,7 +50,21 @@ def _stopped_while_loading(signum: int, _frame: object) -> None:
     os._exit(exit_code)
 
 
-def _run(module: str) -> Any:
+def _print_version(prog: str | None) -> None:
+    """Print what the CLI's ``--version`` prints (``conventions``' flag:
+    ``%(prog)s <version>``, the prog argparse takes from ``sys.argv[0]``
+    unless the parser names its own) and exit 0."""
+    name = prog or os.path.basename(sys.argv[0])
+    sys.stdout.write(f"{name} {__version__}\n")
+    sys.stdout.flush()
+    raise SystemExit(0)
+
+
+def _run(module: str, prog: str | None = None) -> Any:
+    # `--version` alone needs no parser: answered before the CLI's imports
+    # (0.6-1.4 s: LangChain, the SDKs, networkx), as its parser would.
+    if sys.argv[1:] == ["--version"]:
+        _print_version(prog)
     signal.signal(signal.SIGTERM, _stopped_while_loading)
     interrupt = signal.getsignal(signal.SIGINT)
     # A SIGINT the parent ignores (`cmd &` in a script, nohup) stays ignored.
@@ -113,10 +127,10 @@ def prepare_benchmark() -> Any:
 def run_mcp_server() -> Any:
     # It runs the query path for every tool call, often several at once.
     one_blas_thread()
-    return _run("run_mcp_server")
+    return _run("run_mcp_server", prog="run-mcp-server")
 
 
 def run_console() -> Any:
     # Its questions run concurrently in one process, as run-eval's do.
     one_blas_thread()
-    return _run("run_console")
+    return _run("run_console", prog="run-console")

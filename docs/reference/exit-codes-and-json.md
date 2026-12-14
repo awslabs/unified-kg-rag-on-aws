@@ -150,9 +150,13 @@ In either output format the logs and the EMF records of `--metrics-sink
 cloudwatch` go to stderr, so stdout holds only the run's output. In text
 mode on a console stream that is no terminal (a file, a pipe, a task's
 log stream) no line is wrapped or cropped at 80 columns, a panel's or a
-table's included (each is drawn as wide as its widest line), and `run-rag --query` prints its result alone as plain
-text, the answer, its citations and a sources line (`--verbose`: every
-source), with the banner, settings, progress and warnings on stderr:
+table's included (each is drawn as wide as its widest line), and every CLI
+prints its result alone on stdout, with the banner, settings, progress,
+warnings and errors on stderr: `run-ingestion ... > summary.txt` keeps the
+results summary (and `--estimate`'s table), `run-eval ... > scores.txt` the
+summaries and the comparison, `prepare-benchmark ... > out.txt` what it
+wrote. `run-rag --query` prints its result as plain text, the answer, its
+citations and a sources line (`--verbose`: every source):
 `run-rag --query ... > answer.txt` keeps the answer.
 `--output-format json` prints one JSON document to stdout and moves the
 banner, progress and logs to stderr, so the output pipes into `jq`. Every document

@@ -19,12 +19,14 @@ from unified_kg_rag.domain.languages.codes import LanguageCode
 from unified_kg_rag.domain.languages.detection import (
     decided_language,
     dense_language,
+    in_other_script,
     text_language,
 )
 from unified_kg_rag.domain.languages.profile import CLAUDE_TOKENIZER, LanguageProfile
 from unified_kg_rag.domain.languages.registry import (
     BUILT_IN_ANALYZERS,
     PROFILES,
+    SEGMENTING_ANALYZERS,
     language_name,
     profile,
     profiles,
@@ -34,10 +36,12 @@ __all__ = [
     "BUILT_IN_ANALYZERS",
     "CLAUDE_TOKENIZER",
     "PROFILES",
+    "SEGMENTING_ANALYZERS",
     "LanguageCode",
     "LanguageProfile",
     "decided_language",
     "dense_language",
+    "in_other_script",
     "language_name",
     "profile",
     "profiles",

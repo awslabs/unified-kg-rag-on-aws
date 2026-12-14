@@ -52,11 +52,38 @@ From 0.4.0.
    unchanged content must lower `processing.chunking.max_chunk_size` for the corpus, then edit the file or raise the
    limit (a changed file is retried at once). Library code that implements a custom embedding factory may define
    `is_item_error(exc)` to say which of its errors are the text's own; without it an HTTP 400/413/422 counts.
-9. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
+9. A document given with filters (`InputDocument.filters`, a pre-parsed document's `filters` metadata, a seed graph's
+   `filters`) or with a cited name other than its id's last segment (`InputDocument.file_name`) is classified changed
+   once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
+   indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
+   before.
+10. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
    guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
    and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
 
 ### Added
+
+- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
+  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
+  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
+  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
+  unchanged.
+
+- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
+  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
+  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
+  Before it, only the MCP server and the console reached one entity of an index.
+
+- An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
+  ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
+  `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
+  checks every `run-*` command line in it, the guides, the READMEs and CONTRIBUTING.md against the CLI parsers (a
+  page that names a removed flag now fails) and the skill's JSON keys against the references.
+
+- Docs: a generated [Python API Reference](docs/reference/python-api.md) lists every name `unified_kg_rag` exports, by
+  group, with its kind, defining module and summary, and a "Start here" list of the names a first program uses.
+  Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
+  `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
@@ -72,6 +99,46 @@ From 0.4.0.
   ([evaluation output](docs/reference/evaluation-output.md)).
 
 ### Changed
+
+- The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
+  a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
+  stays uncompressed, so its events arrive as they are sent.
+
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
+- In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
+  --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
+  panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
+  what it wrote; the banner, settings, progress, warnings and error lines go to stderr. An error is no longer
+  printed on stdout. On a terminal and with `--output-format json` nothing changes. A script that read the banner
+  or an error from text stdout reads stderr (or `--output-format json`, the documented machine format).
+
+- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
+  the text is the one the parser prints. `--help` still loads the CLI.
+
+- New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
+  `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
+  `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at
+  0.04-0.14 recall, 0.33-0.50 with it (FLORES-200 dev). An index built before keeps `standard` (no reset is asked);
+  a reset (`indexing.reset: true`) rebuilds it with `icu_words`. A cluster without the plugin keeps
+  `default_analyzer` for these languages, with one WARNING. The embedded engine splits such runs into character
+  pairs, as for Thai.
+
+- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
+  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
+  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
+  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
+  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
+
+- A query in a script no language profile writes (Greek, Khmer, Georgian, Amharic, Sinhala, Armenian, Bengali, Tamil,
+  Telugu, Lao, Myanmar) is translated into the index language when that script is not the index language's
+  ([multilingual guide](docs/guides/multilingual.md)), where it was searched as written because its words tell no
+  language: on an English index its lexical (BM25) half found nothing. Measured on FLORES-200 dev (997 English
+  documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
+  0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
+  "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
@@ -172,6 +239,49 @@ From 0.4.0.
   written, and the vector search, are unchanged.
 
 ### Fixed
+
+- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
+  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
+  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
+  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
+  (*Upgrading* 9).
+- A first build that died before its commit (killed, or a stage failed) and was run again under a new pipeline id
+  (a scheduled job that does not pass `--pipeline-id`) is recorded as the full build it is: its build record said
+  `mode: incremental`, without the answer fingerprints (so a later model or prompt change raised no rebuild reason)
+  or the community counters (`community_compaction` never started), and the run exported no visualization data. The
+  PENDING records such a run leaves for its new documents no longer count as documents the namespace held; one
+  predicate (`namespace_was_empty`) decides it for the build mode, the empty-registry check and the schema
+  annotations.
+- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
+  one polite live region present from the panel's first render, where only a progress bar showed them and the end
+  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
+  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
+  24 px (WCAG 2.2 2.5.8).
+
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
+- Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
+  with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
+  agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
+  the Context Ontology Accelerator as complementary and notes that microsoft/graphrag is in maintenance mode.
+
+- A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
+  2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
+  that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
+  keep the date they were stored with until a full build (`indexing.reset: true`) stores them again.
+
+- Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
+  plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
+  Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
+  `language_analyzers`, where it said only that "a plugin's can be named".
+
+- `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
+  3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
+  (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
+  now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
+  `run-eval --from-results <results> --rescore`.
 
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the

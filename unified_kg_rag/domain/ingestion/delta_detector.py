@@ -12,8 +12,9 @@ scope and its path relative to the corpus root (not the parser-assigned
 ``document_id``, which changes with the content) so the same file maps to the
 same registry entry on every run, wherever the corpus is staged, and two
 corpora written to one namespace never share an entry. ``content_hash`` is
-computed over the aggregated document text so a content edit is detected even
-when the path is unchanged.
+computed over the aggregated document text, and the filters and cited name a
+document given from memory carries (:func:`stored_attributes`), so a content
+or attribute edit is detected even when the path is unchanged.
 
 A document whose content is unchanged is still re-extracted when the settings
 that shaped its artifacts changed: the run passes its extraction fingerprint
@@ -41,10 +42,11 @@ local source directories of the run's namespace so the run can warn.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol
 
 from unified_kg_rag.domain.ingestion.attempts import (
     plan_attempts,
@@ -62,6 +64,7 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     is_unparsed,
     normalize_source_path,
     normalize_source_scope,
+    path_filters,
     registry_namespace,
     relative_source_path,
     stamp_path_filters,
@@ -98,6 +101,7 @@ __all__ = [
     "document_doc_id",
     "filter_documents_to_process",
     "fingerprint_documents",
+    "stored_attributes",
     "keep_seed_settings_unchanged",
     "other_local_scopes",
     "registry_scope",
@@ -129,12 +133,42 @@ class DocStatusReader(Protocol):
 
 
 def compute_content_hash(document: Document) -> str:
-    """Compute a content hash for change detection over the document text:
-    for a document this run did not parse (``is_unparsed``), the one its
-    registry record holds."""
+    """Compute a content hash for change detection over the document text
+    and what its stored items carry of it beside the text
+    (:func:`stored_attributes`; a document without such attributes, as
+    every corpus file, hashes its text alone): for a document this run did
+    not parse (``is_unparsed``), the one its registry record holds."""
     if is_unparsed(document):
         return str(document.metadata[UNPARSED_CONTENT_HASH_KEY])
-    return compute_text_hash(document.page_content)
+    text = compute_text_hash(document.page_content)
+    attributes = stored_attributes(document)
+    if not attributes:
+        return text
+    return compute_text_hash(
+        json.dumps([text, attributes], sort_keys=True, default=str)
+    )
+
+
+def stored_attributes(document: Document) -> dict[str, Any]:
+    """What ``document``'s stored items carry of it that neither its text
+    nor its path gives (the text units' attributes, which every item derived
+    from them inherits): its ``filters`` but the path filters its relative
+    path stamps (``path_filters``), and a ``file_name`` other than the last
+    segment of its ``file_path`` (``InputDocument.file_name``). Empty for a
+    corpus file, so its content hash is its text's."""
+    attributes: dict[str, Any] = {}
+    filters = document.metadata.get(Constants.FILTERS.value)
+    if isinstance(filters, dict) and filters:
+        relative = document.metadata.get(RELATIVE_PATH_KEY)
+        stamped = path_filters(relative) if isinstance(relative, str) else {}
+        given = {
+            key: value for key, value in filters.items() if stamped.get(key) != value
+        }
+        if given:
+            attributes["filters"] = given
+    if document.file_name != document.file_path.replace("\\", "/").rsplit("/", 1)[-1]:
+        attributes["file_name"] = document.file_name
+    return attributes
 
 
 def _document_suffix(document: Document) -> str | None:
@@ -386,14 +420,18 @@ def detect_delta(
     )
     if changes is not None:
         _apply_changes(delta, changes)
+    # Before anything moves between the lists (DocumentDelta.registry_held):
+    # the records of the changed and deleted documents are read below anyway.
+    held = bool(delta.unchanged) or any(s != scope for s in delta.stored_scopes)
+    changed = list(delta.changed)
     seeds = {document_doc_id(d) for d in documents if is_seed_document(d)}
     # The records of seed graph shards the corpus no longer has: a seed graph
     # taken out of processing.seed_graphs, or resharded.
     if delta.deleted:
+        gone = doc_status.get_many(delta.deleted)
+        held = held or any(map(committed_record, gone.values()))
         delta.seed_deleted = sorted(
-            doc_id
-            for doc_id, record in doc_status.get_many(delta.deleted).items()
-            if is_seed_path(record.file_path)
+            doc_id for doc_id, record in gone.items() if is_seed_path(record.file_path)
         )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).
@@ -421,6 +459,7 @@ def detect_delta(
         release_quarantined(
             delta, doc_status.get_many(delta.quarantined_unchanged), max_attempts
         )
+    stored: Mapping[str, DocStatusRecord] = {}
     if (max_failures is not None or max_attempts is not None) and delta.changed:
         stored = doc_status.get_many(delta.changed)
         if max_attempts is not None:
@@ -429,6 +468,12 @@ def detect_delta(
             _stop_retrying_exhausted(
                 delta, stored, fingerprints, max_failures, extraction_fingerprint
             )
+    if not held and changed:
+        records = (
+            stored if stored.keys() >= set(changed) else doc_status.get_many(changed)
+        )
+        held = any(committed_record(records[d]) for d in changed if d in records)
+    delta.registry_held = held
     failed = set(failed_doc_ids) - set(fingerprints)
     if failed:
         delta.deleted = [doc_id for doc_id in delta.deleted if doc_id not in failed]
@@ -458,6 +503,55 @@ def detect_delta(
             len(delta.settings_changed),
         )
     return delta, fingerprints
+
+
+def committed_record(record: DocStatusRecord) -> bool:
+    """Whether a commit wrote ``record``'s document state: every record but
+    a PENDING one no commit preceded. A commit records the run's extraction
+    settings (``extraction_fingerprint``), which the PENDING records of a
+    document keep from then on (``write_ahead`` starts from the stored
+    record); the attempt record ``open_attempts`` writes for a new
+    document, and a write-ahead record built on it, have none."""
+    return (
+        record.status is not DocStatus.PENDING
+        or record.extraction_fingerprint is not None
+    )
+
+
+def records_hold_documents(
+    records: Iterable[DocStatusRecord], delta: DocumentDelta
+) -> bool:
+    """Whether ``records`` (a namespace's, read after ``delta``'s diff)
+    account for items of the namespace: a document a commit recorded (a
+    commit since the diff: a resumed run's own, :func:`committed_record`),
+    one a run wrote items of before it died (a write-ahead record citing
+    text units), or one ``delta`` does not classify (a record the diff did
+    not read)."""
+    classified = {
+        *delta.new,
+        *delta.changed,
+        *delta.deleted,
+        *delta.quarantined,
+        *delta.deferred,
+    }
+    return any(
+        committed_record(record)
+        or bool(record.text_unit_ids)
+        or record.doc_id not in classified
+        for record in records
+    )
+
+
+def namespace_was_empty(delta: DocumentDelta) -> bool:
+    """Whether the run's index namespace held nothing a commit wrote when
+    ``delta`` was computed (``DocumentDelta.registry_held``): its run builds
+    the namespace in full. Without that (a bare ``diff``), a delta of new
+    documents only, with no stored record of any scope."""
+    if delta.registry_held is not None:
+        return not delta.registry_held
+    return not (
+        delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
+    )
 
 
 @dataclass(frozen=True)

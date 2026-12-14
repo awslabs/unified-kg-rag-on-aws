@@ -51,9 +51,11 @@ with it. Approximations of the OpenSearch analyzers of the same names:
   Arabic and Persian normalizers, so a word's stem is OpenSearch's; without
   the stop words and Hindi's ``IndicNormalizer``. ``arabic`` and
   ``persian`` also fold presentation forms (NFKC) and every optional mark.
-- ``thai``: ``standard`` with each Thai (or other spaceless-script) run as
-  overlapping character bigrams, standing in for OpenSearch's dictionary
-  word segmentation as the bigrams do for Han, Hangul and Kana.
+- ``thai`` and ``icu_words`` (the indexer's ICU word segmentation, the
+  default of Lao, Khmer and Myanmar): ``standard`` with each Thai (or other
+  spaceless-script) run as overlapping character bigrams, standing in for
+  OpenSearch's dictionary word segmentation as the bigrams do for Han,
+  Hangul and Kana.
 - ``english``: OpenSearch's chain — possessive strip ("'s" off a token's
   end), lowercase, Lucene's 33 English stop words (``_english_``) and Porter
   stemming as Lucene's ``PorterStemmer`` (``snowballstemmer``'s "porter" with
@@ -92,6 +94,7 @@ from unified_kg_rag.shared.utils.scripts import (
     SPACELESS_SCRIPT_LETTERS,
     Spacing,
     drop_optional_marks,
+    fold_width,
 )
 
 logger = get_logger(__name__)
@@ -347,21 +350,12 @@ ENGLISH_STOP_WORDS = frozenset(
 # "www", as OpenSearch 2.19's ``_analyze`` drops them.
 CJK_STOP_WORDS = (ENGLISH_STOP_WORDS - {"an"}) | {"s", "t", "www"}
 
-# What Lucene's ``cjk_width`` filter folds: the fullwidth ASCII variants
-# (U+FF01-FF5E, to ASCII) and the halfwidth Katakana (U+FF65-FF9F, to
-# fullwidth Kana, a voiced mark composed with its letter). NFKC of these
-# ranges is that fold; of other text it is not (NFKC also turns "ﬁ" into
-# "fi", which cjk keeps).
-_CJK_WIDTH_VARIANTS = re.compile("[\uff01-\uff5e\uff65-\uff9f]+")
-
 
 def cjk_width_fold(text: str) -> str:
     """``text`` with its fullwidth ASCII and halfwidth Katakana folded as
     OpenSearch's ``cjk_width`` filter folds them ("ＡＢＣ" -> "ABC",
     "ｶﾞ" -> "ガ")."""
-    return _CJK_WIDTH_VARIANTS.sub(
-        lambda match: unicodedata.normalize("NFKC", match.group()), text
-    )
+    return fold_width(text)
 
 
 @register_analyzer("cjk")
@@ -596,8 +590,9 @@ def hindi_analyzer(text: str) -> list[str]:
     return _tokens(text, _hindi_word)
 
 
-@register_analyzer("thai")
+@register_analyzer("thai", "icu_words")
 def thai_analyzer(text: str) -> list[str]:
-    # OpenSearch's thai tokenizer segments words with a dictionary; the
-    # bigrams of a run stand in for it, as for Han, Hangul and Kana.
+    # OpenSearch's thai tokenizer and the indexer's icu_words (Lao, Khmer,
+    # Myanmar) segment words with a dictionary; the bigrams of a run stand
+    # in for it, as for Han, Hangul and Kana.
     return _tokens(text, lambda word: word, spaceless_bigrams=True)

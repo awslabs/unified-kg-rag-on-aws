@@ -759,7 +759,10 @@ def test_a_failed_run_says_which_stage_failed(
     monkeypatch.setattr(ps.GraphExtractionStage, "execute", execute)
     caplog.set_level(logging.INFO)
     assert harness.run() == 1
-    out = " ".join(capsys.readouterr().out.split())
+    # Off a terminal (capsys) the error is stderr's, stdout the result's (D5).
+    captured = capsys.readouterr()
+    assert "Error:" not in captured.out
+    out = " ".join(captured.err.split())
     assert "Error: Pipeline failed at stage(s): graph_extraction" in out
     # The cause and what to do next, not only the stage's name: an
     # unexpected failure by its type, its text in the log at DEBUG.

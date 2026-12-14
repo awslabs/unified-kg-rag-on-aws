@@ -26,6 +26,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -560,6 +561,34 @@ class _AnswerShutdown:
             raise
 
 
+class _GzipReads:
+    """gzip a GET response of ``GZIP_MINIMUM_BYTES`` or more for a client
+    that accepts it: the Graph page's payload (4.2 MB for a 19,668-entity
+    namespace, 1.8 MB compressed), the config schema and the scripts cross
+    the documented SSH forward. Only reads: the Ask stream is a POST, so
+    its events still arrive as they are sent whatever the Starlette version
+    (one that compresses an event stream buffers it). Level 6: zlib's
+    default trade-off of speed and ratio."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(
+            app, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL
+        )
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http" and scope["method"] == "GET":
+            await self.gzip(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+# A smaller body gains less than its compression costs (one TCP segment
+# carries about 1.4 KB; zlib's header and window warm-up dominate a few KB).
+GZIP_MINIMUM_BYTES = 4096
+GZIP_LEVEL = 6
+
+
 TOKEN_COOKIE = "ukr_console_token"
 TOKEN_HEADER = "X-Console-Token"
 _UNAUTHORIZED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -603,6 +632,10 @@ def create_app(
         dependencies=[Depends(_refuse_unknown_query)],
     )
     app.state.console = state
+    # Innermost, around the routes themselves: the guard below re-streams
+    # every response, which would make gzip take each for a stream and
+    # compress it whatever its size.
+    app.add_middleware(_GzipReads)
     app.add_middleware(_ContainUnexpected)
     if options.trusted_identity_header is not None:
         app.add_middleware(
