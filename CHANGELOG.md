@@ -97,6 +97,9 @@ From 0.4.0.
 
 ### Changed
 
+- A setting given another value than its default under a block switched off (`enabled: false`: gleaning, claim
+  extraction, entity grounding, observability) is named in a load WARNING, where it was silently ignored; a value a
+  `backend` preset fills in is not named. The stage-cache keys and the warning read one rule (`switched_off`).
 - The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
   a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
   stays uncompressed, so its events arrive as they are sent.

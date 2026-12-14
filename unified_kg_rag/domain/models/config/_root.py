@@ -43,6 +43,7 @@ from ..retrieval import (
 )
 from ._aws import AWSConfig, RetryConfig
 from ._common import ChunkLengthUnit, PipelineStageType, _AssignmentChecked
+from ._effect import switched_off
 from ._evaluation import EvaluationConfig
 from ._graph import GraphConfig
 from ._indexing import IndexingConfig
@@ -82,6 +83,28 @@ _logger = logging.getLogger("unified_kg_rag.domain.models.config")
 @functools.cache
 def _warn_deprecated(old: str) -> None:
     _logger.warning("%s", deprecated_key_warning(old))
+
+
+def _given_paths(data: Any, prefix: str = "") -> set[str]:
+    """The dotted keys a raw config mapping sets: each key, a section's and
+    a mapping's included (a mapping setting is one leaf of the model)."""
+    paths: set[str] = set()
+    if isinstance(data, Mapping):
+        for key, value in data.items():
+            path = f"{prefix}{key}"
+            paths.add(path)
+            paths |= _given_paths(value, f"{path}.")
+    return paths
+
+
+def _at_default(config: BaseModel, path: str) -> bool:
+    """Whether the setting at ``path`` holds its field's default."""
+    node: Any = config
+    *parents, name = path.split(".")
+    for part in parents:
+        node = getattr(node, part)
+    field = type(node).model_fields[name]
+    return bool(getattr(node, name) == field.get_default(call_default_factory=True))
 
 
 class Config(_AssignmentChecked):
@@ -526,6 +549,10 @@ class Config(_AssignmentChecked):
           intended chunk length in English text.
         - Community reports off with graphrag selected: global and drift,
           which answer from them, are refused on what ingestion builds.
+        - A setting the input sets (not one a preset filled in) to another
+          value than its default under a block switched off
+          (``enabled: false``; ``_effect.switched_off``, the rule the
+          stage-cache keys apply), unless a message above names it.
         """
         messages: list[str] = []
         guardrail = self.aws.bedrock.guardrail
@@ -585,6 +612,17 @@ class Config(_AssignmentChecked):
                 "ingestion builds no community reports, so global and drift "
                 "search, which answer from them, are refused (local reads "
                 "graphrag without them)"
+            )
+        set_off = sorted(
+            path
+            for path in _given_paths(self.as_input()) & switched_off(self)
+            if not any(path in message for message in messages)
+            and not _at_default(self, path)
+        )
+        if set_off:
+            messages.append(
+                "these settings are set under a block switched off "
+                "(enabled: false), so they have no effect: " + ", ".join(set_off)
             )
         return messages
 
