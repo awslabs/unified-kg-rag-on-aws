@@ -60,6 +60,12 @@ From 0.4.0.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
+- An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
+  ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
+  `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
+  checks every `run-*` command line in it, the guides, the READMEs and CONTRIBUTING.md against the CLI parsers (a
+  page that names a removed flag now fails) and the skill's JSON keys against the references.
+
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.
