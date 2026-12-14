@@ -2,38 +2,32 @@
 # SPDX-License-Identifier: Apache-2.0
 """The language profiles, by code.
 
-Adding a language: a module under ``profiles/`` with its ``PROFILE``, its
-code in ``LanguageCode``, and an entry below; ``tests/unit/test_languages.py``
-lists what each profile holds and which gaps are known.
+Adding a language: a module under ``profiles/`` with its ``PROFILE`` (read
+from the package, no list to edit) and its code in ``LanguageCode``;
+``tests/unit/test_languages.py`` lists what each profile holds and which
+gaps are known.
 """
 
 from __future__ import annotations
 
+import importlib
+import pkgutil
 from collections.abc import Iterator, Mapping
 from functools import cache
+from pathlib import Path
 from types import MappingProxyType
 
 from unified_kg_rag.domain.languages.codes import LanguageCode
 from unified_kg_rag.domain.languages.profile import LanguageProfile
-from unified_kg_rag.domain.languages.profiles import (
-    ar,
-    de,
-    en,
-    es,
-    fr,
-    he,
-    hi,
-    it,
-    ja,
-    ko,
-    pt,
-    ru,
-    th,
-    vi,
-    zh,
-)
 
-__all__ = ["BUILT_IN_ANALYZERS", "PROFILES", "language_name", "profile", "profiles"]
+__all__ = [
+    "BUILT_IN_ANALYZERS",
+    "PROFILES",
+    "SEGMENTING_ANALYZERS",
+    "language_name",
+    "profile",
+    "profiles",
+]
 
 # OpenSearch's built-in language analyzers of codes without a profile (the
 # primary subtag): such a code's text fields get its language's stemming
@@ -72,10 +66,31 @@ BUILT_IN_ANALYZERS: Mapping[str, str] = MappingProxyType(
     }
 )
 
+# The codes without a profile whose script writes no space between words
+# (Lao, Khmer, Myanmar), mapped to the indexer's ICU word segmentation
+# (``icu_words``, adapters/storage/opensearch_analysis): ``standard`` keeps a
+# whole run of their letters as one token, so a word inside it matched
+# nothing lexically (measured on FLORES-200 dev; docs/guides/multilingual.md).
+# Thai has a profile and OpenSearch's ``thai`` analyzer.
+SEGMENTING_ANALYZERS: Mapping[str, str] = MappingProxyType(
+    {"lo": "icu_words", "km": "icu_words", "my": "icu_words"}
+)
+
+# Every module of ``profiles/``, by code, in the order of their names (read
+# from the directory: the package root binds ``profiles`` to the function
+# below).
+_PROFILE_MODULES = sorted(
+    module.name
+    for module in pkgutil.iter_modules([str(Path(__file__).parent / "profiles")])
+)
 PROFILES: Mapping[LanguageCode, LanguageProfile] = MappingProxyType(
     {
-        module.PROFILE.code: module.PROFILE
-        for module in (ar, de, en, es, fr, he, hi, it, ja, ko, pt, ru, th, vi, zh)
+        profile.code: profile
+        for profile in (
+            # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import - module names listed from the package's own directory
+            importlib.import_module(f"{__package__}.profiles.{name}").PROFILE
+            for name in _PROFILE_MODULES
+        )
     }
 )
 

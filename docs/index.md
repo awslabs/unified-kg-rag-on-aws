@@ -39,6 +39,7 @@ the project? Read the [Overview](./concepts/overview.md) first.
 | How-to | [Extension guide](./guides/extend.md) | Adding a backend, parser, renderer, schema or seed source as a plugin, or a strategy or evaluator in-tree |
 | How-to | [MCP server](./guides/mcp.md) | Serving an index to agents as read-only MCP tools: the tools and their records, scope and limits, HTTP behind an authenticating proxy, cost and telemetry |
 | Reference | [CLI Reference](./reference/cli.md) | Every flag of every CLI (generated from the parsers) |
+| Reference | [Python API Reference](./reference/python-api.md) | Every name `unified_kg_rag` exports: kind, defining module, summary (generated from the code) |
 | Reference | [CLI exit codes and JSON output](./reference/exit-codes-and-json.md) | What each exit code means, what a signal does, the `--output-format json` document |
 | Reference | [Configuration Reference](./reference/configuration.md) | Every configuration key: type, default, description (generated from the code) |
 | Reference | [Model Catalog](./reference/models.md) | Supported Bedrock models, per-provider request differences, model selection notes (tiers, roles, the judge, output caps) |

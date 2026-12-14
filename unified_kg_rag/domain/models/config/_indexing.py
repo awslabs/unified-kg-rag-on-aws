@@ -11,7 +11,11 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.languages import BUILT_IN_ANALYZERS, PROFILES
+from unified_kg_rag.domain.languages import (
+    BUILT_IN_ANALYZERS,
+    PROFILES,
+    SEGMENTING_ANALYZERS,
+)
 from unified_kg_rag.domain.models.evidence import evidence
 
 from ..methodology import (
@@ -200,8 +204,14 @@ _DEFAULT_VECTOR_METHOD = "hnsw"
 # (adapters/local/search_engine/analyzers.py).
 DEFAULT_LANGUAGE_ANALYZERS: dict[str, str] = {
     **BUILT_IN_ANALYZERS,
+    **SEGMENTING_ANALYZERS,
     **{code.value: language.analyzer for code, language in PROFILES.items()},
 }
+# The profiled languages' analyzers, as the field description names them.
+_PROFILED_ANALYZERS = ", ".join(
+    f"{code}: {DEFAULT_LANGUAGE_ANALYZERS[code]}"
+    for code in sorted(code.value for code in PROFILES)
+)
 
 
 def _stripped_unique(values: list[str], field: str) -> list[str]:
@@ -298,12 +308,13 @@ class OpenSearchIndexingConfig(ConfigSection):
         default_factory=lambda: dict(DEFAULT_LANGUAGE_ANALYZERS),
         description=(
             "Text analyzer per language code: by default every language with "
-            "a profile has one (ar: arabic, de: german, en: english, es: "
-            "spanish, fr: french, he: standard, hi: hindi, it: italian, ja: "
-            "cjk, ko: nori, pt: portuguese, ru: russian, th: thai, vi: "
-            "standard, zh: cjk), and so has every other BCP-47 code OpenSearch "
+            f"a profile has one ({_PROFILED_ANALYZERS}), and so has every "
+            "other BCP-47 code OpenSearch "
             "has a built-in language analyzer for (nl: dutch, sv: swedish, tr: "
-            "turkish, ...: see Long defaults); a language without an entry "
+            "turkish, ...: see Long defaults), and Lao, Khmer and Myanmar "
+            "icu_words (ICU word segmentation the indexer defines; a cluster "
+            "without the analysis-icu plugin keeps default_analyzer, and an "
+            "index built before keeps its analyzer); a language without an entry "
             "uses default_analyzer. All are built into OpenSearch "
             "but nori, which needs the analysis-nori plugin: an Amazon "
             "OpenSearch Service domain has it only once its optional package "

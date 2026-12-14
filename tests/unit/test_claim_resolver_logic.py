@@ -1008,3 +1008,26 @@ def test_a_claim_s_description_is_its_most_frequent_spelling() -> None:
             claims, [_entity("e1", "Acme Corp", units)]
         )
         assert [c.description for c in resolved] == [often]
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end"),
+    [
+        ("٢٠٢٤-٠٣-١٥", "2024-03-15", "2024-03-15"),
+        ("২০২৪-০৩-১৫", "2024-03-15", "2024-03-15"),
+        ("15 March २०२४", "2024-03-15", "2024-03-15"),
+        ("۲۰۲۴/۰۳", "2024-03-01", "2024-03-31"),
+        ("٢٠٢٤", "2024-01-01", "2024-12-31"),
+    ],
+)
+def test_a_date_in_native_digits_is_a_calendar_date(
+    text: str, start: str, end: str
+) -> None:
+    # Regression (imp A6-10): native digits kept the date as written.
+    assert claim_date_value(text) == start
+    assert claim_date_value(text, end=True) == end
+
+
+def test_an_unread_date_in_native_digits_stays_as_written() -> None:
+    # Day and month order unknown: as written, not respelt in ASCII.
+    assert claim_date_value("١٠/٠٨/٢٠٢٤") == "١٠/٠٨/٢٠٢٤"
