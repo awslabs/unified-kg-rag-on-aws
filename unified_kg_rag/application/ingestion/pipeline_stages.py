@@ -77,6 +77,7 @@ from unified_kg_rag.application.storage.indexing_manager import (
     stripped_descriptions,
 )
 from unified_kg_rag.domain.ingestion.cache_keys import (
+    builtin_extraction_prompts,
     corpus_answer_fingerprints,
     extraction_settings,
     is_excluded_source_path,
@@ -3600,6 +3601,12 @@ class IndexingStage(_RegistryStage):
             # rewritten record does not know them.
             answer_fingerprints=(
                 corpus_answer_fingerprints(self.config, artifacts)
+                if not incremental and not rewritten
+                else None
+            ),
+            # The built-in templates every document was extracted with.
+            extraction_prompts=(
+                builtin_extraction_prompts(self.config)
                 if not incremental and not rewritten
                 else None
             ),

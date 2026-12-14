@@ -280,6 +280,13 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
+  translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
+  naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
+  earlier prompt extracted; the full build records the templates in its build record (`extraction_prompts`). A
+  change to the local token estimate's rate tables re-keys the grounded extraction records, the tree summaries and a
+  local embedding model's vectors (their lengths and input cut follow the tables), which were reused unchanged.
+  Keys written before stay as they were.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
