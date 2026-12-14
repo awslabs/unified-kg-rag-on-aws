@@ -17,13 +17,16 @@ from tests.integration.test_community_counters import _Harness, _indexing_metric
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.domain.ingestion.cache_keys import (
     COMMUNITY_REPORT_ANSWERS,
+    builtin_extraction_prompts,
     corpus_answer_fingerprints,
 )
 from unified_kg_rag.domain.ingestion.methodologies import artifacts_to_build
 from unified_kg_rag.domain.ingestion.rebuild_due import (
     RebuildReasonKind,
+    RebuildRemedy,
     rebuild_reasons,
 )
+from unified_kg_rag.domain.prompts import GraphExtractionPrompt
 
 pytestmark = pytest.mark.integration
 
@@ -141,3 +144,42 @@ def test_old_reports_of_a_namespace_are_due_whatever_the_default_holds(
 
     due = _indexing_metrics(delta)["rebuild_due"]
     assert "community_depths" in [d["kind"] for d in due["tenant-a"]]
+
+
+def test_a_built_in_prompt_an_upgrade_edits_is_due_until_a_reset(
+    tmp_path, monkeypatch
+) -> None:
+    harness = _Harness(tmp_path)
+    harness.config.indexing.community_compaction.max_community_growth = None
+    harness.run("full")
+    recorded = harness.vectors.builds["default"].extraction_prompts
+    assert recorded == builtin_extraction_prompts(harness.config)
+    assert "GraphExtractionPrompt" in recorded
+
+    # An upgrade edits the extraction prompt: the next incremental run
+    # extracts its new document with it and keeps the stored ones.
+    monkeypatch.setattr(
+        GraphExtractionPrompt,
+        "system_prompt_template",
+        GraphExtractionPrompt.system_prompt_template + "\nBe precise.",
+    )
+    harness.add("carrier.txt", "Carrier ships widgets for Depot.")
+    context = harness.run("add-1")
+    kept = harness.vectors.builds["default"]
+    assert kept.mode == "incremental" and kept.extraction_prompts == recorded
+    reasons = rebuild_reasons(
+        harness.vectors.read_build_record("default"), harness.config
+    )
+    (reason,) = reasons
+    assert (reason.kind, reason.remedy, reason.settings) == (
+        RebuildReasonKind.EXTRACTION_SETTINGS,
+        RebuildRemedy.RESET,
+        ["GraphExtractionPrompt"],
+    )
+    ((due,),) = _indexing_metrics(context)["rebuild_due"].values()
+    assert (due["kind"], due["remedy"]) == ("extraction_settings", "reset")
+
+    reset = harness.config.model_copy(deep=True)
+    reset.indexing.reset = True
+    harness.run("reset", reset)
+    assert rebuild_reasons(harness.vectors.read_build_record("default"), reset) == []
