@@ -63,6 +63,10 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.domain.models.config import McpServerConfig
 from unified_kg_rag.domain.models.schema import ExtractionSchema
 from unified_kg_rag.domain.retrieval import source_fields
+from unified_kg_rag.domain.retrieval.abstention import (
+    ABSTENTION_REASONS,
+    abstention_text,
+)
 from unified_kg_rag.domain.retrieval.degradation import Degradation
 from unified_kg_rag.domain.retrieval.kind_shares import (
     cut_by_kind,
@@ -327,10 +331,9 @@ class _AnswerHead(BaseModel):
     )
     abstention_reason: str | None = Field(
         default=None,
-        description=(
-            "Why the answer declines: no_context, no_reports, query_limit, "
-            "marker, insufficient_context or content_filtered (the model "
-            "provider's content filter stopped the answer)"
+        description="Why the answer declines (null for an answer): "
+        + "; ".join(
+            f"{reason}: {abstention_text(reason)}" for reason in ABSTENTION_REASONS
         ),
     )
 

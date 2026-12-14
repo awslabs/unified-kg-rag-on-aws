@@ -25,6 +25,7 @@ from rich.console import Console
 from unified_kg_rag.application.cli import mcp_tools, run_rag_chain
 from unified_kg_rag.application.cli.console.ask import AskService
 from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+from unified_kg_rag.application.config import env_var
 from unified_kg_rag.application.presentation.answer_view import (
     AnswerView,
     QueryOutcome,
@@ -44,6 +45,11 @@ from unified_kg_rag.domain.models import (
     SearchQuery,
     SearchResult,
     Source,
+)
+from unified_kg_rag.domain.retrieval.abstention import (
+    ABSTENTION_REASONS,
+    QUERY_LIMIT_SETTINGS,
+    abstention_text,
 )
 from unified_kg_rag.domain.retrieval.degradation import (
     DegradationLedger,
@@ -424,3 +430,37 @@ def test_an_answer_without_an_error_reports_no_error_type() -> None:
     assert QueryOutcome.of({"error": True, "error_type": "ValueError"}).error_type == (
         "ValueError"
     )
+
+
+@pytest.mark.parametrize("reason", sorted(ABSTENTION_REASONS))
+async def test_run_rag_explains_every_abstention_reason(reason: str) -> None:
+    # imp A2-12: the text output explained only query_limit and
+    # content_filtered of the six reasons; the console all six.
+    metadata = {"abstained": True, "abstention_reason": reason}
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        ["-q", "hi"]
+    )
+    runner.metrics_sink = MagicMock()
+    runner.rag_chain = MagicMock()
+    runner.rag_chain.ainvoke = AsyncMock(return_value=_output(metadata))
+    text = " ".join(_printed(await runner._run_query(RAGInput(query="hi"))).split())
+    limits = ", ".join(f"{k} or {env_var(k)}" for k in QUERY_LIMIT_SETTINGS)
+    assert f"Declined: {abstention_text(reason, limits=limits)}" in text
+
+
+def test_one_table_explains_every_reason_on_every_surface() -> None:
+    import json
+    from pathlib import Path
+
+    from unified_kg_rag.application.cli.mcp_tools import AnswerToolResult
+
+    described = AnswerToolResult.model_fields["abstention_reason"].description or ""
+    locales = Path(__file__).parents[2] / "console/web/src/i18n/locales"
+    for reason in ABSTENTION_REASONS:
+        assert f"{reason}: {abstention_text(reason)}" in described
+        for path in sorted(locales.glob("*.json")):
+            catalog = json.loads(path.read_text(encoding="utf-8"))
+            assert f"ask.abstention.{reason}" in catalog, (path.name, reason)
+    # A third-party strategy's own reason still reads as a decline.
+    assert "declined" in abstention_text("their_reason")
