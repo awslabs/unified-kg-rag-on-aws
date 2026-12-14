@@ -92,6 +92,10 @@ From 0.4.0.
 
 ### Changed
 
+- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
+  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
+  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
+
 - In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
   --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
   panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
@@ -123,10 +127,6 @@ From 0.4.0.
   documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
-
-- The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
-  main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
-  chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
 
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
