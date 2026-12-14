@@ -280,6 +280,64 @@ packages = ["unified_kg_rag"]
 # artifacts (IaC CDK venvs, caches, references) into the source distribution.
 only-include = ["unified_kg_rag", "README.md", "LICENSE", "pyproject.toml"]
 
+[tool.towncrier]
+# CHANGELOG.md is built from one fragment per entry in changelog.d/
+# (CONTRIBUTING.md, "Changelog entries"): `towncrier build --draft --version
+# Unreleased` shows the next release's section, `towncrier build --version
+# X.Y.Z --date YYYY-MM-DD` writes it under the start marker and deletes the
+# fragments. Fragments are named <PR number>.<type>.md and render in number
+# order, so a new entry is appended and the Upgrading steps keep their
+# numbers.
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+template = "changelog.d/template.md.j2"
+issue_format = ""
+wrap = false
+underlines = ["", "", ""]
+all_bullets = false
+
+[[tool.towncrier.type]]
+directory = "breaking"
+name = "Breaking changes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "upgrading"
+name = "Upgrading"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "deprecated"
+name = "Deprecated"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true
+
 [tool.black]
 line-length = 88
 # Match requires-python's floor.
@@ -514,6 +572,8 @@ dev = [
     # The embedded engine's english stemmer (a [local] extra), so its analyzer
     # tests run in CI instead of skipping.
     "snowballstemmer>=2.2",
+    # Builds CHANGELOG.md from the changelog.d/ fragments ([tool.towncrier]).
+    "towncrier>=26.9.0",
     # boto3 type stubs (mypy only): boto3-stubs covers the top-level boto3
     # package; types-boto3 covers the per-service clients used under TYPE_CHECKING.
     "boto3-stubs~=1.44.2",

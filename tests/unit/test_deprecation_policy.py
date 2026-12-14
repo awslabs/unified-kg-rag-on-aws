@@ -15,6 +15,7 @@ import pytest
 from packaging.version import Version
 
 import unified_kg_rag
+from tests.fixtures.changelog import read as read_changelog
 from tests.fixtures.changelog import released_name
 from tests.fixtures.changelog import section as changelog_section
 from unified_kg_rag import __version__
@@ -56,7 +57,7 @@ def _section(text: str, heading: str, level: str) -> str:
 
 
 def test_the_docs_name_the_release() -> None:
-    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = read_changelog()
     unreleased = changelog_section(changelog, released_name(changelog))
     if "### Deprecated" in unreleased:
         deprecated = _section(unreleased, "### Deprecated", "### ")
@@ -108,7 +109,7 @@ def _unlisted(deprecated: str, names: list[str]) -> list[str]:
 
 def test_the_deprecated_section_lists_every_deprecated_key_and_name() -> None:
     # The release that removes the names works from this list.
-    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = read_changelog()
     names = [*DEPRECATED_KEYS, *DEPRECATED_NAMESPACE_NAMES, *_RENAMED]
     missing = _unlisted(_removed_lists(changelog), names)
     assert (

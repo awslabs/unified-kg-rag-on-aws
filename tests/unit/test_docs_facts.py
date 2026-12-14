@@ -20,6 +20,7 @@ import tomllib
 
 import pytest
 
+from tests.fixtures.changelog import read as read_changelog
 from tests.fixtures.docs_check import REPO_ROOT, check_docs
 from unified_kg_rag.domain.models.config import PipelineStageType, SearchConfig
 from unified_kg_rag.domain.models.methodology import Methodology
@@ -56,14 +57,17 @@ _KO_WORDS = {"두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6}
 
 
 def _pages() -> dict[str, str]:
-    """Every tracked Markdown page but the release history, whitespace
-    collapsed so a statement that wraps reads as one line."""
+    """Every tracked Markdown page but the release history (CHANGELOG.md and
+    its changelog.d fragments), whitespace collapsed so a statement that
+    wraps reads as one line."""
     return {
         path.relative_to(REPO_ROOT).as_posix(): re.sub(
             r"\s+", " ", path.read_text(encoding="utf-8")
         )
         for path in _DOCS.tracked_files(REPO_ROOT)
-        if path.suffix == ".md" and path.name != "CHANGELOG.md"
+        if path.suffix == ".md"
+        and path.name != "CHANGELOG.md"
+        and path.relative_to(REPO_ROOT).parts[0] != "changelog.d"
     }
 
 
@@ -492,9 +496,7 @@ def test_the_token_rate_upgrading_step_says_indexed_documents_keep_their_chunks(
     # the old sizes. The per-document chunking key holds the chunking config
     # only, not the estimate's rates: an incremental run reports such a
     # document unchanged, and a unit switch re-chunks and re-extracts it.
-    changelog = " ".join(
-        (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split()
-    )
+    changelog = " ".join(read_changelog().split())
     step = re.search(r"\d+\. A corpus in Bengali, Tamil, .*?(?= \d+\. |$)", changelog)
     assert step is not None
     text = step.group(0)

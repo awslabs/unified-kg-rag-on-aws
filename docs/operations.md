@@ -1096,8 +1096,10 @@ CLI flags, exit codes and stored formats that changed. To upgrade a
 deployed stack:
 
 1. Read the *Upgrading* and *Breaking changes* entries of every release
-   after the deployed one. On a `main` checkout, read the `[Unreleased]`
-   section too, including its items that start "From a `main` checkout".
+   after the deployed one. On a `main` checkout, read the next release's
+   entries too (`uv run python scripts/compile_changelog.py` prints the file
+   with them in `[Unreleased]`), including its steps that start "From a
+   `main` checkout".
 2. Stop ingestion (no `RUNNING` execution; [Before a run](#before-a-run)).
 3. Load the image's config with the new package before you build:
    `uv run python -c "from unified_kg_rag import get_config; get_config('docker/config.yaml')"`.

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.changelog import read as read_changelog
 from unified_kg_rag.application.storage import stored_items
 from unified_kg_rag.domain.models.config import OpenSearchIndexingConfig
 
@@ -72,7 +73,7 @@ def test_every_note_is_listed_where_its_index_is_described() -> None:
     keys = _note_keys()
     field = OpenSearchIndexingConfig.model_fields["extraction_records_index_prefix"]
     operations = (REPO_ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
-    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changelog = read_changelog()
     listings = {
         "extraction_records_index_prefix": field.description or "",
         "docs/operations.md": _listing(operations, "| Extraction store |"),

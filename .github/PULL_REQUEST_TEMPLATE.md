@@ -12,7 +12,7 @@
 
 - [ ] `uv run pytest -m "not aws"` passes
 - [ ] `uv run pre-commit run --all-files` passes
-- [ ] `CHANGELOG.md` updated for user-visible changes (breaking changes marked)
+- [ ] A `changelog.d/` fragment for user-visible changes (breaking changes as `breaking`), or the `skip-changelog` label
 - [ ] Docs and `config-template.yaml` updated if behaviour or configuration changed
 - [ ] Tier-1 KO twin updated or lag note added (optional: when a Tier-1 page changed; CONTRIBUTING.md, Documentation)
 - [ ] Tests, fixtures and examples use synthetic data only (no customer data)

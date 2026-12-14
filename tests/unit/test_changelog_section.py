@@ -138,7 +138,7 @@ def test_version_has_one_source() -> None:
 def test_changelog_has_an_unreleased_section() -> None:
     # The dry run publishes nothing but still renders the notes it would use;
     # the section may be empty (right after a release), not missing.
-    text = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    text = changelog.read()
     assert _script().extract_section(text, "Unreleased", allow_empty=True) is not None
 
 
@@ -213,7 +213,7 @@ def test_main_link_base(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 def _released() -> tuple[str, str]:
     """The real changelog and the name of its section being released:
     ``Unreleased``, or right after a release cut the version just cut."""
-    text = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    text = changelog.read()
     return text, changelog.released_name(text)
 
 

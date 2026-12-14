@@ -166,6 +166,25 @@ def test_the_script_exits_non_zero_on_a_failure(
     assert "FAIL README.md:1: missing target: missing.md" in capsys.readouterr().out
 
 
+def test_a_changelog_fragment_links_from_the_root_it_renders_at(
+    tmp_path: Path,
+) -> None:
+    # towncrier builds changelog.d/*.md into CHANGELOG.md at the root.
+    root = git_tree(
+        tmp_path,
+        {
+            "docs/a.md": "# A",
+            "changelog.d/1.fixed.md": "See [a](docs/a.md).",
+            "changelog.d/2.fixed.md": "See [a](../docs/a.md).",
+            # The directory's README is a page of its own.
+            "changelog.d/README.md": "See [a](../docs/a.md).",
+        },
+    )
+    assert check_docs().check_links(root).failures == [
+        "changelog.d/2.fixed.md:1: missing target: ../docs/a.md"
+    ]
+
+
 def test_a_link_to_a_file_git_does_not_track_fails(tmp_path: Path) -> None:
     """A target that exists only on disk (untracked or ignored) is broken in CI."""
     root = git_tree(tmp_path, {"README.md": "[t](docs/t.md)\n"})
@@ -305,6 +324,7 @@ def test_pull_request_numbers_outside_the_changelog_fail(
     files = {
         "docs/a.md": text,
         "CHANGELOG.md": "- A fix (#627).",
+        "changelog.d/1130.fixed.md": "A fix (#627).",
         ".github/t.md": "Closes #123",
     }
     failures = check_docs().check_hygiene(git_tree(tmp_path, files)).failures
