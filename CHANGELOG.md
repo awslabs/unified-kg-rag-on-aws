@@ -232,6 +232,12 @@ From 0.4.0.
 
 ### Fixed
 
+- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
+  one polite live region present from the panel's first render, where only a progress bar showed them and the end
+  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
+  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
+  24 px (WCAG 2.2 2.5.8).
+
 - Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
   `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
   copy.
@@ -256,12 +262,6 @@ From 0.4.0.
   (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
-
-- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
-  one polite live region present from the panel's first render, where only a progress bar showed them and the end
-  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
-  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
-  24 px (WCAG 2.2 2.5.8).
 
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
