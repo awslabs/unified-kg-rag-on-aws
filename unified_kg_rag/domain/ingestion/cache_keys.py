@@ -18,7 +18,7 @@ unchanged, so its key carries a fingerprint of those inputs:
   ``tests/unit/test_cache_key_coverage.py`` fails until it is classified.
 * **Only settings in effect count.** A block switched off (``enabled:
   false``) contributes its switch alone, except for the fields other
-  components read whatever the switch says (``_READ_WHEN_DISABLED``); the
+  components read whatever the switch says (``READ_WHEN_DISABLED``); the
   local model knobs count only while the language models are not Bedrock's
   and the Bedrock ones only while they are, except the output cap every
   model is asked for (``_EVERY_PROVIDER``); a stage's prompt overrides only
@@ -57,12 +57,11 @@ import functools
 import hashlib
 import json
 import os
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
 from unified_kg_rag import __version__
@@ -75,7 +74,12 @@ from unified_kg_rag.domain.models import (
     PipelineStageType,
     ResolutionMethod,
 )
-from unified_kg_rag.domain.models.config import SummaryTreeConfig, TreeSearchConfig
+from unified_kg_rag.domain.models.config import (
+    READ_WHEN_DISABLED,
+    SummaryTreeConfig,
+    TreeSearchConfig,
+    leaves,
+)
 from unified_kg_rag.domain.models.provider_config import BEDROCK
 from unified_kg_rag.domain.models.schema import (
     EntityTypeItem,
@@ -572,7 +576,7 @@ def answer_settings(config: Config) -> dict[str, Any]:
     a guarded run blocks and masks what an unguarded one answers."""
     settings = {
         _RECORDED_AS.get(path, path): to_jsonable_python(_resolved(config, path, value))
-        for path, value, _ in _leaves(config)
+        for path, value, _ in leaves(config)
         if shapes_answers(path) and not _at_earlier_default(path, value)
     }
     settings["aws.bedrock.guardrail.enabled"] = config.aws.bedrock.guardrail.enabled
@@ -662,42 +666,10 @@ _RECORDED_AS: dict[str, str] = {
 }
 _CURRENT_PATH: dict[str, str] = {old: new for new, old in _RECORDED_AS.items()}
 
-# Fields of a switchable block that other components read whatever its
-# ``enabled`` flag says. With translation off, the prompts and the graph
-# indexes' analyzers follow ``source_language`` (``index_language``) and the
-# indexer maps its translated-text fields from the target languages;
-# with reports off, community objects still list at most
-# ``max_entities_per_report`` entity names.
-_READ_WHEN_DISABLED = frozenset(
-    {
-        "processing.translation.source_language",
-        "processing.translation.target_language",
-        "processing.translation.additional_target_languages",
-        "graph.community_detection.report_generation.max_entities_per_report",
-    }
-)
-
-
-def _leaves(model: BaseModel, prefix: str = "") -> Iterator[tuple[str, Any, bool]]:
-    """``(path, value, disabled)`` of every non-section field under ``model``.
-
-    ``disabled``: the field lies in a block switched off with
-    ``enabled: false`` (the switch itself excluded).
-    """
-    off = getattr(model, "enabled", None) is False
-    for name in type(model).model_fields:
-        value = getattr(model, name)
-        path = f"{prefix}{name}"
-        if isinstance(value, BaseModel):
-            for leaf, leaf_value, disabled in _leaves(value, f"{path}."):
-                yield leaf, leaf_value, disabled or off
-        else:
-            yield path, value, off and name != "enabled"
-
 
 def _in_effect(config: Config, path: str, disabled: bool) -> bool:
     name = path.rsplit(".", 1)[-1]
-    if disabled and path not in _READ_WHEN_DISABLED:
+    if disabled and path not in READ_WHEN_DISABLED:
         return False
     if name in _SWITCHES or path in _EVERY_PROVIDER:
         return True
@@ -711,7 +683,7 @@ def _in_effect(config: Config, path: str, disabled: bool) -> bool:
 def _settings(config: Config, selected: Callable[[Keyed], bool]) -> dict[str, Any]:
     """``{path: value}`` of the keyed settings in effect that ``selected`` takes."""
     settings: dict[str, Any] = {}
-    for path, value, disabled in _leaves(config):
+    for path, value, disabled in leaves(config):
         rule = classify(path) or _UNCLASSIFIED
         if isinstance(rule, Keyed) and selected(rule):
             value = _as_extracted(config, path, value)
