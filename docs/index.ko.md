@@ -44,6 +44,7 @@
 | 레퍼런스 | [Python API 레퍼런스](./reference/python-api.md)(영문) | `unified_kg_rag`가 내보내는 모든 이름의 종류, 정의 모듈, 요약(코드에서 생성) |
 | 레퍼런스 | [CLI exit codes and JSON output](./reference/exit-codes-and-json.md)(영문) | 종료 코드의 의미, 신호를 받았을 때의 동작, `--output-format json` 문서 |
 | 레퍼런스 | [설정 레퍼런스](./reference/configuration.md)(영문) | 모든 설정 키의 타입, 기본값, 설명(코드에서 생성) |
+| 레퍼런스 | [설정 필수 항목](./reference/configuration-essentials.md)(영문) | 대부분의 배포가 설정하는 키(같은 코드에서 생성, 나머지는 고급 설정) |
 | 레퍼런스 | [모델 카탈로그](./reference/models.md)(영문) | 지원하는 Bedrock 모델, 공급자별 요청 차이, 모델 선택 참고 사항(계층, 역할, 판정 모델, 출력 상한) |
 | 레퍼런스 | [필터 레퍼런스](./reference/filters.md)(영문) | 저장소별로 필터할 수 있는 모든 필드, 값의 유형과 날짜, 전략별 적용, OpenSearch의 엄격한 적용, 필터를 건 그래프 확장 |
 | 레퍼런스 | [Ontology mapping reference](./reference/ontology-mapping.md), [Seed graph formats](./reference/seed-graph-formats.md)(영문) | `owl` 소스의 옵션, 읽는 것, 매핑 규칙과 예제. JSONL, CSV, RDF 시드 형식과 옵션 |

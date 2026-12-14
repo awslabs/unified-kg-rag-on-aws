@@ -86,6 +86,10 @@ From 0.4.0.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
+- [Configuration Essentials](docs/reference/configuration-essentials.md): a generated page of the settings most
+  deployments set (the keys `config-template.yaml` shows and the configure guide's table names), each tagged
+  `tier: essential` in its field's JSON schema; every other setting is advanced. A test keeps the tags equal to those
+  keys.
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.

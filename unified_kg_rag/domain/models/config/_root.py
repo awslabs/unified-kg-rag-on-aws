@@ -19,6 +19,8 @@ from pydantic import (
     model_validator,
 )
 
+from unified_kg_rag.domain.models.evidence import ESSENTIAL
+
 from ..methodology import (
     METHODOLOGY_PROFILES,
     IndexArtifact,
@@ -120,6 +122,7 @@ class Config(_AssignmentChecked):
             "reranker, embedded SQLite graph/vector stores and registry) for every "
             "providers/aws.neptune/aws.opensearch key the config leaves unset."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     providers: ProvidersConfig = Field(
         default_factory=ProvidersConfig,

@@ -9,7 +9,8 @@ cp config-template.yaml config.yaml
 ```
 
 설정 파일에는 바꿀 키만 적고, 나머지 키는 기본값을 유지합니다. 모든 키의 타입, 기본값,
-설명은 코드에서 생성한 [설정 레퍼런스](../reference/configuration.md)(영문)에 있고, 이 문서에서는 표
+설명은 코드에서 생성한 [설정 레퍼런스](../reference/configuration.md)(영문)에, 대부분의 배포가 설정하는 키는
+그 짧은 [필수 항목](../reference/configuration-essentials.md)(영문) 페이지에 있고, 이 문서에서는 표
 한 줄로 설명하기 어려운 내용을 다룹니다. 모델 선택은 모델 카탈로그의
 [모델 선택 참고 사항](../reference/models.md#model-selection-notes)(영문), 질의와 답변 검사는
 [가드레일](./guardrail.md)(영문), 추적은 [관측성](./observability.md)(영문)에 있습니다.
