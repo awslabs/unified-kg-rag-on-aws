@@ -52,6 +52,11 @@ From 0.4.0.
    unchanged content must lower `processing.chunking.max_chunk_size` for the corpus, then edit the file or raise the
    limit (a changed file is retried at once). Library code that implements a custom embedding factory may define
    `is_item_error(exc)` to say which of its errors are the text's own; without it an HTTP 400/413/422 counts.
+9. A document given with filters (`InputDocument.filters`, a pre-parsed document's `filters` metadata, a seed graph's
+   `filters`) or with a cited name other than its id's last segment (`InputDocument.file_name`) is classified changed
+   once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
+   indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
+   before.
 
 ### Added
 
@@ -100,6 +105,9 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- A setting given another value than its default under a block switched off (`enabled: false`: gleaning, claim
+  extraction, entity grounding, observability) is named in a load WARNING, where it was silently ignored; a value a
+  `backend` preset fills in is not named. The stage-cache keys and the warning read one rule (`switched_off`).
 - The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
   a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
   stays uncompressed, so its events arrive as they are sent.
@@ -239,6 +247,45 @@ From 0.4.0.
   written, and the vector search, are unchanged.
 
 ### Fixed
+
+- A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
+  `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
+  guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the
+  setting's type, not by its current value.
+- The `kg_rag.ingestion.run` span's `kg_rag.mode` says what the build record says: a reset, or a first build with
+  the doc-status registry, is `full` (it said `incremental` for any run with a delta). The run summary no longer counts
+  the `cached` and `skipped` stage statuses, which no stage writes (a restored stage is counted from the stages the
+  run executed, as before).
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
+- Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
+  translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
+  naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
+  earlier prompt extracted; the full build records the templates in its build record (`extraction_prompts`). A
+  change to the local token estimate's rate tables re-keys the grounded extraction records, the tree summaries and a
+  local embedding model's vectors (their lengths and input cut follow the tables), which were reused unchanged.
+  Keys written before stay as they were.
+- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
+  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
+  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
+  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
+  (*Upgrading* 9).
+- A first build that died before its commit (killed, or a stage failed) and was run again under a new pipeline id
+  (a scheduled job that does not pass `--pipeline-id`) is recorded as the full build it is: its build record said
+  `mode: incremental`, without the answer fingerprints (so a later model or prompt change raised no rebuild reason)
+  or the community counters (`community_compaction` never started), and the run exported no visualization data. The
+  PENDING records such a run leaves for its new documents no longer count as documents the namespace held; one
+  predicate (`namespace_was_empty`) decides it for the build mode, the empty-registry check and the schema
+  annotations.
+- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
+  one polite live region present from the panel's first render, where only a progress bar showed them and the end
+  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
+  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
+  24 px (WCAG 2.2 2.5.8).
 
 - Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
   `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to

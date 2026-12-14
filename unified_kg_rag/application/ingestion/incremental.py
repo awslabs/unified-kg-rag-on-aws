@@ -37,8 +37,14 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from unified_kg_rag.application.storage.pending_writes import failed_writes
 from unified_kg_rag.domain.ingestion.attempts import (
     closed_attempt,
+    earlier_retries,
+    failed_record,
+    failure_counts,
     opened_attempt,
+    same_failure,
     settled_attempts,
+    still_excluded,
+    still_quarantined,
     unproductive_attempt,
 )
 from unified_kg_rag.domain.ingestion.cache_keys import (
@@ -58,7 +64,9 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     filter_documents_to_process,
     fingerprint_documents,
     keep_seed_settings_unchanged,
+    namespace_was_empty,
     other_local_scopes,
+    records_hold_documents,
     registry_scope,
     retired_scope_groups,
     scope_namespace,
@@ -1177,26 +1185,14 @@ class IncrementalIndexer:
             content_hash = fingerprints.get(
                 lineage.doc_id, existing.content_hash if existing else ""
             )
-            earlier = (
-                existing.failure_count
-                if existing is not None
-                and _same_failure(existing, content_hash, self.extraction_fingerprint)
-                else 0
-            )
+            # Counted over the record stored before the PENDING one.
             records.append(
-                base.model_copy(
-                    update={
-                        "status": DocStatus.FAILED,
-                        "content_hash": content_hash,
-                        "error_info": _WRITE_FAILED,
-                        "failure_count": earlier + 1,
-                        "retry_count": 0,
-                        "extraction_fingerprint": self.extraction_fingerprint,
-                        "attempt_count": 0,
-                        "attempted_hash": None,
-                        "attempt_batch": None,
-                        "crash_batch": 0,
-                    }
+                failed_record(
+                    base,
+                    content_hash,
+                    self.extraction_fingerprint,
+                    _WRITE_FAILED,
+                    counted_over=existing,
                 )
             )
         self._put(records)
@@ -1618,15 +1614,16 @@ class IncrementalIndexer:
             # settings; new content or other settings start over. A failure
             # that is not the document's own (an outage, credentials, a
             # setting, a failed write) neither counts nor resets it.
-            failure_count = retry_count = 0
-            if failed:
-                counted = lineage.doc_id in counted_failed_doc_ids
-                failure_count = int(counted)
-                if _same_failure(existing, content_hash, self.extraction_fingerprint):
-                    assert existing is not None
-                    failure_count += existing.failure_count
-                if not counted:
-                    retry_count = earlier_retries(existing, content_hash) + 1
+            failure_count, retry_count = (
+                failure_counts(
+                    existing,
+                    content_hash,
+                    self.extraction_fingerprint,
+                    counted=lineage.doc_id in counted_failed_doc_ids,
+                )
+                if failed
+                else (0, 0)
+            )
             record = DocStatusRecord(
                 doc_id=lineage.doc_id,
                 content_hash=content_hash,
@@ -1954,17 +1951,14 @@ def _same_failure(
     error_info: str | None = None,
 ) -> bool:
     """Whether ``existing`` recorded this content FAILED (for ``error_info``,
-    if given) at the extraction settings of ``extraction_fingerprint``."""
+    if given) at the extraction settings of ``extraction_fingerprint``
+    (``attempts.same_failure``)."""
     return (
         existing is not None
-        and existing.status is DocStatus.FAILED
-        and existing.content_hash == content_hash
+        and same_failure(existing, content_hash, extraction_fingerprint)
         and (
             error_info is None
             or existing.error_info in _STORED_INFOS.get(error_info, {error_info})
-        )
-        and not settings_changed(
-            existing.extraction_fingerprint, extraction_fingerprint
         )
     )
 
@@ -2083,9 +2077,7 @@ def _quarantined_on_reset(
         record.doc_id: record.file_path or record.doc_id
         for record in records
         if record.doc_id in fingerprints
-        and record.status is DocStatus.QUARANTINED
-        and record.content_hash == fingerprints[record.doc_id]
-        and record.attempt_count >= max_attempts
+        and still_quarantined(record, fingerprints[record.doc_id], max_attempts)
     }
     if quarantined:
         logger.warning(
@@ -3109,14 +3101,8 @@ def delta_still_applies(
         deaths, _ = settled_attempts(record, content_hash)
         if record.attempt_batch is not None and deaths >= max_attempts:
             return False
-        if (
-            max_failures is not None
-            and record.status is DocStatus.FAILED
-            and record.content_hash == content_hash
-            and record.failure_count >= max_failures
-            and not settings_changed(
-                record.extraction_fingerprint, extraction_fingerprint
-            )
+        if max_failures is not None and still_excluded(
+            record, content_hash, extraction_fingerprint, max_failures
         ):
             return False
     if scope is not None and delta.deleted:
@@ -3512,17 +3498,6 @@ def unit_source_files(context: PipelineContext, unit_ids: Collection[str]) -> li
     )
 
 
-def earlier_retries(record: DocStatusRecord | None, content_hash: str) -> int:
-    """``record``'s ``retry_count`` when it is of ``content_hash`` (its
-    recorded or its attempted content), else 0: new content starts over."""
-    if record is None or content_hash not in (
-        record.content_hash,
-        record.attempted_hash,
-    ):
-        return 0
-    return record.retry_count
-
-
 def warn_retrying(records: Iterable[DocStatusRecord]) -> list[str]:
     """Warn of the ``records`` failing another consecutive run for an error
     not their own (``retry_count`` >= 2) and return their doc ids.
@@ -3595,31 +3570,13 @@ def record_item_failures(
     for doc_id, record in stored.items():
         if doc_id not in doc_ids:
             continue
-        content_hash = fingerprints.get(doc_id, record.content_hash)
-        earlier = (
-            record.failure_count
-            if _same_failure(
-                record, content_hash, context.incremental_extraction_fingerprint
-            )
-            else 0
-        )
         records.append(
-            record.model_copy(
-                update={
-                    "status": DocStatus.FAILED,
-                    "content_hash": content_hash,
-                    "error_info": error_info,
-                    "failure_count": earlier + 1,
-                    "retry_count": 0,
-                    "extraction_fingerprint": (
-                        context.incremental_extraction_fingerprint
-                        or record.extraction_fingerprint
-                    ),
-                    "attempt_count": 0,
-                    "attempted_hash": None,
-                    "attempt_batch": None,
-                    "crash_batch": 0,
-                }
+            failed_record(
+                record,
+                fingerprints.get(doc_id, record.content_hash),
+                context.incremental_extraction_fingerprint
+                or record.extraction_fingerprint,
+                error_info,
             )
         )
     retrying = _written_by(retrying, context.pipeline_id)
@@ -3737,20 +3694,13 @@ def check_registry_holds_stores(
             built without the registry is refused).
     """
     namespace = scope_namespace(scope)
-    if namespace is None or (
-        delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
-    ):
+    if namespace is None or not namespace_was_empty(delta):
         return
-    new = set(delta.new)
-    records = doc_status.list_namespace(namespace)
-    # A record the diff did not read, or one a run indexed (a run of this
-    # pipeline id resumed over its committed first build): the registry
-    # holds the namespace's documents. The run's own new documents hold
-    # only their open attempts.
-    if any(
-        r.doc_id not in new or r.status is DocStatus.PROCESSED or r.text_unit_ids
-        for r in records
-    ):
+    # A record a commit wrote since the diff (a run of this pipeline id
+    # resumed over its committed first build), or one the diff did not
+    # read: the registry holds the namespace's documents. New documents,
+    # and those a first build that died left, hold only their attempts.
+    if records_hold_documents(doc_status.list_namespace(namespace), delta):
         return
     try:
         held = stores_hold_items()
@@ -3783,17 +3733,15 @@ def _namespace_was_empty(
     incremental: IncrementalIndexer, namespace: str, delta: DocumentDelta
 ) -> bool:
     """Whether ``namespace`` held nothing before the run: the registry held
-    none of its documents (its diff read none, and every record it holds
-    now is one of the run's new documents, which ``open_attempts``
-    recorded) and the stores hold no item of the run's suffix
+    none of its documents (``namespace_was_empty``, and none it holds now
+    is one a commit wrote: ``records_hold_documents``) and the stores hold no
+    item of the run's suffix
     (``IndexingManager.stores_hold_items``). A lost or replaced registry
     leaves the stores as they were; a probe that fails is read as unknown.
     """
-    if delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes:
-        return False
-    new = set(delta.new)
-    records = incremental.doc_status.list_namespace(namespace)
-    if not all(record.doc_id in new for record in records):
+    if not namespace_was_empty(delta) or records_hold_documents(
+        incremental.doc_status.list_namespace(namespace), delta
+    ):
         return False
     try:
         return not incremental.indexing_manager.stores_hold_items(incremental.suffix)

@@ -1339,3 +1339,76 @@ def test_a_respelled_scope_reads_the_namespace_scopes_once(
 
     assert len(context.incremental_delta.unchanged) == 2
     assert [bool(fingerprints) for fingerprints in incoming] == [False, True]
+
+
+def test_a_filters_only_change_restamps_the_document_without_model_calls(
+    tmp_path: Path,
+) -> None:
+    """The same text inserted again with other filters (or another cited
+    name) is changed: its stored items take the new attributes, from the
+    extractions stored for its text (no model call)."""
+    config = _config(tmp_path / "stores", tmp_path / "viz")
+    server = FakeOllama(_respond, ANSWER, DIM)
+    providers = _providers(config, server, FakeCrossEncoder("rerank"))
+    pipeline = DataIngestionPipeline(
+        config,
+        PipelineConfig(
+            stages_enabled=dict.fromkeys(PipelineStageType, True),
+            local_directory=tmp_path / "cache",
+        ),
+        providers=providers,
+    )
+    for stage in pipeline.stages:
+        if isinstance(stage, ps.GraphResolutionStage):
+            stage.resolver.entity_resolver.use_process_pool = False
+            stage.resolver.relationship_resolver.use_process_pool = False
+    text = "Vendor supplies widgets to Buyer."
+    try:
+        _ok(
+            pipeline.insert_documents(
+                [InputDocument(id="a.txt", text=text, filters={"category": "draft"})]
+            )
+        )
+        calls = len(server.chat_models)
+        assert calls > 0
+        assert _unit_filters(config, providers)[text]["category"] == "draft"
+
+        second = _ok(
+            pipeline.insert_documents(
+                [InputDocument(id="a.txt", text=text, filters={"category": "final"})]
+            )
+        )
+        assert len(second.incremental_delta.changed) == 1
+        assert _unit_filters(config, providers)[text] == {
+            "category": "final",
+            "file": "a.txt",
+        }
+        assert len(server.chat_models) == calls
+
+        # Unchanged attributes: unchanged.
+        third = _ok(
+            pipeline.insert_documents(
+                [InputDocument(id="a.txt", text=text, filters={"category": "final"})]
+            )
+        )
+        assert len(third.incremental_delta.unchanged) == 1
+        # Another cited name is stored on the text units too.
+        fourth = _ok(
+            pipeline.insert_documents(
+                [
+                    InputDocument(
+                        id="a.txt",
+                        text=text,
+                        file_name="Supply contract",
+                        filters={"category": "final"},
+                    )
+                ]
+            )
+        )
+        assert len(fourth.incremental_delta.changed) == 1
+        prefix = config.indexing.opensearch.text_units_index_prefix
+        (unit,) = _stored(config, providers, prefix)
+        assert unit["_source"]["attributes"]["file_name"] == "Supply contract"
+        assert len(server.chat_models) == calls
+    finally:
+        pipeline.close()

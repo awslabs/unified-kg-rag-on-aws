@@ -9,17 +9,28 @@ import pytest
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.domain.ingestion.delta_detector import (
     DocumentChanges,
+    assign_document_identity,
+    committed_record,
     compute_content_hash,
     compute_doc_id,
     detect_delta,
     document_doc_id,
     filter_documents_to_process,
     fingerprint_documents,
+    namespace_was_empty,
+    records_hold_documents,
     registry_scope,
     scope_namespace,
     scope_source,
+    stored_attributes,
 )
-from unified_kg_rag.domain.models import DocStatus, DocStatusRecord, Document
+from unified_kg_rag.domain.ingestion.document_identity import compute_text_hash
+from unified_kg_rag.domain.models import (
+    DocStatus,
+    DocStatusRecord,
+    Document,
+    DocumentDelta,
+)
 from unified_kg_rag.ports import DocStatusPort
 from unified_kg_rag.shared import DocumentNotFoundError
 
@@ -252,3 +263,149 @@ def test_exhausted_retries_are_read_in_one_batch() -> None:
     assert len(delta.unchanged) == 299
     assert store.gets == 0
     assert store.batches == [300]
+
+
+class TestRegistryHeld:
+    """Whether a commit recorded a document of the namespace: what makes a
+    run a full build (``namespace_was_empty``)."""
+
+    @staticmethod
+    def _diff(store: FakeDocStatusStore, *texts: str) -> DocumentDelta:
+        documents = [_doc(f"/{text}.txt", text) for text in texts]
+        delta, _ = detect_delta(documents, store, scope="ns#src")
+        return delta
+
+    def test_a_first_build_holds_nothing(self) -> None:
+        delta = self._diff(FakeDocStatusStore(), "a")
+        assert delta.registry_held is False and namespace_was_empty(delta)
+
+    @pytest.mark.parametrize(
+        ("status", "units", "fingerprint", "held"),
+        [
+            # The attempt record of a new document a run died with, and the
+            # write-ahead record built on it: no commit preceded them.
+            (DocStatus.PENDING, [], None, False),
+            (DocStatus.PENDING, ["tu-1"], None, False),
+            # A write-ahead record over a committed one keeps its settings.
+            (DocStatus.PENDING, ["tu-1"], "fp", True),
+            (DocStatus.PROCESSED, ["tu-1"], "fp", True),
+            (DocStatus.FAILED, [], "fp", True),
+            (DocStatus.QUARANTINED, [], None, True),
+        ],
+    )
+    def test_a_changed_or_deleted_record_holds_once_committed(
+        self,
+        status: DocStatus,
+        units: list[str],
+        fingerprint: str | None,
+        held: bool,
+    ) -> None:
+        for gone in (False, True):
+            store = FakeDocStatusStore()
+            record = DocStatusRecord(
+                doc_id=compute_doc_id("/a.txt"),
+                content_hash="pending",
+                status=status,
+                scope="ns#src",
+                text_unit_ids=units,
+                extraction_fingerprint=fingerprint,
+            )
+            assert committed_record(record) is held
+            store.put(record)
+            delta = self._diff(store, *(["b"] if gone else ["a"]))
+            assert (delta.deleted if gone else delta.changed) == [record.doc_id]
+            assert delta.registry_held is held
+            assert namespace_was_empty(delta) is not held
+
+    def test_an_unchanged_document_or_another_scope_holds(self) -> None:
+        store = FakeDocStatusStore()
+        a = _doc("/a.txt", "a")
+        store.put(
+            DocStatusRecord(
+                doc_id=document_doc_id(a),
+                content_hash=compute_content_hash(a),
+                status=DocStatus.PROCESSED,
+                scope="ns#src",
+            )
+        )
+        assert self._diff(store, "a").registry_held is True
+        other = FakeDocStatusStore()
+        other.put(
+            DocStatusRecord(
+                doc_id=compute_doc_id("/z.txt"),
+                content_hash="pending",
+                status=DocStatus.PENDING,
+                scope="ns#other",
+            )
+        )
+        assert self._diff(other, "a").registry_held is True
+
+    def test_a_bare_diff_reads_the_lists(self) -> None:
+        assert namespace_was_empty(DocumentDelta(new=["a"]))
+        assert not namespace_was_empty(DocumentDelta(new=["a"], stored_scopes=["s"]))
+        assert not namespace_was_empty(DocumentDelta(changed=["a"]))
+
+    def test_records_read_after_the_diff_hold_a_commit_or_an_unread_document(
+        self,
+    ) -> None:
+        delta = DocumentDelta(new=["ns#a"], changed=["ns#b"])
+        attempt = {"content_hash": "pending", "status": DocStatus.PENDING}
+        a = DocStatusRecord(doc_id="ns#a", **attempt)
+        b = DocStatusRecord(doc_id="ns#b", **attempt)
+        assert not records_hold_documents([a, b], delta)
+        # A commit since the diff (a resumed run's own), a write-ahead
+        # record citing the items a dead run wrote, or a document the diff
+        # did not read.
+        committed = a.model_copy(update={"status": DocStatus.PROCESSED})
+        assert records_hold_documents([committed, b], delta)
+        written = b.model_copy(update={"text_unit_ids": ["tu-1"]})
+        assert records_hold_documents([a, written], delta)
+        unread = DocStatusRecord(doc_id="ns#c", **attempt)
+        assert records_hold_documents([a, b, unread], delta)
+
+
+class TestStoredAttributes:
+    """The content hash covers what stored items carry beside the text,
+    and is the text's alone for a corpus file (no re-extraction after an
+    upgrade)."""
+
+    @staticmethod
+    def _identified(file_name: str = "b.txt", **filters: object) -> Document:
+        document = Document(
+            page_content="Vendor supplies widgets.",
+            document_id="x",
+            file_name=file_name,
+            file_path="/corpus/a/b.txt",
+            metadata={"filters": filters} if filters else {},
+        )
+        assign_document_identity(document, "/corpus")
+        return document
+
+    def test_a_corpus_file_hashes_its_text(self) -> None:
+        document = self._identified()
+        assert document.metadata["filters"] == {"file": "a/b.txt", "folder": ["a"]}
+        assert stored_attributes(document) == {}
+        assert compute_content_hash(document) == compute_text_hash(
+            "Vendor supplies widgets."
+        )
+        # A path filter given as its path stamps it is no attribute either.
+        assert stored_attributes(self._identified(file="a/b.txt")) == {}
+
+    def test_given_filters_and_a_cited_name_change_the_hash(self) -> None:
+        plain = compute_content_hash(self._identified())
+        draft = self._identified(category="draft")
+        assert stored_attributes(draft) == {"filters": {"category": "draft"}}
+        final = self._identified(category="final")
+        named = self._identified(file_name="Supply contract")
+        assert stored_attributes(named) == {"file_name": "Supply contract"}
+        hashes = {
+            plain,
+            compute_content_hash(draft),
+            compute_content_hash(final),
+            compute_content_hash(named),
+            compute_content_hash(self._identified(file="elsewhere")),
+        }
+        assert len(hashes) == 5
+        assert compute_content_hash(draft) == compute_content_hash(
+            self._identified(category="draft")
+        )

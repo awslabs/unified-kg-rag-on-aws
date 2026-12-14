@@ -33,6 +33,7 @@ from ._common import (
     ResolutionMethod,
     S3EncryptionType,
 )
+from ._effect import DERIVED_SWITCHES, READ_WHEN_DISABLED, leaves, switched_off
 from ._evaluation import (
     REMOVED_EVALUATORS,
     EvaluationConfig,
@@ -177,6 +178,10 @@ __all__ = [
     "ChunkingConfig",
     "ChunkingStrategy",
     "ChunkLengthUnit",
+    "DERIVED_SWITCHES",
+    "READ_WHEN_DISABLED",
+    "leaves",
+    "switched_off",
     "ConfigSection",
     "CitationConfig",
     "ClaimExtractionConfig",
