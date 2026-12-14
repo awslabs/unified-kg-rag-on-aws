@@ -480,13 +480,13 @@ Node centrality metrics the static renderer's centrality chart plots (computed a
 | Key | Type | Default | Evidence | Description |
 |---|---|---|---|---|
 | `calculate_degree` | boolean | `true` |  | Calculate degree centrality to measure node connectivity |
-| `calculate_betweenness` | boolean | `true` |  | Compute betweenness centrality (bridge nodes) for the visualization; ingestion itself computes no centrality. On graphs larger than betweenness_auto_sample_threshold nodes it is sampled instead of computed exactly. |
+| `calculate_betweenness` | boolean | `false` |  | Compute betweenness centrality (bridge nodes) for the visualization; ingestion itself computes no centrality. Off by default at every graph size, because its time grows with the graph whether it is exact or sampled. When it is off, the static centrality chart draws degree and PageRank only. On graphs larger than betweenness_auto_sample_threshold nodes it is sampled instead of computed exactly. |
 | `calculate_pagerank` | boolean | `true` |  | Calculate PageRank centrality to rank node importance |
 | `pagerank_alpha` | number (≥ 0.0, ≤ 1.0) | `0.85` | upstream: NetworkX's PageRank alpha, 0.85 | PageRank damping factor |
 | `pagerank_max_iter` | integer (≥ 1) | `100` | operational | Maximum iterations for PageRank convergence |
 | `betweenness_k` | integer \| null (≥ 1) | `null` |  | Sample size for betweenness calculation (None for all nodes) |
-| `betweenness_auto_sample_threshold` | integer (≥ 1) | `2000` | operational | When betweenness_k is None (exact) AND the graph has more nodes than this, automatically switch to sampled betweenness (using this value as the pivot-sample size) instead of exact all-pairs shortest paths. Exact betweenness is O(V*E) and stalls on large real graphs; sampling keeps the analysis phase bounded. Raise this to force exact computation on larger graphs. |
-| `betweenness_seed` | integer | `42` | operational | Random seed for sampled betweenness (only used when betweenness_k is set). Fixed for reproducibility — sampled betweenness picks random pivots, so without a seed centrality is non-deterministic. |
+| `betweenness_auto_sample_threshold` | integer (≥ 1) | `2000` | operational | When betweenness_k is None (exact) AND the graph has more nodes than this, automatically switch to sampled betweenness (using this value as the pivot-sample size) instead of exact all-pairs shortest paths. Exact betweenness is O(V*E) and stalls on large real graphs; sampling bounds the number of source nodes, and the time still grows with the graph's nodes and edges. Raise this to force exact computation on larger graphs. |
+| `betweenness_seed` | integer | `42` | operational | Random seed for sampled betweenness (a set betweenness_k, or the automatic sampling above betweenness_auto_sample_threshold). Fixed for reproducibility: sampled betweenness picks random pivots, so without a seed centrality is non-deterministic. |
 
 #### `graph.visualization.interactive`
 

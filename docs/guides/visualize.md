@@ -74,13 +74,16 @@ Ingestion itself renders nothing. Another renderer plugs in through
   `run-visualization` computes a seeded spring layout from the graph
   topology when it renders, and the `centrality` metrics only when `static`
   is among the renderers (the interactive page does not read them; on a
-  5,000-node graph an `interactive`-only run took 22 s instead of 71 s). A
-  metric that is off or failed to compute is left out of the centrality
-  chart, not drawn as 0.
+  5,000-node graph with betweenness on, an `interactive`-only run took 22 s
+  instead of 71 s). Betweenness is off by default
+  (`centrality.calculate_betweenness`): exact or sampled, its time grows with
+  the graph. A metric that is off or failed to compute is left out of the
+  centrality chart, not drawn as 0.
 - **Files.** `interactive` writes `interactive_graph.html` and, with a
   community hierarchy, `community_hierarchy.html`. `static` writes
   `degree_distribution.html`, `centrality_comparison.html` (the top 25 nodes
-  by degree, with their degree, betweenness and PageRank) and
+  by degree, with their degree and PageRank, and their betweenness when
+  `centrality.calculate_betweenness` is `true`) and
   `community_size_distribution.html` (level 0): each is one page with an
   SVG chart and a tooltip on every bar, which needs no script or network.
   The `interactive` pages carry vis.js inline

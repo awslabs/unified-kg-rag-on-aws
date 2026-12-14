@@ -70,6 +70,14 @@ From 0.4.0.
 
 ### Changed
 
+- `run-visualization`'s static centrality chart (`centrality_comparison.html`) shows each node's degree and PageRank
+  and no betweenness bars by default: `graph.visualization.centrality.calculate_betweenness` is `false` at every graph
+  size. Above `betweenness_auto_sample_threshold` (2,000 nodes) betweenness searches from 2,000 sampled source nodes,
+  and its time still grows with the graph. On a 10,000-node scale-free graph the centrality step took 57 s with it and
+  0.08 s without; on a 74,368-node graph the betweenness call alone took 7 min 45 s on one CPU. Set
+  `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
+  logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
+  nodes and that `betweenness_seed` also applies to the automatic sampling.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a

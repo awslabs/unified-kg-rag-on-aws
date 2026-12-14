@@ -20,12 +20,15 @@ class CentralityConfig(ConfigSection):
         description="Calculate degree centrality to measure node connectivity",
     )
     calculate_betweenness: bool = Field(
-        default=True,
+        default=False,
         description=(
             "Compute betweenness centrality (bridge nodes) for the "
-            "visualization; ingestion itself computes no centrality. On graphs"
-            " larger than betweenness_auto_sample_threshold nodes it is "
-            "sampled instead of computed exactly."
+            "visualization; ingestion itself computes no centrality. Off by "
+            "default at every graph size, because its time grows with the "
+            "graph whether it is exact or sampled. When it is off, the static "
+            "centrality chart draws degree and PageRank only. On graphs larger "
+            "than betweenness_auto_sample_threshold nodes it is sampled instead "
+            "of computed exactly."
         ),
     )
     calculate_pagerank: bool = Field(
@@ -57,15 +60,18 @@ class CentralityConfig(ConfigSection):
         "nodes than this, automatically switch to sampled betweenness (using "
         "this value as the pivot-sample size) instead of exact all-pairs "
         "shortest paths. Exact betweenness is O(V*E) and stalls on large real "
-        "graphs; sampling keeps the analysis phase bounded. Raise this to force "
-        "exact computation on larger graphs.",
+        "graphs; sampling bounds the number of source nodes, and the time "
+        "still grows with the graph's nodes and edges. Raise this to "
+        "force exact computation on larger graphs.",
         json_schema_extra=evidence("operational"),
     )
     betweenness_seed: int = Field(
         default=42,
-        description="Random seed for sampled betweenness (only used when "
-        "betweenness_k is set). Fixed for reproducibility — sampled betweenness "
-        "picks random pivots, so without a seed centrality is non-deterministic.",
+        description="Random seed for sampled betweenness (a set betweenness_k, "
+        "or the automatic sampling above betweenness_auto_sample_threshold). "
+        "Fixed for reproducibility: sampled "
+        "betweenness picks random pivots, so without a seed centrality is "
+        "non-deterministic.",
         json_schema_extra=evidence("operational"),
     )
 
