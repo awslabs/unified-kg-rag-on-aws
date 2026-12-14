@@ -199,6 +199,19 @@ class IndexBuildRecord(BaseModel):
             "written by an earlier version, or one rewritten without its run)."
         ),
     )
+    extraction_prompts: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "The built-in prompt templates the last full build extracted "
+            "with, by prompt class (cache_keys.builtin_extraction_prompts: "
+            "the chunking, translation, extraction, gleaning and claim "
+            "prompts in effect and not overridden), which incremental "
+            "records keep: a release that edits one extracts only the "
+            "changed documents with it (rebuild_due names it). None when "
+            "unknown (a record written by an earlier version, or one "
+            "rewritten without its run)."
+        ),
+    )
     visualization_export_run: str | None = Field(
         default=None,
         description=(
@@ -289,6 +302,7 @@ class IndexBuildRecord(BaseModel):
             # The stored answers were written by the full build the stored
             # record keeps, this run's by its delta alone.
             "answer_fingerprints": stored.answer_fingerprints,
+            "extraction_prompts": stored.extraction_prompts,
             **self._kept_artifacts(stored.artifacts),
         }
         base = stored if stored.mode == "full" else stored.full_build
