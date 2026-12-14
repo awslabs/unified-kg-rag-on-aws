@@ -30,6 +30,10 @@ English, and an English question after a ko→en ingest costs no translator
 call. The query's language is read from its script and, among Latin-script
 languages, its function words; a query they do not tell apart (a name or
 keywords: "Acme Corp", "GPT-4o") is searched as written, on any index.
+A question in a script no profile writes (Greek, Khmer, Georgian, Bengali:
+its words tell no language) is translated when that script is not the index
+language's, as its script shows it is in another language: on an English
+index it is searched in English.
 On an index whose language has no profile (`sw`, `fa`: **Other languages**
 under [Analyzers](#analyzers)), function words alone tell the query's
 language, so a question in another script (a Korean one on a Swahili

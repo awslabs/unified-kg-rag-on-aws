@@ -112,3 +112,20 @@ MATRIX: tuple[LanguageSample, ...] = (
 )
 
 MATRIX_IDS = [sample.code.value for sample in MATRIX]
+
+# One question ("Where is the vendor based?") per script no profile writes:
+# its words tell no language (``decided_language`` is ``None``), but its
+# script is not the index language's, so the query is translated.
+UNPROFILED_SCRIPT_QUESTIONS: dict[str, str] = {
+    "greek": "Πού βρίσκεται ο προμηθευτής;",
+    "khmer": "តើអ្នកផ្គត់ផ្គង់នៅឯណា?",
+    "georgian": "სად მდებარეობს მომწოდებელი?",
+    "ethiopic": "አቅራቢው የት ነው ያለው?",
+    "sinhala": "සැපයුම්කරු කොහෙද?",
+    "armenian": "Որտե՞ղ է գտնվում մատակարարը:",
+    "bengali": "সরবরাহকারী কোথায় অবস্থিত?",
+    "tamil": "சப்ளையர் எங்கே உள்ளது?",
+    "telugu": "సరఫరాదారు ఎక్కడ ఉన్నారు?",
+    "myanmar": "ပေးသွင်းသူ ဘယ်မှာလဲ",
+    "lao": "ຜູ້ສະໜອງຢູ່ໃສ?",
+}
