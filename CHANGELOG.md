@@ -92,6 +92,9 @@ From 0.4.0.
 
 ### Changed
 
+- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
+  the text is the one the parser prints. `--help` still loads the CLI.
+
 - New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
   `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
   `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at
