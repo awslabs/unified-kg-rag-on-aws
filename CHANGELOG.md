@@ -237,6 +237,11 @@ From 0.4.0.
 
 ### Fixed
 
+- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
+  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
+  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
+  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
+  (*Upgrading* 9).
 - A first build that died before its commit (killed, or a stage failed) and was run again under a new pipeline id
   (a scheduled job that does not pass `--pipeline-id`) is recorded as the full build it is: its build record said
   `mode: incremental`, without the answer fingerprints (so a later model or prompt change raised no rebuild reason)
@@ -275,11 +280,6 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
-- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
-  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
-  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
-  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
-  (*Upgrading* 9).
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
