@@ -130,9 +130,7 @@ _SUMMARY_METRICS_CONFIG = {
 
 _STATUS_MAP = {
     PipelineStageStatus.COMPLETED: "[green]✓ COMPLETED[/green]",
-    PipelineStageStatus.CACHED: "[blue]📋 CACHED[/blue]",
     PipelineStageStatus.FAILED: "[red]✗ FAILED[/red]",
-    PipelineStageStatus.SKIPPED: "[yellow]⊘ SKIPPED[/yellow]",
 }
 
 
@@ -465,16 +463,13 @@ def _create_performance_metrics_table(
 
     total_duration = sum(r.duration_seconds or 0 for r in stage_results)
     completed = [r for r in stage_results if r.status == PipelineStageStatus.COMPLETED]
-    cached_stages = sum(
-        1 for r in stage_results if r.status == PipelineStageStatus.CACHED
-    )
     if executed_stages is None:
         completed_stages = len(completed)
     else:
         # A resumed run keeps the earlier runs' COMPLETED results of the
         # stages it restored from the cache instead of executing them.
         completed_stages = sum(r.stage_name in executed_stages for r in completed)
-        cached_stages += len(completed) - completed_stages
+    cached_stages = len(completed) - completed_stages
 
     metrics_table.add_row("Total Pipeline Duration", f"{total_duration:.2f} seconds")
     metrics_table.add_row("Stages Executed", str(completed_stages))
