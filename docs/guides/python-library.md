@@ -3,7 +3,8 @@
 The CLIs wrap two public classes, `DataIngestionPipeline` and
 `GraphRAGChain`. Import them, and everything else, from the package root:
 the names in `unified_kg_rag.__all__` are the public API, other module paths
-are internal and may change. `get_config` applies the same file and
+are internal and may change; the [Python API Reference](../reference/python-api.md)
+lists each with its kind and summary. `get_config` applies the same file and
 environment layers as the CLIs
 ([Configuration](./configure.md#how-configuration-is-loaded)).
 

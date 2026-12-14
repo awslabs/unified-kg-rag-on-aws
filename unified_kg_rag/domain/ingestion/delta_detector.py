@@ -386,14 +386,18 @@ def detect_delta(
     )
     if changes is not None:
         _apply_changes(delta, changes)
+    # Before anything moves between the lists (DocumentDelta.registry_held):
+    # the records of the changed and deleted documents are read below anyway.
+    held = bool(delta.unchanged) or any(s != scope for s in delta.stored_scopes)
+    changed = list(delta.changed)
     seeds = {document_doc_id(d) for d in documents if is_seed_document(d)}
     # The records of seed graph shards the corpus no longer has: a seed graph
     # taken out of processing.seed_graphs, or resharded.
     if delta.deleted:
+        gone = doc_status.get_many(delta.deleted)
+        held = held or any(map(committed_record, gone.values()))
         delta.seed_deleted = sorted(
-            doc_id
-            for doc_id, record in doc_status.get_many(delta.deleted).items()
-            if is_seed_path(record.file_path)
+            doc_id for doc_id, record in gone.items() if is_seed_path(record.file_path)
         )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).
@@ -421,6 +425,7 @@ def detect_delta(
         release_quarantined(
             delta, doc_status.get_many(delta.quarantined_unchanged), max_attempts
         )
+    stored: Mapping[str, DocStatusRecord] = {}
     if (max_failures is not None or max_attempts is not None) and delta.changed:
         stored = doc_status.get_many(delta.changed)
         if max_attempts is not None:
@@ -429,6 +434,12 @@ def detect_delta(
             _stop_retrying_exhausted(
                 delta, stored, fingerprints, max_failures, extraction_fingerprint
             )
+    if not held and changed:
+        records = (
+            stored if stored.keys() >= set(changed) else doc_status.get_many(changed)
+        )
+        held = any(committed_record(records[d]) for d in changed if d in records)
+    delta.registry_held = held
     failed = set(failed_doc_ids) - set(fingerprints)
     if failed:
         delta.deleted = [doc_id for doc_id in delta.deleted if doc_id not in failed]
@@ -458,6 +469,55 @@ def detect_delta(
             len(delta.settings_changed),
         )
     return delta, fingerprints
+
+
+def committed_record(record: DocStatusRecord) -> bool:
+    """Whether a commit wrote ``record``'s document state: every record but
+    a PENDING one no commit preceded. A commit records the run's extraction
+    settings (``extraction_fingerprint``), which the PENDING records of a
+    document keep from then on (``write_ahead`` starts from the stored
+    record); the attempt record ``open_attempts`` writes for a new
+    document, and a write-ahead record built on it, have none."""
+    return (
+        record.status is not DocStatus.PENDING
+        or record.extraction_fingerprint is not None
+    )
+
+
+def records_hold_documents(
+    records: Iterable[DocStatusRecord], delta: DocumentDelta
+) -> bool:
+    """Whether ``records`` (a namespace's, read after ``delta``'s diff)
+    account for items of the namespace: a document a commit recorded (a
+    commit since the diff: a resumed run's own, :func:`committed_record`),
+    one a run wrote items of before it died (a write-ahead record citing
+    text units), or one ``delta`` does not classify (a record the diff did
+    not read)."""
+    classified = {
+        *delta.new,
+        *delta.changed,
+        *delta.deleted,
+        *delta.quarantined,
+        *delta.deferred,
+    }
+    return any(
+        committed_record(record)
+        or bool(record.text_unit_ids)
+        or record.doc_id not in classified
+        for record in records
+    )
+
+
+def namespace_was_empty(delta: DocumentDelta) -> bool:
+    """Whether the run's index namespace held nothing a commit wrote when
+    ``delta`` was computed (``DocumentDelta.registry_held``): its run builds
+    the namespace in full. Without that (a bare ``diff``), a delta of new
+    documents only, with no stored record of any scope."""
+    if delta.registry_held is not None:
+        return not delta.registry_held
+    return not (
+        delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
+    )
 
 
 @dataclass(frozen=True)

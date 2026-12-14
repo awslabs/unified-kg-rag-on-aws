@@ -244,6 +244,10 @@ its reason and an expiry.
   strategy's scores and answer fingerprints on the synthetic corpora must equal `tests/fixtures/golden_metrics.json`. A
   change that moves them on purpose regenerates it with `uv run python scripts/gen_golden_metrics.py` and commits the
   new baseline ([Evaluation: Golden metrics](docs/guides/evaluate.md#golden-metrics-the-ci-regression-gate)).
+- `tests/integration/test_kill_at_write_points.py` kills a first build, an incremental run and a reset at each durable
+  write (counted through the write fence) and recovers them by a resume, a new pipeline id and a reset; by default
+  each write point is killed in one recovery mode, and `KILL_SWEEP=full` kills every point in every mode (run it after
+  changing a write path of ingestion).
 - Every test file passes when run on its own: the `test-isolation` CI job runs each unit, integration and property
   test file in a process of its own (`python scripts/check_test_isolation.py tests/unit tests/integration
   tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there.
@@ -387,6 +391,9 @@ unit test fails when a page is stale):
   when most deployments set it.
 - [docs/reference/cli.md](./docs/reference/cli.md): every CLI flag has a user-facing `help=`. After adding or
   changing a flag, run `uv run python scripts/gen_cli_reference.py`.
+- [docs/reference/python-api.md](./docs/reference/python-api.md): every export of `unified_kg_rag/__init__.py`, in the
+  groups its `_EXPORTS` comments head, with the first sentence of its docstring. After adding, removing or
+  documenting an export, run `uv run python scripts/gen_api_reference.py`.
 
 ### Deprecating a public name
 

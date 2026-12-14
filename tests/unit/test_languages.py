@@ -583,3 +583,27 @@ def test_the_count_numerals_are_the_profiles() -> None:
         ("两家", 2),
     ]:
         assert text_matching.stated_numbers(answer) == {value}
+
+
+def test_a_new_profile_module_needs_no_list_entry() -> None:
+    # Regression (imp A6-13): the registry listed its modules twice and two
+    # config field descriptions spelled the profiled codes out, so a new
+    # language edited four more places than its module and its code.
+    import importlib
+    import pkgutil
+
+    from unified_kg_rag.domain.models.config import (
+        OpenSearchIndexingConfig,
+        TranslationConfig,
+    )
+
+    package = importlib.import_module("unified_kg_rag.domain.languages.profiles")
+    modules = {m.name for m in pkgutil.iter_modules(package.__path__)}
+    assert {code.value for code in PROFILES} == modules
+    source = TranslationConfig.model_fields["source_language"].description or ""
+    analyzers = (
+        OpenSearchIndexingConfig.model_fields["language_analyzers"].description or ""
+    )
+    for code, language in PROFILES.items():
+        assert code.value in source
+        assert f"{code.value}: {language.analyzer}" in analyzers

@@ -41,6 +41,7 @@
 | 사용 방법 | [Extension guide](./guides/extend.md)(영문) | 백엔드, 파서, 렌더러, 스키마, 시드 소스를 플러그인으로 추가하거나 전략, 평가기를 저장소 안에서 추가 |
 | 사용 방법 | [MCP 서버](./guides/mcp.ko.md) | 인덱스를 읽기 전용 MCP 도구로 에이전트에 제공. 도구와 레코드, 범위와 한도, 인증 프록시 뒤의 HTTP, 비용과 텔레메트리 |
 | 레퍼런스 | [CLI 레퍼런스](./reference/cli.md)(영문) | 모든 CLI의 모든 플래그(파서에서 생성) |
+| 레퍼런스 | [Python API 레퍼런스](./reference/python-api.md)(영문) | `unified_kg_rag`가 내보내는 모든 이름의 종류, 정의 모듈, 요약(코드에서 생성) |
 | 레퍼런스 | [CLI exit codes and JSON output](./reference/exit-codes-and-json.md)(영문) | 종료 코드의 의미, 신호를 받았을 때의 동작, `--output-format json` 문서 |
 | 레퍼런스 | [설정 레퍼런스](./reference/configuration.md)(영문) | 모든 설정 키의 타입, 기본값, 설명(코드에서 생성) |
 | 레퍼런스 | [모델 카탈로그](./reference/models.md)(영문) | 지원하는 Bedrock 모델, 공급자별 요청 차이, 모델 선택 참고 사항(계층, 역할, 판정 모델, 출력 상한) |

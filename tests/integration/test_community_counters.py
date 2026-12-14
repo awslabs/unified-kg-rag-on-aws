@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
@@ -24,10 +25,14 @@ from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from tests.integration.test_ingestion_stages import _config, _respond
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
+from unified_kg_rag.application.ingestion.incremental import IncrementalIndexer
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.domain.ingestion.cache_keys import corpus_answer_fingerprints
+from unified_kg_rag.domain.ingestion.methodologies import artifacts_to_build
 from unified_kg_rag.domain.models import (
     CommunityCounters,
     Config,
+    DocStatus,
     PipelineConfig,
     PipelineContext,
     PipelineStageStatus,
@@ -241,3 +246,46 @@ def test_a_resumed_commit_is_counted_once(tmp_path, monkeypatch) -> None:
     harness.run("add-1")
     later = harness.counters()
     assert later is not None and later.runs_since == 2
+
+
+@pytest.mark.parametrize("killed_in", ["graph_extraction", "commit"])
+def test_a_first_build_killed_and_run_under_a_new_id_is_a_full_build(
+    tmp_path, monkeypatch, killed_in
+) -> None:
+    """A scheduled job that does not resume: the first build dies in graph
+    extraction (its documents' records are the PENDING attempt records of
+    new documents) or once it wrote its items, before its commit (PENDING
+    write-ahead records citing them), and the next run takes a new pipeline
+    id. No commit recorded a document of the namespace, so that run is the
+    full build: its record says so, with the answer fingerprints and the
+    community counters a full build starts."""
+    harness = _Harness(tmp_path)
+    owner, method = (
+        (ps.GraphExtractionStage, "_execute_core")
+        if killed_in == "graph_extraction"
+        else (IncrementalIndexer, "commit")
+    )
+
+    def killed(self, *args, **kwargs):
+        raise _Died(f"killed in {killed_in}")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(owner, method, killed)
+        with pytest.raises(_Died):
+            harness.run("scheduled-1")
+    left = all_records(harness.store)
+    assert len(left) == 2
+    assert all(r.status is DocStatus.PENDING for r in left)
+    assert all(bool(r.text_unit_ids) is (killed_in == "commit") for r in left)
+
+    context = harness.run("scheduled-2")
+    assert context.incremental_delta is not None
+    assert len(context.incremental_delta.changed) == 2
+    record = harness.vectors.builds["default"]
+    assert record.mode == "full"
+    assert record.answer_fingerprints == corpus_answer_fingerprints(
+        harness.config, artifacts_to_build(harness.config)
+    )
+    counters = harness.counters()
+    assert counters is not None and counters.runs_since == 0
+    assert counters.communities_now == harness.stored_communities() > 0

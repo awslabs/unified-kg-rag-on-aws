@@ -28,7 +28,21 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 (`--namespace`, 없으면 `processing.document_parsing.namespace`. [질의](./query.ko.md)와
 같음)입니다. 시작할 때 인덱스가 없는 네임스페이스를 서비스하면 경고하며, 그 네임스페이스에
 대한 도구 호출은 수집하기 전까지 모두 실패합니다. 에이전트의 MCP 설정에서 서버를 자식 프로세스로 띄우고 표준 입출력으로
-통신합니다(기본값인 `stdio` 전송). 대부분의 MCP 클라이언트는 다음과 같은 설정을 받습니다.
+통신합니다(기본값인 `stdio` 전송). 대부분의 MCP 클라이언트는 다음과 같은 설정을 받습니다. pip로 가상 환경에 설치한 패키지라면
+클라이언트가 환경을 활성화하지 않고 실행하므로, 그 환경의 `run-mcp-server`를 절대 경로로 지정합니다.
+
+```json
+{
+  "mcpServers": {
+    "unified-kg-rag": {
+      "command": "/path/to/.venv/bin/run-mcp-server",
+      "args": ["--config-path", "/path/to/config.yaml"]
+    }
+  }
+}
+```
+
+저장소를 클론해 쓴다면 uv가 클론의 환경에서 실행하게 합니다.
 
 ```json
 {

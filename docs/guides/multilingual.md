@@ -30,6 +30,10 @@ English, and an English question after a ko→en ingest costs no translator
 call. The query's language is read from its script and, among Latin-script
 languages, its function words; a query they do not tell apart (a name or
 keywords: "Acme Corp", "GPT-4o") is searched as written, on any index.
+A question in a script no profile writes (Greek, Khmer, Georgian, Bengali:
+its words tell no language) is translated when that script is not the index
+language's, as its script shows it is in another language: on an English
+index it is searched in English.
 On an index whose language has no profile (`sw`, `fa`: **Other languages**
 under [Analyzers](#analyzers)), function words alone tell the query's
 language, so a question in another script (a Korean one on a Swahili
@@ -106,8 +110,30 @@ unit holds any more are deleted by the next full build
   Thai), `ja: cjk` and `zh: cjk` (overlapping character pairs, so "首都"
   matches inside "日本の首都は"; no plugin), `ko: nori`, and `he: standard`
   and `vi: standard` (OpenSearch has no built-in Hebrew or Vietnamese
-  analyzer; a plugin's can be named instead). A language without an entry
-  uses `default_analyzer`. The embedded engine of `backend: local` stems the
+  analyzer; a plugin's can be named instead). Lao, Khmer and Myanmar
+  (`lo`, `km`, `my`), written without spaces between words, get
+  `icu_words`, which the indexer defines from the `analysis-icu` plugin's
+  `icu_tokenizer` (dictionary word segmentation; every Amazon OpenSearch
+  Service domain includes the plugin): `standard` kept a whole run of their
+  letters as one token, so a word inside it matched nothing lexically (on
+  FLORES-200 dev a query word's documents were found at 0.04-0.14 recall
+  with `standard`, 0.33-0.50 with `icu_tokenizer`). A cluster without the
+  plugin keeps `default_analyzer` for them (one WARNING), and an index built
+  before keeps its analyzer: a reset (`indexing.reset: true`) rebuilds it
+  with `icu_words`. The embedded engine splits such a run into character
+  pairs, as for Thai. A language without an entry uses `default_analyzer`.
+  Amazon OpenSearch Service lists the analysis plugins per engine version
+  ([Plugins by engine version](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-plugins.html),
+  read 2026-12-14): **Hebrew Analysis** (OpenSearch 2.11 or later),
+  **Vietnamese Analysis**, **Ukrainian Analysis** and **Stempel Polish
+  Analysis** among them, and **ICU Analysis** included on all domains. An
+  optional plugin is a `ZIP-PLUGIN` package: associate it with the domain
+  first (the console's **Packages** page or the `AssociatePackage` API;
+  [Importing and managing packages](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/custom-packages.html),
+  read 2026-12-14), check it with `GET _cat/plugins?v`, then map the
+  language to the analyzer the plugin registers (its documentation names
+  it) in `language_analyzers`, for example `he: <the plugin's analyzer>`.
+  Like any analyzer change, that takes one `indexing.reset: true` run. The embedded engine of `backend: local` stems the
   stemming languages with Snowball (from the `[local]` extra), Arabic, Hindi
   and Persian with ports of the Lucene filters OpenSearch's analyzers use (so
   "الأرض" finds "والأرض" and "चंद्रमा" finds "चन्द्रमा" on both), and splits a
