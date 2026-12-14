@@ -325,6 +325,11 @@ From 0.4.0.
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
 
+### Removed
+
+- The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
+  `GET /api/config/schema`, the namespace view from `GET /api/namespace/methodologies`), and no document listed it.
+
 ### Fixed
 
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented

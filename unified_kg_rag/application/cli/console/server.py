@@ -87,7 +87,6 @@ from unified_kg_rag.domain.ingestion.visualization_data import (
 )
 from unified_kg_rag.domain.models import (
     Config,
-    Methodology,
     ModelRole,
     validate_safe_name,
 )
@@ -1224,19 +1223,6 @@ def create_app(
             dropped_methodologies(held["held"], config) if held["recorded"] else []
         )
         return {**held, "dropped": dropped}
-
-    @app.get("/api/methodologies")
-    async def methodologies() -> dict[str, Any]:
-        config = state.try_config()
-        return {
-            "all": [m.value for m in Methodology],
-            "selected": (
-                [m.value for m in config.indexing.methodologies] if config else []
-            ),
-            "effective": (
-                [m.value for m in config.effective_methodologies] if config else []
-            ),
-        }
 
     _mount_web(app, options.web_directory)
     # Last: the outermost layer, over every other middleware.
