@@ -237,6 +237,12 @@ From 0.4.0.
 
 ### Fixed
 
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
 - Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
   translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
   naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the

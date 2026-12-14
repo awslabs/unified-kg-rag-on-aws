@@ -191,11 +191,11 @@ class IndexBuildRecord(BaseModel):
     answer_fingerprints: dict[str, str | None] | None = Field(
         default=None,
         description=(
-            "The settings fingerprints of the corpus-wide model answers the "
+            "The settings fingerprints of the corpus-wide artifacts the "
             "last full build wrote (cache_keys.corpus_answer_fingerprints: "
-            "community reports, description summaries; None for one it did "
-            "not write), which incremental records keep: an incremental run "
-            "writes them for its delta alone. None when unknown (a record "
+            "communities, community reports, description summaries; None for "
+            "one it did not write), which incremental records keep: an "
+            "incremental run writes them for its delta alone. None when unknown (a record "
             "written by an earlier version, or one rewritten without its run)."
         ),
     )
