@@ -78,6 +78,12 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
+- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
+  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
+  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
+  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
+  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
+
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
