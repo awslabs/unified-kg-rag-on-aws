@@ -243,6 +243,12 @@ From 0.4.0.
   only after the last count. The schema is now counted in a worker thread. The CountTokens client also sends no
   request once the query stopped (its reader's stop, its deadline), as the model clients send none (ADR-0007): the
   counts a stopped query left in worker threads went on after the stop.
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
 - Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
   translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
   naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the

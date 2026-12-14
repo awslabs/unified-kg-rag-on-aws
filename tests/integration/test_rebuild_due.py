@@ -9,6 +9,7 @@ configuration's, and a reset clears the reason. AWS-free: the harness of
 from __future__ import annotations
 
 import logging
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -180,6 +181,46 @@ def test_a_built_in_prompt_an_upgrade_edits_is_due_until_a_reset(
     assert (due["kind"], due["remedy"]) == ("extraction_settings", "reset")
 
     reset = harness.config.model_copy(deep=True)
+    reset.indexing.reset = True
+    harness.run("reset", reset)
+    assert rebuild_reasons(harness.vectors.read_build_record("default"), reset) == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "graph.community_detection.resolution",
+        "graph.community_detection.max_cluster_size",
+        "graph.community_detection.report_generation.max_entities_per_report",
+    ],
+)
+def test_communities_clustered_under_other_settings_are_due_until_a_reset(
+    tmp_path, change: str
+) -> None:
+    harness = _Harness(tmp_path)
+    harness.config.indexing.community_compaction.max_community_growth = None
+    harness.run("full")
+    record = harness.vectors.read_build_record("default")
+    assert rebuild_reasons(record, harness.config) == []
+
+    # An incremental run clusters its delta under the new setting beside
+    # the communities the full build clustered under the old one.
+    *section, name = change.split(".")
+    changed = harness.config.model_copy(deep=True)
+    node: Any = changed
+    for part in section:
+        node = getattr(node, part)
+    setattr(node, name, getattr(node, name) * 2)
+    harness.add("carrier.txt", "Carrier ships widgets for Depot.")
+    harness.run("add-1", changed)
+    (reason,) = rebuild_reasons(harness.vectors.read_build_record("default"), changed)
+    assert (reason.kind, reason.remedy, reason.settings) == (
+        RebuildReasonKind.COMMUNITIES,
+        RebuildRemedy.RESET,
+        ["graph.community_detection"],
+    )
+
+    reset = changed.model_copy(deep=True)
     reset.indexing.reset = True
     harness.run("reset", reset)
     assert rebuild_reasons(harness.vectors.read_build_record("default"), reset) == []
