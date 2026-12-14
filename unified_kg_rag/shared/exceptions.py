@@ -3,7 +3,7 @@
 import signal
 from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
-from typing import Any, Literal, Self, TypeVar
+from typing import Any, Literal, NamedTuple, Self, TypeVar
 
 _E = TypeVar("_E", bound=BaseException)
 
@@ -576,18 +576,55 @@ class ErrorClass(StrEnum):
         that needs more model calls or input tokens than its limits allow),
         not the service: the query metrics do not count it in
         ``query_failed``."""
-        return self in _CALLER_ERRORS
+        return _CLASS_SPECS[self].caller
+
+    @property
+    def exit_code(self) -> int:
+        """The CLIs' exit code of a failure of this class
+        (``cli.conventions.EXIT_CODES``)."""
+        return _CLASS_SPECS[self].exit_code
+
+    @property
+    def http_status(self) -> int:
+        """The console API's HTTP status of an error of this class
+        (``console.server.HTTP_STATUS``)."""
+        return _CLASS_SPECS[self].http_status
 
 
-_CALLER_ERRORS = frozenset(
-    {
-        ErrorClass.INVALID_FILTER,
-        ErrorClass.INVALID_ARGUMENT,
-        ErrorClass.NOT_INDEXED,
-        ErrorClass.INDEX_NOT_FOUND,
-        ErrorClass.LIMIT_EXCEEDED,
-    }
-)
+class _ClassSpec(NamedTuple):
+    """What an :class:`ErrorClass` means to every surface (one row of
+    :data:`_CLASS_SPECS`)."""
+
+    # The CLIs' exit code: 2 for a request or a setting to change, else 1.
+    exit_code: int
+    # The console API's status: a request to change is a 4xx, as the CLIs
+    # exit 2 for it, a store or model server out of reach a 503 and a passed
+    # deadline a 504.
+    http_status: int
+    # Whether the caller's request is at fault (ErrorClass.is_caller_error).
+    caller: bool
+    # Whether a caller the server does not trust (an MCP agent) is shown
+    # its text (shows_error_text): what it can act on, never an endpoint.
+    caller_text: bool
+
+
+# The one table of what each class means to each surface; the derived maps
+# (EXIT_CODES, HTTP_STATUS) and docs/reference/exit-codes-and-json.md's
+# class table are checked against it (tests/unit/test_error_classes.py).
+_CLASS_SPECS: dict[ErrorClass, _ClassSpec] = {
+    ErrorClass.INVALID_FILTER: _ClassSpec(2, 400, caller=True, caller_text=True),
+    ErrorClass.INVALID_ARGUMENT: _ClassSpec(2, 400, caller=True, caller_text=True),
+    ErrorClass.NOT_INDEXED: _ClassSpec(2, 404, caller=True, caller_text=True),
+    ErrorClass.INDEX_NOT_FOUND: _ClassSpec(2, 404, caller=True, caller_text=True),
+    ErrorClass.CONFIGURATION: _ClassSpec(2, 400, caller=False, caller_text=False),
+    ErrorClass.TIMEOUT: _ClassSpec(1, 504, caller=False, caller_text=True),
+    # A query that needs more model calls or input tokens than its limits
+    # allow: the request (or the limit) to change.
+    ErrorClass.LIMIT_EXCEEDED: _ClassSpec(1, 422, caller=True, caller_text=True),
+    ErrorClass.STORE_UNREACHABLE: _ClassSpec(1, 503, caller=False, caller_text=False),
+    ErrorClass.MODEL_UNREACHABLE: _ClassSpec(1, 503, caller=False, caller_text=False),
+    ErrorClass.FAILURE: _ClassSpec(1, 500, caller=False, caller_text=False),
+}
 
 
 # Most specific first: MethodologyNotIndexedError is a ConfigurationError,
@@ -652,7 +689,7 @@ def shows_error_text(error_class: ErrorClass, audience: ErrorAudience) -> bool:
     whose text is a provider's or a library's (it may quote a prompt, an ARN
     or corpus text)."""
     if audience == "caller":
-        return error_class.is_caller_error or error_class is ErrorClass.TIMEOUT
+        return _CLASS_SPECS[error_class].caller_text
     return error_class is not ErrorClass.FAILURE
 
 
