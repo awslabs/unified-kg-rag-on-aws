@@ -16,7 +16,7 @@ filters by it.
 
 | Span | Parent | Attributes |
 |---|---|---|
-| `kg_rag.ingestion.run` | root | `kg_rag.pipeline_id`, `kg_rag.mode` (`full`, `incremental`) and an incremental run's `kg_rag.delta.new` / `.changed` / `.deleted` counts; status `ERROR` when the run failed |
+| `kg_rag.ingestion.run` | root | `kg_rag.pipeline_id`, `kg_rag.mode` (`full`, `incremental`: as the run's build record says, so a reset or a first build is `full`) and the `kg_rag.delta.new` / `.changed` / `.deleted` counts of a run with the doc-status registry; status `ERROR` when the run failed |
 | `kg_rag.ingestion.stage` | run | One per stage: input/output counts, status, the stage's numeric metrics as `kg_rag.stage.<metric>`, `error.type` and the exception when it crashed |
 | `kg_rag.batch` | stage, or root for `run-eval` answer generation | Item and failure counts; in `run-eval` the run's `kg_rag.eval.strategy` and `kg_rag.eval.repeat` (1-based), as on every span of the run |
 | `kg_rag.mcp.tool` | root, or the MCP SDK's `tools/call` span (with a global tracer provider, as the exporting backends set) | One per MCP tool call (`run-mcp-server`): `mcp.tool.name`, `kg_rag.records`, `kg_rag.cancelled` (its client left or the server stopped: no error status); with `capture_content` the redacted arguments as `input.value`. A `kg_search` or `kg_answer` call's `kg_rag.query` span nests under it |
