@@ -100,6 +100,10 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
+  a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
+  stays uncompressed, so its events arrive as they are sent.
+
 - The console loads a locale's UI catalog when the locale is chosen (English stays bundled as the fallback): the
   main script chunk is 403 kB instead of 916 kB (gzip 119 kB instead of 271 kB), and the build no longer warns of a
   chunk over 900 kB. The first page waits for the start locale's catalog, so it never shows in English first.
