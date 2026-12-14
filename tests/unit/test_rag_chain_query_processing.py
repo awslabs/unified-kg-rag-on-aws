@@ -178,6 +178,11 @@ async def test_query_extractions_use_the_language_the_index_was_built_in(
         # A requested language the query is already written in.
         (False, "공급사는 어디에 있나요?", "ko", None),
         (False, "Where is the vendor based?", "ko", "Korean"),
+        # Regression (imp A6-2): a script no profile writes tells no
+        # language by its words, and was searched as written.
+        (False, "Πού βρίσκεται ο προμηθευτής;", None, "English"),
+        (True, "តើអ្នកផ្គត់ផ្គង់នៅឯណា?", None, "English"),
+        (False, "Πού βρίσκεται ο προμηθευτής;", "ko", "Korean"),
     ],
 )
 async def test_a_query_is_translated_exactly_when_its_language_differs(

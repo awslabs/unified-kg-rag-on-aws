@@ -25,6 +25,7 @@ from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils import default_max_workers, first_names
+from unified_kg_rag.shared.utils.common import ascii_digits
 from unified_kg_rag.shared.utils.concurrency import (
     ContextThreadPoolExecutor,
     preload_in_forkserver,
@@ -90,12 +91,6 @@ def _han_numerals() -> str:
 _NUMBER = re.compile(rf"\d+|[{_han_numerals()}]+")
 
 
-def _number(run: str) -> str:
-    """``run`` with every decimal digit as its ASCII digit (Arabic-Indic,
-    Devanagari, ... digits read as the same number; zeros kept)."""
-    return "".join(str(unicodedata.digit(ch)) if ch.isdecimal() else ch for ch in run)
-
-
 def numbers_digest(text: str) -> str:
     """A digest of the numbers ``text`` holds, in their order: two documents
     with the same numbers (amounts, dates, ids) in the same order share it.
@@ -106,7 +101,8 @@ def numbers_digest(text: str) -> str:
     amounts swapped make another document too.
     """
     numbers = [
-        _number(run) for run in _NUMBER.findall(unicodedata.normalize("NFKC", text))
+        ascii_digits(run)
+        for run in _NUMBER.findall(unicodedata.normalize("NFKC", text))
     ]
     return hashlib.sha256("\x00".join(numbers).encode("utf-8")).hexdigest()
 

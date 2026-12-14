@@ -23,7 +23,7 @@ decomposed vowel and nukta sequences that NFC text does not hold.
 
 from __future__ import annotations
 
-import unicodedata
+from unified_kg_rag.shared.utils.common import ascii_digits
 
 __all__ = [
     "decimal_digits",
@@ -275,8 +275,4 @@ def lucene_hindi_stem(token: str) -> str:
 def decimal_digits(token: str) -> str:
     """``DecimalDigitFilter``: every decimal digit (Arabic-Indic,
     Devanagari, ...) as its ASCII digit."""
-    if token.isascii():
-        return token
-    return "".join(
-        str(unicodedata.decimal(ch)) if ch.isdecimal() else ch for ch in token
-    )
+    return ascii_digits(token)

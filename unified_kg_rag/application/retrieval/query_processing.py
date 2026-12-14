@@ -37,7 +37,7 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import (
     query_inputs as strategy_query_inputs,
 )
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
-from unified_kg_rag.domain.languages import decided_language
+from unified_kg_rag.domain.languages import decided_language, in_other_script
 from unified_kg_rag.domain.models import (
     Config,
     ModelPurpose,
@@ -149,15 +149,22 @@ def _query_language(
     the text you...") instead of translating it. A query whose script and
     words do not tell its language (a name or keywords: "Acme Corp",
     "GPT-4o") is searched as written, whatever the index language: a
-    translation would only respell the name the units write. It is the
+    translation would only respell the name the units write. One in a
+    script no profile writes (Greek, Khmer, Georgian) tells no language by
+    its words, but its script is not the target's, so it is translated
+    (``in_other_script``): searched as written, its BM25 half found
+    nothing on an English index. It is the
     translation's language only: the query's entities and keywords are
     extracted in the index language whatever was requested
     (``_extraction_language``).
     """
     indexed = index_language(chain.config)
-    language = language_name(inputs.get("target_language") or indexed)
+    target = inputs.get("target_language") or indexed
+    language = language_name(target)
     written = decided_language(question, indexed)
-    return language, written is None or language_name(written) == language
+    if written is None:
+        return language, not in_other_script(question, target)
+    return language, language_name(written) == language
 
 
 def _extraction_language(chain: GraphRAGChain) -> str:

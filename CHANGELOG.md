@@ -84,6 +84,20 @@ From 0.4.0.
 
 ### Changed
 
+- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
+  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
+  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
+  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
+  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
+
+- A query in a script no language profile writes (Greek, Khmer, Georgian, Amharic, Sinhala, Armenian, Bengali, Tamil,
+  Telugu, Lao, Myanmar) is translated into the index language when that script is not the index language's
+  ([multilingual guide](docs/guides/multilingual.md)), where it was searched as written because its words tell no
+  language: on an English index its lexical (BM25) half found nothing. Measured on FLORES-200 dev (997 English
+  documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
+  0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
+  "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
+
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
@@ -183,6 +197,17 @@ From 0.4.0.
   written, and the vector search, are unchanged.
 
 ### Fixed
+
+- Docs: the [multilingual guide](docs/guides/multilingual.md#analyzers) names the Amazon OpenSearch Service analysis
+  plugins a Hebrew, Vietnamese, Ukrainian or Polish index can use (Hebrew Analysis, Vietnamese Analysis, Ukrainian
+  Analysis, Stempel Polish; ICU Analysis on every domain) and how to associate one and name its analyzer in
+  `language_analyzers`, where it said only that "a plugin's can be named".
+
+- `answer_match` reads the Korean magnitudes 조 (10¹²) and 경 (10¹⁶) as it reads 억: `3조 원` is 3×10¹², `3조 2천억 원`
+  3.2×10¹², where both read 3 (a right answer scored 0 against its gold). Before another Hangul word they start it
+  (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
+  now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
+  `run-eval --from-results <results> --rescore`.
 
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the

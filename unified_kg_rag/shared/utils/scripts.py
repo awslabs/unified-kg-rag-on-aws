@@ -55,6 +55,7 @@ __all__ = [
     "drop_optional_marks",
     "drop_dense_script_spaces",
     "fold_letter_variants",
+    "fold_width",
     "has_dense_script",
     "has_unspaced_script",
     "is_dense_script_char",
@@ -808,3 +809,20 @@ def word_terms(text: str) -> frozenset[str]:
             terms.update(run[i : i + 2] for i in range(max(1, len(run) - 1)))
         terms.update(_UNSPACED_RUN.sub(" ", word).split())
     return frozenset(terms)
+
+
+# What Lucene's ``cjk_width`` filter folds: the fullwidth ASCII variants
+# (U+FF01-FF5E, to ASCII) and the halfwidth Katakana (U+FF65-FF9F, to
+# fullwidth Kana, a voiced mark composed with its letter); and the
+# ideographic space (U+3000) a CJK IME types for a space, which every
+# analyzer reads as a space anyway. NFKC of these ranges is that fold; of
+# other text it is not (NFKC also turns "ﬁ" into "fi", which cjk keeps).
+_WIDTH_FORMS = re.compile("[\u3000\uff01-\uff5e\uff65-\uff9f]+")
+
+
+def fold_width(text: str) -> str:
+    """``text`` with its fullwidth ASCII and halfwidth Katakana in their
+    usual width, as OpenSearch's ``cjk_width`` folds them ("ＡＢＣ" is
+    "ABC", "ｶﾞ" "ガ"), and an ideographic space as a space: the one width
+    fold, which the query text and the embedded analyzers read."""
+    return _WIDTH_FORMS.sub(lambda m: unicodedata.normalize("NFKC", m.group()), text)
