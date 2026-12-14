@@ -57,6 +57,10 @@ From 0.4.0.
    once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
    indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
    before.
+10. A namespace indexed with `aws.bedrock.ingestion_effort` set and `aws.bedrock.default_effort` at another value
+   than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
+   documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
+   other configuration keeps its keys.
 
 ### Added
 
@@ -97,6 +101,11 @@ From 0.4.0.
 
 ### Changed
 
+- The load WARNING for provider settings no provider reads also names `aws.bedrock.query_prompt_cache_ttl` under a
+  local language model, `aws.bedrock.enable_global_profile` with no Bedrock model, and `models.rerank` with
+  `providers.rerank.kind: none`, and the one for settings without effect names those the setting that selects them
+  rules out (`processing.deduplicate_similarity_threshold` without `processing.deduplicate`, a role's model while its
+  stage is off). One table of provider gates (`PROVIDER_GATES`) decides the warning and the stage-cache keys.
 - A setting given another value than its default under a block switched off (`enabled: false`: gleaning, claim
   extraction, entity grounding, observability) is named in a load WARNING, where it was silently ignored; a value a
   `backend` preset fills in is not named. The stage-cache keys and the warning read one rule (`switched_off`).
@@ -240,6 +249,9 @@ From 0.4.0.
 
 ### Fixed
 
+- Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
+  ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
+  such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
 - A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
   `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
   guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the

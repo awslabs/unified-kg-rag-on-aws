@@ -33,7 +33,18 @@ from ._common import (
     ResolutionMethod,
     S3EncryptionType,
 )
-from ._effect import DERIVED_SWITCHES, READ_WHEN_DISABLED, leaves, switched_off
+from ._effect import (
+    DERIVED_SWITCHES,
+    IN_EFFECT_WHEN,
+    PROVIDER_GATES,
+    READ_WHEN_DISABLED,
+    ProviderGate,
+    block_on,
+    leaves,
+    provider_unread,
+    ruled_out,
+    switched_off,
+)
 from ._evaluation import (
     REMOVED_EVALUATORS,
     EvaluationConfig,
@@ -179,8 +190,14 @@ __all__ = [
     "ChunkingStrategy",
     "ChunkLengthUnit",
     "DERIVED_SWITCHES",
+    "IN_EFFECT_WHEN",
+    "PROVIDER_GATES",
+    "ProviderGate",
     "READ_WHEN_DISABLED",
+    "block_on",
     "leaves",
+    "provider_unread",
+    "ruled_out",
     "switched_off",
     "ConfigSection",
     "CitationConfig",
