@@ -22,8 +22,8 @@ unchanged, so its key carries a fingerprint of those inputs:
   local model knobs count only while the language models are not Bedrock's
   and the Bedrock ones only while they are, except the output cap every
   model is asked for (``_EVERY_PROVIDER``); a stage's prompt overrides only
-  while the stage runs
-  (``_IN_EFFECT_WHEN``).
+  while the stage runs (``IN_EFFECT_WHEN``, ``PROVIDER_GATES``: the rules
+  the load warnings apply too, ``domain.models.config._effect``).
 
 The settings that shape what a document produces (its text units, entities,
 relationships and claims) form its extraction settings
@@ -66,21 +66,20 @@ from pydantic_core import to_jsonable_python
 
 from unified_kg_rag import __version__
 from unified_kg_rag.domain.models import (
-    ChunkingStrategy,
     Config,
     ExtractionSettings,
     IndexArtifact,
     ModelRole,
     PipelineStageType,
-    ResolutionMethod,
 )
 from unified_kg_rag.domain.models.config import (
     READ_WHEN_DISABLED,
     SummaryTreeConfig,
     TreeSearchConfig,
     leaves,
+    provider_unread,
+    ruled_out,
 )
-from unified_kg_rag.domain.models.provider_config import BEDROCK
 from unified_kg_rag.domain.models.schema import (
     EntityTypeItem,
     RelationshipPattern,
@@ -594,66 +593,6 @@ def answer_settings_fingerprint(config: Config) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def _block_on(config: Config, path: str) -> bool:
-    """Whether the block at ``path`` and every block above it are on."""
-    node: Any = config
-    for name in path.split("."):
-        node = getattr(node, name)
-        if getattr(node, "enabled", None) is False:
-            return False
-    return True
-
-
-# Path prefix -> whether the settings under it are in effect. Their switch
-# fields (``kind``, ``enabled``) count either way.
-_IN_EFFECT_WHEN: dict[str, Callable[[Config], bool]] = {
-    "processing.deduplicate_similarity_threshold": lambda c: c.processing.deduplicate,
-    # Read by minhash resolution only, and the same as unset at
-    # similarity_threshold's value.
-    "processing.minhash_similarity_threshold": lambda c: (
-        c.processing.resolution_method is ResolutionMethod.MINHASH
-        and c.processing.minhash_similarity_threshold
-        != c.processing.similarity_threshold
-    ),
-    # A role's model counts while the stage it serves runs.
-    **{
-        f"models.roles.{role}": functools.partial(_block_on, path=block)
-        for role, block in {
-            "translation": "processing.translation",
-            "description_summary": (
-                "processing.graph_extraction.description_summarization"
-            ),
-            "gleaning": "processing.gleaning",
-            "claim_extraction": "processing.claim_extraction",
-            "community_report": "graph.community_detection.report_generation",
-        }.items()
-    },
-    "models.roles.chunking": lambda c: (
-        c.processing.chunking.chunker_type is ChunkingStrategy.INTELLIGENT
-    ),
-    "providers.llm": lambda c: c.providers.llm.kind != BEDROCK,
-    "aws.bedrock": lambda c: c.providers.llm.kind == BEDROCK,
-    **{
-        f"custom_prompts.{name}_{part}": functools.partial(_block_on, path=block)
-        for name, block in {
-            "description_summarization": (
-                "processing.graph_extraction.description_summarization"
-            ),
-            "graph_refinement": "processing.gleaning",
-            "claim_extraction": "processing.claim_extraction",
-            "community_report": "graph.community_detection.report_generation",
-            "text_translation": "processing.translation",
-        }.items()
-        for part in ("system", "human")
-    },
-    **{
-        f"custom_prompts.text_chunking_{part}": lambda c: (
-            c.processing.chunking.chunker_type is ChunkingStrategy.INTELLIGENT
-        )
-        for part in ("system", "human")
-    },
-}
-_SWITCHES = frozenset({"enabled", "kind"})
 # Settings every language model reads whatever its provider: the request's
 # output cap (clamped to providers.llm's ceiling on a local model).
 _EVERY_PROVIDER = frozenset({"models.default_max_output_tokens"})
@@ -666,18 +605,25 @@ _RECORDED_AS: dict[str, str] = {
 }
 _CURRENT_PATH: dict[str, str] = {old: new for new, old in _RECORDED_AS.items()}
 
+# The roles whose calls ingestion makes: those whose model keys a stage.
+_INGESTION_ROLES: tuple[ModelRole, ...] = tuple(
+    role
+    for role in ModelRole
+    if isinstance(CONFIG_KEYING.get(f"models.roles.{role.value}"), Keyed)
+)
+
 
 def _in_effect(config: Config, path: str, disabled: bool) -> bool:
-    name = path.rsplit(".", 1)[-1]
+    """Whether the setting at ``path`` takes effect under ``config``, by
+    the rules the load warnings apply (``domain.models.config._effect``):
+    not under a block switched off (``disabled``), nor ruled out by a
+    condition (``IN_EFFECT_WHEN``) or by the providers
+    (``PROVIDER_GATES``)."""
     if disabled and path not in READ_WHEN_DISABLED:
         return False
-    if name in _SWITCHES or path in _EVERY_PROVIDER:
+    if path in _EVERY_PROVIDER:
         return True
-    parts = path.split(".")
-    return all(
-        _IN_EFFECT_WHEN.get(".".join(parts[:end]), lambda _c: True)(config)
-        for end in range(1, len(parts) + 1)
-    )
+    return not ruled_out(config, path) and path not in provider_unread(config)
 
 
 def _settings(config: Config, selected: Callable[[Keyed], bool]) -> dict[str, Any]:
@@ -761,7 +707,35 @@ def _as_extracted(config: Config, path: str, value: Any) -> Any:
         and not config.processing.graph_extraction.relationship_types
     ):
         return _field_default(path)
+    if path in _EFFORT_FIELDS and not _effort_reaches_ingestion(config, path):
+        return _field_default(path)
     return value
+
+
+_EFFORT_FIELDS = frozenset(
+    {
+        "aws.bedrock.default_effort",
+        "aws.bedrock.fast_effort",
+        "aws.bedrock.ingestion_effort",
+    }
+)
+
+
+def _effort_reaches_ingestion(config: Config, path: str) -> bool:
+    """Whether the Bedrock effort knob at ``path`` sets the effort of an
+    ingestion call (``BedrockConfig.tier_effort`` for the tier of an
+    ingestion role's model): ``fast_effort`` when a role runs on the fast
+    tier, ``ingestion_effort`` when one runs on the default tier, and
+    ``default_effort`` when one does and ``ingestion_effort`` is unset (a
+    query-only knob then). One that reaches none keys as its default, so
+    changing it re-keys nothing, and a config that leaves it at its default
+    keeps its keys."""
+    tiers = {config.model_tier(config.model_id(role)) for role in _INGESTION_ROLES}
+    if path == "aws.bedrock.fast_effort":
+        return "fast" in tiers
+    if path == "aws.bedrock.ingestion_effort":
+        return "default" in tiers
+    return "default" in tiers and not config.aws.bedrock.ingestion_effort
 
 
 _ROLES_PREFIX = "models.roles."
@@ -1581,7 +1555,7 @@ def _stage_prompts(config: Config, stage_type: PipelineStageType) -> dict[str, s
     ``stage_type`` or an upstream stage asks: a dev build shares its package
     version with the build before, so an edited prompt re-keys the stages
     whose output it shapes. A prompt counts while its stage runs, as its
-    override does (``_IN_EFFECT_WHEN``: with claims off, not the claim
+    override does (``IN_EFFECT_WHEN``: with claims off, not the claim
     prompt), and as the run asks it (an override in place of the built-in
     template), its slots filled with the fixed text they render to
     (``code_slots``: the schema they render otherwise is keyed as settings,
