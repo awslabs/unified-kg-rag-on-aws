@@ -33,6 +33,12 @@ PIPELINE_METADATA_FILE = "pipeline_metadata.json"
 
 
 class PipelineStageStatus(str, Enum):
+    """A stage's (and a run's) status. ``CACHED`` and ``SKIPPED`` are never
+    written: a stage restored from its cache keeps its ``COMPLETED`` result
+    (the run's executed stages tell it apart), and a stage with nothing to
+    do completes with a ``skipped`` metric. They are kept so a status a
+    caller compares with still exists."""
+
     CACHED = "cached"
     COMPLETED = "completed"
     FAILED = "failed"
