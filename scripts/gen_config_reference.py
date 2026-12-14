@@ -102,6 +102,17 @@ def _item_model(annotation: Any) -> type[BaseModel] | None:
     return None
 
 
+def _value_model(annotation: Any) -> type[BaseModel] | None:
+    """The model class of a mapping's values (``dict[str, Model]``), else
+    None."""
+    if typing.get_origin(annotation) is dict:
+        args = typing.get_args(annotation)
+        value = args[1] if len(args) == 2 else None
+        if inspect.isclass(value) and issubclass(value, BaseModel):
+            return value
+    return None
+
+
 def _type_name(annotation: Any) -> str:
     """A short, readable name for a field annotation."""
     origin = typing.get_origin(annotation)
@@ -254,6 +265,8 @@ def _section(
             uncompared.append((key, default, info))
         if (item := _item_model(info.annotation)) is not None:
             children.append((f"{key}[]", item, None, None))
+        if (entry := _value_model(info.annotation)) is not None:
+            children.append((f"{key}.<key>", entry, None, None))
     lines = [f"{'#' * min(2 + path.count('.'), 4)} `{path}`", ""]
     intro = _intro(cls, field)
     if intro:
@@ -305,6 +318,7 @@ def render() -> str:
         "- [Long defaults](#long-defaults)",
         "- [Defaults no run compared](#defaults-no-run-compared)",
         "- [Moved keys](#moved-keys)",
+        "- [Deprecated keys](#deprecated-keys)",
         "- [Removed keys](#removed-keys)",
         "",
     ]

@@ -323,6 +323,8 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
+  (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
