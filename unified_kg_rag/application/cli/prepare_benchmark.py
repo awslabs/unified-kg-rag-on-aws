@@ -34,7 +34,9 @@ from unified_kg_rag.application.cli.conventions import (
     add_output_format_argument,
     exits_on_sigterm,
     json_output,
+    plain_result,
     print_json,
+    result_on_stdout,
     setup_cli_logging,
     usage_error,
 )
@@ -237,6 +239,10 @@ def main(argv: list[str] | None = None) -> None:
         )
     args = _parser().parse_args(argv)
     as_json = json_output(args)
+    if not as_json:
+        # Off a terminal (> summary.txt) errors go to stderr, the summary
+        # alone to stdout.
+        plain_result(args)
     if args.benchmark != "assertions":  # which loads its configuration
         setup_cli_logging(Config(), args)
     if args.benchmark == "assertions":
@@ -290,7 +296,7 @@ def main(argv: list[str] | None = None) -> None:
     except (EvaluationException, OSError) as e:
         console.print(f"[red]Error: {markup_safe(e)}[/red]")
         sys.exit(EXIT_FAILURE)
-    console.print(
+    _summary_on_stdout(
         f"[green]MuSiQue ({musique.LICENSE}), labelled '{counts['benchmark']}': "
         f"{counts['questions']} questions, "
         f"{counts['paragraphs']} paragraphs written to "
@@ -300,7 +306,7 @@ def main(argv: list[str] | None = None) -> None:
         f"Cite: {musique.CITATION}"
     )
     if (selection := counts.get("unanswerable_filter")) is not None:
-        console.print(
+        _summary_on_stdout(
             f"Unanswerable: {selection['kept']} kept of {selection['examined']} "
             f"examined ({selection['excluded_twin']} with their answerable twin "
             f"sampled, {selection['excluded_contaminated']} answerable from "
@@ -310,6 +316,12 @@ def main(argv: list[str] | None = None) -> None:
         )
     if as_json:
         print_json({"output_directory": str(args.output_directory), **counts})
+
+
+@result_on_stdout()
+def _summary_on_stdout(text: str) -> None:
+    """The benchmark's summary, on stdout whatever the console writes to."""
+    console.print(text)
 
 
 def _splits(counts: dict[str, Any]) -> str:
@@ -330,7 +342,7 @@ def _structural(args: argparse.Namespace, as_json: bool) -> None:
         console.print(f"[red]Error: {markup_safe(e)}[/red]")
         sys.exit(EXIT_FAILURE)
     out = markup_safe(args.output_directory)
-    console.print(
+    _summary_on_stdout(
         f"[green]Structural benchmark (seed {counts['seed']}, {counts['size']}): "
         f"{counts['questions']} questions, {counts['documents']} documents and a "
         f"seed graph of {counts['nodes']} nodes and {counts['edges']} edges "

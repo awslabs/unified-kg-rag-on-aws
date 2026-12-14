@@ -55,6 +55,17 @@ From 0.4.0.
 
 ### Added
 
+- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
+  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
+  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
+  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
+  unchanged.
+
+- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
+  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
+  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
+  Before it, only the MCP server and the console reached one entity of an index.
+
 - An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
   ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
   `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
@@ -80,6 +91,16 @@ From 0.4.0.
   ([evaluation output](docs/reference/evaluation-output.md)).
 
 ### Changed
+
+- In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
+  --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
+  panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
+  what it wrote; the banner, settings, progress, warnings and error lines go to stderr. An error is no longer
+  printed on stdout. On a terminal and with `--output-format json` nothing changes. A script that read the banner
+  or an error from text stdout reads stderr (or `--output-format json`, the documented machine format).
+
+- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
+  the text is the one the parser prints. `--help` still loads the CLI.
 
 - New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
   `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
@@ -208,6 +229,11 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
+  with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
+  agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
+  the Context Ontology Accelerator as complementary and notes that microsoft/graphrag is in maintenance mode.
+
 - A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
   2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
   that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
