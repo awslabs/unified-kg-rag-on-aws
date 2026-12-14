@@ -50,7 +50,6 @@ from tests.integration.test_ingestion_stages import _extraction, _source_text
 from unified_kg_rag.adapters.local import rerank as rerank_module
 from unified_kg_rag.adapters.local.embeddings import OllamaEmbeddingFactory
 from unified_kg_rag.adapters.local.models import OllamaLanguageModelFactory
-from unified_kg_rag.application import config as config_module
 from unified_kg_rag.shared.exceptions import ConfigurationError
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
@@ -411,11 +410,6 @@ def test_the_local_quickstart_runs_as_written(
         with monkeypatch.context() as scoped:
             for name, value in env.items():
                 scoped.setenv(name, value)
-            # A new process: the config without a path is loaded again, with
-            # this command's environment (get_config loads it once).
-            scoped.setattr(
-                config_module, "_config_loader", config_module.ConfigLoader()
-            )
             code = _run_script(scripts[script], [script, *argv])
         assert code == 0, f"{command!r} exited {code}"
         ran.append(script)

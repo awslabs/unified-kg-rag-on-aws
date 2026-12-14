@@ -725,23 +725,19 @@ def _set_env_value(
     target[final_key] = TypeAdapter(field_type).validate_python(parsed_value)
 
 
-_config_loader = ConfigLoader()
-
-
 def get_config(
     config_path: str | Path | None = None, *, allow_unknown_keys: bool = False
 ) -> Config:
-    """The config of ``config_path`` (and the environment); without a path,
-    the defaults and the environment, loaded once.
+    """A new config of ``config_path`` (and the environment); without a
+    path, of the defaults and the environment. Loaded on every call (a
+    fraction of a millisecond), so a ``UKR__`` variable set since is read,
+    and a change one caller makes to its config is not another's.
 
     Raises:
         ConfigurationError: An unknown key is set (unless
             ``allow_unknown_keys``) or a value is invalid.
     """
-    if config_path is not None or allow_unknown_keys:
-        loader = ConfigLoader(
-            Path(config_path) if config_path is not None else None,
-            allow_unknown_keys=allow_unknown_keys,
-        )
-        return loader.load_config()
-    return _config_loader.config
+    return ConfigLoader(
+        Path(config_path) if config_path is not None else None,
+        allow_unknown_keys=allow_unknown_keys,
+    ).load_config()
