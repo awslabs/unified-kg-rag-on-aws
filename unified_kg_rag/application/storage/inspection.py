@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator
 from contextlib import ExitStack
@@ -71,10 +72,10 @@ from unified_kg_rag.shared.utils.files import atomic_open
 
 logger = get_logger(__name__)
 
-ExportFormat = Literal["jsonl", "graphml"]
+ExportFormat = Literal["jsonl", "graphml", "nquads"]
 # The ``kind`` of a JSON Lines export's graph-store census records.
 GRAPH_RECORD_KIND = "graph"
-EXPORT_FORMATS: tuple[ExportFormat, ...] = ("jsonl", "graphml")
+EXPORT_FORMATS: tuple[ExportFormat, ...] = ("jsonl", "graphml", "nquads")
 
 # The index ``_meta`` keys of the embeddings and the build record
 # (adapters.storage.embedding_settings).
@@ -495,6 +496,10 @@ def export_graph(
     ``graphml``: the entities as nodes and the relationships as edges, the
     communities as nodes of type ``community`` linked to their parent, each
     with its text unit ids and documents as attributes (lists as JSON).
+    ``nquads``: the entities and relationships as RDF statements, each in
+    the named graph of every document whose text units state it (the
+    provenance as a graph name; :class:`_NQuads`), which a ``kind: rdf``
+    seed graph reads back.
     ``max_items`` caps each kind (``truncated`` names the kinds it cut);
     ``include_text`` adds each text unit's text (JSON Lines only). An
     existing ``path`` is replaced only with ``overwrite``.
@@ -542,7 +547,9 @@ def export_graph(
         stores.callback(vector.close)
         with atomic_open(target, newline="\n") as out:
             writer: _Writer = (
-                _JsonLines(out, include_text) if format == "jsonl" else _GraphML(out)
+                _JsonLines(out, include_text)
+                if format == "jsonl"
+                else _GraphML(out) if format == "graphml" else _NQuads(out, name)
             )
             writer.start()
             for kind in _EXPORT_KINDS:
@@ -782,3 +789,109 @@ class _GraphML(_Writer):
 
     def end(self) -> None:
         self.out.write("  </graph>\n</graphml>\n")
+
+
+_RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+_RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
+_RDFS_COMMENT = "http://www.w3.org/2000/01/rdf-schema#comment"
+# What an IRI may not hold as written (N-Triples' IRIREF): percent-encoded.
+_IRI_INVALID = re.compile(r'[\x00-\x20<>"{}|^`\\]')
+# Also encoded in a segment of a minted IRI: "%", which would read as an
+# escape, and ":", "/" and "#", which would end the local name.
+_SEGMENT_INVALID = re.compile(r'[\x00-\x20<>"{}|^`\\%:/#]')
+_NT_ESCAPES = str.maketrans({"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r"})
+
+
+def _percent(match: re.Match[str]) -> str:
+    return "".join(f"%{b:02X}" for b in match.group().encode())
+
+
+def _iri_part(text: str) -> str:
+    """``text`` as one segment of a minted IRI."""
+    return _SEGMENT_INVALID.sub(_percent, text)
+
+
+class _NQuads(_Writer):
+    """N-Quads: an entity is ``<iri> rdf:type <type>``, ``rdfs:label`` its
+    name and ``rdfs:comment`` its description; a relationship
+    ``<source> <predicate> <target>``. Stored IRIs are kept (``iri``,
+    ``type_iri``, ``predicate_iri``); the others are minted under
+    ``urn:ukr:<namespace>:`` (``entity:<id>``, ``type:<type>``,
+    ``relation:<type>``, ``document:<path>``), so the local name a reader
+    takes after the last ``:`` is the id or the type as stored.
+
+    Each statement is written in the named graph of each document whose
+    text units state it (one copy per document: the provenance a SPARQL
+    ``GRAPH`` pattern queries), and in the default graph when no document
+    does (a seed graph's). The default graph also names each document
+    (``rdfs:label``, its path), untyped, so a reader takes it for no
+    instance. Lines stream as items are read; only the IRIs of the entities
+    that store one are kept, to write their relationships' ends."""
+
+    def __init__(self, out: IO[str], namespace: str) -> None:
+        self.out = out
+        self.base = f"urn:ukr:{_iri_part(namespace)}:"
+        self.entity_iris: dict[str, str] = {}
+        self.documents: set[str] = set()
+
+    def _minted(self, kind: str, value: str) -> str:
+        return f"{self.base}{kind}:{_iri_part(value)}"
+
+    @staticmethod
+    def _iri(iri: str) -> str:
+        return f"<{_IRI_INVALID.sub(_percent, iri)}>"
+
+    @staticmethod
+    def _literal(text: str) -> str:
+        return '"' + text.translate(_NT_ESCAPES) + '"'
+
+    def _graphs(self, documents: list[str]) -> list[str]:
+        graphs = []
+        for document in documents:
+            graph = self._minted("document", document)
+            if document not in self.documents:
+                self.documents.add(document)
+                self.out.write(
+                    f"{self._iri(graph)} <{_RDFS_LABEL}> "
+                    f"{self._literal(document)} .\n"
+                )
+            graphs.append(f" {self._iri(graph)}")
+        return graphs or [""]
+
+    def _entity(self, entity_id: str) -> str:
+        return self.entity_iris.get(entity_id) or self._minted("entity", entity_id)
+
+    def item(self, kind: str, item: dict[str, Any], documents: list[str]) -> None:
+        if kind == SectionType.ENTITY:
+            entity_id = str(item["id"])
+            if iri := item.get("iri"):
+                self.entity_iris[entity_id] = str(iri)
+            subject = self._iri(self._entity(entity_id))
+            statements = []
+            if type_ := item.get("type_iri") or (
+                item.get("type") and self._minted("type", str(item["type"]))
+            ):
+                statements.append(f"{subject} <{_RDF_TYPE}> {self._iri(str(type_))}")
+            if name := item.get("name"):
+                statements.append(
+                    f"{subject} <{_RDFS_LABEL}> {self._literal(str(name))}"
+                )
+            if description := item.get("description"):
+                statements.append(
+                    f"{subject} <{_RDFS_COMMENT}> {self._literal(str(description))}"
+                )
+        elif kind == SectionType.RELATIONSHIP:
+            predicate = item.get("predicate_iri") or self._minted(
+                "relation", str(item.get("type") or "RELATED_TO")
+            )
+            statements = [
+                f"{self._iri(self._entity(str(item.get('source_id'))))} "
+                f"{self._iri(str(predicate))} "
+                f"{self._iri(self._entity(str(item.get('target_id'))))}"
+            ]
+        else:
+            return
+        graphs = self._graphs(documents)
+        for statement in statements:
+            for graph in graphs:
+                self.out.write(f"{statement}{graph} .\n")

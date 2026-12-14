@@ -71,6 +71,12 @@ From 0.4.0.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
+- `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
+  as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
+  stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
+  as a `kind: rdf` seed graph with the same entity and relationship ids and types. Opt-in; the default export is
+  unchanged.
+
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.

@@ -122,8 +122,11 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=EXPORT_FORMATS,
         default="jsonl",
         help="Export format: jsonl (one record per line, every stored field "
-        "but the vectors) or graphml (entities as nodes, relationships as "
-        "edges, communities as nodes linked to their parent)",
+        "but the vectors), graphml (entities as nodes, relationships as "
+        "edges, communities as nodes linked to their parent) or nquads (the "
+        "entities and relationships as RDF, each statement in the named "
+        "graph of every document that states it; reads back as a kind: rdf "
+        "seed graph)",
     )
     parser.add_argument(
         "--max-items",

@@ -116,8 +116,24 @@ The export's `counts`, `truncated` and `missing` (in `run-describe
   edges, the communities as nodes (`kind: community`) linked to their
   parent by `parent_of` edges; type, description, rank, weight, IRIs, text
   unit ids and documents as attributes (lists as JSON strings).
+- **N-Quads** (`nquads`): the entities and relationships as RDF statements
+  (an entity's `rdf:type`, `rdfs:label` for its name and `rdfs:comment` for
+  its description; a relationship as `source predicate target`), each in
+  the named graph of every document whose text units state it, so the
+  provenance is a graph name a SPARQL `GRAPH` pattern queries; a statement
+  stated by several documents is written once per document, and one no
+  document states (a seed graph's) in the default graph. The default graph
+  also labels each document graph with its path. Stored IRIs are kept
+  (`iri`, `type_iri`, `predicate_iri`); the others are minted as
+  `urn:ukr:<namespace>:entity:<id>`, `type:<type>`, `relation:<type>` and
+  `document:<path>` (percent-encoded). Communities, claims and summary
+  nodes are not written. The file reads back as a `kind: rdf` seed graph
+  ([Seed graph formats](../reference/seed-graph-formats.md)) with the same
+  entities and relationships, by id (from the names) and type; a type the
+  schema gives no IRI comes back in `UPPER_SNAKE` (`organization` reads as
+  `ORGANIZATION`), and a relationship's description is not stated in RDF.
 
-Both read the graph store too: the export's `graph` (in the
+Every format reads the graph store too: the export's `graph` (in the
 `--output-format json` document, under `export`) is a census of its entity
 vertices and the relationship edges between them, each with its `count`,
 `by_type` (an entity's type, an edge's label) and SHA-256 digests of the
