@@ -229,6 +229,10 @@ From 0.4.0.
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
   model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
   under the kept id with no AWS call.
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
 - Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
   with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
   agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
