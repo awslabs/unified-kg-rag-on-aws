@@ -242,6 +242,13 @@ From 0.4.0.
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
   model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
   under the kept id with no AWS call.
+- Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
+  translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
+  naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
+  earlier prompt extracted; the full build records the templates in its build record (`extraction_prompts`). A
+  change to the local token estimate's rate tables re-keys the grounded extraction records, the tree summaries and a
+  local embedding model's vectors (their lengths and input cut follow the tables), which were reused unchanged.
+  Keys written before stay as they were.
 - A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
   `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
   filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
