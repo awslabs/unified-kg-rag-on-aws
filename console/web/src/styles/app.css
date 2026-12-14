@@ -648,6 +648,11 @@ html {
   min-height: 30px;
   padding: 0 var(--space-3);
 }
+/* A link button alone in a table cell (a saved run's name) is a target of
+   its own, not text in a sentence: at least 24 px tall (WCAG 2.2 2.5.8). */
+td > .link-button:only-child {
+  min-height: 24px;
+}
 .link-button {
   background: none;
   border: 0;
@@ -1545,6 +1550,8 @@ button.cite-link:hover {
   font: inherit;
   text-overflow: ellipsis;
   cursor: pointer;
+  /* WCAG 2.2 2.5.8: a target of at least 24 px. */
+  min-height: 24px;
 }
 .namespace-picker .namespace-chip::after {
   content: "";
@@ -1910,6 +1917,10 @@ button.cite-link:hover {
 .legend-item {
   border-radius: 4px;
   cursor: default;
+  /* Focusable (its count is read out): a target of at least 24 px. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .legend-item:hover,
 .legend-item:focus-visible {

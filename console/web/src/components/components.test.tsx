@@ -641,3 +641,47 @@ describe("a failed job", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("a running job", () => {
+  const running = (done: number, status: JobRecord["status"] = "running"): JobRecord => ({
+    id: "j2",
+    kind: "ingest",
+    namespace: "default",
+    params: {},
+    command: ["run-ingestion"],
+    created: 0,
+    started: 0,
+    ended: status === "running" ? null : 1,
+    status,
+    exit_code: status === "running" ? null : 0,
+    error: null,
+    masked_error: null,
+    result: null,
+    pipeline_id: null,
+    output_directory: null,
+    plan: [],
+    total_runs: 0,
+    progress: { done, total: 9 },
+  });
+
+  it("announces its progress and its end in one live region present from the start", async () => {
+    // Regression (imp A10-14): only a progressbar, and an end notice
+    // inserted with its text, which several screen readers do not read.
+    const { JobPanel } = await import("./JobPanel");
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    const { rerender } = renderIn(<JobPanel jobId="j2" />);
+    const region = screen.getByTestId("job-announcement");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toHaveTextContent("");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(running(3)), { status: 200 }))));
+    rerender(
+      <I18nProvider initial="en">
+        <JobPanel jobId="j3" />
+      </I18nProvider>,
+    );
+    const live = await screen.findByText(`${translate("en", "job.status.running")} · ${translate("en", "job.stagesDone", { done: 3, total: 9 })}`);
+    // The same element: its text changed, so it is announced.
+    expect(live).toBe(region);
+    vi.unstubAllGlobals();
+  });
+});
