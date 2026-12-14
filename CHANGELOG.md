@@ -100,6 +100,13 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
+  --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
+  panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
+  what it wrote; the banner, settings, progress, warnings and error lines go to stderr. An error is no longer
+  printed on stdout. On a terminal and with `--output-format json` nothing changes. A script that read the banner
+  or an error from text stdout reads stderr (or `--output-format json`, the documented machine format).
+
 - `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
   the text is the one the parser prints. `--help` still loads the CLI.
 

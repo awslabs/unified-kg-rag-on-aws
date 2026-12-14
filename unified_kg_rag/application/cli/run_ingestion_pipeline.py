@@ -37,8 +37,10 @@ from unified_kg_rag.application.cli.conventions import (
     failure_rate,
     interrupted_fields,
     json_output,
+    plain_result,
     print_json,
     print_status,
+    result_on_stdout,
     setup_cli_logging,
     shown_text,
     usage_error,
@@ -507,6 +509,11 @@ class IngestionPipelineRunner:
             except ValidationError as e:
                 usage_error(f"--retire-source-scope: {e}")
         self.json_output = json_output(args)
+        # On a stdout that is no terminal (> summary.txt) the banner,
+        # settings, progress and errors go to stderr and the result alone to
+        # stdout (result_on_stdout).
+        if not self.json_output:
+            plain_result(args)
         setup_cli_logging(self.config, args)
         self.pipeline: DataIngestionPipeline | None = None
         # Whether the run reported its result (a stop after it came while
@@ -749,7 +756,8 @@ class IngestionPipelineRunner:
                     "corrupted or invalid"
                 )
             )
-        console.print("[green]✓ Metadata file is valid[/green]")
+        with result_on_stdout():
+            console.print("[green]✓ Metadata file is valid[/green]")
         if self.json_output:
             print_json({"pipeline_id": self.args.pipeline_id, "metadata_valid": True})
         return True
@@ -891,9 +899,10 @@ class IngestionPipelineRunner:
             context = self._execute_pipeline()
 
             if context:
-                display_pipeline_results(
-                    context, executed_stages=self.pipeline.executed_stages
-                )
+                with result_on_stdout():
+                    display_pipeline_results(
+                        context, executed_stages=self.pipeline.executed_stages
+                    )
                 if self.json_output:
                     print_json(self._json_result(context))
                 self.reported = True
@@ -917,16 +926,18 @@ class IngestionPipelineRunner:
                 if (breach := self._failure_budget_breach(context)) is not None:
                     raise with_own_text(PipelineExecutionError(breach))
                 success_msg = "✓ Pipeline completed successfully!"
-                console.print(
-                    Panel.fit(
-                        f"[bold green]{success_msg}[/bold green]", border_style="green"
-                    )
-                )
-                if context.visualization_data_path:
+                with result_on_stdout():
                     console.print(
-                        "Graph for run-visualization: "
-                        f"{markup_safe(context.visualization_data_path)}"
+                        Panel.fit(
+                            f"[bold green]{success_msg}[/bold green]",
+                            border_style="green",
+                        )
                     )
+                    if context.visualization_data_path:
+                        console.print(
+                            "Graph for run-visualization: "
+                            f"{markup_safe(context.visualization_data_path)}"
+                        )
                 if _build_record(context) in ("failed", "missing"):
                     console.print(
                         "[yellow]The namespace holds no build record: queries "
@@ -1051,71 +1062,73 @@ class IngestionPipelineRunner:
         if self.json_output:
             print_json(estimate.model_dump(mode="json"))
             return
-        table = Table(title="Estimated model calls of a full build")
-        for column in (
-            "Stage",
-            "Model",
-            "Calls",
-            "Input tokens",
-            "Output tokens",
-            "USD",
-        ):
-            # The text columns fold rather than cut: at 80 columns (a pipe, a
-            # CI log) a cut model id no longer says which model a row bills.
-            text = column in ("Stage", "Model")
-            table.add_column(
-                column,
-                justify="left" if text else "right",
-                overflow="fold" if text else "ellipsis",
-            )
-        for stage in estimate.stages:
-            bound = "" if stage.bound == "exact" else f" ({stage.bound})"
+        with result_on_stdout():
+            table = Table(title="Estimated model calls of a full build")
+            for column in (
+                "Stage",
+                "Model",
+                "Calls",
+                "Input tokens",
+                "Output tokens",
+                "USD",
+            ):
+                # The text columns fold rather than cut: at 80 columns (a pipe, a
+                # CI log) a cut model id no longer says which model a row bills.
+                text = column in ("Stage", "Model")
+                table.add_column(
+                    column,
+                    justify="left" if text else "right",
+                    overflow="fold" if text else "ellipsis",
+                )
+            for stage in estimate.stages:
+                bound = "" if stage.bound == "exact" else f" ({stage.bound})"
+                table.add_row(
+                    f"{stage.stage}{bound}",
+                    markup_safe(stage.model),
+                    f"{stage.calls:,}",
+                    f"{stage.input_tokens:,}",
+                    f"{stage.output_tokens:,}",
+                    "-" if stage.usd is None else f"${stage.usd:,.2f}",
+                )
             table.add_row(
-                f"{stage.stage}{bound}",
-                markup_safe(stage.model),
-                f"{stage.calls:,}",
-                f"{stage.input_tokens:,}",
-                f"{stage.output_tokens:,}",
-                "-" if stage.usd is None else f"${stage.usd:,.2f}",
+                "[bold]total[/bold]",
+                "",
+                f"{estimate.calls:,}",
+                f"{estimate.input_tokens:,}",
+                f"{estimate.output_tokens:,}",
+                "-" if estimate.usd is None else f"${estimate.usd:,.2f}",
             )
-        table.add_row(
-            "[bold]total[/bold]",
-            "",
-            f"{estimate.calls:,}",
-            f"{estimate.input_tokens:,}",
-            f"{estimate.output_tokens:,}",
-            "-" if estimate.usd is None else f"${estimate.usd:,.2f}",
-        )
-        console.print(
-            f"{estimate.documents:,} documents, {estimate.text_units:,} text units "
-            f"({estimate.text_unit_tokens:,} tokens)"
-        )
-        console.print(table)
-        gleaning = any(
-            stage.stage == PipelineStageType.GLEANING.value for stage in estimate.stages
-        )
-        console.print(
-            f"[dim]Output tokens at {estimate.output_tokens_per_input_token:.2f} x "
-            "input, from the stages' measured output rates"
-            + (
-                "; gleaning counts max_rounds (a round re-sends only the units "
-                "the last one added to)"
-                if gleaning
-                else ""
-            )
-            + ".[/dim]"
-        )
-        if estimate.unpriced_models:
             console.print(
-                "[yellow]No USD for "
-                + markup_safe(", ".join(estimate.unpriced_models))
-                + ": add them to models.prices.[/yellow]"
+                f"{estimate.documents:,} documents, {estimate.text_units:,} text units "
+                f"({estimate.text_unit_tokens:,} tokens)"
             )
-        for name, what in estimate.not_estimated.items():
+            console.print(table)
+            gleaning = any(
+                stage.stage == PipelineStageType.GLEANING.value
+                for stage in estimate.stages
+            )
             console.print(
-                f"[yellow]Not estimated: {name} ({markup_safe(what)}), which "
-                "depends on the extracted graph.[/yellow]"
+                f"[dim]Output tokens at {estimate.output_tokens_per_input_token:.2f} x "
+                "input, from the stages' measured output rates"
+                + (
+                    "; gleaning counts max_rounds (a round re-sends only the units "
+                    "the last one added to)"
+                    if gleaning
+                    else ""
+                )
+                + ".[/dim]"
             )
+            if estimate.unpriced_models:
+                console.print(
+                    "[yellow]No USD for "
+                    + markup_safe(", ".join(estimate.unpriced_models))
+                    + ": add them to models.prices.[/yellow]"
+                )
+            for name, what in estimate.not_estimated.items():
+                console.print(
+                    f"[yellow]Not estimated: {name} ({markup_safe(what)}), which "
+                    "depends on the extracted graph.[/yellow]"
+                )
 
     def _json_result(self, context: PipelineContext) -> dict[str, Any]:
         """The run's ``--output-format json`` result; a run a stage failed,
