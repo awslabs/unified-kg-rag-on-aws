@@ -92,6 +92,13 @@ From 0.4.0.
 
 ### Changed
 
+- In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
+  --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
+  panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
+  what it wrote; the banner, settings, progress, warnings and error lines go to stderr. An error is no longer
+  printed on stdout. On a terminal and with `--output-format json` nothing changes. A script that read the banner
+  or an error from text stdout reads stderr (or `--output-format json`, the documented machine format).
+
 - `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
   the text is the one the parser prints. `--help` still loads the CLI.
 
@@ -116,13 +123,6 @@ From 0.4.0.
   documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
-
-- In text mode on a stdout that is no terminal (a file, a pipe), every CLI keeps stdout for its result, as `run-rag
-  --query` did: `run-ingestion ... > summary.txt` holds the results summary alone (it held the banner, the settings
-  panel and the progress lines too, about 100 lines), `run-eval` its summaries and comparison, `prepare-benchmark`
-  what it wrote; the banner, settings, progress, warnings and error lines go to stderr. An error is no longer
-  printed on stdout. On a terminal and with `--output-format json` nothing changes. A script that read the banner
-  or an error from text stdout reads stderr (or `--output-format json`, the documented machine format).
 
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
