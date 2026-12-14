@@ -55,6 +55,12 @@ From 0.4.0.
 
 ### Added
 
+- An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
+  ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
+  `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
+  checks every `run-*` command line in it, the guides, the READMEs and CONTRIBUTING.md against the CLI parsers (a
+  page that names a removed flag now fails) and the skill's JSON keys against the references.
+
 - Docs: a generated [Python API Reference](docs/reference/python-api.md) lists every name `unified_kg_rag` exports, by
   group, with its kind, defining module and summary, and a "Start here" list of the names a first program uses.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
