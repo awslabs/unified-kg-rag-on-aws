@@ -52,6 +52,11 @@ From 0.4.0.
    unchanged content must lower `processing.chunking.max_chunk_size` for the corpus, then edit the file or raise the
    limit (a changed file is retried at once). Library code that implements a custom embedding factory may define
    `is_item_error(exc)` to say which of its errors are the text's own; without it an HTTP 400/413/422 counts.
+9. A document given with filters (`InputDocument.filters`, a pre-parsed document's `filters` metadata, a seed graph's
+   `filters`) or with a cited name other than its id's last segment (`InputDocument.file_name`) is classified changed
+   once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
+   indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
+   before.
 
 ### Added
 
@@ -270,6 +275,11 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
+  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
+  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
+  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
+  (*Upgrading* 9).
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
