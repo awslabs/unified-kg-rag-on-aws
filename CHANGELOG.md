@@ -203,6 +203,11 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
+  2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
+  that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
+  keep the date they were stored with until a full build (`indexing.reset: true`) stores them again.
+
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
