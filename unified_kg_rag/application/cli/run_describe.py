@@ -9,22 +9,30 @@ build record of the last ingestion run and the doc-status registry's
 records (``application.storage.inspection.describe_namespace``).
 With ``--output-path`` it also writes the namespace's graph, streamed from
 the vector store, as JSON Lines or GraphML, with a census of the graph
-store's vertices and edges (``export_graph``). It calls no model.
+store's vertices and edges (``export_graph``). With ``--entity`` it looks
+up one entity instead, and with ``--max-hops`` walks its neighbours: the
+records the MCP server's ``kg_get_entity`` and ``kg_neighbors`` return,
+through the same tools (``mcp_tools.KnowledgeGraphTools``). It calls no
+model.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
+from unified_kg_rag.application.bootstrap import build_providers
 from unified_kg_rag.application.cli.config_args import (
     add_config_arguments,
     exit_on_config_error,
     load_cli_config,
 )
 from unified_kg_rag.application.cli.conventions import (
+    EXIT_CODES,
     EXIT_FAILURE,
     EXIT_INTERRUPTED,
     EXIT_USAGE,
@@ -40,6 +48,11 @@ from unified_kg_rag.application.cli.conventions import (
 )
 from unified_kg_rag.application.cli.display import console, markup_safe
 from unified_kg_rag.application.cli.help_text import doc_epilog
+from unified_kg_rag.application.cli.mcp_tools import (
+    EntityToolResult,
+    KnowledgeGraphTools,
+    NeighborsToolResult,
+)
 from unified_kg_rag.application.cli.preflight import missing_extras_error
 from unified_kg_rag.application.cli.provider_args import (
     add_provider_arguments,
@@ -49,6 +62,7 @@ from unified_kg_rag.application.cli.query_args import (
     positive_int,
 )
 from unified_kg_rag.application.config import load_cli_dotenv
+from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 from unified_kg_rag.application.storage.inspection import (
     EXPORT_FORMATS,
     NamespaceDescription,
@@ -59,7 +73,7 @@ from unified_kg_rag.application.storage.inspection import (
 from unified_kg_rag.domain.ingestion.rebuild_due import RebuildRemedy
 from unified_kg_rag.domain.models import DocStatus
 from unified_kg_rag.shared import ConfigurationError, get_logger
-from unified_kg_rag.shared.exceptions import IndexNotFoundError
+from unified_kg_rag.shared.exceptions import IndexNotFoundError, classify
 from unified_kg_rag.shared.logging import log_error
 
 logger = get_logger(__name__)
@@ -77,7 +91,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "guides/inspect.md",
             "run-describe --namespace tenant_a\n"
             "  run-describe --namespace tenant_a --output-path graph.graphml "
-            "--export-format graphml",
+            "--export-format graphml\n"
+            '  run-describe --namespace tenant_a --entity "Acme Robotics" '
+            "--max-hops 1",
         ),
     )
     add_namespace_argument(
@@ -106,8 +122,11 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=EXPORT_FORMATS,
         default="jsonl",
         help="Export format: jsonl (one record per line, every stored field "
-        "but the vectors) or graphml (entities as nodes, relationships as "
-        "edges, communities as nodes linked to their parent)",
+        "but the vectors), graphml (entities as nodes, relationships as "
+        "edges, communities as nodes linked to their parent) or nquads (the "
+        "entities and relationships as RDF, each statement in the named "
+        "graph of every document that states it; reads back as a kind: rdf "
+        "seed graph)",
     )
     parser.add_argument(
         "--max-items",
@@ -131,10 +150,92 @@ def _build_parser() -> argparse.ArgumentParser:
         "pipeline id that wrote the record and when (needs "
         "providers.doc_status.enabled)",
     )
+    lookup = parser.add_argument_group("entity lookup")
+    lookup.add_argument(
+        "--entity",
+        metavar="NAME|ID",
+        help="Look up one entity instead of describing the namespace: by its "
+        "id, else its exact name, else the closest names (a lexical search), "
+        "as the MCP server's kg_get_entity does; prints the entities found",
+    )
+    lookup.add_argument(
+        "--max-hops",
+        type=positive_int,
+        help="With --entity, print the entities within this many hops of it "
+        "and the relationships among them, as kg_neighbors does (at most "
+        "mcp.max_hops)",
+    )
+    lookup.add_argument(
+        "--limit",
+        type=positive_int,
+        help="With --entity, the most entities (default 5, at most "
+        "mcp.max_top_k) or, with --max-hops, neighbours (default 20, at most "
+        "mcp.max_neighbors) to print",
+    )
     add_config_arguments(parser)
     add_output_format_argument(parser)
     add_provider_arguments(parser)
     return parser
+
+
+async def lookup_entity(
+    chain: GraphRAGChain,
+    entity: str,
+    *,
+    namespace: str | None = None,
+    max_hops: int | None = None,
+    limit: int | None = None,
+) -> EntityToolResult | NeighborsToolResult:
+    """``entity`` (an id, else a name) looked up in ``namespace`` through the
+    MCP tools: ``kg_get_entity``'s result, or with ``max_hops``
+    ``kg_neighbors``'.  An id is tried first; a value that is no entity's id
+    is a name (exact, else the closest names)."""
+    tools = KnowledgeGraphTools(chain, namespace=namespace)
+    by_id = await tools.get_entity(entity_id=entity, limit=1)
+    key = "entity_id" if by_id.match == "id" and by_id.records else "name"
+    found: dict[str, Any] = {key: entity}
+    if max_hops is None:
+        return await tools.get_entity(**found, limit=limit)
+    return await tools.neighbors(**found, max_hops=max_hops, limit=limit)
+
+
+def _print_lookup(result: EntityToolResult | NeighborsToolResult) -> None:
+    start = getattr(result, "entity", None)
+    if not result.records and start is None:
+        console.print(
+            f"[yellow]No entity matched in namespace {result.namespace}[/yellow]"
+        )
+        return
+    if start is not None:
+        console.print(
+            f"[bold]{markup_safe(start.name or start.source_id or '?')}[/bold] "
+            f"({result.match} match)"
+        )
+    else:
+        console.print(f"Entities ({result.match} match):")
+    for record in result.records:
+        hops = record.attributes.get("hops")
+        where = f" [{hops} hop{'s' if hops != 1 else ''}]" if hops else ""
+        console.print(
+            f"  {record.rank}. {record.kind}: "
+            f"{markup_safe(record.name or record.source_id or '?')}{where}"
+        )
+    if result.truncated:
+        console.print(f"[yellow]{result.omitted} more left out[/yellow]")
+
+
+async def _lookup(config: Any, args: argparse.Namespace) -> Any:
+    chain = GraphRAGChain(config=config, providers=build_providers(config))
+    try:
+        return await lookup_entity(
+            chain,
+            args.entity,
+            namespace=args.namespace,
+            max_hops=args.max_hops,
+            limit=args.limit,
+        )
+    finally:
+        await chain.aclose()
 
 
 def _statuses(value: str) -> tuple[DocStatus, ...]:
@@ -246,6 +347,26 @@ def main() -> int:
         )
         if error := missing_extras_error(config, seeds=False):
             usage_error(error)
+        if args.entity is None and (args.max_hops or args.limit):
+            usage_error("--max-hops and --limit look up an entity: give --entity")
+        if args.entity is not None and (args.output_path is not None or args.documents):
+            usage_error(
+                "--entity looks up one entity: not with --output-path or " "--documents"
+            )
+        if args.entity is not None:
+            try:
+                found = asyncio.run(_lookup(config, args))
+            except Exception as e:  # noqa: BLE001 - reported by its class
+                # As run-rag reports a query's: a namespace that holds no
+                # index or graph, or a bound past the mcp limits, exits 2.
+                if EXIT_CODES[classify(e)] == EXIT_USAGE:
+                    usage_error(e)
+                raise
+            if as_json:
+                print_json(found.model_dump(mode="json"))
+            else:
+                _print_lookup(found)
+            return 0
         if args.documents and not config.doc_status_enabled:
             usage_error(
                 "--documents lists the doc-status registry's documents: set "

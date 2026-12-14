@@ -926,10 +926,11 @@ def fit_console() -> None:
 
 
 def plain_result(args: argparse.Namespace) -> bool:
-    """Whether a text-mode run prints its result alone, as plain text, on a
-    stdout that is no terminal (``run-rag --query ... > answer.txt``): then
-    the console (the banner, settings, progress and warnings) writes to
-    stderr, as in JSON mode."""
+    """Whether a text-mode run prints its result alone on a stdout that is
+    no terminal (``run-rag --query ... > answer.txt``, ``run-ingestion ... >
+    summary.txt``): then the console (the banner, settings, progress,
+    warnings and errors) writes to stderr, as in JSON mode, and the result
+    is printed under :class:`result_on_stdout`."""
     plain = getattr(args, "output_format", "text") == "text" and not (
         sys.stdout.isatty()
     )
@@ -937,6 +938,26 @@ def plain_result(args: argparse.Namespace) -> bool:
         console.stderr = True
         fit_console()
     return plain
+
+
+class result_on_stdout(contextlib.ContextDecorator):  # noqa: N801 - a context
+    """Print the run's result (its summary tables, what it wrote) on stdout
+    while the console writes the rest to stderr (:func:`plain_result`: a
+    text-mode run whose stdout is no terminal), so ``run-ingestion ... >
+    summary.txt`` keeps the summary alone. A context manager or a decorator;
+    no change when the console already writes to stdout, and none in JSON
+    mode, whose result is the JSON document."""
+
+    def __enter__(self) -> None:
+        self._moved = console.stderr and not _json["enabled"]
+        if self._moved:
+            console.stderr = False
+            fit_console()
+
+    def __exit__(self, *_exc: object) -> None:
+        if self._moved:
+            console.stderr = True
+            fit_console()
 
 
 # The ``status`` of a JSON document whose run succeeded and that names

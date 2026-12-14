@@ -24,7 +24,7 @@ Unified Knowledge Graph RAG on AWS는 대규모 다국어 문서를 Amazon Neptu
 - **에이전트와 브라우저에서 사용.** 읽기 전용 MCP 서버(`run-mcp-server`, `mcp` extra)가 인덱스를 검색·답변·그래프 도구로 에이전트에 제공하고, 로컬 웹 콘솔(`run-console`, `console` extra)에서 인용과 함께 질문하고, 수집하고, 평가하고, 그래프를 탐색합니다([MCP 서버](./docs/guides/mcp.ko.md), [콘솔](./docs/guides/console.ko.md)). CLI를 직접 다루는 에이전트는 분기할 흐름, JSON 키, 종료 코드를 정리한 [`skills/unified-kg-rag/SKILL.md`](./skills/unified-kg-rag/SKILL.md)(영문)를 읽습니다.
 - **가정이 아닌 측정.** `run-eval`은 기본으로 LLM 없는 지표(답변 일치, 검색 적중률, 그래프 커버리지)로, 선택하면 LLM 심사(RAGAS, assertion)로도 답변을 채점하고, 짝지은 신뢰 구간으로 전략을 비교하며, 질의마다 비용을 잽니다. 이렇게 정한 기본값은 [기본값과 근거](./docs/concepts/defaults-and-evidence.md)(영문)에 있습니다([평가](./docs/guides/evaluate.ko.md)).
 
-원 논문, 그리고 Amazon Bedrock Knowledge Bases GraphRAG와 무엇이 다른지는 [개요](./docs/concepts/overview.ko.md#amazon-bedrock-knowledge-bases-graphrag와-비교)에 정리했습니다.
+원 논문, 그리고 Amazon Bedrock Knowledge Bases(GraphRAG와 Managed Knowledge Base)와 무엇이 다른지는 [개요](./docs/concepts/overview.ko.md#amazon-bedrock-knowledge-bases와-비교)에 정리했습니다.
 
 <a id="빠른-시작"></a>
 
