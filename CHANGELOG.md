@@ -70,6 +70,12 @@ From 0.4.0.
 
 ### Changed
 
+- The evaluation's answer normalization (`exact_match`, `token_f1`, `answer_contains`, the graph-aware coverage)
+  folds text as entity names key: it drops a zero-width space or soft hyphen inside a word, Arabic short vowels and
+  Hebrew points, and casefolds (`STRASSE` is `Straße`, a final sigma a sigma), where these scored 0 against a gold
+  their name key equals. One `match_fold` in `shared.utils` now holds the steps `entity_key` and the evaluation share
+  (keys are unchanged). Saved scores can rise; rescore with `run-eval --from-results <results> --rescore`.
+
 - A query in a script no language profile writes (Greek, Khmer, Georgian, Amharic, Sinhala, Armenian, Bengali, Tamil,
   Telugu, Lao, Myanmar) is translated into the index language when that script is not the index language's
   ([multilingual guide](docs/guides/multilingual.md)), where it was searched as written because its words tell no

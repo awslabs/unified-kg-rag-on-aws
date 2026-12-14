@@ -481,14 +481,10 @@ def normalize_name(name: str | None) -> str:
 # (``QUOTE_MARKS``).
 _RE_KEY_DROP_CHARS = re.compile(f"[{re.escape(QUOTE_MARKS)}'`,]")
 # Read before NFKC: what a writer types for an apostrophe as one
-# (``APOSTROPHE_STAND_INS``), and the invisible format characters dropped
-# (``INVISIBLE_FORMAT_CHARS``: "Wi\u00adFi" is "WiFi").
-_KEY_BEFORE_NFKC = str.maketrans(
-    {
-        **dict.fromkeys(APOSTROPHE_STAND_INS, "'"),
-        **dict.fromkeys(INVISIBLE_FORMAT_CHARS),
-    }
-)
+# (``APOSTROPHE_STAND_INS``); and the invisible format characters, which
+# ``match_fold`` drops (``INVISIBLE_FORMAT_CHARS``: "Wi\u00adFi" is "WiFi").
+_KEY_BEFORE_NFKC = str.maketrans(dict.fromkeys(APOSTROPHE_STAND_INS, "'"))
+_DROP_INVISIBLE = str.maketrans(dict.fromkeys(INVISIBLE_FORMAT_CHARS))
 # Dashes join words as "-" does, so entity_key reads them as spaces
 # (``WORD_DASHES``), as it reads "_", except a dash opening the name before a
 # digit, a minus sign ("−40 °C" is not "40 °C"), read as "-". Only opening
@@ -516,6 +512,30 @@ def ascii_digits(text: str) -> str:
     """``text`` with the decimal digits of every script read as ASCII
     ("১৮১৫" and "۱۸۱۵" are "1815"); NFKC folds only the full-width ones."""
     return text if text.isascii() else _RE_DIGIT.sub(_ascii_digit, text)
+
+
+def match_fold(text: str, *, keep_case: bool = False) -> str:
+    """``text`` as every side compares it: the invisible format characters
+    dropped (a soft hyphen, a zero-width space, direction marks:
+    ``INVISIBLE_FORMAT_CHARS``), NFKC, casefolded (unless ``keep_case``;
+    "Straße" is "STRASSE", a final sigma a sigma) and normalized again, the
+    decimal digits of every script read as ASCII (:func:`ascii_digits`), and
+    the marks a script writes at will dropped (Arabic short vowels and
+    tatweel, Hebrew points: ``drop_optional_marks``). :func:`entity_key`
+    builds on it, and the evaluation's answer normalization reads it, so a
+    name and an answer that differ only so are one. Turkish dotted and
+    dotless I casefold as in any other language ("I" is "i")."""
+    return drop_optional_marks(_fold_case_and_digits(text, keep_case=keep_case))
+
+
+def _fold_case_and_digits(text: str, *, keep_case: bool = False) -> str:
+    """:func:`match_fold` but the optional marks (kept)."""
+    folded = unicodedata.normalize("NFKC", text.translate(_DROP_INVISIBLE))
+    if not keep_case:
+        # Normalized again after casefolding, which can leave a decomposed
+        # sequence ("ß" + U+0301 folds to "ss" + U+0301).
+        folded = unicodedata.normalize("NFKC", folded.casefold())
+    return ascii_digits(folded)
 
 
 def _key_dash(match: re.Match[str]) -> str:
@@ -554,15 +574,13 @@ _ENTITY_KEY_CACHE_SIZE = 65_536
 def entity_key(name: str | None) -> str:
     """Return the identity key of an entity name (used for ids and exact match).
 
-    The invisible format characters dropped (a soft hyphen, a zero-width
-    space, direction marks: ``INVISIBLE_FORMAT_CHARS``) and an acute accent,
-    modifier apostrophe or prime read as an apostrophe
-    (``APOSTROPHE_STAND_INS``), then NFKC + casefold, quote marks of every
-    script, apostrophes and commas removed, the marks a script writes at
-    will dropped (Arabic short vowels and tatweel, Hebrew points:
-    ``drop_optional_marks``), the decimal digits of every script read as
-    ASCII digits ("PO١٠٠٢" is "po1002", as NFKC reads a full-width "１"),
-    ``_`` and every dash treated as spaces but a
+    An acute accent, modifier apostrophe or prime read as an apostrophe
+    (``APOSTROPHE_STAND_INS``), then :func:`match_fold` (the invisible
+    format characters dropped, NFKC + casefold, the decimal digits of every
+    script read as ASCII digits: "PO١٠٠٢" is "po1002", as NFKC reads a
+    full-width "１"; the marks a script writes at will dropped: Arabic short
+    vowels and tatweel, Hebrew points), quote marks of every script,
+    apostrophes and commas removed, ``_`` and every dash treated as spaces but a
     minus sign opening the name before a digit ("−40" is "-40"), a middle dot between Han,
     Hangul or Kana letters removed ("ジョン・スミス" is "ジョンスミス",
     "한ㆍ미" "한미": ``join_dense_middle_dots``), whitespace collapsed, and
@@ -582,13 +600,8 @@ def entity_key(name: str | None) -> str:
     """
     if not name:
         return ""
-    # Normalized again after casefolding, which can leave a decomposed
-    # sequence ("ß" + U+0301 folds to "ss" + U+0301), so a key is its own key.
-    folded = unicodedata.normalize(
-        "NFKC",
-        unicodedata.normalize("NFKC", name.translate(_KEY_BEFORE_NFKC)).casefold(),
-    )
-    folded = ascii_digits(folded)
+    # match_fold's steps; a name of only optional marks keys as them.
+    folded = _fold_case_and_digits(name.translate(_KEY_BEFORE_NFKC))
     key = _RE_KEY_DROP_CHARS.sub("", drop_optional_marks(folded))
     key = join_dense_middle_dots(_RE_KEY_DASHES.sub(_key_dash, key))
     key = strip_trailing_punctuation(" ".join(key.split()))
