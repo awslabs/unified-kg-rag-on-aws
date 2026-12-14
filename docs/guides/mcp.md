@@ -31,7 +31,22 @@ namespace (`--namespace`, else `processing.document_parsing.namespace`, as in
 holds no index, on which every tool call fails until it is ingested. Start it from the agent's MCP configuration, which
 launches it as a child process and talks over its stdin and stdout (the
 `stdio` transport, the default). Most MCP clients take a block like this
-one:
+one, for a package installed with pip into a virtual environment (the
+command is the environment's `run-mcp-server`, by its absolute path, since
+the client starts it without activating the environment):
+
+```json
+{
+  "mcpServers": {
+    "unified-kg-rag": {
+      "command": "/path/to/.venv/bin/run-mcp-server",
+      "args": ["--config-path", "/path/to/config.yaml"]
+    }
+  }
+}
+```
+
+From a clone of the repository, let uv start it in the clone's environment:
 
 ```json
 {
