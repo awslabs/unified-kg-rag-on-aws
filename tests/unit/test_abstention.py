@@ -741,11 +741,15 @@ async def test_a_filtered_question_only_call_fails_naming_the_filter(
     chain, _ = _search_filtered_chain(config, LLMContentFilteredError(text))
     with pytest.raises(LLMContentFilteredError) as raised:
         await chain.ainvoke(_query())
-    assert classify(raised.value) is ErrorClass.FAILURE
+    # Its own class (imp A2-6): the question was refused, no bug; an MCP
+    # caller reads the text too.
+    assert classify(raised.value) is ErrorClass.CONTENT_REFUSED
+    assert not ErrorClass.CONTENT_REFUSED.retryable
     assert operator_error_text(raised.value) == text
     assert shown_error_text(raised.value, audience="operator") != (
         INTERNAL_ERROR_MESSAGE
     )
+    assert shown_error_text(raised.value, audience="caller") == text
 
 
 # --- an empty answer is no answer (imp A2-8) --------------------------------

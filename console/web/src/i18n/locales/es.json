@@ -111,6 +111,8 @@
   "ask.error.model_unreachable": "No se pudo acceder a un servidor de modelos: inícielo o revise su base_url",
   "ask.error.invalid_argument": "Se rechazó la solicitud: hay que cambiar un argumento",
   "ask.error.configuration": "La configuración no permite atender esta consulta",
+  "ask.error.content_refused": "El filtro de contenido del proveedor de modelos rechazó la pregunta",
+  "ask.error.resource_exhausted": "El modelo no tiene capacidad (limitado, cuota agotada o no disponible): vuelva a intentarlo más tarde",
   "ask.error.failure": "La consulta falló",
   "ask.error.failureHelp": "La llamada falló dentro del servidor (un error de almacén o de modelo). El registro del servidor tiene los detalles con el id de consulta {{query_id}}.",
   "ask.meta.strategy": "Estrategia",

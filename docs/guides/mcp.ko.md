@@ -91,7 +91,8 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 실패한 호출의 도구 오류는 SDK가 붙이는 `Error executing tool <name>: ` 뒤에 대괄호로 감싼
 [오류 클래스](../reference/exit-codes-and-json.md#exit-code-2)(영문)를 담으며, 이 값이 분기에 쓸
 안정된 키입니다. `[invalid_argument]`, `[invalid_filter]`, `[not_indexed]`,
-`[index_not_found]`, `[timeout]`은 호출자를 위한 메시지(바꿀 인자, 나중에 다시 할 호출)를,
+`[index_not_found]`, `[timeout]`, `[content_refused]`(모델 제공자의 콘텐츠 필터가 질문을 거부함),
+`[resource_exhausted]`(모델 처리 용량 부족: 나중에 다시 시도)는 호출자를 위한 메시지(바꿀 인자, 나중에 다시 할 호출)를,
 `[store_unreachable]`, `[model_unreachable]`, `[configuration]`, `[failure]`는 엔드포인트 없이
 오류 분류마다 정해진 메시지(연결할 수 없는 저장소나 모델 서버: 나중에 다시 시도, 서버 구성으로 처리할 수 없는
 호출, 예기치 않은 오류)를 담고, 자세한 내용은 서버 로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과

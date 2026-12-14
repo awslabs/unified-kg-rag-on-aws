@@ -320,7 +320,8 @@ class LLMContentFilteredError(LLMOutputTruncatedError):
     not an answer. An answer reports it as abstained (``abstention_reason:
     content_filtered``), as does a call that read the query's retrieved
     context (:class:`ContextContentFilteredError`); one that read only the
-    question fails the query naming the filter; an ingestion item counts it
+    question fails the query naming the filter (``content_refused``); an
+    ingestion item counts it
     as its own failure, not retried.
 
     Its message is the package's own (the prompt, the model id and the stop
@@ -499,6 +500,18 @@ class ModelUnreachableError(ModelError, ConnectionError):
     retrieval fails the query rather than answering without the model."""
 
 
+class ModelCapacityError(LanguageModelError):
+    """A model call the provider kept refusing for capacity until its
+    retries ran out: throttled (HTTP 429, ``ThrottlingException``), a
+    spent quota (``ServiceQuotaExceededException``), or the model
+    unavailable or overloaded (HTTP 503 or 529, ``ServiceUnavailableException``,
+    ``ModelNotReadyException``). Not the request's fault, so a later retry
+    can succeed (``ErrorClass.RESOURCE_EXHAUSTED``, retryable). Its message
+    is the package's own: the error's name and the remedy."""
+
+    own_text = True
+
+
 class ModelConfigurationError(ConfigurationError, ModelError):
     """A model provider refused a request for the model or the credentials it
     was given, not for the request's content: no valid credentials (none, an
@@ -567,6 +580,11 @@ class ErrorClass(StrEnum):
     LIMIT_EXCEEDED = "limit_exceeded"
     STORE_UNREACHABLE = "store_unreachable"
     MODEL_UNREACHABLE = "model_unreachable"
+    # A question-only model call the provider's content filter stopped.
+    CONTENT_REFUSED = "content_refused"
+    # A model call refused for capacity after its retries (throttled, a
+    # spent quota, the model unavailable).
+    RESOURCE_EXHAUSTED = "resource_exhausted"
     FAILURE = "failure"
 
     @property
@@ -577,6 +595,14 @@ class ErrorClass(StrEnum):
         not the service: the query metrics do not count it in
         ``query_failed``."""
         return _CLASS_SPECS[self].caller
+
+    @property
+    def retryable(self) -> bool:
+        """Whether the same request, unchanged, can succeed later: a passed
+        deadline, a store or model server out of reach, a model out of
+        capacity; not a request or a setting to change, nor an unexpected
+        failure."""
+        return _CLASS_SPECS[self].retryable
 
     @property
     def exit_code(self) -> int:
@@ -631,6 +657,8 @@ class _ClassSpec(NamedTuple):
     # Whether a caller the server does not trust (an MCP agent) is shown
     # its text (shows_error_text): what it can act on, never an endpoint.
     caller_text: bool
+    # Whether the same request can succeed later (ErrorClass.retryable).
+    retryable: bool = False
     # What an audience not shown its text reads instead (masked_error_text).
     masked_text: str = INTERNAL_ERROR_MESSAGE
 
@@ -646,15 +674,34 @@ _CLASS_SPECS: dict[ErrorClass, _ClassSpec] = {
     ErrorClass.CONFIGURATION: _ClassSpec(
         2, 400, caller=False, caller_text=False, masked_text=_CONFIGURATION_TEXT
     ),
-    ErrorClass.TIMEOUT: _ClassSpec(1, 504, caller=False, caller_text=True),
+    ErrorClass.TIMEOUT: _ClassSpec(
+        1, 504, caller=False, caller_text=True, retryable=True
+    ),
     # A query that needs more model calls or input tokens than its limits
     # allow: the request (or the limit) to change.
     ErrorClass.LIMIT_EXCEEDED: _ClassSpec(1, 422, caller=True, caller_text=True),
     ErrorClass.STORE_UNREACHABLE: _ClassSpec(
-        1, 503, caller=False, caller_text=False, masked_text=_STORE_UNREACHABLE_TEXT
+        1,
+        503,
+        caller=False,
+        caller_text=False,
+        retryable=True,
+        masked_text=_STORE_UNREACHABLE_TEXT,
     ),
     ErrorClass.MODEL_UNREACHABLE: _ClassSpec(
-        1, 503, caller=False, caller_text=False, masked_text=_MODEL_UNREACHABLE_TEXT
+        1,
+        503,
+        caller=False,
+        caller_text=False,
+        retryable=True,
+        masked_text=_MODEL_UNREACHABLE_TEXT,
+    ),
+    # The question itself was refused: the package's own text (the prompt,
+    # the model id, the stop reason), unprocessable as asked.
+    ErrorClass.CONTENT_REFUSED: _ClassSpec(1, 422, caller=False, caller_text=True),
+    # Its own text names the error and the remedy, no endpoint.
+    ErrorClass.RESOURCE_EXHAUSTED: _ClassSpec(
+        1, 503, caller=False, caller_text=True, retryable=True
     ),
     ErrorClass.FAILURE: _ClassSpec(1, 500, caller=False, caller_text=False),
 }
@@ -672,6 +719,8 @@ _CLASSES: tuple[tuple[type[BaseException], ErrorClass], ...] = (
     (UsageLimitExceededError, ErrorClass.LIMIT_EXCEEDED),
     (RunBudgetExhausted, ErrorClass.LIMIT_EXCEEDED),
     (ModelUnreachableError, ErrorClass.MODEL_UNREACHABLE),
+    (ModelCapacityError, ErrorClass.RESOURCE_EXHAUSTED),
+    (LLMContentFilteredError, ErrorClass.CONTENT_REFUSED),
     (StoreConnectionError, ErrorClass.STORE_UNREACHABLE),
     (ConfigurationError, ErrorClass.CONFIGURATION),
 )

@@ -101,7 +101,9 @@ filter keys a search may give.
 A failed call's tool error names its
 [error class](../reference/exit-codes-and-json.md#exit-code-2) in brackets
 after the SDK's `Error executing tool <name>: `, the stable key to branch on: `[invalid_argument]`, `[invalid_filter]`,
-`[not_indexed]`, `[index_not_found]` and `[timeout]` carry a message for the
+`[not_indexed]`, `[index_not_found]`, `[timeout]`, `[content_refused]` (the
+provider's content filter refused the question) and `[resource_exhausted]` (the
+model out of capacity: retry later) carry a message for the
 caller (an argument to change, or a call to retry later); `[store_unreachable]`,
 `[model_unreachable]`, `[configuration]` and `[failure]` their class's own, with
 no endpoint (a store or model server that could not be reached: retry later;
