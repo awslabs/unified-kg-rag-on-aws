@@ -37,9 +37,11 @@ cp config-template.yaml config.yaml
 남기고 그 키를 버립니다. 위치가 바뀐 키는 대신할 키를
 알려 주며 실패합니다([Moved keys](../reference/configuration.md#moved-keys), 영문).
 불러오기는 되지만 아무 효과가 없는 설정은 WARNING으로 알립니다. 설정한 제공자가 읽지 않는
-제공자 설정(Bedrock 모델에서 `providers.llm.temperature`)과, 꺼진 블록(enabled: false) 아래에
-기본값이 아닌 값으로 준 설정(`processing.gleaning.enabled: false`일 때
-`processing.gleaning.max_rounds`)입니다. 어떤 단계도 이를 읽지 않으며, 단계 캐시의 키도 같은 규칙으로
+제공자 설정(Bedrock 모델에서 `providers.llm.temperature`, 로컬 모델에서 Bedrock 모델 설정,
+`providers.rerank.kind: none`에서 `models.rerank`)과, 아무것도 읽지 않는 곳에 기본값이 아닌 값으로 준
+설정입니다. 꺼진 블록 아래의 설정(`processing.gleaning.enabled: false`일 때
+`processing.gleaning.max_rounds`)이나, 이를 고르는 설정이 꺼진 설정(`processing.deduplicate` 없이
+`processing.deduplicate_similarity_threshold`)이 여기에 해당합니다. 단계 캐시의 키도 같은 규칙으로
 이 설정을 뺍니다.
 
 재시도는 `retry` 섹션 하나에서 호출자별 프로필로 설정합니다. `model`(Bedrock 임베딩과

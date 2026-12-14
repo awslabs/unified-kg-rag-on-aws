@@ -33,8 +33,6 @@ from ..provider_config import (
     CROSS_ENCODER,
     GREMLIN,
     Backend,
-    EmbeddingProviderConfig,
-    LLMProviderConfig,
     ProvidersConfig,
     apply_backend_preset,
 )
@@ -43,7 +41,7 @@ from ..retrieval import (
 )
 from ._aws import AWSConfig, RetryConfig
 from ._common import ChunkLengthUnit, PipelineStageType, _AssignmentChecked
-from ._effect import switched_off
+from ._effect import PROVIDER_GATES, switched_off
 from ._evaluation import EvaluationConfig
 from ._graph import GraphConfig
 from ._indexing import IndexingConfig
@@ -486,56 +484,29 @@ class Config(_AssignmentChecked):
         return None
 
     def inactive_provider_settings(self) -> list[str]:
-        """Settings the config sets that its providers do not read.
+        """Settings the config sets that its providers do not read
+        (``_effect.PROVIDER_GATES``, the rule the stage-cache keys apply).
 
         The endpoint and sampling settings of ``providers.llm`` while the
         language models are Bedrock's, the Bedrock model knobs while they are
-        not, the endpoint settings of ``providers.embedding`` while
-        embeddings are Bedrock's, and the cross-encoder settings of
-        ``providers.rerank`` under another reranker. Logged as a WARNING at
-        load: such a setting is ignored.
+        not, the inference-profile switch with no Bedrock model, the endpoint
+        settings of ``providers.embedding`` while embeddings are Bedrock's,
+        the cross-encoder settings of ``providers.rerank`` under another
+        reranker and ``models.rerank`` with no reranker. Logged as a WARNING
+        at load: such a setting is ignored.
         """
-        providers = self.providers
-        sections: list[tuple[str, BaseModel, frozenset[str], bool]] = [
-            (
-                "providers.llm",
-                providers.llm,
-                frozenset(LLMProviderConfig.model_fields) - {"kind"},
-                providers.llm.kind == BEDROCK,
-            ),
-            (
-                "aws.bedrock",
-                self.aws.bedrock,
-                frozenset(
-                    {
-                        "default_effort",
-                        "fast_effort",
-                        "ingestion_effort",
-                        "enable_1m_context",
-                        "model_overrides",
-                    }
-                ),
-                providers.llm.kind != BEDROCK,
-            ),
-            (
-                "providers.embedding",
-                providers.embedding,
-                frozenset(EmbeddingProviderConfig.model_fields) - {"kind"},
-                providers.embedding.kind == BEDROCK,
-            ),
-            (
-                "providers.rerank",
-                providers.rerank,
-                frozenset({"device", "max_length", "batch_size"}),
-                providers.rerank.kind != CROSS_ENCODER,
-            ),
-        ]
-        return [
-            f"{prefix}.{name}"
-            for prefix, section, names, inactive in sections
-            if inactive
-            for name in sorted(names & section.model_fields_set)
-        ]
+        names: list[str] = []
+        for gate in PROVIDER_GATES:
+            if not gate.unread(self):
+                continue
+            section: Any = self
+            for part in gate.section.split("."):
+                section = getattr(section, part)
+            names += [
+                f"{gate.section}.{name}"
+                for name in sorted(gate.names & section.model_fields_set)
+            ]
+        return names
 
     def ineffective_settings(self) -> list[str]:
         """Why settings the config sets do not do what they say, one message
@@ -550,8 +521,10 @@ class Config(_AssignmentChecked):
         - Community reports off with graphrag selected: global and drift,
           which answer from them, are refused on what ingestion builds.
         - A setting the input sets (not one a preset filled in) to another
-          value than its default under a block switched off
-          (``enabled: false``; ``_effect.switched_off``, the rule the
+          value than its default where nothing reads it: under a block
+          switched off (``enabled: false``), or ruled out by the setting
+          that selects it (``deduplicate_similarity_threshold`` without
+          ``deduplicate``; ``_effect.switched_off``, the rule the
           stage-cache keys apply), unless a message above names it.
         """
         messages: list[str] = []
@@ -621,8 +594,9 @@ class Config(_AssignmentChecked):
         )
         if set_off:
             messages.append(
-                "these settings are set under a block switched off "
-                "(enabled: false), so they have no effect: " + ", ".join(set_off)
+                "these settings are set where nothing reads them (under a "
+                "block switched off with enabled: false, or the setting that "
+                "selects them is off), so they have no effect: " + ", ".join(set_off)
             )
         return messages
 
