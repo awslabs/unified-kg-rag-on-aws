@@ -384,7 +384,9 @@ class ModelFactoryPort(Protocol[ModelIdT, ModelT, InfoT]):
     model_id) -> str`` is the id ``get_model`` invokes ``model_id`` by (the
     Bedrock factory's cross-region inference profile); usage and cached
     responses are recorded under it (``adapters.llm.chain_factory.
-    usage_model_id``), and without it under ``model_id``.
+    usage_model_id``), and without it under ``model_id``. A query
+    extraction cache hit calls the hook on the event loop, so the hook sends
+    no request for an id it resolved before.
     ``query_prompt_cache_ttl`` (a str, e.g. ``"1h"``) is the prompt-cache
     TTL ``setup_chain`` asks for on query chains, for models whose record
     sets ``supports_1h_cache_ttl``; without it the provider's default TTL

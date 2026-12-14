@@ -170,6 +170,11 @@ From 0.4.0.
 
 ### Fixed
 
+- With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
+  `sts:GetCallerIdentity` call. Each hit resolved its model's inference profile again for its usage record, and with
+  the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
+  model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
+  under the kept id with no AWS call.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
