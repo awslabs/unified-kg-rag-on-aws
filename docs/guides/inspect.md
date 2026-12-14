@@ -68,6 +68,31 @@ first build that failed is still described (`exists: false`), so
 `--documents failed,pending` lists how far it got; exporting it exits 2.
 Describing creates no store file where nothing was ingested.
 
+## Look up an entity
+
+`--entity` looks up one entity instead of describing the namespace, and
+`--max-hops` walks its neighbours: the records the MCP server's
+`kg_get_entity` and `kg_neighbors` tools return
+([MCP server](./mcp.md#tools)), read the same way, with no model call.
+
+```bash
+# The entities named "Acme Robotics" (by id, else the exact name, else the
+# closest names)
+run-describe --namespace tenant_a --entity "Acme Robotics"
+
+# The entities within one hop of it and the relationships among them
+run-describe --namespace tenant_a --entity "Acme Robotics" --max-hops 1 --output-format json
+```
+
+The value is tried as an entity id first, then as a name. `--limit` caps the
+entities printed (default 5) or, with `--max-hops`, the neighbours (default
+20); both and `--max-hops` are bounded by the `mcp` section (`mcp.max_top_k`,
+`mcp.max_neighbors`, `mcp.max_hops`), and a value past one exits 2. The JSON
+document is the tool's result: `match` (`id`, `name`, `search` or `none`),
+`records` (`kind`, `name`, `type`, `text`, `entities`, `documents`, and a
+neighbour's `attributes.hops`), with `--max-hops` the start `entity` and
+`neighbors_capped`/`relationships_capped`.
+
 ## Exported graph
 
 The export streams the vector store's items a page at a time; `--max-items`

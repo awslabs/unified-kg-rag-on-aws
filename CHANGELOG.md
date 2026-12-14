@@ -66,6 +66,11 @@ From 0.4.0.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
 
+- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
+  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
+  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
+  Before it, only the MCP server and the console reached one entity of an index.
+
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
   unusable, and had to import it from an internal module.

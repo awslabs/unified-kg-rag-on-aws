@@ -176,6 +176,9 @@ Guide: [Inspect and export](../guides/inspect.md). Also takes the [provider flag
 | `--output-format` | `text` | 'text' (default) for people; 'json' prints one JSON result to stdout (for a run that failed or was stopped before it, a status with the exit code and the error) and everything else to stderr. |
 | `--log-level` | — | Log level of this run (default: logging.level, INFO; DEBUG logs hold user and corpus text). With --output-format text the logs are plain lines unless logging.log_format is set. One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `--version` | — | Print the version and exit. |
+| `--entity` `NAME|ID` | — | Look up one entity instead of describing the namespace: by its id, else its exact name, else the closest names (a lexical search), as the MCP server's kg_get_entity does; prints the entities found. |
+| `--max-hops` | — | With --entity, print the entities within this many hops of it and the relationships among them, as kg_neighbors does (at most mcp.max_hops). |
+| `--limit` | — | With --entity, the most entities (default 5, at most mcp.max_top_k) or, with --max-hops, neighbours (default 20, at most mcp.max_neighbors) to print. |
 
 ## `run-prompt-tuning`
 
