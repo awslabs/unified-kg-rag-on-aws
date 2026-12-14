@@ -24,7 +24,7 @@ Unified Knowledge Graph RAG on AWS turns a large, multilingual document collecti
 - **Use it from agents and a browser.** A read-only MCP server (`run-mcp-server`, the `mcp` extra) serves an index to agents as search, answer and graph tools, and a local web console (`run-console`, the `console` extra) asks with citations, ingests, evaluates and explores the graph ([MCP server](./docs/guides/mcp.md), [Console](./docs/guides/console.md)); an agent that drives the CLIs instead reads [`skills/unified-kg-rag/SKILL.md`](./skills/unified-kg-rag/SKILL.md), the flows, JSON keys and exit codes it branches on.
 - **Measured, not assumed.** `run-eval` scores answers with LLM-free metrics by default (answer match, retrieval hit rate, graph coverage) and opt-in LLM judges (RAGAS, assertions), compares strategies with paired intervals and meters each query's cost; the defaults it set are on [Defaults and evidence](./docs/concepts/defaults-and-evidence.md) ([Evaluation](./docs/guides/evaluate.md)).
 
-How this compares with the papers and with Amazon Bedrock Knowledge Bases GraphRAG: [Overview](./docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases-graphrag).
+How this compares with the papers and with Amazon Bedrock Knowledge Bases (GraphRAG and the Managed Knowledge Base): [Overview](./docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases).
 
 <a id="quickstart"></a>
 
