@@ -13,7 +13,10 @@ stale, each with what applies it:
 - ``communities`` (``RebuildRemedy.RESET``): the community counters crossed
   an ``indexing.community_compaction`` threshold, or the run that wrote the
   record measured a drift that recommends one
-  (``community_drift.reset_reasons``).
+  (``community_drift.reset_reasons``); or the last full build clustered
+  them under other ``graph.community_detection`` settings than the
+  configuration's (``cache_keys.community_settings_fingerprint``, the
+  settings ``CONFIG_KEYING`` assigns to the stage).
 - ``outdated_reports`` (``RebuildRemedy.NEXT_RUN``), whatever the
   thresholds: the record lists community reports kept after a run removed
   text they were written from and could not write them again from what
@@ -62,6 +65,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from unified_kg_rag.domain.ingestion.cache_keys import (
     COMMUNITY_REPORT_ANSWERS,
+    COMMUNITY_SETTINGS,
     DESCRIPTION_SUMMARY_ANSWERS,
     builtin_extraction_prompts,
     changed_settings,
@@ -298,6 +302,9 @@ def _answer_reasons(record: Mapping[str, Any], config: Config) -> list[RebuildRe
             continue
         if recorded[name] == fingerprint:
             continue
+        if name == COMMUNITY_SETTINGS:
+            reasons.append(_clustering_reason(recorded[name] is None))
+            continue
         what = _ANSWERS[name]
         if recorded[name] is None:
             made = f"the last full build wrote no {what}, which the configuration makes"
@@ -320,6 +327,28 @@ def _answer_reasons(record: Mapping[str, Any], config: Config) -> list[RebuildRe
             )
         )
     return reasons
+
+
+def _clustering_reason(unclustered: bool) -> RebuildReason:
+    """The ``communities`` reason of communities the last full build
+    clustered under other settings than the configuration's (or did not
+    cluster)."""
+    made = (
+        "the last full build clustered no communities, which the configuration "
+        "builds"
+        if unclustered
+        else "the communities the last full build clustered were made under "
+        "other graph.community_detection settings (clustering, hierarchy, "
+        "report packing) than the configuration's"
+    )
+    return RebuildReason(
+        kind=RebuildReasonKind.COMMUNITIES,
+        remedy=RebuildRemedy.RESET,
+        detail=f"{made}: incremental runs cluster their delta under the "
+        "configuration's settings beside them; a run with indexing.reset: "
+        "true clusters the graph again, reusing the unchanged reports",
+        settings=["graph.community_detection"],
+    )
 
 
 def _extraction_reasons(
