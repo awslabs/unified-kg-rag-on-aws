@@ -59,8 +59,10 @@ from unified_kg_rag.domain.languages.profile import LanguageProfile
 from unified_kg_rag.domain.languages.registry import PROFILES
 from unified_kg_rag.shared.utils.scripts import (
     ScriptCounts,
+    Spacing,
     count_letters,
     letter_class,
+    script_named,
     script_of,
 )
 
@@ -68,6 +70,7 @@ __all__ = [
     "TextEvidence",
     "decided_language",
     "dense_language",
+    "in_other_script",
     "language_in_script",
     "script_language",
     "text_evidence",
@@ -477,6 +480,27 @@ def decided_language(text: str, fallback: LanguageCode | str) -> LanguageCode | 
     or keyword query ("Acme Corp", "GPT-4o") is in no language of its own.
     :func:`text_language` resolves the ``None`` to a language."""
     return script_language(text_evidence([text]), _code(fallback))
+
+
+def in_other_script(text: str, language: LanguageCode | str) -> bool:
+    """Whether ``text`` (a query whose language :func:`decided_language`
+    does not tell) is written mostly in a script other than Latin that
+    ``language`` (the index language) is not written in: a Greek, Khmer or
+    Georgian question on an English index, which no profile writes, so its
+    words tell no language, yet it is plainly not in the index's. The dense
+    scripts count as one ("dense"), as :meth:`ScriptCounts.dominant` weighs
+    them. A Latin text (a name or keywords: "Acme Corp", "GPT-4o") is not,
+    and against a ``language`` without a profile, whose script is unknown,
+    no text is."""
+    try:
+        written = PROFILES.get(LanguageCode(language))
+    except ValueError:
+        written = None
+    script = None if written is None else written.script
+    if script is None:
+        return False
+    group = "dense" if script_named(script).spacing is Spacing.DENSE else script
+    return text_evidence([text]).counts.dominant() not in (None, "latin", group)
 
 
 def text_language(text: str, fallback: LanguageCode | str) -> LanguageCode:

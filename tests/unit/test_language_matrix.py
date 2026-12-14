@@ -8,14 +8,26 @@ from __future__ import annotations
 
 import pytest
 
-from tests.fixtures.language_matrix import MATRIX, MATRIX_IDS, LanguageSample
+from tests.fixtures.language_matrix import (
+    MATRIX,
+    MATRIX_IDS,
+    UNPROFILED_SCRIPT_QUESTIONS,
+    LanguageSample,
+)
 from unified_kg_rag.adapters.local.search_engine.analyzers import get_analyzer
 from unified_kg_rag.domain.ingestion.entity_grounding import (
     is_grounded,
     is_name_grounded,
     span_length,
 )
-from unified_kg_rag.domain.languages import LanguageCode, profile, text_language
+from unified_kg_rag.domain.languages import (
+    PROFILES,
+    LanguageCode,
+    decided_language,
+    in_other_script,
+    profile,
+    text_language,
+)
 from unified_kg_rag.domain.models.config import (
     DEFAULT_LANGUAGE_ANALYZERS,
     EntityGroundingConfig,
@@ -84,3 +96,30 @@ _NO_STOP = {LanguageCode.TH}
 def test_the_first_sentence_ends_inside_the_text(sample: LanguageSample) -> None:
     ends = [end for end in sentence_ends(sample.text) if end < len(sample.text)]
     assert bool(ends) is (sample.code not in _NO_STOP)
+
+
+@pytest.mark.parametrize("script", sorted(UNPROFILED_SCRIPT_QUESTIONS))
+def test_a_question_in_a_script_no_profile_writes_is_in_another_script(
+    script: str,
+) -> None:
+    # Regression (imp A6-2): its words tell no language, so it was searched
+    # as written, and on an English index its BM25 half found nothing.
+    question = UNPROFILED_SCRIPT_QUESTIONS[script]
+    for code in PROFILES:
+        assert decided_language(question, code) is None, code
+        assert in_other_script(question, code), code
+    # Against a language without a profile, whose script is unknown, the
+    # script tells nothing: searched as written, as before.
+    assert not in_other_script(question, "kn")
+
+
+@pytest.mark.parametrize("query", ["Acme Corp", "GPT-4o", "AWS Lambda pricing"])
+def test_a_latin_name_is_in_no_other_script(query: str) -> None:
+    assert not any(in_other_script(query, code) for code in PROFILES)
+
+
+@matrix
+def test_a_question_in_the_index_script_is_in_no_other_script(
+    sample: LanguageSample,
+) -> None:
+    assert not in_other_script(sample.question, sample.code)
