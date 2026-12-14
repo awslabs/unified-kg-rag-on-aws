@@ -232,6 +232,12 @@ From 0.4.0.
 
 ### Fixed
 
+- Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
+  one polite live region present from the panel's first render, where only a progress bar showed them and the end
+  notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,
+  the graph legend's entries and a link alone in a table cell (a saved evaluation run) are targets of at least
+  24 px (WCAG 2.2 2.5.8).
+
 - Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
   `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
   copy.
