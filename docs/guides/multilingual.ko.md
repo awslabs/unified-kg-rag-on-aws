@@ -88,6 +88,16 @@ BM25는 단어가 일치해야 하므로 번역문만으로는 질문과 같은 
   "首都"가 "日本の首都は" 안에서 맞음), `ko: nori`이며, `he: standard`와
   `vi: standard`는 OpenSearch에 히브리어·베트남어 기본 분석기가 없어서입니다(플러그인
   분석기를 대신 지정할 수 있음). 항목이 없는 언어는 `default_analyzer`를 씁니다.
+  Amazon OpenSearch Service는 엔진 버전별 분석 플러그인을 안내합니다
+  ([Plugins by engine version](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-plugins.html),
+  2026-12-14 확인). **Hebrew Analysis**(OpenSearch 2.11 이상), **Vietnamese Analysis**,
+  **Ukrainian Analysis**, **Stempel Polish Analysis**가 있고 **ICU Analysis**는 모든 도메인에
+  포함됩니다. 선택형(optional) 플러그인은 `ZIP-PLUGIN` 패키지이므로 먼저 도메인에 연결하고(콘솔의
+  **Packages** 페이지나 `AssociatePackage` API,
+  [Importing and managing packages](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/custom-packages.html),
+  2026-12-14 확인) `GET _cat/plugins?v`로 확인한 뒤, 플러그인이 등록하는 분석기 이름(플러그인 문서에
+  나옴)을 `language_analyzers`에 지정합니다(예: `he: <플러그인의 분석기>`). 다른 분석기 변경과 같이
+  `indexing.reset: true` 실행이 한 번 필요합니다.
   `backend: local`의 내장 엔진은 어간 추출 언어를 Snowball(`[local]` extra)로, 아랍어·힌디어·페르시아어는
   OpenSearch 분석기가 쓰는 Lucene 필터를 옮긴 구현으로 처리하고("الأرض"가 "والأرض"를, "चंद्रमा"가 "चन्द्रमा"를
   두 엔진에서 모두 찾음) 태국어 연속 문자열을 두 글자 단위로 나누며, 불용어는 OpenSearch와 같은 체인을 따르는
