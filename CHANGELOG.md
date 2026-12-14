@@ -92,6 +92,9 @@ From 0.4.0.
 
 ### Changed
 
+- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
+  the text is the one the parser prints. `--help` still loads the CLI.
+
 - New indexes analyze Lao, Khmer and Myanmar text (`lo`, `km`, `my`) with `icu_words`, the `analysis-icu` plugin's
   `icu_tokenizer` the indexer defines (every Amazon OpenSearch Service domain includes the plugin), instead of
   `standard`, which kept a whole run of these unspaced scripts as one token: a query word's documents were found at
@@ -113,9 +116,6 @@ From 0.4.0.
   documents, 150 queries per language, BM25 + vector RRF), hybrid hit@5 rose from 0.25 to 0.95 for Greek and from
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
-
-- `<cli> --version` alone prints the version before the CLI loads (about 0.05 s instead of 1.2-3.4 s on every CLI);
-  the text is the one the parser prints. `--help` still loads the CLI.
 
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
