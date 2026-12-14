@@ -245,6 +245,10 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- Docs: the [MCP server guide](docs/guides/mcp.md) shows the client block for a pip install (the environment's
+  `run-mcp-server` by its absolute path) before the clone form, which was the only one: a pip user had no block to
+  copy.
+
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
