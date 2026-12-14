@@ -22,6 +22,7 @@ import pytest
 import unified_kg_rag
 from tests.fixtures.fakes.chat_models import CountingResponder
 from tests.fixtures.fakes.model_servers import FakeOllama
+from tests.fixtures.tally import Tally
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration.test_embedded_e2e import no_aws  # noqa: F401 - fixture
 from unified_kg_rag.adapters.providers import Providers
@@ -677,11 +678,11 @@ def test_two_claims_off_resets_keep_the_claim_records(
 
     config = e2e._config(tmp_path / "stores", tmp_path / "viz")
     config.processing.claim_extraction.enabled = True
-    asked = Counter[str]()
+    asked: Tally[str] = Tally()
 
     def respond(system: str, human: str) -> str:
         if "claim extraction specialist" in system:
-            asked["claims"] += 1
+            asked.add("claims")
         return _respond(system, human)
 
     server = FakeOllama(CountingResponder(respond), e2e.ANSWER, e2e.DIM)
@@ -702,10 +703,10 @@ def test_two_claims_off_resets_keep_the_claim_records(
 
     config.indexing.reset = False
     config.processing.claim_extraction.enabled = True
-    before = Counter(asked)
+    before = asked.counts()
     context = e2e._ingest(config, providers, source, tmp_path / "run-4")
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
-    assert asked - before == Counter()
+    assert asked.counts() - before == Counter()
 
 
 def _second_scope(tmp_path: Path) -> Path:
@@ -770,16 +771,16 @@ def _drop_from_record(providers: Providers, artifact: IndexArtifact) -> None:
 
 def _claims_setup(
     tmp_path: Path,
-) -> tuple[Config, Providers, FakeOllama, Counter[str]]:
+) -> tuple[Config, Providers, FakeOllama, Tally[str]]:
     from tests.integration.test_claim_convergence import _respond
 
     config = e2e._config(tmp_path / "stores", tmp_path / "viz")
     config.processing.claim_extraction.enabled = True
-    asked = Counter[str]()
+    asked: Tally[str] = Tally()
 
     def respond(system: str, human: str) -> str:
         if "claim extraction specialist" in system:
-            asked["claims"] += 1
+            asked.add("claims")
         return _respond(system, human)
 
     server = FakeOllama(CountingResponder(respond), e2e.ANSWER, e2e.DIM)
@@ -819,10 +820,10 @@ def test_turning_claims_back_on_rebuilds_from_the_kept_claim_records(
     assert "claims" not in _record(providers)["artifacts"]
 
     config.processing.claim_extraction.enabled = True
-    before = Counter(asked)
+    before = asked.counts()
     context = e2e._ingest(config, providers, source, tmp_path / "run-3")
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
-    assert asked - before == Counter()
+    assert asked.counts() - before == Counter()
     record = _record(providers)
     assert record["mode"] == "full"
     assert "claims" in record["artifacts"]
