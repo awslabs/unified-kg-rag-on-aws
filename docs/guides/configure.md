@@ -41,6 +41,16 @@ too); `--allow-unknown-keys` (`allow_unknown_keys=True` for `get_config`) logs
 a WARNING per key and drops it instead.
 A moved key fails naming its replacement
 ([Moved keys](../reference/configuration.md#moved-keys)).
+A setting that loads but does nothing is named in a WARNING: a provider
+setting the configured provider does not read (`providers.llm.temperature`
+with Bedrock models, the Bedrock model knobs with a local one,
+`models.rerank` with `providers.rerank.kind: none`), and a setting you give
+another value than its default where nothing reads it: under a block
+switched off (`processing.gleaning.max_rounds` with
+`processing.gleaning.enabled: false`) or ruled out by the setting that
+selects it (`processing.deduplicate_similarity_threshold` without
+`processing.deduplicate`). The stage caches leave such a setting out of
+their keys by the same rules.
 
 Retries are configured in one section, `retry`, with one profile per
 caller: `model` (Bedrock embeddings and query-time calls), `ingestion_item`
