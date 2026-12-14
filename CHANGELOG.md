@@ -237,6 +237,13 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- A first build that died before its commit (killed, or a stage failed) and was run again under a new pipeline id
+  (a scheduled job that does not pass `--pipeline-id`) is recorded as the full build it is: its build record said
+  `mode: incremental`, without the answer fingerprints (so a later model or prompt change raised no rebuild reason)
+  or the community counters (`community_compaction` never started), and the run exported no visualization data. The
+  PENDING records such a run leaves for its new documents no longer count as documents the namespace held; one
+  predicate (`namespace_was_empty`) decides it for the build mode, the empty-registry check and the schema
+  annotations.
 - Console accessibility: a running job's state and counts (stages, answers, runs) and its end are announced through
   one polite live region present from the panel's first render, where only a progress bar showed them and the end
   notice was inserted with its text, which several screen readers do not announce. The header's namespace picker,

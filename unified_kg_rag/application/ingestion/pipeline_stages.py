@@ -104,6 +104,7 @@ from unified_kg_rag.domain.ingestion.contributions import (
 )
 from unified_kg_rag.domain.ingestion.delta_detector import (
     assign_document_identity,
+    namespace_was_empty,
 )
 from unified_kg_rag.domain.ingestion.descriptions import merge_descriptions
 from unified_kg_rag.domain.ingestion.document_identity import (
@@ -232,18 +233,16 @@ def _resolved_claims(context: PipelineContext) -> list[Claim]:
 
 def is_incremental_build(context: PipelineContext, config: Config) -> bool:
     """Whether the run added its delta to what the namespace held (its
-    build record's ``mode`` ``incremental``). A delta of new documents only
-    into a namespace the registry held nothing of built the suffix from
-    nothing: a full build, as is a reset or a run without the registry. One
-    beside other source scopes' documents (``stored_scopes``) added to
-    them."""
+    build record's ``mode`` ``incremental``). A delta into a namespace no
+    commit recorded a document of (``namespace_was_empty``: new documents
+    only, or those a first build that died left PENDING) built the suffix
+    from nothing: a full build, as is a reset or a run without the
+    registry. One beside other source scopes' documents added to them."""
     delta = context.incremental_delta
     return (
         delta is not None
         and not config.indexing.reset
-        and bool(
-            delta.changed or delta.unchanged or delta.deleted or delta.stored_scopes
-        )
+        and not namespace_was_empty(delta)
     )
 
 
