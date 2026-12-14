@@ -368,6 +368,21 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
+- A query whose model response was cut (at the output-token limit, before the provider's final message, or at a stop
+  value that is no answer) names the cut on the operator's surfaces (`run-rag` text and JSON `error`, the console's
+  Ask error and history) instead of "The call failed with an unexpected error (a store or model error)": the
+  prompt, the model id and the stop reason, and for the output-token limit the setting to raise
+  (`models.default_max_output_tokens`, and `providers.llm.max_output_tokens`, its cap for a non-Bedrock model). Its
+  message was always the package's own; an MCP caller still reads the masked text of its class (`failure`).
+- A model response whose stop value is not one that means an answer is no longer read as one: an OpenAI-compatible
+  `finish_reason` of `abort` (vLLM drops a request mid-generation) or `error`, a Converse `stopReason` of
+  `malformed_model_output` or `malformed_tool_use`, an Ollama `done_reason` of `load` or `unload`. Only the
+  non-answer values the guard knew (the output limit, the content filter) failed the call, so a partial answer
+  reached every surface as a success (`run-rag` exit 0, audit `answered`) and an extraction cut that way wrote its
+  build. Such a response now fails as a cut one does (`LLMOutputTruncatedError`, its raw value in the message and the
+  WARNING): the query fails (`failure`, exit 1), the ingestion item fails without a retry. The answer values are
+  `end_turn`, `stop_sequence`, `tool_use`, `stop`, `tool_calls`, `function_call` and `eos_token`, under any of the
+  four stop keys.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`

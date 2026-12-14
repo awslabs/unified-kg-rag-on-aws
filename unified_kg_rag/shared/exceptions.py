@@ -302,7 +302,14 @@ class LLMOutputTruncatedError(LanguageModelError):
     entity lacks a name (cut off the same way); or, as the subclass
     :class:`LLMContentFilteredError`, by the provider's content filter. Not
     retried: the same input meets the same limit (or filter), and a batch
-    item counts it as its own failure."""
+    item counts it as its own failure.
+
+    Its message is the package's own (the prompt, the model id and the stop
+    reason the guard read, with the setting that raises the limit; or the
+    counts of an extraction output), so an operator's surface shows the
+    cause rather than the generic text of an unexpected failure."""
+
+    own_text = True
 
 
 class LLMContentFilteredError(LLMOutputTruncatedError):
