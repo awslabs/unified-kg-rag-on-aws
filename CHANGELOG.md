@@ -55,6 +55,11 @@ From 0.4.0.
 
 ### Added
 
+- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
+  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
+  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
+  Before it, only the MCP server and the console reached one entity of an index.
+
 - An agent skill, [`skills/unified-kg-rag/SKILL.md`](skills/unified-kg-rag/SKILL.md): when to use which CLI, the
   ingest, ask/search, inspect and compare flows with `--output-format json`, and how to branch on `exit_code`,
   `error_class` and `metadata.abstained`, with the MCP server as the alternative. `tests/unit/test_docs_cli_flags.py`
@@ -65,11 +70,6 @@ From 0.4.0.
   group, with its kind, defining module and summary, and a "Start here" list of the names a first program uses.
   Fourteen exports (`ConversationKey`, `RebuildReason`, `StoredAnnotation`, ...) were named on no page.
   `scripts/gen_api_reference.py --check` and `tests/unit/test_api_reference.py` keep it current.
-
-- `run-describe --entity NAME|ID [--max-hops N] [--limit N]` looks up one entity and, with `--max-hops`, its
-  neighbours and the relationships among them, printing the records the MCP server's `kg_get_entity` and
-  `kg_neighbors` return, read by the same tools ([Inspect and export](docs/guides/inspect.md#look-up-an-entity)).
-  Before it, only the MCP server and the console reached one entity of an index.
 
 - `GraphQueryExecutionError` is importable from the package root (`from unified_kg_rag import
   GraphQueryExecutionError`): a `GraphQueryPort` plugin raises it for a query the store failed without being
