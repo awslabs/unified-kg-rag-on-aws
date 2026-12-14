@@ -591,6 +591,31 @@ class ErrorClass(StrEnum):
         return _CLASS_SPECS[self].http_status
 
 
+# What a surface says of a failure whose text it does not show its audience
+# (shown_error_text): a provider's text (an unexpected failure's) reaches no
+# surface, a store or model endpoint no MCP caller. The server logs the error
+# under the ids the surface names (``log_error``): an outage's text, an
+# unexpected failure's type and where it happened (its text at DEBUG).
+INTERNAL_ERROR_MESSAGE = (
+    "The call failed with an unexpected error (a store or model error); the "
+    "log has the details."
+)
+# What a caller reads of an expected failure whose text names an endpoint or
+# a setting (the class's meaning and what to do, never the endpoint).
+_STORE_UNREACHABLE_TEXT = (
+    "A store this server reads could not be reached; retry later (the "
+    "operator's log names it)."
+)
+_MODEL_UNREACHABLE_TEXT = (
+    "A model server this server calls could not be reached; retry later (the "
+    "operator's log names it)."
+)
+_CONFIGURATION_TEXT = (
+    "The server's configuration cannot serve this call (a store, a model or "
+    "a setting it refused); the operator's log has the details."
+)
+
+
 class _ClassSpec(NamedTuple):
     """What an :class:`ErrorClass` means to every surface (one row of
     :data:`_CLASS_SPECS`)."""
@@ -606,6 +631,8 @@ class _ClassSpec(NamedTuple):
     # Whether a caller the server does not trust (an MCP agent) is shown
     # its text (shows_error_text): what it can act on, never an endpoint.
     caller_text: bool
+    # What an audience not shown its text reads instead (masked_error_text).
+    masked_text: str = INTERNAL_ERROR_MESSAGE
 
 
 # The one table of what each class means to each surface; the derived maps
@@ -616,13 +643,19 @@ _CLASS_SPECS: dict[ErrorClass, _ClassSpec] = {
     ErrorClass.INVALID_ARGUMENT: _ClassSpec(2, 400, caller=True, caller_text=True),
     ErrorClass.NOT_INDEXED: _ClassSpec(2, 404, caller=True, caller_text=True),
     ErrorClass.INDEX_NOT_FOUND: _ClassSpec(2, 404, caller=True, caller_text=True),
-    ErrorClass.CONFIGURATION: _ClassSpec(2, 400, caller=False, caller_text=False),
+    ErrorClass.CONFIGURATION: _ClassSpec(
+        2, 400, caller=False, caller_text=False, masked_text=_CONFIGURATION_TEXT
+    ),
     ErrorClass.TIMEOUT: _ClassSpec(1, 504, caller=False, caller_text=True),
     # A query that needs more model calls or input tokens than its limits
     # allow: the request (or the limit) to change.
     ErrorClass.LIMIT_EXCEEDED: _ClassSpec(1, 422, caller=True, caller_text=True),
-    ErrorClass.STORE_UNREACHABLE: _ClassSpec(1, 503, caller=False, caller_text=False),
-    ErrorClass.MODEL_UNREACHABLE: _ClassSpec(1, 503, caller=False, caller_text=False),
+    ErrorClass.STORE_UNREACHABLE: _ClassSpec(
+        1, 503, caller=False, caller_text=False, masked_text=_STORE_UNREACHABLE_TEXT
+    ),
+    ErrorClass.MODEL_UNREACHABLE: _ClassSpec(
+        1, 503, caller=False, caller_text=False, masked_text=_MODEL_UNREACHABLE_TEXT
+    ),
     ErrorClass.FAILURE: _ClassSpec(1, 500, caller=False, caller_text=False),
 }
 
@@ -665,16 +698,6 @@ def error_class_of(value: object) -> ErrorClass:
         return ErrorClass.FAILURE
 
 
-# What a surface says of a failure whose text it does not show its audience
-# (shown_error_text): a provider's text (an unexpected failure's) reaches no
-# surface, a store or model endpoint no MCP caller. The server logs the error
-# under the ids the surface names (``log_error``): an outage's text, an
-# unexpected failure's type and where it happened (its text at DEBUG).
-INTERNAL_ERROR_MESSAGE = (
-    "The call failed with an unexpected error (a store or model error); the "
-    "log has the details."
-)
-
 # Who reads a surface's error text: ``caller``, a client the server does not
 # trust (an MCP agent), or ``operator``, the console's user, who configured
 # the stores and models and reads the server log.
@@ -693,6 +716,14 @@ def shows_error_text(error_class: ErrorClass, audience: ErrorAudience) -> bool:
     return error_class is not ErrorClass.FAILURE
 
 
+def masked_error_text(error_class: ErrorClass) -> str:
+    """What a surface shows for an error of ``error_class`` whose text it
+    does not show its audience (:func:`shows_error_text`): what the class
+    means and what to do (an unreachable store: retry later), never its
+    endpoint; :data:`INTERNAL_ERROR_MESSAGE` for an unexpected failure."""
+    return _CLASS_SPECS[error_class].masked_text
+
+
 def shown_error_text(
     error: BaseException | ErrorClass,
     text: str | None = None,
@@ -704,7 +735,7 @@ def shown_error_text(
     the class of one a result names, as the error answer of
     ``processing.ignore_errors``): ``text`` (by default
     :func:`error_text` of the exception) when :func:`shows_error_text`,
-    else :data:`INTERNAL_ERROR_MESSAGE` (an operator also sees a failure
+    else the class's :func:`masked_error_text` (an operator also sees a failure
     whose message is the package's own: :func:`has_own_text`). The one rule
     every surface (the MCP tools, the console's API, its Ask events and
     history, the CLIs' output and JSON status, a stage's recorded error)
@@ -716,7 +747,7 @@ def shown_error_text(
             if audience == "operator" and isinstance(error, BaseException)
             else None
         )
-        return INTERNAL_ERROR_MESSAGE if own is None else own
+        return masked_error_text(error_class) if own is None else own
     if text is None:
         assert isinstance(error, BaseException), "text is required with a class"
         text = error_text(error, namespaces)

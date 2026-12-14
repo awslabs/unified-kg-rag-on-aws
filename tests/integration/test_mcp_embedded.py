@@ -50,9 +50,10 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.models.config import McpServerConfig
 from unified_kg_rag.shared.exceptions import (
-    INTERNAL_ERROR_MESSAGE,
+    ErrorClass,
     GraphRAGException,
     MethodologyNotIndexedError,
+    masked_error_text,
 )
 
 pytestmark = pytest.mark.integration
@@ -722,7 +723,8 @@ async def test_a_store_failure_reaches_the_caller_without_its_details(
         result = await client.call_tool("kg_get_entity", {"name": "Depot"})
     assert result.is_error
     text = " ".join(getattr(c, "text", "") for c in result.content)
-    assert "vpc-secret" not in text and INTERNAL_ERROR_MESSAGE in text
+    assert "vpc-secret" not in text
+    assert masked_error_text(ErrorClass.STORE_UNREACHABLE) in text
 
 
 @requires_mcp

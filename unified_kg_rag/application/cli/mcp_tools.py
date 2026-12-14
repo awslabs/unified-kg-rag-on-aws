@@ -72,7 +72,6 @@ from unified_kg_rag.domain.retrieval.source_fields import EntityRef
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger, observability
 from unified_kg_rag.shared.exceptions import (
-    INTERNAL_ERROR_MESSAGE,
     ConfigurationError,
     ErrorClass,
     GraphRAGException,
@@ -81,6 +80,7 @@ from unified_kg_rag.shared.exceptions import (
     classify,
     error_class_of,
     error_text,
+    masked_error_text,
     query_failure_ids,
     shown_error_text,
     shows_error_text,
@@ -1093,7 +1093,7 @@ class KnowledgeGraphTools:
             (
                 outcome.error_message or "The query was refused."
                 if shows_error_text(error_class, "caller")
-                else INTERNAL_ERROR_MESSAGE
+                else masked_error_text(error_class)
             ),
             error_class,
         )
