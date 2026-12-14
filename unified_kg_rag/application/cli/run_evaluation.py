@@ -53,7 +53,9 @@ from unified_kg_rag.application.cli.conventions import (
     failure_fields,
     failure_rate,
     json_output,
+    plain_result,
     print_json,
+    result_on_stdout,
     setup_cli_logging,
     shown_text,
     stoppable,
@@ -869,6 +871,10 @@ class EvaluationRunner:
             f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
         )
         self.json_output = json_output(args)
+        # On a stdout that is no terminal (> results.txt) the banner,
+        # progress and errors go to stderr, the summaries alone to stdout.
+        if not self.json_output:
+            plain_result(args)
         self.evaluation_manager: EvaluationManager | None = None
         self._validate_args()
 
@@ -1102,6 +1108,7 @@ class EvaluationRunner:
             )
 
     @staticmethod
+    @result_on_stdout()
     def _print_summary(summary: EvaluationSummary, total_time: float) -> None:
         summary_text = (
             f"Total Queries: [bold]{summary.total_queries}[/bold]\n"
@@ -1253,6 +1260,7 @@ class EvaluationRunner:
         return path
 
     @staticmethod
+    @result_on_stdout()
     def _print_comparison(comparison: dict[str, Any], total_time: float) -> None:
         """Mean per strategy and the paired delta (95% CI) against each
         strategy's baseline."""
@@ -1444,11 +1452,12 @@ class EvaluationRunner:
                 upload_error = e
 
         console.rule("[bold]Evaluation Complete[/bold]", style="blue")
-        console.print(
-            "\n[bold green]Results saved to "
-            f"'{markup_safe(local_outputs if upload_error else outputs_target)}'"
-            "[/bold green]"
-        )
+        with result_on_stdout():
+            console.print(
+                "\n[bold green]Results saved to "
+                f"'{markup_safe(local_outputs if upload_error else outputs_target)}'"
+                "[/bold green]"
+            )
 
         exit_code = 0
         if upload_error:
