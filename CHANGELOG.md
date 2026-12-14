@@ -224,6 +224,11 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
+  with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
+  agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
+  the Context Ontology Accelerator as complementary and notes that microsoft/graphrag is in maintenance mode.
+
 - A claim date written in another script's digits reads as a calendar date (`٢٠٢٤-٠٣-١٥` and `২০২৪-০৩-১৫` are
   2024-03-15, `۲۰۲۴/۰۳` March 2024), where it was stored as written, so a date range filter missed the claim. A date
   that still does not read as one (`١٠/٠٨/٢٠٢٤`: day and month order unknown) stays as written. Claims stored before
@@ -239,11 +244,6 @@ From 0.4.0.
   (`3조각`, `3경기` stay 3) and the article `제3조` states no number. The Korean magnitude list the phrase rule reads is
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
-
-- Docs: the [overview](docs/concepts/overview.md#compared-with-amazon-bedrock-knowledge-bases) compares the framework
-  with the Bedrock Managed Knowledge Base too (native connectors, ACL-aware filtering that does not authenticate,
-  agentic retrieval, MCP through AgentCore Gateway), each managed cell linking its source (read 2026-12-14); it names
-  the Context Ontology Accelerator as complementary and notes that microsoft/graphrag is in maintenance mode.
 
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
