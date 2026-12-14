@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """scripts/check_test_isolation.py fails a test file that passes only after
-another file ran in its process, and CI runs it over tests/unit."""
+another file ran in its process, and CI runs it over every test directory."""
 
 from __future__ import annotations
 
@@ -207,12 +207,28 @@ def test_a_grandchild_in_its_own_session_does_not_hang_the_check(
 
 
 def test_ci_runs_it_over_every_test_directory() -> None:
+    """The shards of the test-isolation job together cover every directory
+    under tests/ that holds test files, each in exactly one shard, and the
+    step passes the shard's directories to the script."""
     workflow = yaml.safe_load(
         (REPO_ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
     )
-    runs = [step.get("run", "") for step in workflow["jobs"]["test-isolation"]["steps"]]
-    assert any(
-        "scripts/check_test_isolation.py tests/unit tests/integration tests/property"
-        in run
-        for run in runs
+    job = workflow["jobs"]["test-isolation"]
+    shards = job["strategy"]["matrix"]["include"]
+    covered = [d for shard in shards for d in shard["directories"].split()]
+    with_tests = sorted(
+        f"tests/{d.name}"
+        for d in (REPO_ROOT / "tests").iterdir()
+        if d.is_dir() and any(d.rglob("test_*.py"))
     )
+    assert sorted(covered) == with_tests
+    assert len(set(covered)) == len(covered)
+    # The required check names carry the shard (the ruleset lists them).
+    assert "${{ matrix.shard }}" in job["name"]
+    assert len({shard["shard"] for shard in shards}) == len(shards)
+    runs = [step.get("run", "") for step in job["steps"]]
+    assert any("scripts/check_test_isolation.py $DIRECTORIES" in run for run in runs)
+    step = next(
+        s for s in job["steps"] if "check_test_isolation.py" in s.get("run", "")
+    )
+    assert step["env"]["DIRECTORIES"] == "${{ matrix.directories }}"

@@ -570,12 +570,13 @@ by default**.
 ## 14. CI/CD and Security
 
 - **CI** (`.github/workflows/`, one row per workflow). The `main` branch
-  ruleset requires 17 checks to pass before a pull request merges:
+  ruleset requires 19 checks to pass before a pull request merges:
   `quality`, `oldest-python`, `newest-python`, `core-install`,
   `local-stores`, `optional-parsers (3.11)`, `optional-parsers (3.12)`,
-  `optional-parsers (3.13)`, `test-isolation`, `golden-metrics`,
+  `optional-parsers (3.13)`, `test-isolation (unit)`,
+  `test-isolation (integration-property)`, `golden-metrics`,
   `console-web`, `console-smoke`, `iac`, `docker`, `docker-unstructured`,
-  `ash-scan` and `pip-audit`. Every other job reports without blocking a
+  `ash-scan`, `pip-audit` and `gitleaks`. Every other job reports without blocking a
   merge. `licenses` is not required: its workflow runs only when a pull
   request changes the dependency set (a path filter), and a required check
   that never reports would block every other pull request. `console-smoke`
@@ -585,8 +586,8 @@ by default**.
 
   | Workflow | Runs on | Jobs (required ones marked *) |
   |---|---|---|
-  | `quality` | pull requests, pushes to `main` | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process), `coverage-combined` (informational), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
-  | `security` | pull requests, pushes to `main` | `ash-scan`* (ASH; fails on an unsuppressed finding at MEDIUM or above, suppressions in `.ash/.ash.yaml`), `pip-audit`* (known vulnerabilities of the locked runtime dependencies) |
+  | `quality` | pull requests, pushes to `main` | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process, in two shards: `unit` and `integration-property`), `coverage-combined` (informational), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
+  | `security` | pull requests, pushes to `main` | `ash-scan`* (ASH; fails on an unsuppressed finding at MEDIUM or above, suppressions in `.ash/.ash.yaml`), `pip-audit`* (known vulnerabilities of the locked runtime dependencies), `gitleaks`* (secrets in the tree and the pushed or proposed commits) |
   | `licenses` | pull requests and pushes that change `pyproject.toml` or `uv.lock` | `licenses` (3.11, 3.12 and 3.13; copyleft, source-available or unlabeled runtime licenses; not required, as it runs only on those changes) |
   | `fidelity` | weekly, on demand | `parity`: the parity tests and recorded answers against the original HippoRAG 2, RAPTOR, MS GraphRAG, LightRAG and BenchmarkQED at pinned commits and versions; fails on a skipped test |
   | `hypothesis-explore` | weekly, on demand | the property tests from a fresh seed with a larger example budget |
