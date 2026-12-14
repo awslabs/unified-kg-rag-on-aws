@@ -77,8 +77,8 @@ test("ask, follow the trail into the graph, visit every page", async ({ page, ba
   // An evaluation counts its answers, then compares with Holm-adjusted p-values.
   await page.goto("/evaluate");
   await page.getByRole("button", { name: "Start evaluation" }).click();
-  await expect(page.getByText(/answers ·/).first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("2 of 2 runs done")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".field-help", { hasText: /answers ·/ }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".field-help", { hasText: "2 of 2 runs done" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("columnheader", { name: "Holm p" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("td .badge", { hasText: "primary" }).first()).toBeVisible();
   // Per question: every strategy's score, and the answers side by side.
