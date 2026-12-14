@@ -101,37 +101,51 @@ PageRank로 텍스트 단위의 순서를 정합니다.
 [수집: 방법론 프로필](../guides/ingest.ko.md#방법론-프로필)에 있습니다(내부 동작:
 [설계 문서 §4.6](../design/ingestion.md#46-methodology-profiles), 영문).
 
-## Amazon Bedrock Knowledge Bases GraphRAG와 비교
+## Amazon Bedrock Knowledge Bases와 비교
 
-[Amazon Bedrock Knowledge Bases GraphRAG](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)(영문)는
-AWS에서 그래프 RAG를 관리형으로 운영하는 방법입니다. Amazon S3의 문서로 Amazon Neptune
-Analytics에 그래프를 만들고 유지하며, 직접 운영할 그래프 인프라가 없습니다. 이 프레임워크는
-자기 계정에서 직접 실행하고 운영하는 코드이고, 그 대가로 그래프를 만들고 검색하는 방식을
-직접 정할 수 있습니다. 관리형 서비스 열은 Amazon Bedrock 문서(2026-11-07 기준)를 옮긴 것이므로,
-달라진 점은 링크한 문서에서 확인하세요.
+Amazon Bedrock Knowledge Bases는 AWS에서 RAG를 관리형으로 운영하는 방법이며 두 가지 형태가
+있습니다([Bedrock Managed vs Customer-managed Knowledge Bases](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문).
+[GraphRAG](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html)(영문)를 쓰는 고객 관리형 지식 기반은 Amazon S3의
+문서로 Amazon Neptune Analytics에 그래프를 만들고 유지하며, 직접 운영할 그래프 인프라가 없습니다.
+[Bedrock Managed Knowledge Base](https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-bedrock-managed-knowledge-base/)(영문)는 저장소, 파싱, 임베딩, 재순위화까지 관리하고, 기본
+제공 커넥터로 기업 데이터 소스를 읽으며, 에이전트 방식(agentic) 검색을 제공합니다. 그래프는
+만들지 않습니다. 이 프레임워크는 자기 계정에서 직접 실행하고 운영하는 코드이고, 그 대가로
+그래프를 만들고 검색하는 방식을 직접 정할 수 있습니다. 관리형 서비스 열은 칸마다 링크한 AWS
+문서와 발표(2026-12-14 기준)를 옮긴 것이므로, 달라진 점은 링크한 문서에서 확인하세요.
 
-| | Amazon Bedrock Knowledge Bases GraphRAG | 이 프레임워크 |
-|---|---|---|
-| 운영 | 완전 관리형. 지식 기반이 엔티티, 사실, 관계를 추출해 그래프를 만들고 갱신합니다([Neptune Analytics 그래프로 지식 기반 만들기](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs-build.html), 영문) | 자기 Neptune 클러스터와 OpenSearch 도메인, 또는 번들 CDK 스택 위에서 CLI나 Python 라이브러리를 직접 실행합니다. MCP 서버의 HTTP 전송과 로컬 콘솔은 호출자를 인증하지 않으므로, 인증을 갖춘 서빙 계층은 들어 있지 않습니다([제한 사항](#제한-사항)) |
-| 저장소 | 그래프와 벡터 모두 Neptune Analytics. Neptune Analytics 그래프의 자동 확장은 지원하지 않습니다([고려 사항과 제한](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html), 영문) | 그래프는 Neptune, BM25와 벡터는 OpenSearch, 문서 상태 레지스트리는 DynamoDB. 로컬 모드에서는 내장 SQLite 저장소 |
-| 검색 | 한 가지 방법. 벡터 검색 후 찾은 청크에 연결된 그래프 노드를 가져와 그래프 순회로 넓힙니다([GraphRAG 동작 방식](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html), 영문) | 네 가지 방법(GraphRAG, LightRAG, HippoRAG 2, RAPTOR), `iterative`, 선택 사항인 `structured` 그래프 질의를 질의마다 고르거나 `auto` 라우터에 맡깁니다([검색](./retrieval.ko.md)) |
-| 키워드 검색 | 벡터와 원문을 함께 검색하는 하이브리드 검색은 필터링 가능한 텍스트 필드가 있는 Amazon RDS, OpenSearch Serverless, MongoDB 벡터 저장소에서만 지원하며, 다른 저장소는 의미 검색을 씁니다([검색 유형](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html), 영문) | `global`을 뺀 모든 전략에서 BM25, 벡터 검색, 그래프 신호를 RRF로 합치고 재순위화합니다 |
-| 그래프 구축 제어 | 그래프 구축을 바꾸는 설정은 지원하지 않으며, 그래프 구축 모델만 고릅니다 | 추출 스키마나 OWL/RDFS 온톨로지, 도메인에 맞춘 프롬프트, 이미 가진 그래프의 시드 그래프, 만들 방법론을 정합니다([Extraction schema](../guides/extraction-schema.md), [Seed graphs](../guides/seed-graphs.md), 영문) |
-| 데이터 소스 | Amazon S3만 지원하며, 데이터 소스당 파일 1,000개까지(한도 상향 요청 시 10,000개) | 디렉터리의 파일(CDK 수집 파이프라인은 코퍼스를 S3에서 복사). 기본 설치로 PDF, TXT, CSV, JSON, Markdown, HTML(`unstructured` extra는 Markdown과 HTML을 더 풍부하게 파싱), `docx` extra로 Word(`.docx`) |
-| 갱신 | 동기화는 증분 방식이어서 추가, 수정, 삭제된 문서만 다시 수집하거나 지웁니다([데이터 동기화](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html), 영문) | 내용 해시로 증분 인덱싱하며, 삭제한 문서는 남은 텍스트 단위가 기술하지 않는 내용만 지웁니다([증분 인덱싱](../guides/incremental.ko.md)) |
-| 답변의 근거 | `RetrieveAndGenerate`가 응답 구간과 그 근거 문서를 묶은 인용(citation)을 돌려줍니다([Citation](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_Citation.html), 영문) | 모든 답변이 모델 컨텍스트에 들어간 출처를 함께 돌려주고, 문서와 페이지를 가리키는 `[n]` 표시로 인용합니다. 기본값으로 `global`과 `drift` 답변은 인용하지 않습니다([인용](../guides/query.ko.md#인용)) |
-| 측정 | — | LLM 없는 지표, LLM 심사, 짝 비교를 갖춘 `run-eval`. 기본값은 공개한 측정 결과로 정했습니다([기본값과 근거](./defaults-and-evidence.md), 영문) |
-| 리전 | 7개 리전(미국 동부(버지니아 북부), 미국 서부(오레곤), 유럽(프랑크푸르트, 런던, 아일랜드), 아시아 태평양(도쿄, 싱가포르)) | 설정한 Bedrock 모델과 Neptune, OpenSearch가 있는 모든 리전. 저장소와 다른 리전의 Bedrock도 쓸 수 있습니다([필수 모델](../getting-started/aws.ko.md#필수-모델)) |
+| | Bedrock Knowledge Bases GraphRAG(고객 관리형) | Bedrock Managed Knowledge Base | 이 프레임워크 |
+|---|---|---|---|
+| 운영 | 완전 관리형. 지식 기반이 엔티티, 사실, 관계를 추출해 그래프를 만들고 갱신합니다([Neptune Analytics 그래프로 지식 기반 만들기](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs-build.html), 영문) | 완전 관리형이라 준비할 인프라가 없습니다([비교표](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문). 에이전트는 AgentCore Gateway 대상을 통해 MCP 도구로 호출합니다([AgentCore Gateway로 연결](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-gateway-target.html), 영문). ACL 인식 검색은 애플리케이션이 넘긴 사용자 정보로 결과를 거를 뿐 사용자를 인증하지 않습니다([ACL 인식 검색](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve-acl.html), 영문) | 자기 Neptune 클러스터와 OpenSearch 도메인, 또는 번들 CDK 스택 위에서 CLI나 Python 라이브러리를 직접 실행합니다. MCP 서버의 HTTP 전송과 로컬 콘솔은 호출자를 인증하지 않으므로, 인증을 갖춘 서빙 계층은 들어 있지 않습니다([제한 사항](#제한-사항)) |
+| 저장소 | 그래프와 벡터 모두 Neptune Analytics. Neptune Analytics 그래프의 자동 확장은 지원하지 않습니다([고려 사항과 제한](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html), 영문) | Bedrock이 관리하는, 자동 확장되는 임베딩, 텍스트, 메타데이터, 원본 파일 저장소([비교표](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문) | 그래프는 Neptune, BM25와 벡터는 OpenSearch, 문서 상태 레지스트리는 DynamoDB. 로컬 모드에서는 내장 SQLite 저장소 |
+| 검색 | 한 가지 방법. 벡터 검색 후 찾은 청크에 연결된 그래프 노드를 가져와 그래프 순회로 넓힙니다([GraphRAG 동작 방식](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html), 영문) | 관리형 재순위화를 갖춘 하이브리드 검색, 그리고 질의를 하위 질의로 나눠 하나 이상의 관리형 지식 기반을 결과가 충분할 때까지 검색하는 에이전트 방식 검색([에이전트 방식 검색](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-agentic-retrieve.html), 영문) | 네 가지 방법(GraphRAG, LightRAG, HippoRAG 2, RAPTOR), `iterative`, 선택 사항인 `structured` 그래프 질의를 질의마다 고르거나 `auto` 라우터에 맡깁니다([검색](./retrieval.ko.md)) |
+| 키워드 검색 | 벡터와 원문을 함께 검색하는 하이브리드 검색은 필터링 가능한 텍스트 필드가 있는 Amazon RDS, OpenSearch Serverless, MongoDB 벡터 저장소에서만 지원하며, 다른 저장소는 의미 검색을 씁니다([검색 유형](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-config.html), 영문) | 관리형 저장소에서 의미 기반 하이브리드 검색([비교표](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문) | `global`을 뺀 모든 전략에서 BM25, 벡터 검색, 그래프 신호를 RRF로 합치고 재순위화합니다 |
+| 그래프 구축 제어 | 그래프 구축을 바꾸는 설정은 지원하지 않으며, 그래프 구축 모델만 고릅니다 | 그래프 없음. 파싱한 파일을 기본 방식이나 고정 크기로 청크 분할합니다([비교표](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문) | 추출 스키마나 OWL/RDFS 온톨로지, 도메인에 맞춘 프롬프트, 이미 가진 그래프의 시드 그래프, 만들 방법론을 정합니다([Extraction schema](../guides/extraction-schema.md), [Seed graphs](../guides/seed-graphs.md), 영문) |
+| 데이터 소스 | Amazon S3만 지원하며, 데이터 소스당 파일 1,000개까지(한도 상향 요청 시 10,000개) | 기본 제공 커넥터(S3, SharePoint, Confluence, Web Crawler, Google Drive, OneDrive, Custom, [비교표](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-build-managed.html), 영문)와 지원하는 소스에 없는 문서를 넣는 직접 수집 API([AWS Machine Learning Blog](https://aws.amazon.com/blogs/machine-learning/build-enterprise-search-for-agents-with-amazon-bedrock-managed-knowledge-base/), 영문) | 디렉터리의 파일(CDK 수집 파이프라인은 코퍼스를 S3에서 복사). 기본 설치로 PDF, TXT, CSV, JSON, Markdown, HTML(`unstructured` extra는 Markdown과 HTML을 더 풍부하게 파싱), `docx` extra로 Word(`.docx`) |
+| 갱신 | 동기화는 증분 방식이어서 추가, 수정, 삭제된 문서만 다시 수집하거나 지웁니다([데이터 동기화](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html), 영문) | 이후 동기화는 새 문서와 수정된 문서만 처리합니다([AWS Machine Learning Blog](https://aws.amazon.com/blogs/machine-learning/build-enterprise-search-for-agents-with-amazon-bedrock-managed-knowledge-base/), 영문) | 내용 해시로 증분 인덱싱하며, 삭제한 문서는 남은 텍스트 단위가 기술하지 않는 내용만 지웁니다([증분 인덱싱](../guides/incremental.ko.md)) |
+| 답변의 근거 | `RetrieveAndGenerate`가 응답 구간과 그 근거 문서를 묶은 인용(citation)을 돌려줍니다([Citation](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_agent-runtime_Citation.html), 영문) | `Retrieve`는 구절과 그 출처를 돌려주고, 에이전트 방식 검색은 인용을 붙인 종합 답변을 스트리밍할 수 있습니다([AgentCore Gateway로 연결](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-gateway-target.html), 영문) | 모든 답변이 모델 컨텍스트에 들어간 출처를 함께 돌려주고, 문서와 페이지를 가리키는 `[n]` 표시로 인용합니다. 기본값으로 `global`과 `drift` 답변은 인용하지 않습니다([인용](../guides/query.ko.md#인용)) |
+| 측정 | — | — | LLM 없는 지표, LLM 심사, 짝 비교를 갖춘 `run-eval`. 기본값은 공개한 측정 결과로 정했습니다([기본값과 근거](./defaults-and-evidence.md), 영문) |
+| 리전 | 7개 리전(미국 동부(버지니아 북부), 미국 서부(오레곤), 유럽(프랑크푸르트, 런던, 아일랜드), 아시아 태평양(도쿄, 싱가포르), [리전](https://docs.aws.amazon.com/bedrock/latest/userguide/knowledge-base-build-graphs.html), 영문) | 정식 출시 시점에 미국 동부(버지니아 북부), 미국 서부(오레곤), 아시아 태평양(시드니, 도쿄), 유럽(더블린, 프랑크푸르트, 런던), AWS GovCloud(미국 서부)([발표](https://aws.amazon.com/about-aws/whats-new/2026/06/amazon-bedrock-managed-knowledge-base/), 영문) | 설정한 Bedrock 모델과 Neptune, OpenSearch가 있는 모든 리전. 저장소와 다른 리전의 Bedrock도 쓸 수 있습니다([필수 모델](../getting-started/aws.ko.md#필수-모델)) |
 
-S3에 있는 코퍼스, 한 가지 검색 방법, 운영할 인프라가 없는 구성으로 충분하면 관리형 서비스를
-고르세요. 방법을 고르거나 비교해야 할 때, 벡터와 함께 키워드 검색이 필요할 때, 그래프에서
-추출할 내용을 직접 정해야 할 때, 코퍼스가 S3에 있지 않을 때는 이 프레임워크가 맞습니다.
+관리형 지식 기반의 데이터 소스와 한 가지 검색 경로로 충분하면 관리형 서비스를 고르세요.
+이제 Managed Knowledge Base는 기업용 커넥터, ACL 인식 필터링, 여러 단계의 에이전트 방식 검색,
+AgentCore Gateway를 통한 MCP 접근을 운영할 인프라 없이 제공합니다. 검색 방법을 고르거나
+비교해야 할 때, BM25를 벡터와 그래프 신호와 합쳐야 할 때, 그래프에서 추출할 내용을 직접 정해야
+할 때, 기본값을 자기 데이터로 측정해야 할 때는 이 프레임워크가 맞습니다.
+
+[Context Ontology Accelerator](https://github.com/aws/context-ontology-accelerator)(COA,
+2026-12-14 기준, 영문)는 대안이 아니라 보완 관계입니다. 정형 데이터와 온톨로지 위의 관리되는
+의미 계층(SPARQL 연합 질의, 추론, 에이전트용 MCP 도구)이며, 문서 소스는 한 가지 방법(GraphRAG
+Toolkit)으로 그래프를 만듭니다. 두 시스템은 온톨로지와 그래프에서 만납니다. OWL/RDFS
+온톨로지가 이 프레임워크의 추출을 이끌 수 있고(`kind: owl` 스키마 소스,
+[Ontology](../guides/ontology.md), 영문), RDF 그래프로 색인을 시드할 수 있습니다
+([Seed graphs](../guides/seed-graphs.md), 영문).
 
 ## 원 논문을 넘어서
 
 이 프레임워크는 각 방법론의 검색 알고리즘을 유지하고, AWS에서 실제 코퍼스를 운영하는 데
 필요한 부분을 그 주변에 더했습니다. upstream 열은 참조 라이브러리인
-[microsoft/graphrag](https://github.com/microsoft/graphrag) 3.1.0,
+[microsoft/graphrag](https://github.com/microsoft/graphrag) 3.1.0(README에 이제 "largely in maintenance
+mode"라고 적혀 있고 PyPI 최신 릴리스는 3.3.0이므로(2026-12-14 기준) 고정한 충실도 기준은 안정적입니다),
 [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) 1.5.4,
 [OSU-NLP-Group/HippoRAG](https://github.com/OSU-NLP-Group/HippoRAG) 2.0.0a5,
 [parthsarthi03/raptor](https://github.com/parthsarthi03/raptor)(main 브랜치, 2026-11-08 기준)의
