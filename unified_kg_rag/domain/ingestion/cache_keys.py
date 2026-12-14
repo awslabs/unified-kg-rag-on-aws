@@ -830,7 +830,7 @@ def _digest(payload: Any) -> str:
 # token_rates_digest() of the token-rate tables every record key so far was
 # written with: such a key leaves the digest out (token_rates_input), so it
 # stays the key it was, and any change to the tables re-keys what they shape.
-_TOKEN_RATES_BASELINE = "b15caea779d1"
+_TOKEN_RATES_BASELINE = "b15caea779d1"  # pragma: allowlist secret
 
 
 def token_rates_digest() -> str:
