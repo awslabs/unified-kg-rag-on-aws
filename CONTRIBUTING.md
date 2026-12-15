@@ -150,7 +150,16 @@ detect-secrets, checkov, cdk-nag, npm-audit) and fails on an unsuppressed findin
 job checks every locked runtime dependency (all extras, no dev group) for known vulnerabilities and fails on one
 that [`.github/pip-audit-accepted.txt`](./.github/pip-audit-accepted.txt) does not list with the reason it does not
 apply and the date it is accepted until (past it, the advisory gates again: re-read the reason before extending it);
-remove a line once a fixed release is locked. To run ASH locally
+remove a line once a fixed release is locked.
+
+An advisory is published without a commit, so these advisory scans (`pip-audit`, the `console-web` job's `npm audit`
+and the Trivy scans of the `docker` and `docker-unstructured` jobs) fail a pull request only when it changes a
+dependency input: `pyproject.toml`, `uv.lock`, `docker/`, the console's `package.json` or `package-lock.json`, an
+accepted-advisory list, `.trivyignore.yaml` or the workflows and scripts that run the scans
+(`.github/scripts/advisory_gate.py`). On any other pull request a finding is a warning in the job summary. Pushes to
+`main`, manual runs and the daily scheduled run of the `quality` and `security` workflows fail on any finding, so an
+advisory against a dependency `main` already has is reported there within a day: fix it in a pull request of its
+own (a bump, or an accepted entry with its reason). To run ASH locally
 (the same pinned version and dependency date, as CI does; reports land in the gitignored `.ash/ash_output/`):
 
 ```bash

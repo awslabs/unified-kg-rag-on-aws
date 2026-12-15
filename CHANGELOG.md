@@ -116,6 +116,11 @@ From 0.4.0.
 
 ### Changed
 
+- CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
+  that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
+  themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
+  `security` workflows fail on any finding. An advisory published against a dependency `main` already had stopped
+  every pull request until a fix landed (seven times in three weeks).
 - Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
   for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
   the job summary, and past the expiry (or without an issue) collection fails in every job
