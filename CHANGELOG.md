@@ -287,6 +287,10 @@ From 0.4.0.
 
 ### Fixed
 
+- An answer model response that holds no text (whitespace only) although it stopped as an answer (`stop`,
+  `end_turn`; a reasoning model whose reply is only the reasoning the answer drops) fails the query (`failure`, exit
+  1, its message naming the answer prompt) instead of being reported as an empty answer with exit 0 and audit
+  `answered` on every surface. A question retrieval found no context for still declines without a model call.
 - A store request a retriever answered with no hits after it failed (an OpenSearch search's HTTP 500, a transient
   Neptune or SQLite graph traversal or neighbourhood-edge read) is a degraded step of the query (`degraded`: step
   `retrieval`, the index or read it failed on), as one `_safe_aretrieve` absorbed was. With the vector store

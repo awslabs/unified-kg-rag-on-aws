@@ -489,6 +489,9 @@ expansion, and `iterative`'s controller. One that read only the question
 (query entity or keyword extraction, translation, a rewrite, routing)
 fails the query (`failure`, exit 1) with a message naming the prompt and the
 filter's stop reason.
+An answer model response with no text, though it stopped normally (a
+reasoning model whose reply was only its reasoning), fails the query
+(`failure`, exit 1): the model gave no answer.
 Tell a decline by `metadata.abstained`, not by the text. A model that declines in its own
 words is otherwise an ordinary answer. `search.abstention` (opt-in, off by
 default) makes declines explicit:

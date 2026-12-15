@@ -746,3 +746,52 @@ async def test_a_filtered_question_only_call_fails_naming_the_filter(
     assert shown_error_text(raised.value, audience="operator") != (
         INTERNAL_ERROR_MESSAGE
     )
+
+
+# --- an empty answer is no answer (imp A2-8) --------------------------------
+
+
+@pytest.mark.parametrize("text", ["", "  \n "])
+async def test_an_empty_answer_fails_the_query(config: Config, text: str) -> None:
+    # A model that stopped normally without writing (a reasoning model whose
+    # reply was only its reasoning) was reported as an answer, "" exit 0.
+    from unified_kg_rag.shared.exceptions import (
+        ErrorClass,
+        LLMOutputTruncatedError,
+        classify,
+        operator_error_text,
+    )
+
+    config.processing.ignore_errors = False
+    chain, _ = _chain(config, lambda _s: text)
+    with pytest.raises(LLMOutputTruncatedError, match="held no text") as raised:
+        await chain.ainvoke(_query())
+    assert classify(raised.value) is ErrorClass.FAILURE
+    assert "held no text" in operator_error_text(raised.value)
+
+
+async def test_an_empty_streamed_answer_fails_the_query(config: Config) -> None:
+    from unified_kg_rag.shared.exceptions import LLMOutputTruncatedError
+
+    config.processing.ignore_errors = False
+    chain, _ = _chain(config, lambda _s: "")
+    with pytest.raises(LLMOutputTruncatedError, match="held no text"):
+        _ = [chunk async for chunk in chain.astream(_query())]
+
+
+async def test_an_empty_answer_is_an_error_answer_under_ignore_errors(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = True
+    chain, _ = _chain(config, lambda _s: "")
+    out = await chain.ainvoke(_query())
+    assert out.metadata["error_class"] == "failure"
+    assert not out.metadata.get("abstained")
+
+
+async def test_no_context_still_declines_without_a_model_call(config: Config) -> None:
+    config.processing.ignore_errors = False
+    chain, systems = _chain(config, lambda _s: "", empty=True)
+    out = await chain.ainvoke(_query())
+    assert systems == []
+    assert out.metadata["abstention_reason"] == "no_context"

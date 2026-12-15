@@ -229,6 +229,7 @@ from unified_kg_rag.shared.exceptions import (
     ErrorClass,
     InvalidArgumentError,
     LLMContentFilteredError,
+    LLMOutputTruncatedError,
     MethodologyNotIndexedError,
     OptionalCallSkipped,
     UsageLimitExceededError,
@@ -1098,7 +1099,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 answered: dict[str, Any] = generate.invoke(state, config)
             except LLMContentFilteredError:
                 return self._filtered_answer(state)
-            return answered
+            return self._checked_answer(answered)
 
         async def aanswer_or_filtered(
             state: dict[str, Any], config: RunnableConfig
@@ -1109,13 +1110,15 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 answered: dict[str, Any] = await generate.ainvoke(state, config)
             except LLMContentFilteredError:
                 return self._filtered_answer(state)
-            return answered
+            return self._checked_answer(answered)
 
         # A response the provider's content filter stopped is no answer: it
         # is declined (abstention reason content_filtered), not reported as
         # the empty answer it holds. The guard logged it (StopReasonGuard).
         # So is a query whose retrieval step the filter stopped on the
-        # context it read (ContextContentFilteredError): no answer call.
+        # context it read (ContextContentFilteredError): no answer call. A
+        # response that holds no text, though it stopped as an answer, fails
+        # the query (_checked_answer).
         answer_step: Runnable[Any, Any] = RunnableLambda(
             answer_or_filtered, afunc=aanswer_or_filtered
         )
@@ -2282,6 +2285,26 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             ),
             declining=reads_marker and self._declines_insufficient(state),
             first_chunk_seconds=self.config.search.model_timeout_seconds,
+        )
+
+    def _checked_answer(self, state: dict[str, Any]) -> dict[str, Any]:
+        """``state``, unless the answer model was asked (it had a context)
+        and its response holds no text but whitespace: a model that stopped
+        normally without writing (a reasoning model whose reply was only the
+        reasoning the answer drops) gave no answer, and nothing was found
+        absent either, so the query fails (``LLMOutputTruncatedError``, the
+        package's own text) instead of reporting an empty answer."""
+        if self._context_is_empty(state) or str(state.get("answer") or "").strip():
+            return state
+        prompt = self._answer_prompt(state.get("resolved_strategy")).__name__
+        logger.warning(
+            "'%s' response held no text though it stopped as an answer: "
+            "the query has no answer",
+            prompt,
+        )
+        raise LLMOutputTruncatedError(
+            f"'{prompt}' response held no text though it stopped as an answer "
+            "(an empty reply): the query has no answer"
         )
 
     @staticmethod
