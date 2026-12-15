@@ -118,6 +118,24 @@ def loopback_hosts(host: str) -> list[str]:
     )
 
 
+def named_hosts(names: list[str]) -> list[str]:
+    """The ``Host`` values that accept each of ``names`` (host names or
+    addresses without a port, as ``--allowed-host`` takes them) on any port
+    or none: ``mcp.internal`` gives ``mcp.internal`` and ``mcp.internal:*``,
+    ``fd00::1`` gives ``[fd00::1]`` and ``[fd00::1]:*``."""
+    entries: list[str] = []
+    for name in names:
+        any_port = _host_entry(name.strip().lower())
+        entries += [any_port.removesuffix(":*"), any_port]
+    return list(dict.fromkeys(entries))
+
+
+def host_origins(hosts: list[str]) -> list[str]:
+    """The ``Origin`` values naming ``hosts`` (``Host`` values): ``http://``
+    and ``https://`` of each."""
+    return [f"{scheme}://{entry}" for entry in hosts for scheme in ("http", "https")]
+
+
 def _security(
     allowed_hosts: list[str] | None, allowed_origins: list[str] | None
 ) -> Any:
@@ -131,11 +149,7 @@ def _security(
         return TransportSecuritySettings(enable_dns_rebinding_protection=False)
     origins = allowed_origins
     if origins is None:
-        origins = [
-            f"{scheme}://{entry}"
-            for entry in allowed_hosts
-            for scheme in ("http", "https")
-        ]
+        origins = host_origins(allowed_hosts)
     return TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=list(allowed_hosts),

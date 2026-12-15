@@ -233,9 +233,11 @@ logged as cancelled, not failed, and its `kg_rag.mcp.tool` span carries
 `kg_rag.cancelled` without the error status. The call runs its query as its
 reader (`shared.query_stop.await_as_reader`), so the query's own spans end
 the same way: [no error status, marked `kg_rag.stopped`](../reference/telemetry.md#spans-of-a-stopped-query);
-a client that leaves past the call's deadline leaves a timed-out query. **The
-server authenticates no caller.** Binding another address needs
-`--allow-remote`, and there it leaves the headers to the proxy in front:
+a client that leaves past the call's deadline leaves a timed-out query. On a
+loopback address the server also accepts each host that `--allowed-host`
+names. **The server authenticates no caller.** Binding another address needs
+`--allow-remote`, and there it leaves the headers to the proxy in front
+unless `--allowed-host` names the hosts clients use:
 
 ```bash
 run-mcp-server --config-path config.yaml --transport streamable-http \
@@ -245,9 +247,23 @@ run-mcp-server --config-path config.yaml --transport streamable-http \
 Run it so only authenticated requests reach it: behind Amazon Bedrock
 AgentCore Gateway or AgentCore Runtime with inbound authorization, behind a
 reverse proxy that authenticates every request, or on a private network
-whose every client may read the namespace. The query task's IAM role (read
-access to the stores and the models the strategies call) is the policy it
-needs.
+whose every client may read the namespace, with `--allowed-host`. The query
+task's IAM role (read access to the stores and the models the strategies
+call) is the policy it needs.
+
+**On a private network with no proxy** nothing in front checks the `Host`
+and `Origin` headers, and the MCP specification says that a server MUST
+validate `Origin`. Name every host name and address the clients use with
+`--allowed-host` (repeatable, each accepted on any port): a request with
+another `Host` then gets 421, and one whose `Origin` names none of them 403.
+A request with no `Origin` is served; `--allowed-origin` adds an accepted
+`Origin` (repeatable).
+
+```bash
+run-mcp-server --config-path config.yaml --transport streamable-http \
+  --host 0.0.0.0 --port 8000 --allow-remote \
+  --allowed-host mcp.example.com --allowed-host 10.0.0.5
+```
 
 **Who asked.** When the proxy names the authenticated caller in a header
 (an Application Load Balancer with OIDC authentication sets
@@ -384,6 +400,7 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `The MCP server needs the 'mcp' extra` | `uv sync --inexact --extra mcp` |
 | `Missing endpoint configuration for the MCP server` | Set the store endpoints, as for `run-rag` ([Configuration](./configure.md)) |
 | `is not a loopback address ... needs --allow-remote` | Bind `127.0.0.1`, or add `--allow-remote` behind an authenticating proxy |
+| `Invalid Host header` (421), `Invalid Origin header` (403) | Reach the server by a loopback name or a host that `--allowed-host` names; add an accepted `Origin` with `--allowed-origin` |
 | `Strategy '...' is not offered` / `does not hold` | Call `kg_describe_schema` and pick a listed strategy |
 | `holds no knowledge graph` | The namespace was built with `raptor` only; the graph tools need graphrag, lightrag or hipporag |
 | `The call failed with an unexpected error` | Read the server's stderr log |
