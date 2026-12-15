@@ -67,6 +67,9 @@ From 0.4.0.
    exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
    for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
    means every read answered.
+12. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
+   guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
+   and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
 
 ### Added
 
@@ -859,6 +862,17 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+
+### Security
+
+- `run-mcp-server --transport streamable-http` takes `--allowed-host` (repeatable: a host name or address, accepted
+  on any port) and `--allowed-origin`, which it passes to `build_mcp_app(allowed_hosts=..., allowed_origins=...)`.
+  With `--allowed-host` a server bound to a non-loopback address refuses a `Host` that names none of the given hosts
+  (421) and an `Origin` that names none of them or of `--allowed-origin` (403), as one on loopback does. Without
+  `--allowed-host` such a server checks neither header, as before, for a proxy in front that owns them. The guide's
+  private-network deployment has no proxy: there no component validated `Host` or `Origin`, and the MCP
+  specification says that a server MUST validate `Origin`, so the guide now requires `--allowed-host` for it
+  ([MCP server](docs/guides/mcp.md#http-and-remote-deployment)).
 
 ## [0.4.0] - 2026-12-02
 

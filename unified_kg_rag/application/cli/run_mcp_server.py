@@ -7,10 +7,12 @@ stdio by default: stdout carries only the protocol's messages, so the logs
 and everything else go to stderr, and the command has no
 ``--output-format``. ``--transport streamable-http`` serves stateless
 streamable HTTP on ``127.0.0.1:8000`` (``/mcp``); another address needs
-``--allow-remote``, as the server authenticates no one. Exit codes: 0 once
-the client closes stdio (or the HTTP server stops), 2 for a usage or
-configuration error (the ``mcp`` extra missing among them), 1 for a
-failure, 143 on SIGTERM and 130 on Ctrl-C.
+``--allow-remote``, as the server authenticates no one, and there the
+``Host`` and ``Origin`` headers are checked only once ``--allowed-host``
+names the hosts clients use: without it a proxy in front owns them. Exit
+codes: 0 once the client closes stdio (or the HTTP server stops), 2 for a
+usage or configuration error (the ``mcp`` extra missing among them), 1 for
+a failure, 143 on SIGTERM and 130 on Ctrl-C.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import contextlib
 import io
 import logging
 import os
+import re
 import socket
 import sys
 from collections.abc import Iterator
@@ -42,6 +45,7 @@ from unified_kg_rag.application.cli.conventions import (
     cannot_listen,
     exits_on_sigterm,
     failed,
+    host_without_port,
     is_loopback,
     listening_socket,
     served_exit_code,
@@ -54,8 +58,10 @@ from unified_kg_rag.application.cli.help_text import doc_epilog
 from unified_kg_rag.application.cli.mcp_server import (
     build_mcp_app,
     build_mcp_server,
+    host_origins,
     loopback_hosts,
     mcp_extra_error,
+    named_hosts,
 )
 from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
 from unified_kg_rag.application.cli.metrics_args import (
@@ -102,6 +108,37 @@ def _port(value: str) -> int:
     if not 1 <= port <= 65535:
         raise argparse.ArgumentTypeError(f"must be between 1 and 65535, got {port}")
     return port
+
+
+def _allowed_host(value: str) -> str:
+    """An ``--allowed-host``: a host name or address without a port."""
+    host = value.strip().lower()
+    if (
+        not host
+        or any(c in host for c in "/@,?#* \t")
+        or host_without_port(host) != host
+    ):
+        raise argparse.ArgumentTypeError(
+            f"{value!r} is not a host name or address without a port (an "
+            "allowed host is accepted on any port)"
+        )
+    return host
+
+
+# An Origin header's value: scheme, host and optional port, no path.
+_ORIGIN = re.compile(r"https?://[^/\s?#@,]+")
+
+
+def _allowed_origin(value: str) -> str:
+    """An ``--allowed-origin``: ``http`` or ``https``, a host, an optional
+    port (``:*`` for any), no path."""
+    origin = value.strip().lower()
+    if not _ORIGIN.fullmatch(origin):
+        raise argparse.ArgumentTypeError(
+            f"{value!r} is not an origin: http:// or https://, a host and an "
+            "optional port, no path (for example http://localhost:6274)"
+        )
+    return origin
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -151,7 +188,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Let the HTTP transport bind a non-loopback address. The server "
         "authenticates no caller: put it behind a proxy or gateway that "
-        "authenticates every request, and keep the port unreachable otherwise",
+        "authenticates every request, and keep the port unreachable otherwise. "
+        "There it checks the Host and Origin headers only with --allowed-host, "
+        "which a deployment with no proxy in front needs",
+    )
+    parser.add_argument(
+        "--allowed-host",
+        action="append",
+        metavar="HOST",
+        type=_allowed_host,
+        help="A host name or address, without a port, that clients reach the "
+        "HTTP transport by (repeatable), accepted on any port: a request with "
+        "another Host gets 421, and one whose Origin names none of them (or of "
+        "--allowed-origin) 403. On a loopback address it adds to the loopback "
+        "names. On another address, without it, neither header is checked: "
+        "the proxy in front owns them",
+    )
+    parser.add_argument(
+        "--allowed-origin",
+        action="append",
+        metavar="ORIGIN",
+        type=_allowed_origin,
+        help="An Origin accepted besides the allowed hosts' own (repeatable; "
+        "for example http://localhost:6274); a request without an Origin is "
+        "served. On a non-loopback address it needs --allowed-host",
     )
     parser.add_argument(
         "--trusted-identity-header",
@@ -188,10 +248,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         or args.port != DEFAULT_PORT
         or args.allow_remote
         or args.trusted_identity_header
+        or args.allowed_host
+        or args.allowed_origin
     ):
         parser.error(
-            "--host, --port, --allow-remote and --trusted-identity-header "
-            "apply to --transport streamable-http"
+            "--host, --port, --allow-remote, --trusted-identity-header, "
+            "--allowed-host and --allowed-origin apply to --transport "
+            "streamable-http"
         )
     if not is_loopback(args.host) and not args.allow_remote:
         parser.error(
@@ -199,7 +262,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "authenticates no caller, so binding it needs --allow-remote (and "
             "an authenticating proxy in front)"
         )
+    if args.allowed_origin and not args.allowed_host and not is_loopback(args.host):
+        parser.error(
+            "--allowed-origin needs --allowed-host on a non-loopback --host: "
+            "without an allowed host the server checks neither the Host nor "
+            "the Origin header"
+        )
     return args
+
+
+def accepted_headers(
+    host: str,
+    allowed_hosts: list[str] | None = None,
+    allowed_origins: list[str] | None = None,
+) -> tuple[list[str] | None, list[str] | None]:
+    """``build_mcp_app``'s ``allowed_hosts`` and ``allowed_origins`` for a
+    server bound to ``host``, given ``--allowed-host`` and
+    ``--allowed-origin``: the loopback names on a loopback address and the
+    named hosts, each on any port, and the ``Origin`` values naming those
+    and the named origins. ``(None, None)``, no check, on another address
+    with no named host: the proxy in front owns the headers."""
+    hosts = named_hosts(allowed_hosts or [])
+    if is_loopback(host):
+        hosts = list(dict.fromkeys([*loopback_hosts(host), *hosts]))
+    if not hosts:
+        return None, None
+    return hosts, list(dict.fromkeys([*host_origins(hosts), *(allowed_origins or [])]))
 
 
 async def serve_http(
@@ -209,9 +297,13 @@ async def serve_http(
     trusted_identity_header: str | None = None,
     *,
     sock: socket.socket | None = None,
+    allowed_hosts: list[str] | None = None,
+    allowed_origins: list[str] | None = None,
 ) -> int:
     """Serve ``tools`` over stateless streamable HTTP on ``host:port``
-    (``trusted_identity_header``: ``build_mcp_app``'s); the exit code
+    (``trusted_identity_header``: ``build_mcp_app``'s; ``allowed_hosts``
+    and ``allowed_origins``: ``--allowed-host`` and ``--allowed-origin``,
+    :func:`accepted_headers`); the exit code
     (``served_exit_code``: ``128 + signum`` once a signal stopped it, a
     ``SIGINT`` inherited ignored too, which uvicorn does not raise again).
     ``sock``: that address, already bound (:func:`listening_socket`, as
@@ -222,8 +314,10 @@ async def serve_http(
     server is stateless too). On a loopback address the ``Host`` and
     ``Origin`` headers must name it or another loopback name (DNS
     rebinding: a web page cannot reach the server through a name it
-    controls), whatever loopback address it is; on another address,
-    reached through a proxy, they are not checked. uvicorn's logs,
+    controls), whatever loopback address it is. A host of
+    ``allowed_hosts`` is accepted too. On another address the headers must
+    name one of ``allowed_hosts``, and with none they are not checked: a
+    proxy in front owns them. uvicorn's logs,
     access lines included, go to the logging setup (stderr), whose filter
     digests the text of a library's line (uvicorn's own "running on"
     line's address too): the address is logged here, readable.
@@ -232,9 +326,11 @@ async def serve_http(
 
     if sock is None:
         sock = listening_socket(host, port)
+    hosts, origins = accepted_headers(host, allowed_hosts, allowed_origins)
     app = build_mcp_app(
         tools,
-        allowed_hosts=loopback_hosts(host) if is_loopback(host) else None,
+        allowed_hosts=hosts,
+        allowed_origins=origins,
         trusted_identity_header=trusted_identity_header,
     )
     shown_host = f"[{host}]" if ":" in host else host
@@ -403,7 +499,13 @@ async def serve(args: argparse.Namespace, config: Config) -> int:
             await serve_stdio(tools)
             return 0
         return await serve_http(
-            tools, args.host, args.port, args.trusted_identity_header, sock=sock
+            tools,
+            args.host,
+            args.port,
+            args.trusted_identity_header,
+            sock=sock,
+            allowed_hosts=args.allowed_host,
+            allowed_origins=args.allowed_origin,
         )
     finally:
         try:
