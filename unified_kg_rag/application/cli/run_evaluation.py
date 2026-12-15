@@ -172,6 +172,7 @@ if TYPE_CHECKING:
         load_saved_runs,
         pooling_errors,
         pooling_warnings,
+        run_files,
         strategy_order,
         summary_warnings,
         usage_unmetered,
@@ -288,6 +289,7 @@ __getattr__, _load_evaluation = lazy_names(
         "load_saved_runs": _saved_results_module,
         "pooling_errors": _saved_results_module,
         "pooling_warnings": _saved_results_module,
+        "run_files": _saved_results_module,
         "usage_unmetered": _saved_results_module,
         "summary_warnings": _saved_results_module,
     },
@@ -1490,6 +1492,8 @@ class EvaluationRunner:
                         local_outputs if upload_error else outputs_target
                     ),
                     "upload_error": shown_text(upload_error) if upload_error else None,
+                    # Each file it wrote, relative to output_directory.
+                    "files": measured.files(local_outputs),
                     "runs": measured.summaries,
                     "comparison": comparison,
                     "failure_budget_breaches": breaches,
@@ -1677,7 +1681,7 @@ class EvaluationRunner:
                     if result.category:
                         categories.setdefault(result.query_id, result.category)
         first = next(iter(grouped.values()))[0]
-        return _Measured(
+        measured = _Measured(
             runs={s: [run.run for run in runs] for s, runs in grouped.items()},
             manifests=[
                 (s, run.manifest) for s, runs in grouped.items() for run in runs
@@ -1689,6 +1693,12 @@ class EvaluationRunner:
             comparing=True,
             warnings=warnings,
         )
+        if self._rescoring:
+            # The rescored runs' files are this invocation's.
+            for strategy, runs in grouped.items():
+                for repeat, run in enumerate(runs, start=1):
+                    measured.record_run(strategy, repeat, run.path)
+        return measured
 
     def _rescore_dataset(
         self,
@@ -2213,8 +2223,8 @@ class EvaluationRunner:
                 await manager.warm_up(run_queries[0])
         n_queries = len(arms[planned[0]].queries)
         console.rule(
-            f"[bold]Running Evaluation on {n_queries} Queries x {len(planned)} "
-            "runs, interleaved[/bold]",
+            f"[bold]Running Evaluation on {_interleaved_plan(n_queries, planned)}"
+            "[/bold]",
             style="blue",
         )
         start = datetime.now()
@@ -2283,13 +2293,14 @@ class EvaluationRunner:
         # The directory this run wrote to (--output-directory, or the config
         # default, and its run subdirectory).
         summary.configuration["outputs_directory"] = context.outputs_target
-        manager.save_results(
+        saved = manager.save_results(
             results=results,
             reports=reports,
             summary=summary,
             outputs_dir=context.local_outputs,
             label=strategy if strategy in context.arms else None,
         )
+        recorded.record_run(strategy, repeat, saved)
         recorded.manifest = recorded.manifest or summary.run_manifest
         recorded.manifests.append((strategy, summary.run_manifest))
         recorded.runs.setdefault(strategy, []).append(run)
@@ -2537,6 +2548,9 @@ class EvaluationRunner:
         path = self._save_comparison(comparison, local_outputs)
         atomic_write_text(path.with_suffix(".csv"), comparison_csv(rows))
         atomic_write_text(path.with_suffix(".md"), comparison_markdown(comparison))
+        measured.comparison_files = {
+            suffix: path.with_suffix(f".{suffix}") for suffix in ("json", "csv", "md")
+        }
         self._print_comparison(comparison, elapsed)
         return comparison, gate_failures
 
@@ -2686,6 +2700,24 @@ class _RunContext(BaseModel):
     compared_runs: list[str] = Field(default_factory=list)
 
 
+def _interleaved_plan(queries: int, planned: Iterable[tuple[str, int]]) -> str:
+    """What an interleaved comparison answers, as its progress rule says it:
+    ``3 Queries x 2 strategies, interleaved`` (``x 2 repeats`` too with
+    ``--repeats``), not the runs the strategies and repeats multiply to,
+    which read as the strategies' count."""
+    planned = list(planned)
+    strategies = len(dict.fromkeys(strategy for strategy, _ in planned))
+    repeats = max(repeat for _, repeat in planned)
+    plan = f"{queries} Queries x {_counted(strategies, 'strategy', 'strategies')}"
+    if repeats > 1:
+        plan += f" x {_counted(repeats, 'repeat', 'repeats')}"
+    return f"{plan}, interleaved"
+
+
+def _counted(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
 class _Measured(BaseModel):
     """What a run measured (or read back): the comparison's input."""
 
@@ -2699,6 +2731,45 @@ class _Measured(BaseModel):
     comparing: bool = False
     # Read back from saved runs: their comparability warnings.
     warnings: list[str] = Field(default_factory=list)
+    # The files this invocation wrote: each run's (strategy, repeat and its
+    # files by kind) and the comparison's (by suffix), as paths.
+    run_files: list[dict[str, Any]] = Field(default_factory=list)
+    comparison_files: dict[str, Path] | None = None
+
+    def record_run(self, strategy: str, repeat: int, results_path: Path) -> None:
+        """Note the files of a run saved as ``results_path`` (those that
+        exist: ``run_files``)."""
+        _load_evaluation()
+        self.run_files.append(
+            {
+                "strategy": strategy,
+                "repeat": repeat,
+                **{
+                    kind: path
+                    for kind, path in run_files(results_path).items()
+                    if path.is_file()
+                },
+            }
+        )
+
+    def files(self, root: Path) -> dict[str, Any]:
+        """The JSON result's ``files``: each written file's path relative to
+        ``root`` (the output directory, local or the S3 prefix uploaded)."""
+
+        def named(path: Path) -> str:
+            return path.relative_to(root).as_posix()
+
+        return {
+            "runs": [
+                {k: named(v) if isinstance(v, Path) else v for k, v in run.items()}
+                for run in self.run_files
+            ],
+            "comparison": (
+                {k: named(v) for k, v in self.comparison_files.items()}
+                if self.comparison_files
+                else None
+            ),
+        }
 
 
 @exits_on_sigterm
