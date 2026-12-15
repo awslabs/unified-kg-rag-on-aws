@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from unified_kg_rag.application.config import ConfigLoader
+from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
     DEFAULT_LANGUAGE_ANALYZERS,
     ObservabilityBackend,
@@ -338,3 +339,20 @@ def test_a_list_that_defaults_to_null_takes_json_from_its_variable(
     for key in path.split("."):
         value = getattr(value, key)
     assert [getattr(v, "value", v) for v in value] == expected
+
+
+def test_get_config_without_a_path_is_a_new_config_each_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unified_kg_rag.application.config import get_config
+
+    first = get_config()
+    first.search.reranking.top_k = 3
+    # A variable set after the first call is read, and the first caller's
+    # change is not the next caller's.
+    monkeypatch.setenv("UKR__SEARCH__RERANKING__TOP_K", "7")
+    second = get_config()
+    assert second is not first
+    assert second.search.reranking.top_k == 7
+    monkeypatch.delenv("UKR__SEARCH__RERANKING__TOP_K")
+    assert get_config().search.reranking.top_k == Config().search.reranking.top_k
