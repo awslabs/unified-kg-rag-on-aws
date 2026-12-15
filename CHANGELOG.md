@@ -390,6 +390,18 @@ Each name below warns and still works, and is removed in 0.5.0
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
   model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
   under the kept id with no AWS call.
+- Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) steps say what a cluster with
+  `neptune_audit_log` needs: a target family that the stack accepts, a new cluster parameter group in the upgrade
+  command (without it, Neptune refuses the command with `InvalidParameterCombination`), then a deploy with
+  `neptune_parameter_group_family`, a reboot, and the deletion of the group made by hand. In
+  [Alarms](docs/operations.md#alarms), the threshold of `NeptuneLowFreeableMemory` is 1/32 of the instance's memory
+  (it said 512 MiB). The replica lag to check before an evaluation is
+  `ClusterReplicaLagMaximum` (it said `ReplicaLag`, which Neptune does not publish), and the
+  [start-up endpoint check](docs/operations.md#start-up-endpoint-check) names `structured` with the strategies that
+  need the Neptune endpoint. [Troubleshooting](docs/troubleshooting.md) quotes the `run-ingestion` refusal of a stage
+  that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
+  [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
+  `publish-pypi`.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result

@@ -496,8 +496,9 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
    commit still loads, so the *Removed* entry of a deprecated key passes) to a new file in `tests/fixtures/` that
    `RELEASE_KEYS` names, and empty `NEW_KEYS_IN_CHANGES`: the next *Changed* and *Fixed* entries compare with `X.Y.Z`.
 
-A failed release run creates no release; fix the cause on `main` and release a new version rather than moving a pushed
-tag.
+A release run that fails before the `github-release` job publishes the release creates no release; one that fails in
+`publish-pypi`, which runs after that job, leaves the GitHub release published without the PyPI upload. Either way,
+fix the cause on `main` and release a new version rather than moving a pushed tag.
 
 Publishing to PyPI is on: the PyPI pending publisher, the `pypi` environment and the repository variable
 `PYPI_PUBLISH` are set (the one-time setup below), so a version tag's push uploads that release to PyPI as

@@ -619,6 +619,13 @@ it with the CLI and CloudFormation sees no change:
    'DBEngineVersions[].ValidUpgradeTarget[].EngineVersion'`, and that the
    target supports the TinkerPop version of the pinned `gremlinpython`
    ([Neptune engine releases](https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases.html)).
+   With `neptune_audit_log`, also read the family of the target (`aws
+   neptune describe-db-engine-versions --engine neptune --engine-version
+   <target> --query 'DBEngineVersions[].DBParameterGroupFamily'`) and
+   check that `neptune_parameter_group_family` accepts it
+   ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
+   If it does not, do not upgrade: step 4 deploys with that family, and a
+   stack that cannot name it cannot update the cluster after the upgrade.
 2. Try it on a copy first: restore the latest cluster snapshot to a new
    cluster (`aws neptune restore-db-cluster-from-snapshot`, then add an
    instance), upgrade the copy, and run a query and an incremental ingestion
@@ -632,8 +639,41 @@ it with the CLI and CloudFormation sees no change:
    --engine-version <target> --allow-major-version-upgrade
    --apply-immediately`. Every instance restarts; the cluster is
    unavailable until the upgrade ends (typically minutes, longer for a large
-   graph), so queries fail meanwhile. The cluster uses the default parameter
-   groups, which follow the new engine family.
+   graph), so queries fail meanwhile. Without `neptune_audit_log` the
+   cluster uses the default parameter groups, which follow the new engine
+   family. With it, the cluster has a custom cluster parameter group, and
+   the command must name a new one, or Neptune refuses it
+   (`InvalidParameterCombination`). Create a cluster parameter group of the
+   target's family with `neptune_enable_audit_log` set to `1`, and add
+   `--db-cluster-parameter-group-name <group>`. The rest of this step is
+   for `neptune_audit_log` only. When the upgrade ends,
+   `describe-db-clusters` shows `pending-reboot`, and the stack still
+   declares the old family for its parameter group. Run `cdk diff
+   GraphRagStorage` (for another `env_name`, its storage stack,
+   `GraphRagProdStorage`) with the deploy's usual `-c` flags and the
+   family set to `-c neptune_parameter_group_family=<target family>`: only
+   the cluster parameter group (replaced) and the cluster must change, and
+   anything else waits for a later deploy. Then run `cdk deploy` on that
+   stack with the same flags, before any other deploy: until then, a
+   deploy that changes the cluster fails, because the stack sends its
+   group of the old family, and the stack stops in
+   `UPDATE_ROLLBACK_FAILED`. Keep that family in the `context` of
+   `cdk.json`, or give it to every later deploy: the family must match the
+   engine version
+   ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
+   When the instances show `pending-reboot`, reboot each instance
+   (`aws neptune reboot-db-instance`), also one that you rebooted after
+   the upgrade, and check that it shows `in-sync`. Then delete the group
+   made by hand (`aws neptune delete-db-cluster-parameter-group`): it
+   belongs to no stack, and `cdk destroy` leaves it. While the cluster
+   uses it, Neptune refuses the deletion. A stack that stopped in
+   `UPDATE_ROLLBACK_FAILED` can continue. First check with
+   `describe-db-clusters` that the cluster still uses the group made by
+   hand. Then run `aws cloudformation continue-update-rollback --stack-name
+   <stack> --resources-to-skip <logical id>`, with the logical id of the
+   `AWS::Neptune::DBCluster` resource that shows `UPDATE_FAILED` after
+   `UPDATE_ROLLBACK_IN_PROGRESS` in the stack's events. Skip no other
+   resource. Do the deploy above immediately after it.
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
    `available`, run a query and one incremental ingestion before the next
    large run.
@@ -1462,11 +1502,12 @@ run-ingestion: error: Missing endpoint configuration for the indexing stage: aws
 - `run-ingestion` checks both when the `indexing` stage is enabled (not for
   `--verify-metadata`).
 - `run-rag` and `run-eval` check OpenSearch for every strategy and Neptune
-  too for `local`, `drift`, `mix`, `hybrid`, `iterative` and `ppr` (`global`,
-  `simple`, `naive` and `tree` read OpenSearch only); `auto` checks every
-  strategy it may route to: those of `search.auto_routable_strategies` whose
-  methodology the configured `indexing.methodologies` builds (without
-  `graphrag`'s when `graph.community_detection.enabled` is false).
+  too for `local`, `drift`, `mix`, `hybrid`, `iterative`, `ppr` and
+  `structured` (`global`, `simple`, `naive` and `tree` read OpenSearch
+  only); `auto` checks every strategy it may route to: those of
+  `search.auto_routable_strategies` whose methodology the configured
+  `indexing.methodologies` builds (without `graphrag`'s when
+  `graph.community_detection.enabled` is false).
 
 A set but wrong or unreachable endpoint fails at the first connection with
 an error, not empty results.
@@ -1540,7 +1581,7 @@ These fire between runs too, so degradation shows before a run breaks on it:
 | `NeptuneHighCpu` | Average writer CPU at least 90% for 15 minutes | Sustained saturation: a larger `neptune_instance` (or `neptune_serverless_ncu` maximum), or, if you raised it, a lower `indexing.neptune.index_concurrency` (default `1`) |
 | `NeptuneReaderHighCpu` | `neptune_instances` > 1 only: average reader CPU at least 90% for 15 minutes | The readers serve the queries: a larger `neptune_instance` or more `neptune_instances` |
 | `NeptuneReplicaLag` | `neptune_instances` > 1 only: a reader at least 1 s behind the writer in 3 consecutive 5-minute periods | Queries read a stale graph; readers share the writer's storage and normally lag it by far less, so check the reader's CPU and the instance events |
-| `NeptuneLowFreeableMemory` | Writer freeable memory at or below 512 MiB at any point in 5 minutes; on Serverless only while the writer is at maximum capacity | Out-of-memory failures ahead: a larger `neptune_instance` (or `neptune_serverless_ncu` maximum) |
+| `NeptuneLowFreeableMemory` | Writer freeable memory at or below 1/32 of the instance's memory (512 MiB on `db.r6g.large`) at any point in 5 minutes; on Serverless at or below 512 MiB, and only while the writer is at maximum capacity | Out-of-memory failures ahead: a larger `neptune_instance` (or `neptune_serverless_ncu` maximum) |
 | `NeptuneServerlessAtMaxCapacity` | Serverless only: the writer is at the `neptune_serverless_ncu` maximum for 3 consecutive 5-minute periods | Raise the maximum (or the minimum, so capacity is there before a burst) |
 | `NeptuneGremlinErrors` | Gremlin server errors on any instance for 3 consecutive minutes | Persistent failures (retried write conflicts come in short bursts and do not fire it): find the failing request in the task log |
 
@@ -1823,8 +1864,9 @@ a single-instance cluster (the dev default) routes it to the writer. A
 replica applies the writer's changes after a short lag (typically well
 under a second, longer while the writer is loaded), so a query started the
 moment an ingestion finishes may not yet see its last writes: wait a few
-seconds, or check `ReplicaLag` (Neptune metrics) before an evaluation that
-must read a just-finished build. OpenSearch is unaffected (one endpoint).
+seconds, or check the Neptune metric `ClusterReplicaLagMaximum` (the one the
+`NeptuneReplicaLag` alarm reads) before an evaluation that must read a
+just-finished build. OpenSearch is unaffected (one endpoint).
 
 **The namespace is a naming separation, not an access-control boundary.**
 `RAGInput.namespace` / `--namespace` selects the indices and labels a query reads
