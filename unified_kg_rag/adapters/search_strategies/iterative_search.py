@@ -60,6 +60,7 @@ from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     BaseSearchStrategy,
+    absorb_or_raise,
     record_degradation,
 )
 from unified_kg_rag.adapters.retrieval.hybrid_scorer import RerankTrace
@@ -74,7 +75,6 @@ from unified_kg_rag.adapters.search_strategies.lightrag_search import (
 from unified_kg_rag.adapters.search_strategies.local_search import (
     LocalSearchStrategy,
 )
-from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
 from unified_kg_rag.domain.models import (
     Config,
     ModelRole,
@@ -95,7 +95,6 @@ from unified_kg_rag.shared.exceptions import (
     ContextContentFilteredError,
     LLMContentFilteredError,
 )
-from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import interleave, text_digest
 from unified_kg_rag.shared.utils.concurrency import gather_or_cancel
@@ -670,17 +669,21 @@ class IterativeSearchStrategy(BaseSearchStrategy):
         """Record a failed model call, or raise ``error`` when it is fatal
         (no model access, an unusable store): the rounds stop and the
         answer reads what the earlier ones found."""
-        if is_fatal_retrieval_error(error):
-            raise error
         if isinstance(error, LLMContentFilteredError):
             # The controller read the context the answer would: the filter
             # refused it, so the query declines.
             raise ContextContentFilteredError.of(error) from error
-        log_failure(
-            logger, logging.ERROR, "Iterative search: %s: %s", reason, error=error
+        absorb_or_raise(
+            error,
+            DegradationStep.ITERATIVE_CONTROLLER,
+            reason,
+            absorb=True,
+            log=logger,
+            message="Iterative search: %s: %s",
+            args=(reason,),
+            level=logging.ERROR,
         )
         run.degraded = run.stop_reason = reason
-        record_degradation(DegradationStep.ITERATIVE_CONTROLLER, reason, error)
 
     @staticmethod
     def _added(before: list[RetrievalResult], after: list[RetrievalResult]) -> int:

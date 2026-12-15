@@ -14,6 +14,7 @@ then by type alone; no error message is matched.
 
 import sys
 
+from unified_kg_rag.adapters.llm.reachability import is_unreachable_error
 from unified_kg_rag.adapters.llm.retry import transient_http_status
 from unified_kg_rag.shared import (
     ConfigurationError,
@@ -61,6 +62,14 @@ def is_fatal_retrieval_error(exc: BaseException) -> bool:
     - A local model server's error (``_is_fatal_provider_error``): an HTTP
       4xx other than 408/429 (a bad key, an unknown model), or a server that
       could not be reached or did not answer after the client's retries.
+    - A model server that could not be reached, whatever wraps the error
+      (``is_unreachable_error``: a ``LanguageModelError`` raised from a
+      refused connection too).
+
+    The one rule for every step of a query: a strategy's sub-retrieval and
+    model calls, and the chain's own steps (routing, the follow-up rewrite,
+    query processing, context optimization), which absorb any other error
+    only under ``processing.ignore_errors`` (``absorb_or_raise``).
 
     Not fatal: a prompt longer than the model's context
     (``ContextOverflowError``, whichever provider raised it), which only that
@@ -73,7 +82,11 @@ def is_fatal_retrieval_error(exc: BaseException) -> bool:
     overflow = sys.modules.get("langchain_core.exceptions")
     if overflow is not None and isinstance(exc, overflow.ContextOverflowError):
         return False
-    if isinstance(exc, _FATAL_TYPES) or _is_fatal_provider_error(exc):
+    if (
+        isinstance(exc, _FATAL_TYPES)
+        or _is_fatal_provider_error(exc)
+        or is_unreachable_error(exc)
+    ):
         return True
     # A botocore error exists only once botocore is loaded; a local-store,
     # local-model deployment never imports the AWS SDK.

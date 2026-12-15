@@ -880,7 +880,11 @@ class ProcessingConfig(ConfigSection):
             " evaluator, global map/reduce, the DRIFT primer, the auto "
             "router), log it and continue with an empty or degraded result "
             "instead of raising. Items whose own LLM call fails are always "
-            "skipped and reported, whatever this says."
+            "skipped and reported, whatever this says. A query step's fatal "
+            "error (no model access, a model id the provider refuses, an "
+            "unusable store, a model server that cannot be reached: "
+            "docs/design/aws-integration.md#81-retrieval-error-visibility) "
+            "is never absorbed: the query gets the error answer."
         ),
     )
     deduplicate: bool = Field(

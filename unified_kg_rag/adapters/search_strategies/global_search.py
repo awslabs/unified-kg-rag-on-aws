@@ -27,6 +27,7 @@ from unified_kg_rag.adapters.llm.chain_factory import setup_chain
 from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     BaseSearchStrategy,
+    absorb_or_raise,
     evidence_lineage,
     record_degradation,
 )
@@ -1038,13 +1039,18 @@ class GlobalSearchStrategy(BaseSearchStrategy):
                 map_points, unrated = await self._run_map_phase(
                     batches, query, config=config
                 )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
             # A fatal error (no model access) fails the query even under
             # ignore_errors, as DRIFT's.
-            if not self.ignore_errors or is_fatal_retrieval_error(e):
-                raise
-            log_failure(logger, logging.ERROR, "Map phase failed: %s", error=e)
-            record_degradation(DegradationStep.GLOBAL_MAP, "map phase failed", e)
+            absorb_or_raise(
+                e,
+                DegradationStep.GLOBAL_MAP,
+                "map phase failed",
+                absorb=self.ignore_errors,
+                log=logger,
+                message="Map phase failed: %s",
+                level=logging.ERROR,
+            )
             map_points, unrated = [], list(reports)
 
         ranked_points = self._filter_and_rank_points(map_points)

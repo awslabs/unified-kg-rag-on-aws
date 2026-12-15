@@ -69,10 +69,7 @@ from unified_kg_rag.adapters.llm.chain_factory import (
     create_json_output_parser,
     setup_chain,
 )
-from unified_kg_rag.adapters.llm.reachability import (
-    is_unreachable_error,
-    named_model_error,
-)
+from unified_kg_rag.adapters.llm.reachability import named_model_error
 from unified_kg_rag.adapters.llm.retry import (
     retry_deadline,
     transient_error_predicate,
@@ -83,6 +80,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     ANSWERED_KEY,
     BaseGraphRAGRetriever,
     BaseSearchStrategy,
+    absorb_or_raise,
     answer_call_tokens,
     answer_prompt_class,
     current_ledger,
@@ -1265,20 +1263,17 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 str(selected_strategy_str), routable
             )
             decided_by = "router" if named else "fallback"
-        except Exception as e:
-            if not self.ignore_errors or is_unreachable_error(e):
-                raise
+        except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
             strategy = self._fallback_strategy(routable)
             decided_by = "fallback"
-            record_degradation(
-                DegradationStep.ROUTING, f"routed to '{strategy.value}'", e
-            )
-            log_failure(
-                logger,
-                logging.WARNING,
-                "Strategy auto-selection failed, using '%s' as fallback: %s",
-                strategy.value,
-                error=e,
+            absorb_or_raise(
+                e,
+                DegradationStep.ROUTING,
+                f"routed to '{strategy.value}'",
+                absorb=self.ignore_errors,
+                log=logger,
+                message="Strategy auto-selection failed, using '%s' as fallback: %s",
+                args=(strategy.value,),
             )
 
         state["resolved_strategy"] = strategy
@@ -1605,12 +1600,14 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                     self, inputs, question, config, prefetched
                 ),
             )
-        except Exception as e:
-            if not self.ignore_errors or is_unreachable_error(e):
-                raise
-            log_failure(logger, logging.WARNING, "Query processing failed: %s", error=e)
-            record_degradation(
-                DegradationStep.QUERY_PROCESSING, "searched the question as is", e
+        except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
+            absorb_or_raise(
+                e,
+                DegradationStep.QUERY_PROCESSING,
+                "searched the question as is",
+                absorb=self.ignore_errors,
+                log=logger,
+                message="Query processing failed: %s",
             )
             return ProcessedQuery(
                 original_query=original_query,
@@ -1718,17 +1715,14 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 DegradationStep.FOLLOW_UP_REWRITE, "searched the follow-up as is", e
             )
             return None
-        except Exception as e:
-            if not self.ignore_errors or is_unreachable_error(e):
-                raise
-            log_failure(
-                logger,
-                logging.WARNING,
-                "Follow-up rewrite failed; using the query as is: %s",
-                error=e,
-            )
-            record_degradation(
-                DegradationStep.FOLLOW_UP_REWRITE, "searched the follow-up as is", e
+        except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
+            absorb_or_raise(
+                e,
+                DegradationStep.FOLLOW_UP_REWRITE,
+                "searched the follow-up as is",
+                absorb=self.ignore_errors,
+                log=logger,
+                message="Follow-up rewrite failed; using the query as is: %s",
             )
             return None
         return await query_processing.read_rewrite(self, str(rewritten))
@@ -2187,18 +2181,15 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         """
         try:
             optimized = self._optimize_context(state)
-        except Exception as e:
-            if not self.ignore_errors:
-                raise
-            log_failure(
-                logger,
-                logging.WARNING,
-                "Context optimization failed: %s",
-                error=e,
+        except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
+            absorb_or_raise(
+                e,
+                DegradationStep.CONTEXT_OPTIMIZATION,
+                "answered without context",
+                absorb=self.ignore_errors,
+                log=logger,
+                message="Context optimization failed: %s",
                 traceback=True,
-            )
-            record_degradation(
-                DegradationStep.CONTEXT_OPTIMIZATION, "answered without context", e
             )
             return OptimizedContext(
                 sections=[],
