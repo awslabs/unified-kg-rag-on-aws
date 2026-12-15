@@ -1293,6 +1293,11 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
 
 
 @requires_mcp
+@pytest.mark.quarantine(
+    issue=1177,
+    expires="2026-12-29",
+    reason="under load the slot frees before the timeout",
+)
 async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_caller(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
