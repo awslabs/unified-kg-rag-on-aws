@@ -1,6 +1,5 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-import time
 
 from langchain_core.runnables import RunnableConfig
 
@@ -62,8 +61,8 @@ class SimpleSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.SIMPLE)
+        rerank = envelope.rerank
         logger.info(
             "Simple search started - query: %s ('%s')",
             text_digest(query.query),
@@ -73,14 +72,7 @@ class SimpleSearchStrategy(BaseSearchStrategy):
         all_results = await self._retrieve_documents(query)
         if not all_results:
             logger.warning("No results found for query: %s", text_digest(query.query))
-            return SearchResult(
-                query=query,
-                results=[],
-                total_results=0,
-                search_strategy="simple_search",
-                processing_time=time.monotonic() - start_time,
-                metadata={"rerank": rerank.summary(), "sources": {}},
-            )
+            return envelope.result([], {"rerank": rerank.summary(), "sources": {}})
 
         final_results = await self._fuse_and_rerank(
             all_results,
@@ -94,7 +86,7 @@ class SimpleSearchStrategy(BaseSearchStrategy):
             fusion="min_max",
         )
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
 
         logger.info(
             "Search completed - retrieved: %s results in %.3fs",
@@ -102,13 +94,9 @@ class SimpleSearchStrategy(BaseSearchStrategy):
             processing_time,
         )
 
-        return SearchResult(
-            query=query,
-            results=final_results,
-            total_results=len(final_results),
-            search_strategy="simple_search",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            final_results,
+            {
                 "rerank": rerank.summary(),
                 "sources": {name: len(hits) for name, hits in all_results.items()},
             },

@@ -194,6 +194,10 @@ From 0.4.0.
 
 ### Changed
 
+- A search strategy's own result (`BaseSearchStrategy.asearch`, a strategy built directly) names it by its
+  `SearchStrategy` value in `SearchResult.search_strategy` (`simple`, `ppr`, `naive`), as `GraphRAGChain`'s results
+  always did, where each strategy wrote a label of its own (`simple_search`, `ppr_search`, `lightrag_naive`). Code that
+  compared a direct strategy call's label with those strings compares with the strategy's value.
 - `iterative`'s controller call follows `processing.ignore_errors` as every other step does: one that fails (a
   throttled or failed model call, after its retries) fails the query when `ignore_errors` is off, where the rounds
   stopped there and the answer read what the earlier rounds had found (marked degraded, `controller_failed`). With

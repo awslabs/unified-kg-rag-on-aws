@@ -19,7 +19,6 @@
 
 import asyncio
 import logging
-import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -191,8 +190,8 @@ class DriftSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.DRIFT)
+        rerank = envelope.rerank
         logger.info(
             "Drift search started - query: %s ('%s')",
             text_digest(query.query),
@@ -322,7 +321,7 @@ class DriftSearchStrategy(BaseSearchStrategy):
         fused = self._with_findings_lineages(fused, lineages)
         results = await self._answers_items(answers, lineages) + fused
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
         logger.info(
             "Drift search completed: %s primer reports, %s follow-up queries in %s "
             "rounds, %s LLM calls, %s results in %.3fs",
@@ -333,13 +332,9 @@ class DriftSearchStrategy(BaseSearchStrategy):
             len(results),
             processing_time,
         )
-        return SearchResult(
-            query=query,
-            results=results,
-            total_results=len(results),
-            search_strategy="drift_search",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            results,
+            {
                 **stats,
                 "drift_primer_reports": len(reports),
                 "drift_follow_up_queries": actions,

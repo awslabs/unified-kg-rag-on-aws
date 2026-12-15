@@ -5,6 +5,7 @@ import functools
 import json
 import logging
 import math
+import time
 from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import (
@@ -898,6 +899,42 @@ def answered(query: SearchQuery) -> bool:
     return query.metadata.get(ANSWERED_KEY, True) is not False
 
 
+class StrategyRun:
+    """One search's result envelope (``BaseSearchStrategy._start_run``): its
+    start on the monotonic clock, its rerank trace, and its
+    ``SearchResult``, labelled with the strategy's ``SearchStrategy`` value
+    as the chain reports it. The one place a strategy's result is built."""
+
+    def __init__(
+        self, query: SearchQuery, label: SearchStrategy, rerank: RerankTrace
+    ) -> None:
+        self.query = query
+        self.label = label
+        self.rerank = rerank
+        self._started = time.monotonic()
+
+    def elapsed(self) -> float:
+        """Seconds since the search started."""
+        return time.monotonic() - self._started
+
+    def result(
+        self,
+        results: list[RetrievalResult],
+        metadata: dict[str, Any] | None = None,
+    ) -> SearchResult:
+        """The search's result: ``results``, their count, the label, the
+        time it took and ``metadata`` (which reports ``rerank``'s summary
+        where the strategy reranked)."""
+        return SearchResult(
+            query=self.query,
+            results=results,
+            total_results=len(results),
+            search_strategy=self.label.value,
+            processing_time=self.elapsed(),
+            metadata=metadata if metadata is not None else {},
+        )
+
+
 class BaseSearchStrategy(ABC):
     """A search algorithm over role-keyed retrievers.
 
@@ -1763,6 +1800,11 @@ class BaseSearchStrategy(ABC):
             filters,
         )
         return {key for key, ids in units.items() if passed.intersection(ids)}
+
+    def _start_run(self, query: SearchQuery, label: SearchStrategy) -> StrategyRun:
+        """The envelope of one ``asearch`` of ``query`` (``StrategyRun``):
+        started now, with a new rerank trace."""
+        return StrategyRun(query, label, self._new_rerank_trace())
 
     def _new_rerank_trace(self) -> RerankTrace:
         """The per-query rerank record ``asearch`` passes to ``_fuse_and_rerank``

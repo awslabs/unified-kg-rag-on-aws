@@ -69,5 +69,5 @@ async def test_simple_strategy_runs_through_registry() -> None:
     )
 
     result = await strategy.asearch(SearchQuery(query="what is graphrag?"))
-    assert result.search_strategy == "simple_search"
+    assert result.search_strategy == "simple"
     assert len(result.results) >= 1
