@@ -314,7 +314,12 @@ document, printed while it serves, has no `exit_code`. The document holds:
   (the graph-dependent stages, each with what it calls the model for) and
   `output_tokens_per_input_token`
   ([Ingest: Run budget and cost estimate](../guides/ingest.md#run-budget-and-cost-estimate)).
-- **`run-eval`**: the `output_directory`, `upload_error`, each run's summary
+- **`run-eval`**: the `output_directory`, `upload_error`, the `files` it
+  wrote there, relative to `output_directory` (`runs`: each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, the
+  ones written: `evaluation.save_detailed_results: false` writes the summary
+  only; `comparison`: its `json`, `csv` and `md` file, `null` for a single
+  run), each run's summary
   (`runs`), the `comparison`, the failure-budget breaches
   (`failure_budget_breaches`) and the failed gates (`gate_failures`); a
   breach, a failed gate or an upload error exits `1`.

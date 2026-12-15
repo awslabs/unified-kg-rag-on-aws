@@ -101,6 +101,13 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 (`[invalid_argument] depth: Extra inputs are not permitted`. 모든 입력 스키마에
 `additionalProperties: false`가 있습니다).
 
+진행 상황을 요청한 클라이언트(호출의 `_meta`에 `progressToken`이 있음. SDK의 `progress_callback`이
+보냅니다)에는 `kg_answer` 호출이 실행되는 동안 단계를 `notifications/progress`로 보냅니다. 질의가
+허용되면 `start <query_id>`, 이어서 `routed <strategy>`, 답변 모델에 출처를 주면 `sources`,
+첫 답변 청크에서 `answering`입니다. `kg_search` 호출은 검색을 마친 뒤 `routed <strategy>`를 보냅니다.
+최선 노력(best effort) 방식이라 알림이 실패해도 호출은 실패하지 않으며, 진행 상황을 요청하지 않은
+클라이언트는 알림 없이 같은 결과를 받습니다.
+
 ## 근거 콘텐츠
 
 `kg_search`와 `kg_answer`는 `records`를 돌려주고, 그래프 도구도 엔터티와 관계를 같은

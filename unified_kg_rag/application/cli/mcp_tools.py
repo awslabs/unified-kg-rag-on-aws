@@ -18,15 +18,19 @@ works (and is tested) without the ``mcp`` extra.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import time
 from collections.abc import (
+    Awaitable,
     Callable,
     Collection,
     Coroutine,
+    Iterator,
     Mapping,
     Sequence,
 )
+from contextlib import contextmanager
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError
@@ -41,8 +45,13 @@ from unified_kg_rag.application.presentation.answer_view import (
 from unified_kg_rag.application.retrieval import graph_lookup
 from unified_kg_rag.application.retrieval.citations import unit_from_metadata
 from unified_kg_rag.application.retrieval.rag_chain import (
+    AnswerChunk,
     ConversationTurn,
     GraphRAGChain,
+    QueryResult,
+    QueryRouted,
+    QuerySources,
+    QueryStart,
     RAGInput,
     RAGOutput,
     SearchOutput,
@@ -90,13 +99,49 @@ from unified_kg_rag.shared.exceptions import (
     shows_error_text,
     tag_query_failure,
 )
-from unified_kg_rag.shared.query_stop import await_as_reader
+from unified_kg_rag.shared.query_stop import await_as_reader, blank_in_shared_calls
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import strip_invisible, text_digest
 
 logger = get_logger(__name__)
 
 _R = TypeVar("_R", bound=BaseModel)
+
+# Sends the caller one step of the tool call running in this context (an
+# MCP progress notification): set by the server for a request that asked
+# for progress (``reporting_progress``), else None.
+ProgressReport = Callable[[str], Awaitable[None]]
+_PROGRESS: contextvars.ContextVar[ProgressReport | None] = contextvars.ContextVar(
+    "kg_rag_mcp_progress", default=None
+)
+# A call several queries share reports to no one caller.
+blank_in_shared_calls(_PROGRESS)
+
+
+@contextmanager
+def reporting_progress(report: ProgressReport | None) -> Iterator[None]:
+    """The tool calls within report their steps through ``report`` (none:
+    they report nothing, ``kg_answer`` reads ``ainvoke`` as before)."""
+    token = _PROGRESS.set(report)
+    try:
+        yield
+    finally:
+        _PROGRESS.reset(token)
+
+
+async def _report(message: str) -> None:
+    """Send ``message`` as the next step of the call, when its caller asked
+    for progress. Best effort: a notification that fails is logged at
+    DEBUG and never fails the call."""
+    report = _PROGRESS.get()
+    if report is None:
+        return
+    try:
+        await report(message)
+    except Exception as e:  # noqa: BLE001 - progress never fails the call
+        logger.debug("MCP progress notification failed: %s", type(e).__name__)
+
+
 _T = TypeVar("_T")
 
 # The text-unit ids a record lists (the rest are counted in
@@ -1083,6 +1128,30 @@ class KnowledgeGraphTools:
         reserved = 0 if entity is None else len(entity.model_dump_json())
         return self._capped(records, groups, counts, cite=True, reserved=reserved)
 
+    async def _answer_reporting(self, rag_input: RAGInput) -> RAGOutput:
+        """What ``ainvoke`` returns for ``rag_input``, read from the same
+        query's events (``aquery_events``) so each step reaches the caller
+        as it happens: its start (the query id), the strategy it was routed
+        to, that the answer model was given its sources, and the answer's
+        start."""
+        output: RAGOutput | None = None
+        answering = False
+        async for event in self.chain.aquery_events(rag_input):
+            if isinstance(event, QueryResult):
+                output = event.output
+            elif isinstance(event, QueryStart):
+                await _report(f"start {event.query_id}")
+            elif isinstance(event, QueryRouted):
+                await _report(f"routed {event.strategy.value}")
+            elif isinstance(event, QuerySources):
+                # The answer's sources are read through its view, at the end.
+                await _report("sources")
+            elif isinstance(event, AnswerChunk) and not answering:
+                answering = True
+                await _report("answering")
+        assert output is not None, "aquery_events ends with its QueryResult"
+        return output
+
     @staticmethod
     def _checked(output: RAGOutput | SearchOutput) -> QueryOutcome:
         """The output's outcome; raise for the chain's error answer, with its
@@ -1157,6 +1226,9 @@ class KnowledgeGraphTools:
             # No await between this and the chain's start (its _query).
             call.asked = True
             output = await self.chain.asearch(rag_input)
+            # A search sends no events: the strategy it ran, before the
+            # records are shaped (a step of their own on a large result).
+            await _report(f"routed {output.search_results.search_strategy}")
             outcome = self._checked(output)
             results = output.search_results.results
             counts = output.search_results._cut_group_counts
@@ -1236,7 +1308,11 @@ class KnowledgeGraphTools:
             )
             # No await between this and the chain's start (its _query).
             call.asked = True
-            output = await self.chain.ainvoke(rag_input)
+            output = (
+                await self.chain.ainvoke(rag_input)
+                if _PROGRESS.get() is None
+                else await self._answer_reporting(rag_input)
+            )
             outcome = self._checked(output)
             view = AnswerView.from_output(output)
             # The model-written sections first, then the sources as the
