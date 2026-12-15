@@ -181,6 +181,117 @@ def test_complete_response_parses(metadata) -> None:
     }
 
 
+# Every documented value of the four stop keys, and how the guard reads it:
+# Converse ``stopReason``, Anthropic InvokeModel ``stop_reason``,
+# OpenAI-compatible ``finish_reason`` (vLLM adds ``abort``), Ollama
+# ``done_reason``.
+_STOP_TABLE = [
+    ("stopReason", "end_turn", None),
+    ("stopReason", "tool_use", None),
+    ("stopReason", "stop_sequence", None),
+    ("stopReason", "max_tokens", LLMOutputTruncatedError),
+    ("stopReason", "model_context_window_exceeded", LLMOutputTruncatedError),
+    ("stopReason", "guardrail_intervened", LLMContentFilteredError),
+    ("stopReason", "content_filtered", LLMContentFilteredError),
+    ("stopReason", "malformed_model_output", "other"),
+    ("stopReason", "malformed_tool_use", "other"),
+    ("stop_reason", "end_turn", None),
+    ("stop_reason", "stop_sequence", None),
+    ("stop_reason", "tool_use", None),
+    ("stop_reason", "max_tokens", LLMOutputTruncatedError),
+    ("stop_reason", "model_context_window_exceeded", LLMOutputTruncatedError),
+    ("stop_reason", "refusal", LLMContentFilteredError),
+    ("stop_reason", "pause_turn", "other"),
+    ("finish_reason", "stop", None),
+    ("finish_reason", "tool_calls", None),
+    ("finish_reason", "function_call", None),
+    ("finish_reason", "eos_token", None),
+    # langchain-aws reports Converse's value under this key as well.
+    ("finish_reason", "end_turn", None),
+    ("finish_reason", "length", LLMOutputTruncatedError),
+    ("finish_reason", "content_filter", LLMContentFilteredError),
+    ("finish_reason", "abort", "other"),
+    ("finish_reason", "error", "other"),
+    ("done_reason", "stop", None),
+    ("done_reason", "length", LLMOutputTruncatedError),
+    ("done_reason", "load", "other"),
+    ("done_reason", "unload", "other"),
+]
+
+
+@pytest.mark.parametrize(("key", "value", "expected"), _STOP_TABLE)
+def test_every_documented_stop_value_is_an_answer_or_a_named_non_answer(
+    key, value, expected, caplog
+) -> None:
+    # imp A2-1: a stop value outside the known non-answer values (vLLM's
+    # abort, Converse's malformed_model_output) was read as an answer.
+    chain = _chain(_COMPLETE, {key: value})
+    if expected is None:
+        assert chain.invoke(_INPUT)["entities"]
+        return
+    error = LLMOutputTruncatedError if expected == "other" else expected
+    with caplog.at_level(logging.WARNING), pytest.raises(error) as raised:
+        chain.invoke(_INPUT)
+    assert f"{key}={value}" in str(raised.value)
+    if expected == "other":
+        assert type(raised.value) is LLMOutputTruncatedError
+        assert "not an answer" in str(raised.value)
+        assert "not an answer" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("metadata", "remedy"),
+    [
+        ({"stopReason": "max_tokens"}, True),
+        ({"finish_reason": "length"}, True),
+        ({"done_reason": "length"}, True),
+        # A larger output ceiling does not fix a full context window.
+        ({"stopReason": "model_context_window_exceeded"}, False),
+        ({"finish_reason": "abort"}, False),
+    ],
+)
+def test_a_cut_response_names_the_setting_that_raises_its_limit(
+    metadata, remedy
+) -> None:
+    # imp A2-3: the cut was reported as an unexpected error; the fix (raise
+    # the output limit) appeared nowhere.
+    from unified_kg_rag.shared.exceptions import operator_error_text, shown_error_text
+
+    with pytest.raises(LLMOutputTruncatedError) as raised:
+        _chain(_COMPLETE, metadata).invoke(_INPUT)
+    text = operator_error_text(raised.value)
+    ((key, value),) = metadata.items()
+    assert "'GraphExtractionPrompt' response from model 'fake-model'" in text
+    assert f"({key}={value})" in text
+    assert ("models.default_max_output_tokens" in text) is remedy
+    assert ("providers.llm.max_output_tokens" in text) is remedy
+    # The caller (an MCP agent) still reads the class's masked text.
+    assert "unexpected error" in shown_error_text(raised.value, audience="caller")
+
+
+async def test_an_unknown_stop_value_fails_async() -> None:
+    with pytest.raises(LLMOutputTruncatedError, match="finish_reason=abort"):
+        await _chain(_COMPLETE, {"finish_reason": "abort"}).ainvoke(_INPUT)
+
+
+def test_an_unknown_stop_value_on_a_stream_raises_under_strict_streaming() -> None:
+    from unified_kg_rag.adapters.llm.chain_factory import STRICT_STREAM_TRUNCATION
+
+    chain = setup_chain(
+        factory=_Factory("Vendor ships", {"finish_reason": "abort"}),
+        model_id="fake-model",
+        prompt_class=GraphExtractionPrompt,
+        parser=StrOutputParser(),
+        model_purpose=ModelPurpose.QUERY,
+    )
+    token = STRICT_STREAM_TRUNCATION.set(True)
+    try:
+        with pytest.raises(LLMOutputTruncatedError, match="finish_reason=abort"):
+            list(chain.stream(_INPUT))
+    finally:
+        STRICT_STREAM_TRUNCATION.reset(token)
+
+
 @pytest.mark.parametrize(
     "metadata",
     [

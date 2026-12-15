@@ -7,6 +7,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Daily on main: an advisory published against a dependency main already
+  # has (npm audit, the image scans) fails this run rather than unrelated
+  # pull requests (.github/scripts/advisory_gate.py).
+  schedule:
+    - cron: "23 5 * * *" # daily 05:23 UTC
 
 permissions:
   contents: read
@@ -16,7 +21,9 @@ env:
   HYPOTHESIS_PROFILE: ci
 
 concurrency:
-  group: quality-${{ github.ref }}
+  # The scheduled run has a group of its own: a pending run in a group is
+  # replaced by the next one, and a push's result must not be.
+  group: quality-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   # Supersede stale PR runs only; every push to main runs to completion so each
   # merged commit keeps its own result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -312,7 +319,7 @@ jobs:
           LOCAL_STORES: "1"
           COVERAGE_CORE: sysmon
         run: >-
-          uv run pytest -m "local_stores and not perf and not weekly"
+          uv run pytest -m "local_stores and not perf and not weekly and not quarantine"
           --cov=unified_kg_rag --cov-report=
 
       - name: Upload coverage data
@@ -420,6 +427,60 @@ jobs:
       - name: pytest
         run: uv run --python 3.13 --frozen pytest -q -n logical
 
+  quarantine:
+    # The tests marked quarantine: known flaky, each with its issue and an
+    # expiry at most 14 days ahead (tests/fixtures/quarantine.py,
+    # CONTRIBUTING.md "Flaky tests"). Every other job deselects them; this
+    # one runs them and reports each outcome in the job summary without
+    # failing, so a flake stops no pull request while its issue is open.
+    # Not a required check. A marker past its expiry (or without its issue)
+    # fails collection in every job, this one too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        run: uv sync --locked --extra otel --extra eval --extra viz --extra ontology --extra mcp --extra docx --extra console
+
+      - name: The quarantined tests
+        # pytest exits 1 when a test failed (reported, not failed here), 5
+        # when nothing is quarantined; a collection error (an expired or
+        # incomplete quarantine marker, a file that does not import) and any
+        # other status fail the job.
+        run: |
+          status=0
+          uv run --frozen pytest -n logical -rA -p no:cacheprovider \
+            -m "quarantine and not aws and not perf and not weekly" \
+            > "$RUNNER_TEMP/quarantine.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/quarantine.log"
+          {
+            echo "### Quarantined tests"
+            echo
+            case "$status" in
+              0) echo "Every quarantined test passed." ;;
+              1) echo "A quarantined test failed (or a file failed to collect): see the log." ;;
+              5) echo "No test is quarantined." ;;
+              *) echo "pytest exited $status: see the log." ;;
+            esac
+            echo
+            grep -E '^(PASSED|FAILED|ERROR|XFAIL|XPASS) ' "$RUNNER_TEMP/quarantine.log" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qE '^ERROR [^ :]+\.py( |$)' "$RUNNER_TEMP/quarantine.log"; then
+            echo "::error::A test file failed to collect (see the log)"
+            exit 1
+          elif [ "$status" = 1 ]; then
+            echo "::warning::A quarantined test failed (reported, not gating)"
+          elif [ "$status" != 0 ] && [ "$status" != 5 ]; then
+            exit "$status"
+          fi
+
   console-web:
     # The console's web client: the lockfile installs, it type-checks, lints,
     # passes its unit tests (every locale checked against the English
@@ -431,6 +492,18 @@ jobs:
         working-directory: console/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gate step diffs the pull request against its base.
+          fetch-depth: 0
+      - name: Does a new advisory fail this run?
+        # Only on a push to main, a scheduled or manual run, or a pull
+        # request that changes a dependency input (advisory_gate.py).
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 ../../.github/scripts/advisory_gate.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
@@ -445,6 +518,9 @@ jobs:
       - name: Build
         run: npm run build
       - name: Audit
+        id: scan
+        # Reported, not failed, unless the gate step says it gates.
+        continue-on-error: ${{ steps.gate.outputs.gate != 'true' }}
         # Fails on an advisory at moderate or above that
         # .github/npm-audit-accepted.txt does not list with the reason it does
         # not apply and the date it is accepted until (past it, it gates
@@ -454,6 +530,12 @@ jobs:
           npm audit --json --audit-level=none
           | python3 ../../.github/scripts/check_npm_audit.py
           --accepted ../../.github/npm-audit-accepted.txt
+      - name: Report the advisory this pull request does not gate on
+        if: steps.scan.outcome == 'failure'
+        run: |
+          msg="The audit of the npm lock found an advisory; this pull request changes no dependency input, so it does not fail (main's daily run reports it until a fix lands)."
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
       - name: Licenses of the bundled dependencies
         # The runtime dependencies the built client bundles, from the
         # lockfile, against the Python dependencies' denylist (copyleft,
@@ -520,6 +602,36 @@ jobs:
         if: failure()
         run: cat "$RUNNER_TEMP/demo.log"
 
+  console-wheel:
+    # The wheel carries the console's built client: stage it and build the
+    # sdist and wheel as the release workflow does, then install the wheel
+    # with the console extra in a clean environment and check run-console
+    # --backend local serves the client's index.html (no checkout, no Node
+    # at run time). The release build runs the same script on the wheel it
+    # publishes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Build the web client into the package
+        working-directory: console/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python3 ../../.github/scripts/stage_console_web.py
+      - name: Build the sdist and wheel
+        run: uv build --out-dir dist --exclude-newer 2026-11-01T00:00:00Z
+      - name: Serve the client from the installed wheel
+        run: .github/scripts/smoke_console_wheel.sh dist/*.whl console/web/dist/index.html
+
   iac:
     # Synthesize the CDK app with cdk-nag enabled so the Well-Architected
     # posture (and the curated nag_suppressions) is enforced in CI — an
@@ -543,7 +655,7 @@ jobs:
           node-version: "24"
 
       - name: Install AWS CDK CLI
-        run: npm install -g aws-cdk@2.1149.0
+        run: npm install -g aws-cdk@2.1150.0
 
       - name: Install IaC dependencies
         # iac/ is its own uv project, outside the root lock; --locked fails if
@@ -581,6 +693,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gate step diffs the pull request against its base.
+          fetch-depth: 0
+
+      - name: Does a new advisory fail this run?
+        # Only on a push to main, a scheduled or manual run, or a pull
+        # request that changes a dependency input (advisory_gate.py).
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/advisory_gate.py
 
       - name: Build the image
         # The base image pulls from public.ecr.aws, whose anonymous data quota
@@ -650,6 +775,9 @@ jobs:
           && python /usr/local/lib/unified-kg-rag/s3_sync.py --help > /dev/null'
 
       - name: Scan the image for fixable vulnerabilities
+        id: scan
+        # Reported, not failed, unless the gate step says it gates.
+        continue-on-error: ${{ steps.gate.outputs.gate != 'true' }}
         # Trivy over the image just built: fails on a HIGH or CRITICAL finding
         # that has a fix, which a base-image digest or a lock bump clears
         # (.trivyignore.yaml lists the accepted ones, each with its reason and
@@ -665,6 +793,13 @@ jobs:
           image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
           --exit-code 1 --ignorefile /trivyignore.yaml unified-kg-rag:ci
 
+      - name: Report the advisory this pull request does not gate on
+        if: steps.scan.outcome == 'failure'
+        run: |
+          msg="The image scan found an advisory; this pull request changes no dependency input, so it does not fail (main's daily run reports it until a fix lands)."
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+
   docker-unstructured:
     # The image with the opt-in extras: unstructured (Markdown and HTML),
     # which also bakes in the spaCy model unstructured tokenizes with (a
@@ -675,6 +810,19 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gate step diffs the pull request against its base.
+          fetch-depth: 0
+
+      - name: Does a new advisory fail this run?
+        # Only on a push to main, a scheduled or manual run, or a pull
+        # request that changes a dependency input (advisory_gate.py).
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/advisory_gate.py
 
       - name: Restore the spaCy model wheel
         # The wheel the optional-parsers job caches. A wheel of another
@@ -717,6 +865,9 @@ jobs:
         run: docker run --rm unified-kg-rag:ci-unstructured python -c "import datasets, langchain_openai, pandas, ragas"
 
       - name: Scan the image for fixable vulnerabilities
+        id: scan
+        # Reported, not failed, unless the gate step says it gates.
+        continue-on-error: ${{ steps.gate.outputs.gate != 'true' }}
         # As in the docker job, over the extras' packages.
         run: >-
           docker run --rm
@@ -725,3 +876,10 @@ jobs:
           aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
           image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
           --exit-code 1 --ignorefile /trivyignore.yaml unified-kg-rag:ci-unstructured
+
+      - name: Report the advisory this pull request does not gate on
+        if: steps.scan.outcome == 'failure'
+        run: |
+          msg="The image scan found an advisory; this pull request changes no dependency input, so it does not fail (main's daily run reports it until a fix lands)."
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"

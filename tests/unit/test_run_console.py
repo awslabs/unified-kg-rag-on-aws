@@ -113,7 +113,17 @@ def test_the_web_directory_follows_the_environment(
     monkeypatch.setenv(run_console.WEB_DIRECTORY_ENV, str(tmp_path))
     assert run_console.web_directory() == tmp_path.resolve()
     monkeypatch.delenv(run_console.WEB_DIRECTORY_ENV)
+    # A source checkout (this one): its console/web/dist, built or not.
     assert run_console.web_directory().parts[-3:] == ("console", "web", "dist")
+    # An installed package (no client sources beside it): the copy a release
+    # wheel carries inside the package.
+    monkeypatch.setattr(
+        run_console, "_checkout_web", lambda: tmp_path / "site-packages" / "web"
+    )
+    assert run_console.web_directory() == run_console.PACKAGED_WEB
+    assert run_console.PACKAGED_WEB.relative_to(
+        Path(run_console.__file__).resolve().parent
+    ) == Path("console", "web")
 
 
 def test_the_unbuilt_client_hint_says_where_a_build_comes_from(
@@ -131,6 +141,7 @@ def test_the_unbuilt_client_hint_says_where_a_build_comes_from(
     # An installed wheel: no client sources beside the package.
     installed = tmp_path / "site-packages" / "console" / "web"
     monkeypatch.setattr(run_console, "_checkout_web", lambda: installed)
+    monkeypatch.setattr(run_console, "PACKAGED_WEB", tmp_path / "packaged")
     wheel = run_console.web_build_hint(run_console.web_directory())
     assert "installed package carries none" in wheel
     assert f"set {env} to its console/web/dist" in wheel
@@ -150,6 +161,7 @@ def test_an_installed_console_without_a_client_prints_the_wheel_hint(
     monkeypatch.delenv(run_console.WEB_DIRECTORY_ENV, raising=False)
     installed = tmp_path / "site-packages" / "console" / "web"
     monkeypatch.setattr(run_console, "_checkout_web", lambda: installed)
+    monkeypatch.setattr(run_console, "PACKAGED_WEB", tmp_path / "packaged")
     monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets: sockets[0].close())
     code = run_console.main(
         [
@@ -165,6 +177,46 @@ def test_an_installed_console_without_a_client_prints_the_wheel_hint(
     out = " ".join(capsys.readouterr().out.split())
     assert "installed package carries none" in out
     assert run_console.WEB_DIRECTORY_ENV in out
+
+
+@requires_console
+def test_an_installed_console_serves_the_client_its_wheel_carries(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import uvicorn
+
+    from unified_kg_rag.application.cli.console import server
+
+    monkeypatch.delenv(run_console.WEB_DIRECTORY_ENV, raising=False)
+    installed = tmp_path / "site-packages" / "console" / "web"
+    monkeypatch.setattr(run_console, "_checkout_web", lambda: installed)
+    packaged = tmp_path / "packaged"
+    packaged.mkdir()
+    (packaged / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    monkeypatch.setattr(run_console, "PACKAGED_WEB", packaged)
+    served: list[Path | None] = []
+    create_app = server.create_app
+
+    def recording(options: server.ConsoleOptions, **kwargs: Any) -> object:
+        served.append(options.web_directory)
+        return create_app(options, **kwargs)
+
+    monkeypatch.setattr(server, "create_app", recording)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets: sockets[0].close())
+    code = run_console.main(
+        [
+            "--source-directory",
+            str(tmp_path),
+            "--cache-directory",
+            str(tmp_path / "cache"),
+            "--port",
+            "0",
+        ]
+    )
+    assert code == 0
+    assert served == [packaged]
+    out = " ".join(capsys.readouterr().out.split())
+    assert "not built" not in out
 
 
 @requires_console

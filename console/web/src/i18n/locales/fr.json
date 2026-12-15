@@ -111,6 +111,8 @@
   "ask.error.model_unreachable": "Un serveur de modèles est injoignable : démarrez-le ou vérifiez sa base_url",
   "ask.error.invalid_argument": "La requête a été refusée : un argument est à modifier",
   "ask.error.configuration": "La configuration ne permet pas de traiter cette requête",
+  "ask.error.content_refused": "Le filtre de contenu du fournisseur de modèles a refusé la question",
+  "ask.error.resource_exhausted": "Le modèle manque de capacité (limité, quota épuisé ou indisponible) : réessayez plus tard",
   "ask.error.failure": "La requête a échoué",
   "ask.error.failureHelp": "L’appel a échoué dans le serveur (une erreur de stockage ou de modèle). Le journal du serveur en donne le détail sous l’identifiant de requête {{query_id}}.",
   "ask.meta.strategy": "Stratégie",

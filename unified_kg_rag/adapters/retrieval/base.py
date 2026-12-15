@@ -254,6 +254,38 @@ def record_degradation(
         ledger.record(step, reason, error)
 
 
+# The step a store read is made for, and whether as a lineage read the
+# answer does not cite with (``_safe_aretrieve``'s ``step`` and
+# ``unresolved``): a retriever that absorbs a failed request records it
+# under the step its caller reads for (``record_absorbed_failure``).
+_READ_FOR: ContextVar[tuple[str, bool]] = ContextVar(
+    "kg_rag_read_for", default=(DegradationStep.RETRIEVAL, False)
+)
+# A call several queries share records into no one query's ledger.
+blank_in_shared_calls(_READ_FOR)
+
+
+@contextmanager
+def reading_for(step: str, *, unresolved: bool = False) -> Iterator[None]:
+    """Store reads within are made for ``step`` (``unresolved``: a lineage
+    read the answer does not cite with)."""
+    token = _READ_FOR.set((step, unresolved))
+    try:
+        yield
+    finally:
+        _READ_FOR.reset(token)
+
+
+def record_absorbed_failure(reason: str, error: BaseException) -> None:
+    """Record a store request a retriever failed and answered with nothing
+    (it logged ``error``): a degraded step of the query, under the step its
+    caller reads for (``reading_for``; a strategy's search by default), so
+    a store failing every search reads as a degraded answer, not as a
+    corpus without context."""
+    step, unresolved = _READ_FOR.get()
+    record_degradation(step, reason, error, unresolved=unresolved)
+
+
 def _reporting_degradation(asearch: Any) -> Any:
     """``asearch`` run in its own ``degradation_scope``, its entries set on
     the result's metadata (``DegradationLedger.metadata``)."""
@@ -1208,7 +1240,8 @@ class BaseSearchStrategy(ABC):
             top_k=query.top_k,
         ) as span:
             try:
-                results = await retriever.aretrieve(query)
+                with reading_for(step, unresolved=unresolved):
+                    results = await retriever.aretrieve(query)
             except Exception as e:
                 if is_fatal_retrieval_error(e):
                     raise

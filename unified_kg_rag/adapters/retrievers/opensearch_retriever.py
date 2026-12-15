@@ -17,6 +17,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     current_query_scope,
     entity_content,
+    record_absorbed_failure,
     untranslated_query,
 )
 from unified_kg_rag.adapters.storage.embedding_settings import (
@@ -572,6 +573,7 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                 self._engine,
                 error=e,
             )
+            record_absorbed_failure(f"{self._engine} retrieval", e)
             return []
 
     @staticmethod
@@ -1689,6 +1691,7 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             )
             return []
         log_error(logger, logging.ERROR, "Search failed on %s: %s", alias, error=error)
+        record_absorbed_failure(f"search on {alias}", error)
         return []
 
     async def ahas_index(self, prefix: str, suffix: str | None) -> bool | None:

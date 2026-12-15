@@ -172,7 +172,9 @@ caller-correctable error (an invalid argument or filter, a strategy the
 namespace does not hold, the deadline) is returned as a tool error with its
 message, also under `processing.ignore_errors`, whose error answer names
 the error's type and class (`metadata.error_type`, `metadata.error_class`);
-any other failure returns a generic message and is logged on the server
+any other failure returns its class's masked message (an unreachable store
+or model server: retry later; a refused setting; else an unexpected error,
+`masked_error_text`) and is logged on the server
 (`log_error`: an outage with its text; an unexpected failure by its type,
 code and HTTP status, a digest and where it happened at ERROR, its text and
 traceback at DEBUG), so a store or model endpoint or a stack trace never
@@ -260,7 +262,7 @@ error naming what it holds.
 | An argument out of bounds, an unknown namespace or strategy, a bad filter | tool error naming the argument |
 | A strategy the namespace does not hold | tool error with the chain's message (what it holds, how to add it) |
 | The deadline passes | tool error `QueryTimeoutError`; the chain cancels its calls |
-| A store or model failure | tool error with a generic message; logged by `log_error` (an outage with its text, an unexpected failure as its type, a digest and where it happened, its text and traceback at DEBUG) |
+| A store or model failure | tool error with its class's masked message; logged by `log_error` (an outage with its text, an unexpected failure as its type, a digest and where it happened, its text and traceback at DEBUG) |
 | The client closes stdin (stdio) | the server exits 0; SIGTERM exits 143, Ctrl-C 130, at once with stdin still open (the read in flight is abandoned, the spans flushed) |
 
 **Cost.** `kg_search` costs what `run-rag --mode search` costs for the same
@@ -328,7 +330,13 @@ packages, FastAPI, Uvicorn and python-multipart, are the `console` extra;
 without them `run-console` exits 2 naming the extra. The web client is a
 Vite + React + TypeScript app in `console/web/` (source and npm lockfile
 committed, the build output not); `run-console` serves `console/web/dist`
-when it is built and otherwise says how to build it.
+when it is built and otherwise says how to build it. A release wheel
+carries the build: the release workflow stages it into the package
+(a `web/` directory beside `unified_kg_rag/application/cli/console/server.py`,
+with the licences of the fonts and npm packages it bundles;
+`.github/scripts/stage_console_web.py`),
+where an installed `run-console` finds it, and the `console-wheel` CI job
+checks that a wheel built that way serves it.
 
 **Data flow.**
 
