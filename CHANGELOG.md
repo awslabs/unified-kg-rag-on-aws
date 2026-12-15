@@ -110,6 +110,9 @@ From 0.4.0.
 
 ### Changed
 
+- The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
+  (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
+  it unnoticed.
 - CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
   the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
   longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
