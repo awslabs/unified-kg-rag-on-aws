@@ -136,6 +136,28 @@ def test_configuration_arms_are_answered_paired_and_rebuilt(
     finally:
         chain.close()
     assert code == 0, out
+    # imp A10-19: the result names each file it wrote (a script globbed the
+    # <strategy>_<stamp>_<random> names), relative to output_directory.
+    files = out["files"]
+    root = Path(out["output_directory"])
+    assert [(run["strategy"], run["repeat"]) for run in files["runs"]] == [
+        (label, 1) for label in _LABELS
+    ]
+    for run in files["runs"]:
+        assert set(run) == {"strategy", "repeat", "results", "reports", "summary"}
+        for kind in ("results", "reports", "summary"):
+            assert (root / run[kind]).is_file()
+            assert run[kind] == f"evaluation_{kind}_{run['strategy']}_" + run[
+                "results"
+            ].removeprefix(f"evaluation_results_{run['strategy']}_")
+    assert set(files["comparison"]) == {"json", "csv", "md"}
+    assert all((root / name).is_file() for name in files["comparison"].values())
+    written = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    listed = {
+        *(run[k] for run in files["runs"] for k in ("results", "reports", "summary")),
+        *files["comparison"].values(),
+    }
+    assert listed == written
     # One chain per arm, its overlay over the run's configuration.
     assert [c.search.citations.enabled for c in built] == [True, False]
     # Every run answered every query (plus one warm-up per manager and

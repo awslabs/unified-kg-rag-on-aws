@@ -43,7 +43,8 @@ ollama pull bge-m3
 **재순위화.** 로컬 프리셋은 크로스 인코더로 재순위화하며, 여기에는 `cross-encoder` extra가
 필요합니다(`pip install 'unified-kg-rag-on-aws[local,cross-encoder]'`. uv 프로젝트는 같은
 사양으로 `uv add`, 클론은 `uv sync --no-dev --extra local --extra cross-encoder`). 없으면
-질의는 융합 순서를 그대로 씁니다(로그는 한 번만 남김). Linux에서 이 extra는 CUDA 빌드의
+질의는 융합 순서를 그대로 씁니다(INFO 로그를 한 번만 남기며, 각 결과의 `metadata.rerank.status`는
+`unavailable`입니다. 설정이나 플래그로 지정한 재순위화 모델이면 경고합니다). Linux에서 이 extra는 CUDA 빌드의
 PyTorch(수 GB)를 설치합니다. CPU 빌드를 쓰려면 `pip`에서는
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`로 먼저 설치한 뒤 extra를
 설치하고, 클론에서는 `uv sync --no-dev --extra local` 뒤에
@@ -157,21 +158,24 @@ run-eval --backend local --data-path sample-eval.json --search-strategy local,mi
 
 ## 콘솔 열기
 
-웹 콘솔은 같은 로컬 저장소에서 질문, 수집, 평가, 그래프 보기를 합니다. `console` extra와
-웹 클라이언트 빌드(Node.js 20.19 이상)가 필요하며, 위 명령처럼 `--backend local`이면 설정
-파일 없이 동작합니다.
+웹 콘솔은 같은 로컬 저장소에서 질문, 수집, 평가, 그래프 보기를 합니다. `console` extra가
+필요하고, 릴리스 휠에는 빌드된 웹 클라이언트가 들어 있으며, 위 명령처럼 `--backend local`이면
+설정 파일 없이 동작합니다.
+
+```sh
+pip install 'unified-kg-rag-on-aws[local,console]'
+run-console --backend local --source-directory .
+```
+
+출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 저장소에서는
+웹 클라이언트를 Node.js 20.19 이상으로 한 번 빌드하고 클론의 `uv run --no-dev`를 그대로
+붙입니다.
 
 ```sh
 uv sync --no-dev --inexact --extra console
 (cd console/web && npm ci && npm run build)
 uv run --no-dev run-console --backend local --source-directory .
 ```
-
-출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 웹
-클라이언트는 패키지에 없으므로 이 명령은 클론에서 실행하며, 그래서 클론의 `uv run --no-dev`를
-그대로 붙입니다. PyPI에서 설치한 패키지(`pip install 'unified-kg-rag-on-aws[console]'`)로
-쓰려면 저장소에서 클라이언트를 빌드하고 `UKR_CONSOLE_WEB_DIRECTORY`가 그 `console/web/dist`를
-가리키게 하세요.
 
 ## 다음 단계
 

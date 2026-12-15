@@ -69,7 +69,7 @@ Ctrl-C.
 | Tool | What it does | Model calls |
 |---|---|---|
 | `kg_search` | Retrieval only: the ranked supporting content for a query (any language), at most `top_k` records, each kind keeping its share of the strategy's results (kinds the reranker scored together, as `tree`'s summaries and passages, compete by score), with `strategy`, `search_type`, `top_k` and `filters` as in `run-rag --mode search` | The strategy's query processing, the query embedding, the rerank |
-| `kg_answer` | The full RAG answer first, with the abstention fields (`abstained`, `abstention_reason`), then the records it rests on, `usage` and `cost_usd`. `records`: `cited` (the default: the sources and model-written sections the answer cites; when it cites none, as a `global` or `drift` answer, the first `mcp.uncited_records`, `records_kept: top`), `all` (every source the answer model saw, after the model-written sections it may cite: global search's key points, DRIFT's intermediate answers) or `none`; `records_kept` says which applied. `degraded` lists the steps the answer was given without (a partial answer: each `step`, `reason` and `error_type`), `citations_unresolved` the lineage reads that failed. For a follow-up question, pass the conversation so far as `history` (below) | The above, the follow-up rewrite with a `history`, and the answer |
+| `kg_answer` | The full RAG answer first, with the abstention fields (`abstained`, `abstention_reason`), then the records it rests on, `usage` and `cost_usd`. `records`: `cited` (the default: the sources and model-written sections the answer cites; when it cites none, as a `global` or `drift` answer, the first `mcp.uncited_records`, `records_kept: top`), `all` (every source the answer model saw, after the model-written sections it may cite: global search's key points, DRIFT's intermediate answers) or `none`; `records_kept` says which applied. `degraded` lists the steps the answer was given without (a partial answer: each `step`, `reason`, `error_type` and `error_class`), `citations_unresolved` the lineage reads that failed. For a follow-up question, pass the conversation so far as `history` (below) | The above, the follow-up rewrite with a `history`, and the answer |
 | `kg_get_entity` | Entities by `id`, `iri` or `name` (exact first, as the strategies link a name: case, Arabic alef forms or `ё`/`е` aside; without one, the closest names, `match: search`) | None |
 | `kg_neighbors` | The entities within `max_hops` of one entity and the relationships among them | None |
 | `kg_get_chunks` | The chunks (text units) of up to `mcp.max_top_k` `ids`, as other records list them (`chunk_id`, `text_unit_ids`): each one's text, document and lineage, in the order asked ([below](#reading-the-chunks-a-record-cites)) | None |
@@ -101,14 +101,27 @@ filter keys a search may give.
 A failed call's tool error names its
 [error class](../reference/exit-codes-and-json.md#exit-code-2) in brackets
 after the SDK's `Error executing tool <name>: `, the stable key to branch on: `[invalid_argument]`, `[invalid_filter]`,
-`[not_indexed]`, `[index_not_found]` and `[timeout]` carry a message for the
+`[not_indexed]`, `[index_not_found]`, `[timeout]`, `[content_refused]` (the
+provider's content filter refused the question) and `[resource_exhausted]` (the
+model out of capacity: retry later) carry a message for the
 caller (an argument to change, or a call to retry later); `[store_unreachable]`,
-`[model_unreachable]`, `[configuration]` and `[failure]` a generic one (the
-server log has the details: an outage's text, an unexpected failure's type and
+`[model_unreachable]`, `[configuration]` and `[failure]` their class's own, with
+no endpoint (a store or model server that could not be reached: retry later;
+the server's configuration cannot serve the call; an unexpected error), and the
+server log has the details (an outage's text, an unexpected failure's type and
 where it happened, its text at `DEBUG`), so an agent can tell an outage to retry from an
 error to report. An argument a tool does not take is refused
 (`[invalid_argument] depth: Extra inputs are not permitted`; every input
 schema says `additionalProperties: false`), not ignored.
+
+A client that asks for progress (a `progressToken` in the call's `_meta`, as
+an SDK's `progress_callback` sends) is sent the steps of a `kg_answer` call
+as `notifications/progress` while it runs: `start <query_id>` once the query
+is admitted, `routed <strategy>`, `sources` (the answer model is given
+its sources) and `answering` at its first answer chunk; a `kg_search`
+call sends `routed <strategy>` once it searched. Best effort: a notification
+that fails never fails the call, and a client that asks for none gets the
+same result without them.
 
 ## Supporting content
 
@@ -344,9 +357,12 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   a `kg_rag.mcp.tool` span; its arguments are recorded only with
   `observability.capture_content`, after `redact_patterns`. Logs carry a
   digest of the query, not its text. A store or model failure reaches the
-  caller as a generic message; the server log has the details (an outage's
-  text; for an unexpected failure its type and where it happened, its text
-  and traceback at `DEBUG`).
+  caller as its class's message, no endpoint (`[store_unreachable] A store
+  this server reads could not be reached; retry later ...`, the same for
+  `model_unreachable`, a refused setting's `configuration`, and for any
+  other failure `The call failed with an unexpected error`); the server
+  log has the details (an outage's text; for an unexpected failure its
+  type and where it happened, its text and traceback at `DEBUG`).
   `--metrics-sink cloudwatch` publishes each `kg_answer` call's query
   metrics (`query_latency_ms`, `query_failed`, ...) as CloudWatch EMF on
   stderr, with the logs (stdout is the protocol's), for the CDK stack's
@@ -371,3 +387,5 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `Strategy '...' is not offered` / `does not hold` | Call `kg_describe_schema` and pick a listed strategy |
 | `holds no knowledge graph` | The namespace was built with `raptor` only; the graph tools need graphrag, lightrag or hipporag |
 | `The call failed with an unexpected error` | Read the server's stderr log |
+| `could not be reached; retry later` | A store or model server is down: retry; the server's stderr log names it |
+| `The server's configuration cannot serve this call` | Read the server's stderr log for the refused store, model or setting |

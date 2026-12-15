@@ -16,7 +16,7 @@ from unified_kg_rag.domain.languages import (
     PROFILES,
     SEGMENTING_ANALYZERS,
 )
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ..methodology import (
     DEFAULT_METHODOLOGIES,
@@ -330,6 +330,7 @@ class OpenSearchIndexingConfig(ConfigSection):
             "variable sets one entry over the defaults "
             "(UKR__INDEXING__OPENSEARCH__LANGUAGE_ANALYZERS__KO=cjk_script_split)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     refresh_after_batch: bool = Field(
         default=True,
@@ -791,6 +792,7 @@ class IndexingConfig(ConfigSection):
             "lightrag and hipporag. Adding raptor builds only its tree, from "
             "the stored text units."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     reset: bool = Field(
         default=False,
@@ -803,6 +805,7 @@ class IndexingConfig(ConfigSection):
             "documents are skipped and keep their records. Set it for one "
             "run."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     additional_suffix: str | None = Field(
         default=None,

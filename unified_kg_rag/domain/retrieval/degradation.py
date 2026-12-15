@@ -6,8 +6,8 @@ A query step that fails without failing the query (a store read a strategy
 absorbs, a map call of global search, a DRIFT follow-up, the query
 translation under ``processing.ignore_errors``) is one :class:`Degradation`
 in the query's :class:`DegradationLedger`. The answer reports the ledger as
-``RAGOutput.metadata["degraded"]`` (each entry's ``step``, ``reason`` and
-``error_type``) and ``metadata["degraded_error"]``, the error type of the
+``RAGOutput.metadata["degraded"]`` (each entry's ``step``, ``reason``,
+``error_type`` and ``error_class``) and ``metadata["degraded_error"]``, the error type of the
 first entry that names one.
 
 A failed read of a lineage only the reported sources use (the findings
@@ -24,6 +24,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
+
+from unified_kg_rag.shared.exceptions import classify
 
 __all__ = [
     "DEGRADED_ERROR_KEY",
@@ -90,6 +92,12 @@ class Degradation(BaseModel):
         "ModelOutputError, LanguageModelError); None when the step failed "
         "without one",
     )
+    error_class: str | None = Field(
+        default=None,
+        description="The ErrorClass value of the error (the stable key every "
+        "surface names a failure by: a throttled call and a bug in one read "
+        "apart); None when the step failed without an exception",
+    )
 
 
 class DegradationLedger:
@@ -116,7 +124,7 @@ class DegradationLedger:
     ) -> Degradation:
         """Record that ``step`` failed (``error``: the exception, or its
         type name)."""
-        entry = Degradation(step=step, reason=reason, error_type=_type_name(error))
+        entry = _entry(step, reason, error)
         self._add(entry, unresolved=False)
         return entry
 
@@ -125,7 +133,7 @@ class DegradationLedger:
     ) -> Degradation:
         """Record a failed read of a lineage the answer does not cite with:
         its sources are less precise, the answer is not degraded."""
-        entry = Degradation(step=step, reason=reason, error_type=_type_name(error))
+        entry = _entry(step, reason, error)
         self._add(entry, unresolved=True)
         return entry
 
@@ -206,6 +214,19 @@ def _entries(value: Any) -> list[Degradation]:
         except ValidationError:
             continue
     return entries
+
+
+def _entry(step: str, reason: str, error: BaseException | str | None) -> Degradation:
+    """The entry of a ``step`` that failed with ``error`` (an exception, its
+    type name, or none)."""
+    return Degradation(
+        step=step,
+        reason=reason,
+        error_type=_type_name(error),
+        error_class=(
+            classify(error).value if isinstance(error, BaseException) else None
+        ),
+    )
 
 
 def _type_name(error: BaseException | str | None) -> str | None:

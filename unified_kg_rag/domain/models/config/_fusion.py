@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ..retrieval import (
     STRATEGY_TRAITS,
@@ -267,7 +267,7 @@ class RerankingConfig(ConfigSection):
             "result width a strategy asks for (top_k x retrieval_multiplier, "
             "or the sum of its per-type quotas)."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra={**evidence("unmeasured"), **ESSENTIAL},
     )
     required: bool = Field(
         default=False,
@@ -404,7 +404,7 @@ class TokenManagerConfig(ConfigSection):
             "derives it from that window minus the output reservation and "
             "context_window_headroom_ratio."
         ),
-        json_schema_extra=evidence("measured", "#iterative-settings"),
+        json_schema_extra={**evidence("measured", "#iterative-settings"), **ESSENTIAL},
     )
     context_window_headroom_ratio: float = Field(
         default=0.1,

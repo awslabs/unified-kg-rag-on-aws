@@ -84,12 +84,48 @@ jobs:
           fi
           wc -c release-notes.md
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Build the console's web client into the package
+        # The wheel carries the built client, so `run-console` from a pip
+        # install needs no Node and no clone. Staged with the licences of
+        # the fonts and npm packages it bundles (stage_console_web.py, which
+        # fails on a font without its licence text); pyproject.toml's
+        # [tool.hatch.build] artifacts packages the staged copy.
+        working-directory: console/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python3 ../../.github/scripts/stage_console_web.py
+
       - name: Build the sdist and wheel
         # The build backend is pinned (hatchling in pyproject.toml), its own
         # dependencies resolve as of this date, as twine's below: a release
         # published later cannot change the artifacts of one commit. Move the
         # date when bumping hatchling or twine.
         run: uv build --out-dir dist --exclude-newer 2026-11-01T00:00:00Z
+
+      - name: Check the build is reproducible
+        # The same commit must build the same bytes: a second build of this
+        # checkout, same command, into another directory, compared file by
+        # file. Nothing else checks it, so a build hook that wrote a
+        # timestamp or a path of the build machine would end it silently;
+        # this fails before anything is published.
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/rebuild" --exclude-newer 2026-11-01T00:00:00Z
+          first="$(find dist -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
+          second="$(find "$RUNNER_TEMP/rebuild" -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
+          if [ "$first" != "$second" ]; then
+            printf 'the builds wrote different files:\n%s\n--\n%s\n' "$first" "$second" >&2
+            exit 1
+          fi
+          while read -r f; do
+            cmp "dist/$f" "$RUNNER_TEMP/rebuild/$f"
+          done <<<"$first"
+          echo "byte-identical on a second build:"
+          echo "$first"
 
       - name: Check the distribution metadata
         run: uvx --exclude-newer 2026-11-01T00:00:00Z twine@7.0.0 check --strict dist/*
@@ -108,8 +144,9 @@ jobs:
 
       - name: Check the artifacts' version and contents
         # One sdist and one wheel of the package version; both carry LICENSE
-        # and NOTICE (Apache-2.0 section 4), and the wheel holds only the
-        # package and its metadata.
+        # and NOTICE (Apache-2.0 section 4) and the console's built client
+        # with its licences, and the wheel holds only the package and its
+        # metadata.
         run: |
           version="$(uv run --no-project python scripts/changelog_section.py --print-package-version)"
           sdist="dist/unified_kg_rag_on_aws-${version}.tar.gz"
@@ -125,6 +162,11 @@ jobs:
             grep -qx "unified_kg_rag_on_aws-${version}.dist-info/licenses/${f}" <<<"$wheel_files"
             grep -qx "unified_kg_rag_on_aws-${version}/${f}" <<<"$sdist_files"
           done
+          web=unified_kg_rag/application/cli/console/web
+          for f in index.html licenses/npm-packages.txt licenses/THIRD_PARTY_LICENSES; do
+            grep -qx "${web}/${f}" <<<"$wheel_files"
+            grep -qx "unified_kg_rag_on_aws-${version}/${web}/${f}" <<<"$sdist_files"
+          done
           if [ -f unified_kg_rag/py.typed ]; then
             grep -qx "unified_kg_rag/py.typed" <<<"$wheel_files"
           fi
@@ -139,6 +181,11 @@ jobs:
           VIRTUAL_ENV="$RUNNER_TEMP/wheel-venv" uv pip install dist/*.whl
           "$RUNNER_TEMP/wheel-venv/bin/python" -c "import unified_kg_rag, sys; print(unified_kg_rag.__version__)"
           "$RUNNER_TEMP/wheel-venv/bin/run-rag" --help > /dev/null
+
+      - name: Smoke-test the console the wheel carries
+        # Installed with the console extra in another clean environment,
+        # run-console serves the packaged client's index.html.
+        run: .github/scripts/smoke_console_wheel.sh dist/*.whl console/web/dist/index.html
 
       - name: Write the checksums
         # Next to dist/, which holds only the two distributions (checked
