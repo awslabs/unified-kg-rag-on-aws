@@ -64,6 +64,15 @@ From 0.4.0.
 
 ### Added
 
+- `--show-config` on every CLI that takes the provider flags prints the effective configuration (defaults, `backend`
+  preset, file, `UKR__` variables and flags applied; secrets masked) and exits 0 without running; with `--origin` it
+  prints each setting a layer sets or that is not at its default with where its value comes from (`flag`,
+  `env <variable>`, `file <path>`, `preset backend=<backend>`, `derived`), as text or, under `--output-format json`,
+  JSON ([Configuration](docs/guides/configure.md)).
+- [Configuration Essentials](docs/reference/configuration-essentials.md): a generated page of the settings most
+  deployments set (the keys `config-template.yaml` shows and the configure guide's table names), each tagged
+  `tier: essential` in its field's JSON schema; every other setting is advanced. A test keeps the tags equal to those
+  keys.
 - `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
   as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
   stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
@@ -101,6 +110,12 @@ From 0.4.0.
 
 ### Changed
 
+- The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
+  (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
+  it unnoticed.
+- CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
+  the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
+  longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
 - `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
   `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
   at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
@@ -266,6 +281,9 @@ From 0.4.0.
   that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
   [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
   `publish-pypi`.
+- Docs: the [ontology guide](docs/guides/ontology.md) has a recipe for a versioned ontology an ontology tool exports
+  (the AWS Context Ontology Accelerator's shape): what maps, how its align and strict modes map onto `schema_mode`,
+  and how to narrow a version over the class cap. A test runs it as written on a synthetic file of that shape.
 - Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
   (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no

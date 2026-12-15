@@ -58,6 +58,39 @@ processing:
   and says what to narrow
   ([Prompt budget and caps](../reference/ontology-mapping.md#prompt-budget-and-caps)).
 
+## A versioned ontology from an ontology tool
+
+An ontology an ontology tool keeps as versioned OWL, such as the AWS
+Context Ontology Accelerator (COA), loads as the tool exports it: export
+the version as Turtle (or RDF/XML) and point `schema_source` at the file.
+
+```yaml
+processing:
+  graph_extraction:
+    schema_source:
+      kind: owl
+      path: ontology/v3.ttl   # the exported version
+    schema_mode: align        # or strict
+```
+
+- Its classes become the entity types and its object properties the
+  relationship types, with their IRIs as written (`urn:` IRIs too) as
+  `type_iri` and `predicate_iri`; labels written in upper snake case
+  (`SUPPLIES`) stay as they are. The domains and ranges become the
+  patterns: a property without them is a relationship type with no
+  pattern, and a datatype property is not mapped.
+- The tool's own "align" and "strict" are this schema's two
+  [modes](./extraction-schema.md#which-mode): `align` keeps what falls
+  outside the ontology (and writes its types as declared), `strict` keeps
+  only the ontology's types and patterns.
+- A version with more classes than `options.max_entity_types` (64) fails
+  the load and names the cap: map one part of it with `options.classes`
+  (root classes, with their subclasses), `options.max_depth` (`0`: the
+  top-level classes only) or `options.namespaces`
+  ([Options](../reference/ontology-mapping.md#options)).
+- Each new version is a new schema: the next run applies what the mapping
+  changed ([What a change re-runs](#what-a-change-re-runs)).
+
 ## Korean labels
 
 For an ontology labelled in Korean:

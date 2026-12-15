@@ -250,7 +250,9 @@ its reason and an expiry.
   changing a write path of ingestion).
 - Every test file passes when run on its own: the `test-isolation` CI job runs each unit, integration and property
   test file in a process of its own (`python scripts/check_test_isolation.py tests/unit tests/integration
-  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there.
+  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there. It
+  runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`; a new directory under
+  `tests/` goes into one of them (`tests/unit/test_check_test_isolation.py` fails until it does).
 - Tests, fixtures and evaluation data use synthetic content only (generic entities such as "Vendor" and "Buyer",
   made-up amounts). Never add real corpus text, customer names, account ids, endpoints or hostnames to code, tests,
   docs or commit messages.
@@ -443,8 +445,9 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 
    The tag push runs [.github/workflows/release.yml](./.github/workflows/release.yml). It fails unless the tagged commit
    is on `main`, the tag is `v` plus `__version__` and the changelog has a non-empty section for that version; it builds
-   the sdist and wheel, runs `twine check --strict`, checks the package description (below) and that both carry
-   LICENSE and NOTICE, installs the wheel in a clean environment, writes a CycloneDX SBOM of the locked dependencies
+   the sdist and wheel, builds them a second time and fails unless both builds are byte-identical, runs `twine check
+   --strict`, checks the package description (below) and that both carry LICENSE and NOTICE, installs the wheel in a
+   clean environment, writes a CycloneDX SBOM of the locked dependencies
    with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
    runs the parity tests against the original libraries on the tagged commit (`fidelity.yml`), attests the build
    provenance of the distributions and the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
