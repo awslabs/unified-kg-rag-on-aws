@@ -697,8 +697,14 @@ own. The reports and description summaries are the other corpus-wide
 answers a delta writes for itself alone: a full build records the settings
 fingerprints they were made under (`IndexBuildRecord.answer_fingerprints`,
 `cache_keys.corpus_answer_fingerprints`, the fingerprints the extraction
-store and the summary reuse key by), and `over` keeps them on incremental
-records. `domain.ingestion.rebuild_due` is the one owner of "due for a
+store and the summary reuse key by) and the built-in prompt templates its
+documents were extracted with (`IndexBuildRecord.extraction_prompts`,
+`cache_keys.builtin_extraction_prompts`: an upgrade that edits one re-keys
+the extraction records but changes no setting, so it re-extracts only the
+documents that change), and `over` keeps them on incremental records. The
+local token estimate's rate tables (`shared.utils.scripts`) key what they
+shape (`cache_keys.token_rates_input`): grounded extraction records, tree
+summaries and the vectors of a local embedding model, whose input they cut. `domain.ingestion.rebuild_due` is the one owner of "due for a
 rebuild": it reads the counters (through `reset_reasons`), those
 fingerprints, the extraction settings (`changed_settings`) and the missing
 corpus-wide artifacts (`missing_artifacts`) against the config, and

@@ -37,7 +37,7 @@ from unified_kg_rag.adapters.storage.search_engine import (
     ingested_suffixes,
 )
 from unified_kg_rag.domain.ingestion.base_processor import SEED_PROPERTIES_ATTRIBUTE
-from unified_kg_rag.domain.ingestion.cache_keys import index_language
+from unified_kg_rag.domain.ingestion.cache_keys import index_language, token_rates_input
 from unified_kg_rag.domain.ingestion.claim_resolver import claim_date_value
 from unified_kg_rag.domain.ingestion.community_hierarchy import max_cut_depth
 from unified_kg_rag.domain.ingestion.contributions import (
@@ -632,7 +632,8 @@ class OpenSearchIndexer(VectorIndexer):
     def _digest_seed(self) -> str:
         """The embedding settings a vector's digest hashes with its text: a
         vector of another provider, model, dimension or input cap is never
-        taken for this run's."""
+        taken for this run's, nor one a local model was given its text cut
+        by other token-rate tables (``cache_keys.token_rates_input``)."""
         provider = self.config.providers.embedding
         settings: list[Any] = [
             provider.kind,
@@ -640,7 +641,10 @@ class OpenSearchIndexer(VectorIndexer):
             self._embedding_dimension,
         ]
         if provider.kind != BEDROCK:
+            # Such a model's input is cut to max_input_tokens by the local
+            # token estimate's rate tables.
             settings.append(provider.max_input_tokens)
+            settings.extend(token_rates_input().values())
         return "\x1f".join(str(value) for value in settings)
 
     @cached_property

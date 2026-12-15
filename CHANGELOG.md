@@ -57,7 +57,11 @@ From 0.4.0.
    once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
    indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
    before.
-10. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
+10. A namespace indexed with `aws.bedrock.ingestion_effort` set and `aws.bedrock.default_effort` at another value
+   than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
+   documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
+   other configuration keeps its keys.
+11. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
    guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
    and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
 
@@ -100,6 +104,21 @@ From 0.4.0.
 
 ### Changed
 
+- `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
+  `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
+  at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
+  model calls in flight; set `processing.max_concurrency: 20` to keep the earlier value.
+- `get_config()` without a path loads a new config on every call, as it does with one: it kept one module-wide
+  config, so a `UKR__` variable set after the first call was never read and one caller's change to it was the next
+  caller's. Loading takes a fraction of a millisecond.
+- The load WARNING for provider settings no provider reads also names `aws.bedrock.query_prompt_cache_ttl` under a
+  local language model, `aws.bedrock.enable_global_profile` with no Bedrock model, and `models.rerank` with
+  `providers.rerank.kind: none`, and the one for settings without effect names those the setting that selects them
+  rules out (`processing.deduplicate_similarity_threshold` without `processing.deduplicate`, a role's model while its
+  stage is off). One table of provider gates (`PROVIDER_GATES`) decides the warning and the stage-cache keys.
+- A setting given another value than its default under a block switched off (`enabled: false`: gleaning, claim
+  extraction, entity grounding, observability) is named in a load WARNING, where it was silently ignored; a value a
+  `backend` preset fills in is not named. The stage-cache keys and the warning read one rule (`switched_off`).
 - The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
   a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
   stays uncompressed, so its events arrive as they are sent.
@@ -240,6 +259,30 @@ From 0.4.0.
 
 ### Fixed
 
+- Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
+  ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
+  such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
+- A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
+  `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
+  guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the
+  setting's type, not by its current value.
+- The `kg_rag.ingestion.run` span's `kg_rag.mode` says what the build record says: a reset, or a first build with
+  the doc-status registry, is `full` (it said `incremental` for any run with a delta). The run summary no longer counts
+  the `cached` and `skipped` stage statuses, which no stage writes (a restored stage is counted from the stages the
+  run executed, as before).
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
+- Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
+  translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
+  naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
+  earlier prompt extracted; the full build records the templates in its build record (`extraction_prompts`). A
+  change to the local token estimate's rate tables re-keys the grounded extraction records, the tree summaries and a
+  local embedding model's vectors (their lengths and input cut follow the tables), which were reused unchanged.
+  Keys written before stay as they were.
 - A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
   `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
   filtered queries read them: the content hash now covers what the stored items carry beside the text and the path

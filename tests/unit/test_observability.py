@@ -708,6 +708,43 @@ def test_an_incremental_run_span_counts_its_delta(tracing: Tracing) -> None:
     ) == (2, 1, 3)
 
 
+@pytest.mark.parametrize(
+    ("delta", "reset"),
+    [
+        # A reset rebuilds the namespace from the whole corpus.
+        ({"new": ["a", "b"], "deleted": ["d"]}, True),
+        # A first build: new documents into a namespace that held none.
+        ({"new": ["a", "b"]}, False),
+    ],
+    ids=["reset", "first-build"],
+)
+def test_a_run_with_a_delta_that_builds_in_full_is_a_full_build(
+    tracing: Tracing, delta: dict[str, list[str]], reset: bool
+) -> None:
+    # The span says what the build record says (pipeline_stages.
+    # is_incremental_build), and still counts the delta.
+    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+    from unified_kg_rag.domain.models import DocumentDelta
+
+    exporter = tracing()
+    context = PipelineContext(
+        pipeline_id="p-4",
+        config={},
+        status=PipelineStageStatus.COMPLETED,
+        start_time=datetime(2026, 1, 1),
+        source_directory=Path("."),
+    )
+    context.incremental_delta = DocumentDelta(**delta)
+    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline.config = Config()
+    pipeline.config.indexing.reset = reset
+    pipeline._run = lambda *_: context  # type: ignore[method-assign]
+    pipeline.run(".")
+    run = _attrs(_one(exporter, "kg_rag.ingestion.run"))
+    assert run["kg_rag.mode"] == "full"
+    assert run["kg_rag.delta.new"] == 2
+
+
 def test_a_reused_pipeline_does_not_name_its_last_run(tracing: Tracing) -> None:
     # A run that fails before it resolves its id must not report the id of
     # the pipeline's previous run (the CLI resumes a stopped run by it).

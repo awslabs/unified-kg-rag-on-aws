@@ -44,7 +44,7 @@ links its group):
 | `Config` | class | `unified_kg_rag.domain.models.config._root` | The whole configuration. |
 | `ModelRole` | enum | `unified_kg_rag.domain.models.config._models` | Every place the framework calls a language model, by its role. |
 | `ModelPurpose` | enum | `unified_kg_rag.domain.models.config._models` | Why a language model is being created, so per-path policies can differ. |
-| `get_config` | function | `unified_kg_rag.application.config` | The config of `config_path` (and the environment); without a path, the defaults and the environment, loaded once. |
+| `get_config` | function | `unified_kg_rag.application.config` | A new config of `config_path` (and the environment); without a path, of the defaults and the environment. |
 | `setup_logging` | function | `unified_kg_rag.shared.logging` | (Re-)initialise logging from `config` — call after loading a CLI config. |
 | `configure_event_loop` | function | `unified_kg_rag.shared.utils.event_loop` | Size `loop`'s default executor for blocking I/O. |
 
@@ -55,7 +55,7 @@ links its group):
 | `DataIngestionPipeline` | class | `unified_kg_rag.application.ingestion.pipeline` | The ingestion pipeline: documents in, an indexed knowledge graph out. |
 | `PipelineConfig` | class | `unified_kg_rag.domain.models.config._root` | How one ingestion run executes (stages, caching, resume); an unknown key is refused, not ignored. |
 | `PipelineContext` | class | `unified_kg_rag.domain.models.pipeline` |  |
-| `PipelineStageStatus` | enum | `unified_kg_rag.domain.models.pipeline` |  |
+| `PipelineStageStatus` | enum | `unified_kg_rag.domain.models.pipeline` | A stage's (and a run's) status. |
 | `PipelineStageType` | enum | `unified_kg_rag.domain.models.config._common` | Ingestion stages, declared in pipeline order. |
 | `InputDocument` | class | `unified_kg_rag.domain.models.document` | A document given from memory to `DataIngestionPipeline.insert_documents`. |
 | `describe_namespace` | function | `unified_kg_rag.application.storage.inspection` | What `namespace` (default: the config's, else `default`) holds; see `NamespaceDescription`. |

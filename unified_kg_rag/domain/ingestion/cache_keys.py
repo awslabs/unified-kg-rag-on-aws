@@ -18,12 +18,12 @@ unchanged, so its key carries a fingerprint of those inputs:
   ``tests/unit/test_cache_key_coverage.py`` fails until it is classified.
 * **Only settings in effect count.** A block switched off (``enabled:
   false``) contributes its switch alone, except for the fields other
-  components read whatever the switch says (``_READ_WHEN_DISABLED``); the
+  components read whatever the switch says (``READ_WHEN_DISABLED``); the
   local model knobs count only while the language models are not Bedrock's
   and the Bedrock ones only while they are, except the output cap every
   model is asked for (``_EVERY_PROVIDER``); a stage's prompt overrides only
-  while the stage runs
-  (``_IN_EFFECT_WHEN``).
+  while the stage runs (``IN_EFFECT_WHEN``, ``PROVIDER_GATES``: the rules
+  the load warnings apply too, ``domain.models.config._effect``).
 
 The settings that shape what a document produces (its text units, entities,
 relationships and claims) form its extraction settings
@@ -57,26 +57,29 @@ import functools
 import hashlib
 import json
 import os
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
 from unified_kg_rag import __version__
 from unified_kg_rag.domain.models import (
-    ChunkingStrategy,
     Config,
     ExtractionSettings,
     IndexArtifact,
     ModelRole,
     PipelineStageType,
-    ResolutionMethod,
 )
-from unified_kg_rag.domain.models.config import SummaryTreeConfig, TreeSearchConfig
-from unified_kg_rag.domain.models.provider_config import BEDROCK
+from unified_kg_rag.domain.models.config import (
+    READ_WHEN_DISABLED,
+    SummaryTreeConfig,
+    TreeSearchConfig,
+    leaves,
+    provider_unread,
+    ruled_out,
+)
 from unified_kg_rag.domain.models.schema import (
     EntityTypeItem,
     RelationshipPattern,
@@ -86,6 +89,12 @@ from unified_kg_rag.domain.models.schema import (
     schema_key,
 )
 from unified_kg_rag.shared.utils.common import compute_hash
+from unified_kg_rag.shared.utils.scripts import (
+    DENSE_SCRIPT_TOKEN_RANGES,
+    LATIN_CHARS_PER_TOKEN,
+    SCRIPTS,
+    UNMEASURED_CHARS_PER_TOKEN,
+)
 
 FINGERPRINT_LENGTH = 12
 
@@ -566,7 +575,7 @@ def answer_settings(config: Config) -> dict[str, Any]:
     a guarded run blocks and masks what an unguarded one answers."""
     settings = {
         _RECORDED_AS.get(path, path): to_jsonable_python(_resolved(config, path, value))
-        for path, value, _ in _leaves(config)
+        for path, value, _ in leaves(config)
         if shapes_answers(path) and not _at_earlier_default(path, value)
     }
     settings["aws.bedrock.guardrail.enabled"] = config.aws.bedrock.guardrail.enabled
@@ -584,66 +593,6 @@ def answer_settings_fingerprint(config: Config) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
-def _block_on(config: Config, path: str) -> bool:
-    """Whether the block at ``path`` and every block above it are on."""
-    node: Any = config
-    for name in path.split("."):
-        node = getattr(node, name)
-        if getattr(node, "enabled", None) is False:
-            return False
-    return True
-
-
-# Path prefix -> whether the settings under it are in effect. Their switch
-# fields (``kind``, ``enabled``) count either way.
-_IN_EFFECT_WHEN: dict[str, Callable[[Config], bool]] = {
-    "processing.deduplicate_similarity_threshold": lambda c: c.processing.deduplicate,
-    # Read by minhash resolution only, and the same as unset at
-    # similarity_threshold's value.
-    "processing.minhash_similarity_threshold": lambda c: (
-        c.processing.resolution_method is ResolutionMethod.MINHASH
-        and c.processing.minhash_similarity_threshold
-        != c.processing.similarity_threshold
-    ),
-    # A role's model counts while the stage it serves runs.
-    **{
-        f"models.roles.{role}": functools.partial(_block_on, path=block)
-        for role, block in {
-            "translation": "processing.translation",
-            "description_summary": (
-                "processing.graph_extraction.description_summarization"
-            ),
-            "gleaning": "processing.gleaning",
-            "claim_extraction": "processing.claim_extraction",
-            "community_report": "graph.community_detection.report_generation",
-        }.items()
-    },
-    "models.roles.chunking": lambda c: (
-        c.processing.chunking.chunker_type is ChunkingStrategy.INTELLIGENT
-    ),
-    "providers.llm": lambda c: c.providers.llm.kind != BEDROCK,
-    "aws.bedrock": lambda c: c.providers.llm.kind == BEDROCK,
-    **{
-        f"custom_prompts.{name}_{part}": functools.partial(_block_on, path=block)
-        for name, block in {
-            "description_summarization": (
-                "processing.graph_extraction.description_summarization"
-            ),
-            "graph_refinement": "processing.gleaning",
-            "claim_extraction": "processing.claim_extraction",
-            "community_report": "graph.community_detection.report_generation",
-            "text_translation": "processing.translation",
-        }.items()
-        for part in ("system", "human")
-    },
-    **{
-        f"custom_prompts.text_chunking_{part}": lambda c: (
-            c.processing.chunking.chunker_type is ChunkingStrategy.INTELLIGENT
-        )
-        for part in ("system", "human")
-    },
-}
-_SWITCHES = frozenset({"enabled", "kind"})
 # Settings every language model reads whatever its provider: the request's
 # output cap (clamped to providers.llm's ceiling on a local model).
 _EVERY_PROVIDER = frozenset({"models.default_max_output_tokens"})
@@ -656,56 +605,31 @@ _RECORDED_AS: dict[str, str] = {
 }
 _CURRENT_PATH: dict[str, str] = {old: new for new, old in _RECORDED_AS.items()}
 
-# Fields of a switchable block that other components read whatever its
-# ``enabled`` flag says. With translation off, the prompts and the graph
-# indexes' analyzers follow ``source_language`` (``index_language``) and the
-# indexer maps its translated-text fields from the target languages;
-# with reports off, community objects still list at most
-# ``max_entities_per_report`` entity names.
-_READ_WHEN_DISABLED = frozenset(
-    {
-        "processing.translation.source_language",
-        "processing.translation.target_language",
-        "processing.translation.additional_target_languages",
-        "graph.community_detection.report_generation.max_entities_per_report",
-    }
+# The roles whose calls ingestion makes: those whose model keys a stage.
+_INGESTION_ROLES: tuple[ModelRole, ...] = tuple(
+    role
+    for role in ModelRole
+    if isinstance(CONFIG_KEYING.get(f"models.roles.{role.value}"), Keyed)
 )
 
 
-def _leaves(model: BaseModel, prefix: str = "") -> Iterator[tuple[str, Any, bool]]:
-    """``(path, value, disabled)`` of every non-section field under ``model``.
-
-    ``disabled``: the field lies in a block switched off with
-    ``enabled: false`` (the switch itself excluded).
-    """
-    off = getattr(model, "enabled", None) is False
-    for name in type(model).model_fields:
-        value = getattr(model, name)
-        path = f"{prefix}{name}"
-        if isinstance(value, BaseModel):
-            for leaf, leaf_value, disabled in _leaves(value, f"{path}."):
-                yield leaf, leaf_value, disabled or off
-        else:
-            yield path, value, off and name != "enabled"
-
-
 def _in_effect(config: Config, path: str, disabled: bool) -> bool:
-    name = path.rsplit(".", 1)[-1]
-    if disabled and path not in _READ_WHEN_DISABLED:
+    """Whether the setting at ``path`` takes effect under ``config``, by
+    the rules the load warnings apply (``domain.models.config._effect``):
+    not under a block switched off (``disabled``), nor ruled out by a
+    condition (``IN_EFFECT_WHEN``) or by the providers
+    (``PROVIDER_GATES``)."""
+    if disabled and path not in READ_WHEN_DISABLED:
         return False
-    if name in _SWITCHES or path in _EVERY_PROVIDER:
+    if path in _EVERY_PROVIDER:
         return True
-    parts = path.split(".")
-    return all(
-        _IN_EFFECT_WHEN.get(".".join(parts[:end]), lambda _c: True)(config)
-        for end in range(1, len(parts) + 1)
-    )
+    return not ruled_out(config, path) and path not in provider_unread(config)
 
 
 def _settings(config: Config, selected: Callable[[Keyed], bool]) -> dict[str, Any]:
     """``{path: value}`` of the keyed settings in effect that ``selected`` takes."""
     settings: dict[str, Any] = {}
-    for path, value, disabled in _leaves(config):
+    for path, value, disabled in leaves(config):
         rule = classify(path) or _UNCLASSIFIED
         if isinstance(rule, Keyed) and selected(rule):
             value = _as_extracted(config, path, value)
@@ -783,7 +707,35 @@ def _as_extracted(config: Config, path: str, value: Any) -> Any:
         and not config.processing.graph_extraction.relationship_types
     ):
         return _field_default(path)
+    if path in _EFFORT_FIELDS and not _effort_reaches_ingestion(config, path):
+        return _field_default(path)
     return value
+
+
+_EFFORT_FIELDS = frozenset(
+    {
+        "aws.bedrock.default_effort",
+        "aws.bedrock.fast_effort",
+        "aws.bedrock.ingestion_effort",
+    }
+)
+
+
+def _effort_reaches_ingestion(config: Config, path: str) -> bool:
+    """Whether the Bedrock effort knob at ``path`` sets the effort of an
+    ingestion call (``BedrockConfig.tier_effort`` for the tier of an
+    ingestion role's model): ``fast_effort`` when a role runs on the fast
+    tier, ``ingestion_effort`` when one runs on the default tier, and
+    ``default_effort`` when one does and ``ingestion_effort`` is unset (a
+    query-only knob then). One that reaches none keys as its default, so
+    changing it re-keys nothing, and a config that leaves it at its default
+    keeps its keys."""
+    tiers = {config.model_tier(config.model_id(role)) for role in _INGESTION_ROLES}
+    if path == "aws.bedrock.fast_effort":
+        return "fast" in tiers
+    if path == "aws.bedrock.ingestion_effort":
+        return "default" in tiers
+    return "default" in tiers and not config.aws.bedrock.ingestion_effort
 
 
 _ROLES_PREFIX = "models.roles."
@@ -817,6 +769,49 @@ def _digest(payload: Any) -> str:
     return compute_hash(
         json.dumps(payload, sort_keys=True, default=str), length=FINGERPRINT_LENGTH
     )
+
+
+# --- code inputs ---------------------------------------------------------------
+
+# token_rates_digest() of the token-rate tables every record key so far was
+# written with: such a key leaves the digest out (token_rates_input), so it
+# stays the key it was, and any change to the tables re-keys what they shape.
+_TOKEN_RATES_BASELINE = "b15caea779d1"  # pragma: allowlist secret
+
+
+def token_rates_digest() -> str:
+    """Digest of the local token estimate's rate tables
+    (``shared.utils.scripts``: each script's letters, spacing and
+    characters per token, the Latin and unmeasured rates, the dense
+    ranges), which set lengths no setting shows: an entity-grounding span's
+    length, the summary tree's length hint and where a local embedding
+    model's input is cut."""
+    return _digest(
+        {
+            "scripts": [
+                [
+                    script.name,
+                    script.spacing.value,
+                    script.chars_per_token,
+                    script.ranges,
+                ]
+                for script in SCRIPTS
+            ],
+            "latin": LATIN_CHARS_PER_TOKEN,
+            "unmeasured": UNMEASURED_CHARS_PER_TOKEN,
+            "dense": DENSE_SCRIPT_TOKEN_RANGES,
+        }
+    )
+
+
+def token_rates_input() -> dict[str, str]:
+    """``{"token_rates": token_rates_digest()}`` for a record key whose
+    output the token-rate tables shape, empty under the tables every key so
+    far was written with (``_TOKEN_RATES_BASELINE``): a release that changes
+    a rate re-keys the grounded extractions, the tree summaries and a local
+    embedding model's vectors, and keys written before it stay."""
+    digest = token_rates_digest()
+    return {} if digest == _TOKEN_RATES_BASELINE else {"token_rates": digest}
 
 
 def prompt_digest(
@@ -1205,6 +1200,12 @@ def _unit_record_fingerprint(
             # target language keeps its records.
             "target_language": index_language(config),
             "prompts": [prompt_digest(config, prompt) for prompt in prompts],
+            # Grounding measures a span by the token-rate tables.
+            **(
+                token_rates_input()
+                if config.processing.graph_extraction.entity_grounding.enabled
+                else {}
+            ),
         }
     )
 
@@ -1358,16 +1359,46 @@ def community_report_fingerprint(config: Config) -> str:
 # incremental run for its delta's alone (their names in _answer_fingerprint).
 COMMUNITY_REPORT_ANSWERS = "community_report"
 DESCRIPTION_SUMMARY_ANSWERS = "description_summary"
+# The communities themselves: clustered over the whole graph by a full build,
+# over its delta by an incremental run.
+COMMUNITY_SETTINGS = "communities"
+
+
+def community_settings_fingerprint(config: Config) -> str:
+    """Fingerprint the settings the communities are clustered and their
+    reports' inputs packed under: the keyed settings in effect that
+    ``CONFIG_KEYING`` assigns to the community detection stage
+    (``graph.community_detection``: the clustering, the hierarchy, the
+    report packing budgets), but the report answers' own model and prompts,
+    which ``community_report_fingerprint`` keys. A full build records it
+    (``corpus_answer_fingerprints``): an incremental run clusters its delta
+    under the configuration's settings beside the stored communities, so
+    ``rebuild_due`` names settings changed since. A field added to the
+    section is covered by the table's own classification."""
+    return _digest(
+        {
+            "record": COMMUNITY_SETTINGS,
+            "settings": {
+                path: value
+                for path, value in _settings(
+                    config, lambda rule: rule.stage is _P.COMMUNITY_DETECTION
+                ).items()
+                if not path.startswith(("custom_prompts.", _ROLES_PREFIX))
+            },
+        }
+    )
 
 
 def corpus_answer_fingerprints(
     config: Config, building: Collection[IndexArtifact]
 ) -> dict[str, str | None]:
-    """The settings fingerprints of the corpus-wide answers a run of
-    ``config`` building ``building`` writes: its community reports'
-    (``community_report_fingerprint``; None without ``COMMUNITY_REPORTS``)
-    and its description summaries' (``description_summary_fingerprint``;
-    None without entities or with summarization off). An incremental run
+    """The settings fingerprints of the corpus-wide artifacts a run of
+    ``config`` building ``building`` writes: its communities'
+    (``community_settings_fingerprint``; None without ``COMMUNITIES``), its
+    community reports' (``community_report_fingerprint``; None without
+    ``COMMUNITY_REPORTS``) and its description summaries'
+    (``description_summary_fingerprint``; None without entities or with
+    summarization off). An incremental run
     writes them for its delta alone and reuses a stored summary whatever
     it was made with, so the build record keeps its full build's
     (``IndexBuildRecord.answer_fingerprints``) and ``rebuild_due`` tells a
@@ -1377,6 +1408,11 @@ def corpus_answer_fingerprints(
         and config.processing.graph_extraction.description_summarization.enabled
     )
     return {
+        COMMUNITY_SETTINGS: (
+            community_settings_fingerprint(config)
+            if IndexArtifact.COMMUNITIES in building
+            else None
+        ),
         COMMUNITY_REPORT_ANSWERS: (
             community_report_fingerprint(config)
             if IndexArtifact.COMMUNITY_REPORTS in building
@@ -1454,6 +1490,8 @@ def tree_summary_fingerprint(config: Config) -> str:
             "length": 2,
             "language": index_language(config),
             "prompt": prompt_digest(config, TreeSummaryPrompt),
+            # The length hint is counted by the token-rate tables.
+            **token_rates_input(),
         }
     )
 
@@ -1517,7 +1555,7 @@ def _stage_prompts(config: Config, stage_type: PipelineStageType) -> dict[str, s
     ``stage_type`` or an upstream stage asks: a dev build shares its package
     version with the build before, so an edited prompt re-keys the stages
     whose output it shapes. A prompt counts while its stage runs, as its
-    override does (``_IN_EFFECT_WHEN``: with claims off, not the claim
+    override does (``IN_EFFECT_WHEN``: with claims off, not the claim
     prompt), and as the run asks it (an override in place of the built-in
     template), its slots filled with the fixed text they render to
     (``code_slots``: the schema they render otherwise is keyed as settings,
@@ -1527,6 +1565,28 @@ def _stage_prompts(config: Config, stage_type: PipelineStageType) -> dict[str, s
         name: prompt_digest(config, prompt, prompt.code_slots())
         for name, prompt, path, rule in _stage_prompt_classes()
         if upstream(rule) and _in_effect(config, path, False)
+    }
+
+
+def builtin_extraction_prompts(config: Config) -> dict[str, str]:
+    """``{prompt class: digest of its built-in template}`` of every prompt
+    in effect that the stages up to claim extraction ask (chunking,
+    translation, extraction, gleaning, claims) and that ``config`` does not
+    override. A document's extraction settings key the overrides but not
+    the built-in templates (code): a release that edits one extracts the
+    changed documents with it and keeps what the earlier template extracted
+    of the others, so the full build records these
+    (``IndexBuildRecord.extraction_prompts``) and ``rebuild_due`` names a
+    template changed since."""
+    upstream = _upstream_of(_P.CLAIM_EXTRACTION)
+    built_in = config.model_copy(update={"custom_prompts": None})
+    return {
+        name: prompt_digest(built_in, prompt, prompt.code_slots())
+        for name, prompt, path, rule in _stage_prompt_classes()
+        if rule.per_document
+        and upstream(rule)
+        and _in_effect(config, path, False)
+        and prompt.resolve(config.custom_prompts) == prompt.resolve(None)
     }
 
 
