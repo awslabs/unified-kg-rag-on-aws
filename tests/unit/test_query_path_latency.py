@@ -31,6 +31,7 @@ from tests.fixtures.fakes.model_servers import FakeOllama
 from unified_kg_rag.adapters.aws.bedrock import BedrockLanguageModelFactory
 from unified_kg_rag.adapters.local.models import OllamaLanguageModelFactory
 from unified_kg_rag.application.bootstrap import build_providers
+from unified_kg_rag.application.retrieval import query_processing
 from unified_kg_rag.application.retrieval.rag_chain import (
     _LEFTOVER_EXTRACTIONS,
     GraphRAGChain,
@@ -305,8 +306,12 @@ async def test_comparison_arms_search_with_the_same_keywords() -> None:
 
 async def test_the_cache_is_keyed_by_the_extraction_language() -> None:
     chain = GraphRAGChain(config=_config())
-    key = chain._extraction_key(EntityExtractionPrompt, QUESTION, "English")
-    assert key != chain._extraction_key(EntityExtractionPrompt, QUESTION, "Korean")
+    key = query_processing.extraction_key(
+        chain, EntityExtractionPrompt, QUESTION, "English"
+    )
+    assert key != query_processing.extraction_key(
+        chain, EntityExtractionPrompt, QUESTION, "Korean"
+    )
     # A requested language is the translation's only: the entities are
     # extracted in the index language once, then served from the cache.
     factory = _Factory()
@@ -447,9 +452,15 @@ def test_the_cache_is_keyed_by_the_prompt_text() -> None:
             custom_prompts={"entity_extraction_human": "Entities in {query}:"}
         )
     )
-    key = plain._extraction_key(EntityExtractionPrompt, QUESTION, "English")
-    assert key != custom._extraction_key(EntityExtractionPrompt, QUESTION, "English")
-    assert key != plain._extraction_key(KeywordsExtractionPrompt, QUESTION, "English")
+    key = query_processing.extraction_key(
+        plain, EntityExtractionPrompt, QUESTION, "English"
+    )
+    assert key != query_processing.extraction_key(
+        custom, EntityExtractionPrompt, QUESTION, "English"
+    )
+    assert key != query_processing.extraction_key(
+        plain, KeywordsExtractionPrompt, QUESTION, "English"
+    )
 
 
 async def test_a_failed_extraction_is_not_cached() -> None:

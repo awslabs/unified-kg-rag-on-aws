@@ -161,7 +161,7 @@ def test_a_failed_neptune_edge_is_logged_and_recorded_without_its_text(
 
 
 async def test_a_failed_query_entity_extraction_is_logged_without_its_text(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Regression (rv30 logging #2): under processing.ignore_errors the
     # gathered outcome was logged raw at WARNING ("Entity extraction
@@ -177,7 +177,9 @@ async def test_a_failed_query_entity_extraction_is_logged_without_its_text(
     async def fail(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError(f"ValidationException: {MARKER}")
 
-    chain._extract_query_entities = fail  # type: ignore[method-assign]
+    from unified_kg_rag.application.retrieval import query_processing
+
+    monkeypatch.setattr(query_processing, "extract_query_entities", fail)
     with caplog.at_level(logging.DEBUG):
         output = await chain.ainvoke(
             RAGInput(

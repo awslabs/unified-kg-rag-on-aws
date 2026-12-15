@@ -207,19 +207,19 @@ def start_query_inputs(
     # by a cache hit that another was asked the same question.
     namespace = inputs.get("namespace")
     if entities:
-        coroutines["entities"] = chain._extract_query_entities(
-            question, extraction_language, config, namespace=namespace
+        coroutines["entities"] = extract_query_entities(
+            chain, question, extraction_language, config, namespace=namespace
         )
     # The keyword prompt writes its keywords in the index language itself,
     # so it reads the untranslated question and runs alongside the
     # translation instead of after it.
     if keywords:
-        coroutines["keywords"] = chain._extract_dual_keywords(
-            question, extraction_language, config, namespace=namespace
+        coroutines["keywords"] = extract_dual_keywords(
+            chain, question, extraction_language, config, namespace=namespace
         )
     if translation and not skip_translation:
-        coroutines["translation"] = chain._translate_query(
-            question, target_language, config, namespace=namespace
+        coroutines["translation"] = translate_query(
+            chain, question, target_language, config, namespace=namespace
         )
     return {
         name: start_detachable(_optional(coroutine))
@@ -253,8 +253,8 @@ async def translate_query(
     JSON even after one repair (``process_query`` marks it degraded); that
     answer is not kept.
     """
-    key = chain._extraction_key(
-        TranslationPrompt, query, target_language, namespace=namespace
+    key = extraction_key(
+        chain, TranslationPrompt, query, target_language, namespace=namespace
     )
 
     async def translate() -> str:
@@ -275,7 +275,7 @@ async def translate_query(
             if CANNOT_TRANSLATE_MARKER in text:
                 text = ""
         # "" is the model's "cannot translate", kept as any answer is.
-        chain._cache_extraction(key, text)
+        cache_extraction(chain, key, text)
         return text
 
     return await shared_extraction(chain, key, translate) or None
@@ -307,7 +307,8 @@ async def process_query(
         if name in prefetched and needs.get(name, True)
     }
     tasks.update(
-        chain._start_query_inputs(
+        start_query_inputs(
+            chain,
             inputs,
             entities=needs["entities"] and "entities" not in tasks,
             keywords=needs["keywords"] and "keywords" not in tasks,
@@ -491,8 +492,8 @@ async def extract_query_entities(
     """The entities the query names (entity extraction), from the
     extraction cache when this question was extracted before on
     ``namespace``."""
-    key = chain._extraction_key(
-        EntityExtractionPrompt, query, target_language, namespace=namespace
+    key = extraction_key(
+        chain, EntityExtractionPrompt, query, target_language, namespace=namespace
     )
 
     async def extract() -> tuple[str, ...]:
@@ -509,7 +510,7 @@ async def extract_query_entities(
         # Not split at the ASCII comma alone: a Chinese or Japanese list
         # separates its items with 、 or ，.
         entities = tuple(split_entity_list(raw))
-        chain._cache_extraction(key, entities)
+        cache_extraction(chain, key, entities)
         return entities
 
     return list(await shared_extraction(chain, key, extract))
@@ -527,7 +528,7 @@ async def shared_extraction(
     and the others share its keywords (under ABBA the payer alternates);
     a failed or cancelled first call leaves each waiter to extract on its
     own."""
-    if (cached := chain._cached_extraction(key)) is not None:
+    if (cached := cached_extraction(chain, key)) is not None:
         return cached
     cache: _ExtractionCache | None = getattr(chain, "_extractions", None)
     inflight = getattr(cache, "inflight", None)
@@ -656,8 +657,8 @@ async def extract_dual_keywords(
     returns them under ``ignore_errors`` only.
     """
     try:
-        key = chain._extraction_key(
-            KeywordsExtractionPrompt, query, target_language, namespace=namespace
+        key = extraction_key(
+            chain, KeywordsExtractionPrompt, query, target_language, namespace=namespace
         )
 
         async def extract() -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -681,7 +682,7 @@ async def extract_dual_keywords(
                     raise
                 raise _UnreadableKeywords() from e
             value = (tuple(hl_keywords), tuple(ll_keywords))
-            chain._cache_extraction(key, value)
+            cache_extraction(chain, key, value)
             return value
 
         high, low = await shared_extraction(chain, key, extract)

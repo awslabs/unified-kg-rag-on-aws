@@ -124,7 +124,11 @@ async def test_disabled_translation_skips_the_query_translation(
     ],
 )
 async def test_query_extractions_use_the_language_the_index_was_built_in(
-    config: Config, enabled: bool, requested: str | None, expected: str
+    config: Config,
+    enabled: bool,
+    requested: str | None,
+    expected: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config.processing.translation.enabled = enabled
     config.processing.translation.source_language = "en"
@@ -132,25 +136,27 @@ async def test_query_extractions_use_the_language_the_index_was_built_in(
     chain = _chain(config)
     seen: dict[str, str] = {}
 
-    async def entities(query, language, config=None, namespace=None):
+    async def entities(_chain, query, language, config=None, namespace=None):
         seen["entities"] = language
         return []
 
-    async def keywords(query, language, config=None, namespace=None):
+    async def keywords(_chain, query, language, config=None, namespace=None):
         seen["keywords"] = language
         return None
 
-    async def translate(query, language, config=None, namespace=None):
+    async def translate(_chain, query, language, config=None, namespace=None):
         seen["translation"] = language
         return query
 
-    chain._extract_query_entities = entities  # type: ignore[method-assign]
-    chain._extract_dual_keywords = keywords  # type: ignore[method-assign]
-    chain._translate_query = translate  # type: ignore[method-assign]
+    monkeypatch.setattr(query_processing, "extract_query_entities", entities)
+    monkeypatch.setattr(query_processing, "extract_dual_keywords", keywords)
+    monkeypatch.setattr(query_processing, "translate_query", translate)
     inputs = {"query": "Where is Vendor based?"}
     if requested:
         inputs["target_language"] = requested
-    tasks = chain._start_query_inputs(inputs, entities=True, keywords=True, config=None)
+    tasks = query_processing.start_query_inputs(
+        chain, inputs, entities=True, keywords=True, config=None
+    )
     await asyncio.gather(*tasks.values())
 
     assert seen["entities"] == seen["keywords"] == expected
@@ -191,6 +197,7 @@ async def test_a_query_is_translated_exactly_when_its_language_differs(
     query: str,
     requested: str | None,
     translated_into: str | None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     config.processing.translation.enabled = enabled
     config.processing.translation.source_language = "ko" if enabled else "en"
@@ -198,16 +205,16 @@ async def test_a_query_is_translated_exactly_when_its_language_differs(
     chain = _chain(config)
     seen: list[str] = []
 
-    async def translate(query, language, config=None, namespace=None):
+    async def translate(_chain, query, language, config=None, namespace=None):
         seen.append(language)
         return f"<{language}> {query}"
 
-    chain._translate_query = translate  # type: ignore[method-assign]
+    monkeypatch.setattr(query_processing, "translate_query", translate)
     inputs = {"query": query}
     if requested:
         inputs["target_language"] = requested
-    tasks = chain._start_query_inputs(
-        inputs, entities=False, keywords=False, config=None
+    tasks = query_processing.start_query_inputs(
+        chain, inputs, entities=False, keywords=False, config=None
     )
     await asyncio.gather(*tasks.values())
     assert seen == ([translated_into] if translated_into else [])
@@ -218,7 +225,7 @@ async def test_a_query_is_translated_exactly_when_its_language_differs(
     "query", ["Acme Corp", "Kubernetes 1.29", "GPT-4o", "AWS Lambda pricing"]
 )
 async def test_a_query_of_undecided_language_is_searched_as_written(
-    config: Config, indexed: str, query: str
+    config: Config, indexed: str, query: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Regression (rv24): a name or keyword query whose language neither its
     # script nor its words tell counted as English and was translated into a
@@ -230,18 +237,19 @@ async def test_a_query_of_undecided_language_is_searched_as_written(
     chain = _chain(config)
     seen: list[str] = []
 
-    async def translate(query, language, config=None, namespace=None):
+    async def translate(_chain, query, language, config=None, namespace=None):
         seen.append(language)
         return f"<{language}> {query}"
 
-    chain._translate_query = translate  # type: ignore[method-assign]
-    tasks = chain._start_query_inputs(
-        {"query": query}, entities=False, keywords=False, config=None
+    monkeypatch.setattr(query_processing, "translate_query", translate)
+    tasks = query_processing.start_query_inputs(
+        chain, {"query": query}, entities=False, keywords=False, config=None
     )
     await asyncio.gather(*tasks.values())
     assert seen == []
     # An English question still is (the language is decided).
-    tasks = chain._start_query_inputs(
+    tasks = query_processing.start_query_inputs(
+        chain,
         {"query": "Where is the vendor based?"},
         entities=False,
         keywords=False,
@@ -330,7 +338,7 @@ async def test_an_absorbed_keyword_failure_degrades_the_answer(
         return _FakeChain(ValueError("no JSON"))
 
     chain._get_chain_for_prompt = fake_get_chain  # type: ignore[assignment]
-    keywords = await chain._extract_dual_keywords("q", "English")
+    keywords = await query_processing.extract_dual_keywords(chain, "q", "English")
     assert keywords == ([], [])  # the contract callers rely on
     with degradation_scope() as ledger:
         result = await chain._process_query_step(
@@ -382,7 +390,7 @@ async def test_an_unreachable_model_server_is_never_absorbed(
         lambda *a, **k: _FakeChain(httpx.ConnectError("refused"))
     )
     with pytest.raises(httpx.ConnectError):
-        await chain._extract_dual_keywords("q", "English")
+        await query_processing.extract_dual_keywords(chain, "q", "English")
 
 
 async def test_a_translation_the_fixer_cannot_repair_is_degraded(
@@ -484,7 +492,7 @@ async def test_a_failed_keyword_call_still_fails_without_ignore_errors(
         lambda *a, **k: _FakeChain(RuntimeError("model overloaded"))
     )
     with pytest.raises(RuntimeError, match="overloaded"):
-        await chain._extract_dual_keywords("q", "English")
+        await query_processing.extract_dual_keywords(chain, "q", "English")
 
 
 async def test_an_unreachable_fixer_is_never_absorbed(config: Config) -> None:

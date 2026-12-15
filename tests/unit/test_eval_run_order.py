@@ -305,19 +305,6 @@ class _ExtractingChain:
         self._prompt_chains: dict[Any, Any] = {}
         self.factory = None
 
-    def _extraction_key(
-        self, prompt: Any, query: str, language: str, *, namespace: Any = None
-    ) -> Any:
-        return query_processing.extraction_key(
-            self, prompt, query, language, namespace=namespace
-        )
-
-    def _cached_extraction(self, key: Any) -> Any:
-        return query_processing.cached_extraction(self, key)
-
-    def _cache_extraction(self, key: Any, value: Any) -> None:
-        query_processing.cache_extraction(self, key, value)
-
     def _get_chain_for_prompt(self, *args: Any, **kwargs: Any) -> Any:
         return self.model
 
