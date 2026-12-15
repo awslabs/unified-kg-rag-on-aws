@@ -315,6 +315,8 @@ From 0.4.0.
 
 ### Fixed
 
+- `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
+  strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
 - `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
   `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
   and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the

@@ -2223,8 +2223,8 @@ class EvaluationRunner:
                 await manager.warm_up(run_queries[0])
         n_queries = len(arms[planned[0]].queries)
         console.rule(
-            f"[bold]Running Evaluation on {n_queries} Queries x {len(planned)} "
-            "runs, interleaved[/bold]",
+            f"[bold]Running Evaluation on {_interleaved_plan(n_queries, planned)}"
+            "[/bold]",
             style="blue",
         )
         start = datetime.now()
@@ -2698,6 +2698,24 @@ class _RunContext(BaseModel):
     # labels in comparison order.
     arms: dict[str, dict[str, Any]] = Field(default_factory=dict)
     compared_runs: list[str] = Field(default_factory=list)
+
+
+def _interleaved_plan(queries: int, planned: Iterable[tuple[str, int]]) -> str:
+    """What an interleaved comparison answers, as its progress rule says it:
+    ``3 Queries x 2 strategies, interleaved`` (``x 2 repeats`` too with
+    ``--repeats``), not the runs the strategies and repeats multiply to,
+    which read as the strategies' count."""
+    planned = list(planned)
+    strategies = len(dict.fromkeys(strategy for strategy, _ in planned))
+    repeats = max(repeat for _, repeat in planned)
+    plan = f"{queries} Queries x {_counted(strategies, 'strategy', 'strategies')}"
+    if repeats > 1:
+        plan += f" x {_counted(repeats, 'repeat', 'repeats')}"
+    return f"{plan}, interleaved"
+
+
+def _counted(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
 
 
 class _Measured(BaseModel):
