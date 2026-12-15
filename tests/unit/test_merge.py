@@ -481,3 +481,43 @@ def test_entity_cached_with_the_removed_frequency_field_still_loads() -> None:
     )
     assert entity.text_unit_ids == ["t1"]
     assert "frequency" not in entity.model_dump()
+
+
+def test_merged_relationships_share_no_state_with_the_stored_ones() -> None:
+    # The merge returns copies: a caller changing a merged edge in place
+    # (its attributes, its lineage) leaves the stored edges it read as they
+    # were, the untouched ones included.
+    stored = [
+        Relationship(
+            id="r1",
+            source_id="e1",
+            target_id="e2",
+            type="SUPPLIES",
+            text_unit_ids=["t1"],
+            attributes={"filters": {"file": ["a.txt"]}},
+        ),
+        Relationship(
+            id="r2",
+            source_id="e2",
+            target_id="e3",
+            type="SHIPS",
+            text_unit_ids=["t2"],
+            attributes={"filters": {"file": ["b.txt"]}},
+        ),
+    ]
+    snapshot = [r.model_dump() for r in stored]
+    delta = [
+        Relationship(
+            id="r9",
+            source_id="e1",
+            target_id="e2",
+            type="SUPPLIES",
+            text_unit_ids=["t3"],
+            attributes={"filters": {"file": ["c.txt"]}},
+        )
+    ]
+    for merged in merge_relationships(stored, delta):
+        assert merged.attributes is not None
+        merged.attributes["filters"]["file"].append("changed.txt")
+        merged.text_unit_ids.append("t-changed")
+    assert [r.model_dump() for r in stored] == snapshot

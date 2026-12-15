@@ -89,7 +89,7 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   output limit fails its item as the item's own error instead (counted
   toward `indexing.max_document_failures`), also when it ends after its
   item stopped waiting for it. The limit counts a call's wait in the
-  server's queue too: the preset sends up to `processing.max_concurrency` (20) ingestion calls at
+  server's queue too: the preset sends up to `processing.max_concurrency` (20; a Bedrock LLM keeps 40) ingestion calls at
   once, and Ollama serves `OLLAMA_NUM_PARALLEL` of them at a time and queues
   the rest, so on a slow server lower `processing.max_concurrency` to that
   number or raise the limit. Token counts and so context budgets are estimates. A
@@ -224,3 +224,7 @@ credentials
 with Bedrock access. For the containers, start only the stores
 (`docker compose -f docker/compose.local.yaml up -d --wait`) and edit a copy
 of `docker/config.local.yaml`.
+The preset's sizing for a local model server does not apply to a Bedrock LLM:
+ingestion keeps the default `processing.max_concurrency` (40, not the preset's
+20, which spares a server that queues what it cannot run at once) and the
+search budgets keep theirs (`search.token_manager.max_context_tokens` 30000).
