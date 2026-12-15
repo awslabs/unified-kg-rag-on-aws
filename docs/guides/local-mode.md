@@ -81,7 +81,12 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   final message (no `done` line from Ollama, no `finish_reason` from an
   OpenAI-compatible server: a server or proxy that closed the stream
   cleanly mid-generation) is cut too, and fails the same way: the ingestion
-  item, the query, the console's answer stream (its `error` event).
+  item, the query, the console's answer stream (its `error` event). So does
+  a response whose stop value is no answer: only `stop`, `tool_calls`,
+  `function_call`, `eos_token` and the Converse/Anthropic `end_turn`,
+  `stop_sequence`, `tool_use` mean the model finished; any other value (vLLM's
+  `abort` for a request it dropped mid-generation, a server's `error`) is
+  named in the error and the WARNING.
   `providers.llm.timeout_seconds` (300) bounds
   each request and each ingestion call alike: raise it for a slow server. A
   call past it is abandoned and sends no further request, and its item is

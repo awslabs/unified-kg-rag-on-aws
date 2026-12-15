@@ -36,6 +36,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     entity_content,
     graph_relevance,
     rank_expanded,
+    record_absorbed_failure,
 )
 from unified_kg_rag.adapters.storage.neptune_codec import decode_edge_list
 from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
@@ -228,6 +229,7 @@ class GraphExpansionRetriever(BaseGraphRAGRetriever):
                     self._store_name,
                     error=e,
                 )
+                record_absorbed_failure(f"{self._store_name} retrieval", e)
                 return []
             if isinstance(error, StoreConnectionError):
                 # The traversal has dropped the connection already.
@@ -295,6 +297,7 @@ class GraphExpansionRetriever(BaseGraphRAGRetriever):
                     self._store_name,
                     error=e,
                 )
+                record_absorbed_failure(f"{self._store_name} neighbourhood edges", e)
                 return []
             if error is e:
                 raise
