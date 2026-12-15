@@ -3,7 +3,7 @@
 import signal
 from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
-from typing import Any, Literal, Self, TypeVar
+from typing import Any, Literal, NamedTuple, Self, TypeVar
 
 _E = TypeVar("_E", bound=BaseException)
 
@@ -302,7 +302,14 @@ class LLMOutputTruncatedError(LanguageModelError):
     entity lacks a name (cut off the same way); or, as the subclass
     :class:`LLMContentFilteredError`, by the provider's content filter. Not
     retried: the same input meets the same limit (or filter), and a batch
-    item counts it as its own failure."""
+    item counts it as its own failure.
+
+    Its message is the package's own (the prompt, the model id and the stop
+    reason the guard read, with the setting that raises the limit; or the
+    counts of an extraction output), so an operator's surface shows the
+    cause rather than the generic text of an unexpected failure."""
+
+    own_text = True
 
 
 class LLMContentFilteredError(LLMOutputTruncatedError):
@@ -313,7 +320,8 @@ class LLMContentFilteredError(LLMOutputTruncatedError):
     not an answer. An answer reports it as abstained (``abstention_reason:
     content_filtered``), as does a call that read the query's retrieved
     context (:class:`ContextContentFilteredError`); one that read only the
-    question fails the query naming the filter; an ingestion item counts it
+    question fails the query naming the filter (``content_refused``); an
+    ingestion item counts it
     as its own failure, not retried.
 
     Its message is the package's own (the prompt, the model id and the stop
@@ -492,6 +500,18 @@ class ModelUnreachableError(ModelError, ConnectionError):
     retrieval fails the query rather than answering without the model."""
 
 
+class ModelCapacityError(LanguageModelError):
+    """A model call the provider kept refusing for capacity until its
+    retries ran out: throttled (HTTP 429, ``ThrottlingException``), a
+    spent quota (``ServiceQuotaExceededException``), or the model
+    unavailable or overloaded (HTTP 503 or 529, ``ServiceUnavailableException``,
+    ``ModelNotReadyException``). Not the request's fault, so a later retry
+    can succeed (``ErrorClass.RESOURCE_EXHAUSTED``, retryable). Its message
+    is the package's own: the error's name and the remedy."""
+
+    own_text = True
+
+
 class ModelConfigurationError(ConfigurationError, ModelError):
     """A model provider refused a request for the model or the credentials it
     was given, not for the request's content: no valid credentials (none, an
@@ -502,6 +522,16 @@ class ModelConfigurationError(ConfigurationError, ModelError):
     before its first model call). The message is the package's own (the
     model id, the setting and the remedy, the provider's error by its
     ``error_name``), never the provider's text."""
+
+    own_text = True
+
+
+class RetrievalFailedError(GraphRAGException):
+    """A query found no context while store reads it needed had failed: what
+    they would have read is unknown, so it fails rather than declining as if
+    the corpus held no answer (``no_context``). Its message is the package's
+    own (how many reads failed, the first one's label and error name); the
+    first failed read's error is its cause."""
 
     own_text = True
 
@@ -560,6 +590,11 @@ class ErrorClass(StrEnum):
     LIMIT_EXCEEDED = "limit_exceeded"
     STORE_UNREACHABLE = "store_unreachable"
     MODEL_UNREACHABLE = "model_unreachable"
+    # A question-only model call the provider's content filter stopped.
+    CONTENT_REFUSED = "content_refused"
+    # A model call refused for capacity after its retries (throttled, a
+    # spent quota, the model unavailable).
+    RESOURCE_EXHAUSTED = "resource_exhausted"
     FAILURE = "failure"
 
     @property
@@ -569,18 +604,117 @@ class ErrorClass(StrEnum):
         that needs more model calls or input tokens than its limits allow),
         not the service: the query metrics do not count it in
         ``query_failed``."""
-        return self in _CALLER_ERRORS
+        return _CLASS_SPECS[self].caller
+
+    @property
+    def retryable(self) -> bool:
+        """Whether the same request, unchanged, can succeed later: a passed
+        deadline, a store or model server out of reach, a model out of
+        capacity; not a request or a setting to change, nor an unexpected
+        failure."""
+        return _CLASS_SPECS[self].retryable
+
+    @property
+    def exit_code(self) -> int:
+        """The CLIs' exit code of a failure of this class
+        (``cli.conventions.EXIT_CODES``)."""
+        return _CLASS_SPECS[self].exit_code
+
+    @property
+    def http_status(self) -> int:
+        """The console API's HTTP status of an error of this class
+        (``console.server.HTTP_STATUS``)."""
+        return _CLASS_SPECS[self].http_status
 
 
-_CALLER_ERRORS = frozenset(
-    {
-        ErrorClass.INVALID_FILTER,
-        ErrorClass.INVALID_ARGUMENT,
-        ErrorClass.NOT_INDEXED,
-        ErrorClass.INDEX_NOT_FOUND,
-        ErrorClass.LIMIT_EXCEEDED,
-    }
+# What a surface says of a failure whose text it does not show its audience
+# (shown_error_text): a provider's text (an unexpected failure's) reaches no
+# surface, a store or model endpoint no MCP caller. The server logs the error
+# under the ids the surface names (``log_error``): an outage's text, an
+# unexpected failure's type and where it happened (its text at DEBUG).
+INTERNAL_ERROR_MESSAGE = (
+    "The call failed with an unexpected error (a store or model error); the "
+    "log has the details."
 )
+# What a caller reads of an expected failure whose text names an endpoint or
+# a setting (the class's meaning and what to do, never the endpoint).
+_STORE_UNREACHABLE_TEXT = (
+    "A store this server reads could not be reached; retry later (the "
+    "operator's log names it)."
+)
+_MODEL_UNREACHABLE_TEXT = (
+    "A model server this server calls could not be reached; retry later (the "
+    "operator's log names it)."
+)
+_CONFIGURATION_TEXT = (
+    "The server's configuration cannot serve this call (a store, a model or "
+    "a setting it refused); the operator's log has the details."
+)
+
+
+class _ClassSpec(NamedTuple):
+    """What an :class:`ErrorClass` means to every surface (one row of
+    :data:`_CLASS_SPECS`)."""
+
+    # The CLIs' exit code: 2 for a request or a setting to change, else 1.
+    exit_code: int
+    # The console API's status: a request to change is a 4xx, as the CLIs
+    # exit 2 for it, a store or model server out of reach a 503 and a passed
+    # deadline a 504.
+    http_status: int
+    # Whether the caller's request is at fault (ErrorClass.is_caller_error).
+    caller: bool
+    # Whether a caller the server does not trust (an MCP agent) is shown
+    # its text (shows_error_text): what it can act on, never an endpoint.
+    caller_text: bool
+    # Whether the same request can succeed later (ErrorClass.retryable).
+    retryable: bool = False
+    # What an audience not shown its text reads instead (masked_error_text).
+    masked_text: str = INTERNAL_ERROR_MESSAGE
+
+
+# The one table of what each class means to each surface; the derived maps
+# (EXIT_CODES, HTTP_STATUS) and docs/reference/exit-codes-and-json.md's
+# class table are checked against it (tests/unit/test_error_classes.py).
+_CLASS_SPECS: dict[ErrorClass, _ClassSpec] = {
+    ErrorClass.INVALID_FILTER: _ClassSpec(2, 400, caller=True, caller_text=True),
+    ErrorClass.INVALID_ARGUMENT: _ClassSpec(2, 400, caller=True, caller_text=True),
+    ErrorClass.NOT_INDEXED: _ClassSpec(2, 404, caller=True, caller_text=True),
+    ErrorClass.INDEX_NOT_FOUND: _ClassSpec(2, 404, caller=True, caller_text=True),
+    ErrorClass.CONFIGURATION: _ClassSpec(
+        2, 400, caller=False, caller_text=False, masked_text=_CONFIGURATION_TEXT
+    ),
+    ErrorClass.TIMEOUT: _ClassSpec(
+        1, 504, caller=False, caller_text=True, retryable=True
+    ),
+    # A query that needs more model calls or input tokens than its limits
+    # allow: the request (or the limit) to change.
+    ErrorClass.LIMIT_EXCEEDED: _ClassSpec(1, 422, caller=True, caller_text=True),
+    ErrorClass.STORE_UNREACHABLE: _ClassSpec(
+        1,
+        503,
+        caller=False,
+        caller_text=False,
+        retryable=True,
+        masked_text=_STORE_UNREACHABLE_TEXT,
+    ),
+    ErrorClass.MODEL_UNREACHABLE: _ClassSpec(
+        1,
+        503,
+        caller=False,
+        caller_text=False,
+        retryable=True,
+        masked_text=_MODEL_UNREACHABLE_TEXT,
+    ),
+    # The question itself was refused: the package's own text (the prompt,
+    # the model id, the stop reason), unprocessable as asked.
+    ErrorClass.CONTENT_REFUSED: _ClassSpec(1, 422, caller=False, caller_text=True),
+    # Its own text names the error and the remedy, no endpoint.
+    ErrorClass.RESOURCE_EXHAUSTED: _ClassSpec(
+        1, 503, caller=False, caller_text=True, retryable=True
+    ),
+    ErrorClass.FAILURE: _ClassSpec(1, 500, caller=False, caller_text=False),
+}
 
 
 # Most specific first: MethodologyNotIndexedError is a ConfigurationError,
@@ -595,6 +729,8 @@ _CLASSES: tuple[tuple[type[BaseException], ErrorClass], ...] = (
     (UsageLimitExceededError, ErrorClass.LIMIT_EXCEEDED),
     (RunBudgetExhausted, ErrorClass.LIMIT_EXCEEDED),
     (ModelUnreachableError, ErrorClass.MODEL_UNREACHABLE),
+    (ModelCapacityError, ErrorClass.RESOURCE_EXHAUSTED),
+    (LLMContentFilteredError, ErrorClass.CONTENT_REFUSED),
     (StoreConnectionError, ErrorClass.STORE_UNREACHABLE),
     (ConfigurationError, ErrorClass.CONFIGURATION),
 )
@@ -621,16 +757,6 @@ def error_class_of(value: object) -> ErrorClass:
         return ErrorClass.FAILURE
 
 
-# What a surface says of a failure whose text it does not show its audience
-# (shown_error_text): a provider's text (an unexpected failure's) reaches no
-# surface, a store or model endpoint no MCP caller. The server logs the error
-# under the ids the surface names (``log_error``): an outage's text, an
-# unexpected failure's type and where it happened (its text at DEBUG).
-INTERNAL_ERROR_MESSAGE = (
-    "The call failed with an unexpected error (a store or model error); the "
-    "log has the details."
-)
-
 # Who reads a surface's error text: ``caller``, a client the server does not
 # trust (an MCP agent), or ``operator``, the console's user, who configured
 # the stores and models and reads the server log.
@@ -645,8 +771,16 @@ def shows_error_text(error_class: ErrorClass, audience: ErrorAudience) -> bool:
     whose text is a provider's or a library's (it may quote a prompt, an ARN
     or corpus text)."""
     if audience == "caller":
-        return error_class.is_caller_error or error_class is ErrorClass.TIMEOUT
+        return _CLASS_SPECS[error_class].caller_text
     return error_class is not ErrorClass.FAILURE
+
+
+def masked_error_text(error_class: ErrorClass) -> str:
+    """What a surface shows for an error of ``error_class`` whose text it
+    does not show its audience (:func:`shows_error_text`): what the class
+    means and what to do (an unreachable store: retry later), never its
+    endpoint; :data:`INTERNAL_ERROR_MESSAGE` for an unexpected failure."""
+    return _CLASS_SPECS[error_class].masked_text
 
 
 def shown_error_text(
@@ -660,7 +794,7 @@ def shown_error_text(
     the class of one a result names, as the error answer of
     ``processing.ignore_errors``): ``text`` (by default
     :func:`error_text` of the exception) when :func:`shows_error_text`,
-    else :data:`INTERNAL_ERROR_MESSAGE` (an operator also sees a failure
+    else the class's :func:`masked_error_text` (an operator also sees a failure
     whose message is the package's own: :func:`has_own_text`). The one rule
     every surface (the MCP tools, the console's API, its Ask events and
     history, the CLIs' output and JSON status, a stage's recorded error)
@@ -672,7 +806,7 @@ def shown_error_text(
             if audience == "operator" and isinstance(error, BaseException)
             else None
         )
-        return INTERNAL_ERROR_MESSAGE if own is None else own
+        return masked_error_text(error_class) if own is None else own
     if text is None:
         assert isinstance(error, BaseException), "text is required with a class"
         text = error_text(error, namespaces)
@@ -742,6 +876,33 @@ def tag_query_failure(
                 setattr(exc, name, value)
             except (AttributeError, TypeError):
                 return
+
+
+# The attribute naming how the query an exception failed ended (an
+# ``AuditOutcome`` value: ``failed``, ``refused``), set by the chain.
+QUERY_OUTCOME = "outcome"
+
+
+def tag_query_outcome(exc: BaseException, outcome: str) -> None:
+    """Attach how the query ``exc`` failed ended (``exc.outcome``, the one
+    its audit record names), so every surface reports that one rather than
+    deriving its own (:func:`query_outcome`). An outcome already attached
+    (by an inner query) is kept; an exception that takes no attribute keeps
+    none."""
+    if not getattr(exc, QUERY_OUTCOME, None):
+        try:
+            setattr(exc, QUERY_OUTCOME, outcome)
+        except (AttributeError, TypeError):
+            return
+
+
+def query_outcome(exc: BaseException | str | None) -> str | None:
+    """The outcome :func:`tag_query_outcome` attached to ``exc``, else
+    None."""
+    value = (
+        getattr(exc, QUERY_OUTCOME, None) if isinstance(exc, BaseException) else None
+    )
+    return value if isinstance(value, str) else None
 
 
 def error_text(exc: BaseException, namespaces: Collection[str] | None = None) -> str:

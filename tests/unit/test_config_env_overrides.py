@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from unified_kg_rag.application.config import ConfigLoader
+from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
     DEFAULT_LANGUAGE_ANALYZERS,
     ObservabilityBackend,
@@ -278,3 +279,80 @@ def test_explicit_bedrock_region_wins(
         encoding="utf-8",
     )
     assert ConfigLoader(path).load_config().aws.bedrock_region == "us-west-2"
+
+
+def _null_default_collections(
+    model: type = None, prefix: str = ""  # type: ignore[assignment]
+) -> list[str]:
+    """The leaves of the config typed as a list or mapping that may be
+    null and default to it: their variable's value has no current value to
+    take its type from."""
+    from typing import get_args, get_origin
+
+    from pydantic import BaseModel
+
+    from unified_kg_rag.domain.models import Config
+
+    model = model or Config
+    found: list[str] = []
+    for name, field in model.model_fields.items():
+        args = get_args(field.annotation)
+        nested = [a for a in args if isinstance(a, type) and issubclass(a, BaseModel)]
+        if isinstance(field.annotation, type) and issubclass(
+            field.annotation, BaseModel
+        ):
+            found += _null_default_collections(field.annotation, f"{prefix}{name}.")
+        elif nested:
+            continue
+        elif (
+            field.default is None
+            and type(None) in args
+            and any(get_origin(a) in (list, dict) for a in args)
+        ):
+            found.append(f"{prefix}{name}")
+    return found
+
+
+# A valid value of each such leaf, as JSON.
+_NULL_DEFAULT_COLLECTION_VALUES = {
+    "mcp.strategies": ('["local"]', ["local"]),
+    "processing.translation.additional_target_languages": ('["ko"]', ["ko"]),
+}
+
+
+def test_every_null_default_list_has_a_sample_value() -> None:
+    assert sorted(_null_default_collections()) == sorted(
+        _NULL_DEFAULT_COLLECTION_VALUES
+    )
+
+
+@pytest.mark.parametrize("path", sorted(_NULL_DEFAULT_COLLECTION_VALUES))
+def test_a_list_that_defaults_to_null_takes_json_from_its_variable(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    # The variable's value is parsed by the field's type, not by the
+    # current value (None, which says nothing).
+    raw, expected = _NULL_DEFAULT_COLLECTION_VALUES[path]
+    monkeypatch.setenv("UKR__" + path.replace(".", "__").upper(), raw)
+    cfg = ConfigLoader().load_config()
+    value = cfg
+    for key in path.split("."):
+        value = getattr(value, key)
+    assert [getattr(v, "value", v) for v in value] == expected
+
+
+def test_get_config_without_a_path_is_a_new_config_each_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unified_kg_rag.application.config import get_config
+
+    first = get_config()
+    first.search.reranking.top_k = 3
+    # A variable set after the first call is read, and the first caller's
+    # change is not the next caller's.
+    monkeypatch.setenv("UKR__SEARCH__RERANKING__TOP_K", "7")
+    second = get_config()
+    assert second is not first
+    assert second.search.reranking.top_k == 7
+    monkeypatch.delenv("UKR__SEARCH__RERANKING__TOP_K")
+    assert get_config().search.reranking.top_k == Config().search.reranking.top_k

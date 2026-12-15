@@ -32,13 +32,19 @@ from unified_kg_rag.shared.exceptions import (
     ConfigurationError,
     GraphRAGException,
     LanguageModelError,
+    ModelCapacityError,
     ModelUnreachableError,
     QueryTimeoutError,
     causes,
     class_names,
 )
 from unified_kg_rag.shared.utils import safe_url
-from unified_kg_rag.shared.utils.common import http_status
+from unified_kg_rag.shared.utils.common import (
+    error_code,
+    error_name,
+    http_status,
+    reported_status,
+)
 
 # Errors of a connection that was never made, by class name so this module
 # imports no client: httpx's ConnectError and ConnectTimeout, the OpenAI
@@ -225,6 +231,23 @@ def model_unreachable_error(
     )
 
 
+# What a provider answers when it is out of capacity, after the client's
+# retries: the statuses (429 throttled, 503 unavailable, 529 Anthropic's
+# overloaded) and Bedrock's error codes (a stream's in its lower-case form).
+_CAPACITY_STATUSES = frozenset({429, 503, 529})
+_CAPACITY_CODES = frozenset(
+    {
+        "ThrottlingException",
+        "throttlingException",
+        "ServiceQuotaExceededException",
+        "serviceQuotaExceededException",
+        "ServiceUnavailableException",
+        "serviceUnavailableException",
+        "ModelNotReadyException",
+    }
+)
+
+
 def named_model_error(
     exc: BaseException,
     config: Config,
@@ -269,6 +292,16 @@ def named_model_error(
         timed_out.own_text = True
         timed_out.__cause__ = exc
         return timed_out
+    if reported_status(exc) in _CAPACITY_STATUSES or error_code(exc) in _CAPACITY_CODES:
+        capacity = ModelCapacityError(
+            "A language model call was refused for capacity after its retries "
+            f"({error_name(exc)}): the provider throttled it, its quota is "
+            "spent or the model was unavailable. Retry later, lower "
+            "processing.max_concurrency / search.max_concurrency, or raise "
+            "the model's quota."
+        )
+        capacity.__cause__ = exc
+        return capacity
     if (
         http_status(exc) is not None
         or looks_transient(exc)

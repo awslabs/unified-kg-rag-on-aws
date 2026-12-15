@@ -1,9 +1,10 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
+import copy
 import json
 import logging
 import os
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, cast, get_args, get_origin
 
@@ -28,7 +29,7 @@ from unified_kg_rag.domain.models.config import (
     unknown_keys,
     without_keys,
 )
-from unified_kg_rag.domain.models.provider_config import SQLITE
+from unified_kg_rag.domain.models.provider_config import SQLITE, apply_backend_preset
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.utils.deprecation import deprecation_message
 from unified_kg_rag.shared.utils.validation import format_validation_errors
@@ -145,6 +146,16 @@ AWS_ENV_FALLBACKS: dict[str, tuple[str, ...]] = {
 def env_var(path: str) -> str:
     """The environment variable that sets the config key ``path``."""
     return ENV_PREFIX + path.replace(".", "__").upper()
+
+
+def _takes_json(annotation: Any) -> bool:
+    """Whether a field of ``annotation`` holds a list or a mapping (bare or
+    ``| None``): its variable's value is JSON, whatever its current value
+    (``None`` for one that defaults to it)."""
+    return any(
+        get_origin(arg) in (list, dict, tuple, set, frozenset) or arg in (list, dict)
+        for arg in (annotation, *get_args(annotation))
+    )
 
 
 def _is_mapping(annotation: Any) -> bool:
@@ -268,6 +279,9 @@ class ConfigLoader:
         # provider flags), which warns of the result instead.
         self.warn_ineffective = warn_ineffective
         self._config: Config | None = None
+        # The file's data as read (its unknown keys dropped), once loaded:
+        # config_origins tells the file's keys from the others by it.
+        self.file_data: dict[str, Any] = {}
 
         # Debug, not print: a module-level ConfigLoader() runs this on every
         # import, and a bare print() to stdout corrupts `run-rag --output-format
@@ -289,6 +303,7 @@ class ConfigLoader:
         # Refused or warned on below (_check_unknown), after the errors the
         # rest of the config has; the model refuses them too.
         config_data = without_keys(config_data, unknown)
+        self.file_data = config_data
         for path in removed_keys(config_data):
             _warn_removed(f"'{path}'{where}", path)
         try:
@@ -530,6 +545,64 @@ def environment_keys(file_data: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _flat(data: Any, prefix: str = "") -> dict[str, Any]:
+    """``data`` (nested mappings) as ``{dotted key: value}`` of its leaves."""
+    if not isinstance(data, Mapping) or not data:
+        return {prefix: data} if prefix else {}
+    flat: dict[str, Any] = {}
+    for key, value in data.items():
+        flat.update(_flat(value, f"{prefix}.{key}" if prefix else str(key)))
+    return flat
+
+
+def config_origins(
+    config: Config,
+    *,
+    file_data: Mapping[str, Any],
+    config_path: str | Path | None = None,
+    flag_keys: Collection[str] = (),
+) -> list[tuple[str, Any, str]]:
+    """``(dotted key, value, origin)`` of every setting of ``config`` that
+    a layer sets or that is not at its default, in the order of the
+    configuration tree: the
+    layer that set it, the last one that applies (``flag``: a provider flag
+    of ``flag_keys``; ``env <variable>``: a ``UKR__`` variable over
+    ``file_data``; ``file <path>``; ``preset backend=<backend>``: what the
+    preset filled in under them). ``value`` is as the config dumps it
+    (secrets masked by the dump).
+
+    A setting no layer names but that differs from the defaults (one a
+    validator derives, a path resolved against the config file's
+    directory) reads ``derived``."""
+    effective = _flat(config.model_dump(mode="json"))
+    defaults = _flat(Config().model_dump(mode="json"))
+    given = config.as_input()
+    preset_keys = set(_flat(apply_backend_preset(copy.deepcopy(given)))) - set(
+        _flat(given)
+    )
+    env = environment_keys(dict(file_data))
+    file_keys = set(_flat(file_data))
+    flags = set(flag_keys)
+
+    def origin(key: str) -> str:
+        if key in flags:
+            return "flag"
+        if key in env:
+            return f"env {env[key]}"
+        if key in file_keys:
+            return f"file {config_path}" if config_path else "file"
+        if key in preset_keys:
+            return f"preset backend={config.backend.value}"
+        return "derived"
+
+    named = flags | set(env) | file_keys
+    return [
+        (key, value, origin(key))
+        for key, value in effective.items()
+        if key in named or key not in defaults or value != defaults[key]
+    ]
+
+
 def _file_under_variables(
     file_data: dict[str, Any], paths: dict[str, tuple[str, ...]]
 ) -> dict[str, Any]:
@@ -691,8 +764,11 @@ def _set_env_value(
         parsed_value = int(value)
     elif isinstance(current_value, float):
         parsed_value = float(value)
-    elif isinstance(current_value, (list, dict)):
-        # A list or mapping setting takes JSON: UKR__X__Y='["a", "b"]'.
+    elif isinstance(current_value, (list, dict)) or (
+        current_value is None and annotation is not None and _takes_json(annotation)
+    ):
+        # A list or mapping setting takes JSON: UKR__X__Y='["a", "b"]', also
+        # one that defaults to null (mcp.strategies).
         parsed_value = json.loads(value)
     else:
         parsed_value = value
@@ -712,23 +788,19 @@ def _set_env_value(
     target[final_key] = TypeAdapter(field_type).validate_python(parsed_value)
 
 
-_config_loader = ConfigLoader()
-
-
 def get_config(
     config_path: str | Path | None = None, *, allow_unknown_keys: bool = False
 ) -> Config:
-    """The config of ``config_path`` (and the environment); without a path,
-    the defaults and the environment, loaded once.
+    """A new config of ``config_path`` (and the environment); without a
+    path, of the defaults and the environment. Loaded on every call (a
+    fraction of a millisecond), so a ``UKR__`` variable set since is read,
+    and a change one caller makes to its config is not another's.
 
     Raises:
         ConfigurationError: An unknown key is set (unless
             ``allow_unknown_keys``) or a value is invalid.
     """
-    if config_path is not None or allow_unknown_keys:
-        loader = ConfigLoader(
-            Path(config_path) if config_path is not None else None,
-            allow_unknown_keys=allow_unknown_keys,
-        )
-        return loader.load_config()
-    return _config_loader.config
+    return ConfigLoader(
+        Path(config_path) if config_path is not None else None,
+        allow_unknown_keys=allow_unknown_keys,
+    ).load_config()

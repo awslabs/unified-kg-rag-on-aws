@@ -9,7 +9,8 @@ cp config-template.yaml config.yaml
 ```
 
 설정 파일에는 바꿀 키만 적고, 나머지 키는 기본값을 유지합니다. 모든 키의 타입, 기본값,
-설명은 코드에서 생성한 [설정 레퍼런스](../reference/configuration.md)(영문)에 있고, 이 문서에서는 표
+설명은 코드에서 생성한 [설정 레퍼런스](../reference/configuration.md)(영문)에, 대부분의 배포가 설정하는 키는
+그 짧은 [필수 항목](../reference/configuration-essentials.md)(영문) 페이지에 있고, 이 문서에서는 표
 한 줄로 설명하기 어려운 내용을 다룹니다. 모델 선택은 모델 카탈로그의
 [모델 선택 참고 사항](../reference/models.md#model-selection-notes)(영문), 질의와 답변 검사는
 [가드레일](./guardrail.md)(영문), 추적은 [관측성](./observability.md)(영문)에 있습니다.
@@ -29,6 +30,19 @@ cp config-template.yaml config.yaml
    파일과 환경 변수가 지정한 값으로 다시 만들므로, `--backend`를 바꾸면 이전 프리셋이
    채운 값만 사라지고 사용자가 지정한 값은 남습니다.
 
+명령이 어떤 설정으로 실행될지 보려면 그 명령에 `--show-config`를 붙입니다(공급자 플래그를 받는
+모든 CLI). 비밀값을 가린 실제 설정을 출력하고 실행하지 않은 채 종료 코드 0으로 끝납니다.
+`--origin`을 함께 주면 어느 계층이 지정했거나 기본값과 다른 설정마다 그 값이 온 계층을
+붙여 출력합니다: `flag`, `env <variable>`, `file <path>`, `preset backend=<backend>`, 또는
+`derived`(파일 디렉터리를 기준으로 푼 경로). 명령이 `--output-format json`을 받으면 같은 내용을
+JSON으로 출력합니다.
+
+```bash
+run-ingestion --config-path config.yaml --show-config --origin
+# processing.max_concurrency = 20  (preset backend=local)
+# search.reranking.top_k = 7  (env UKR__SEARCH__RERANKING__TOP_K)
+```
+
 파일은 읽을 때 검증합니다. 타입이나 값이 틀린 경우(`Configuration validation error: ...`),
 올바른 YAML이 아닌 파일, 존재하지 않는 `--config-path` 파일, 알 수 없는 키(파일이나
 `UKR__` 변수)는 사용법 오류(종료 코드 2)입니다. 철자가 틀린 키는 아무 표시 없이 설정을
@@ -36,6 +50,13 @@ cp config-template.yaml config.yaml
 `--allow-unknown-keys`(`get_config`에서는 `allow_unknown_keys=True`)를 주면 키마다 WARNING을
 남기고 그 키를 버립니다. 위치가 바뀐 키는 대신할 키를
 알려 주며 실패합니다([Moved keys](../reference/configuration.md#moved-keys), 영문).
+불러오기는 되지만 아무 효과가 없는 설정은 WARNING으로 알립니다. 설정한 제공자가 읽지 않는
+제공자 설정(Bedrock 모델에서 `providers.llm.temperature`, 로컬 모델에서 Bedrock 모델 설정,
+`providers.rerank.kind: none`에서 `models.rerank`)과, 아무것도 읽지 않는 곳에 기본값이 아닌 값으로 준
+설정입니다. 꺼진 블록 아래의 설정(`processing.gleaning.enabled: false`일 때
+`processing.gleaning.max_rounds`)이나, 이를 고르는 설정이 꺼진 설정(`processing.deduplicate` 없이
+`processing.deduplicate_similarity_threshold`)이 여기에 해당합니다. 단계 캐시의 키도 같은 규칙으로
+이 설정을 뺍니다.
 
 재시도는 `retry` 섹션 하나에서 호출자별 프로필로 설정합니다. `model`(Bedrock 임베딩과
 질의 시점 호출), `ingestion_item`(수집 LLM 항목), `model_server`(OpenAI 호환 서버나

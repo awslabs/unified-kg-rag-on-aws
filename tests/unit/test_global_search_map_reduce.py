@@ -1362,6 +1362,7 @@ async def test_a_failed_findings_read_keeps_the_membership_lineage() -> None:
                 "step": "findings_lineage",
                 "reason": ledger.unresolved[0].reason,
                 "error_type": "RuntimeError",
+                "error_class": "failure",
             }
         ]
     }

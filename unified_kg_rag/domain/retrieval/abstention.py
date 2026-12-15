@@ -25,11 +25,13 @@ from unified_kg_rag.domain.prompts.retrieval import ABSTENTION_MARKER
 
 __all__ = [
     "ABSTENTION_MARKER",
+    "ABSTENTION_REASONS",
     "ABSTENTION_REASON_KEY",
     "CONTEXT_SUFFICIENT_KEY",
     "INSUFFICIENCY_REASON_KEY",
     "MARKER_LOOKAHEAD",
     "NO_CONTEXT_REASON_KEY",
+    "QUERY_LIMIT_SETTINGS",
     "REASON_CONTENT_FILTERED",
     "REASON_INSUFFICIENT_CONTEXT",
     "REASON_MARKER",
@@ -37,6 +39,7 @@ __all__ = [
     "REASON_NO_REPORTS",
     "REASON_QUERY_LIMIT",
     "MarkerStreamFilter",
+    "abstention_text",
     "skipped_at_limit",
     "split_marker",
 ]
@@ -60,6 +63,53 @@ REASON_CONTENT_FILTERED = "content_filtered"
 # The query's limits (search.query_max_*, RAGInput.limits) left out every
 # step that would have found a context: no "no information" in its place.
 REASON_QUERY_LIMIT = "query_limit"
+
+
+# Why an answer declined, per reason: the one English text the run-rag
+# output line and the MCP field description read (the console's catalogs
+# say the same in each language, ``ask.abstention.<reason>``). ``{limits}``
+# is the settings of the query's limits, as the surface names them.
+ABSTENTION_REASONS: dict[str, str] = {
+    REASON_NO_CONTEXT: (
+        "retrieval found no context for this question, so no model was asked "
+        "to answer it"
+    ),
+    REASON_NO_REPORTS: (
+        "the index holds no community reports, which global search answers "
+        "from: ingest with the graphrag methodology, or ask with another "
+        "strategy"
+    ),
+    REASON_QUERY_LIMIT: (
+        "the query's limits ({limits}) left no room for the steps that would "
+        "have found a context; raise them to answer"
+    ),
+    REASON_MARKER: (
+        "the answer model said the context does not answer the question "
+        "(search.abstention.mode: mark)"
+    ),
+    REASON_INSUFFICIENT_CONTEXT: (
+        "the strategy judged its context insufficient, and "
+        "search.abstention.on_insufficient declines then"
+    ),
+    REASON_CONTENT_FILTERED: (
+        "the model provider's content filter (or guardrail) stopped this "
+        "answer, so the reply is the fixed decline, not a finding that the "
+        "data holds no answer; the log names the stop reason"
+    ),
+}
+# The settings of a query's limits, as the config names them.
+QUERY_LIMIT_SETTINGS = ("search.query_max_model_calls", "search.query_max_input_tokens")
+
+
+def abstention_text(reason: str, *, limits: str | None = None) -> str:
+    """Why an answer declined for ``reason`` (``ABSTENTION_REASONS``; a
+    reason it does not hold, a third-party strategy's, says only that it
+    declined). ``limits``: how the surface names the query's limit
+    settings (by default their config keys)."""
+    text = ABSTENTION_REASONS.get(reason)
+    if text is None:
+        return f"the answer was declined ({reason})"
+    return text.format(limits=limits or ", ".join(QUERY_LIMIT_SETTINGS))
 
 
 def skipped_at_limit(reason: str) -> bool:

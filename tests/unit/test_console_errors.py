@@ -94,7 +94,12 @@ def test_an_error_answers_with_its_class_and_the_class_s_status(
     assert body["error_class"] == (error_class or code)
     # An unexpected error's own text (a provider's, an endpoint, ARNs) stays
     # in the server log, as MCP keeps it.
-    shown = INTERNAL_ERROR_MESSAGE if code == "failure" else str(error)
+    # Named by its type, as the CLIs name it (imp A2-9).
+    shown = (
+        f"{type(error).__name__}: {INTERNAL_ERROR_MESSAGE}"
+        if code == "failure"
+        else str(error)
+    )
     assert body["error"] == shown
 
 
@@ -315,3 +320,14 @@ def test_a_job_s_record_carries_its_usd_for_the_job_card(tmp_path: Path) -> None
     job = _client(tmp_path, config).get("/api/jobs/j1", headers=HEADERS)
     assert job.status_code == 200, job.text
     assert job.json()["cost_usd"] == pytest.approx((2000 * 3 + 200 * 15) / 1e6)
+
+
+@requires_console
+def test_the_unused_methodologies_route_is_gone(tmp_path: Path) -> None:
+    # Decision D14: GET /api/methodologies had no client call (Settings reads
+    # config/schema, the namespace view namespace/methodologies).
+    client = _client(tmp_path)
+    assert client.get("/api/methodologies").status_code == 404
+    routes = {getattr(r, "path", None) for r in client.app.routes}
+    assert "/api/methodologies" not in routes
+    assert "/api/namespace/methodologies" in routes

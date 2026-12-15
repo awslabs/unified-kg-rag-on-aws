@@ -33,6 +33,12 @@ PIPELINE_METADATA_FILE = "pipeline_metadata.json"
 
 
 class PipelineStageStatus(str, Enum):
+    """A stage's (and a run's) status. ``CACHED`` and ``SKIPPED`` are never
+    written: a stage restored from its cache keeps its ``COMPLETED`` result
+    (the run's executed stages tell it apart), and a stage with nothing to
+    do completes with a ``skipped`` metric. They are kept so a status a
+    caller compares with still exists."""
+
     CACHED = "cached"
     COMPLETED = "completed"
     FAILED = "failed"
@@ -191,12 +197,25 @@ class IndexBuildRecord(BaseModel):
     answer_fingerprints: dict[str, str | None] | None = Field(
         default=None,
         description=(
-            "The settings fingerprints of the corpus-wide model answers the "
+            "The settings fingerprints of the corpus-wide artifacts the "
             "last full build wrote (cache_keys.corpus_answer_fingerprints: "
-            "community reports, description summaries; None for one it did "
-            "not write), which incremental records keep: an incremental run "
-            "writes them for its delta alone. None when unknown (a record "
+            "communities, community reports, description summaries; None for "
+            "one it did not write), which incremental records keep: an "
+            "incremental run writes them for its delta alone. None when unknown (a record "
             "written by an earlier version, or one rewritten without its run)."
+        ),
+    )
+    extraction_prompts: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "The built-in prompt templates the last full build extracted "
+            "with, by prompt class (cache_keys.builtin_extraction_prompts: "
+            "the chunking, translation, extraction, gleaning and claim "
+            "prompts in effect and not overridden), which incremental "
+            "records keep: a release that edits one extracts only the "
+            "changed documents with it (rebuild_due names it). None when "
+            "unknown (a record written by an earlier version, or one "
+            "rewritten without its run)."
         ),
     )
     visualization_export_run: str | None = Field(
@@ -289,6 +308,7 @@ class IndexBuildRecord(BaseModel):
             # The stored answers were written by the full build the stored
             # record keeps, this run's by its delta alone.
             "answer_fingerprints": stored.answer_fingerprints,
+            "extraction_prompts": stored.extraction_prompts,
             **self._kept_artifacts(stored.artifacts),
         }
         base = stored if stored.mode == "full" else stored.full_build

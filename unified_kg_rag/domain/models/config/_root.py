@@ -19,6 +19,8 @@ from pydantic import (
     model_validator,
 )
 
+from unified_kg_rag.domain.models.evidence import ESSENTIAL
+
 from ..methodology import (
     METHODOLOGY_PROFILES,
     IndexArtifact,
@@ -33,8 +35,6 @@ from ..provider_config import (
     CROSS_ENCODER,
     GREMLIN,
     Backend,
-    EmbeddingProviderConfig,
-    LLMProviderConfig,
     ProvidersConfig,
     apply_backend_preset,
 )
@@ -43,6 +43,7 @@ from ..retrieval import (
 )
 from ._aws import AWSConfig, RetryConfig
 from ._common import ChunkLengthUnit, PipelineStageType, _AssignmentChecked
+from ._effect import PROVIDER_GATES, switched_off
 from ._evaluation import EvaluationConfig
 from ._graph import GraphConfig
 from ._indexing import IndexingConfig
@@ -84,6 +85,28 @@ def _warn_deprecated(old: str) -> None:
     _logger.warning("%s", deprecated_key_warning(old))
 
 
+def _given_paths(data: Any, prefix: str = "") -> set[str]:
+    """The dotted keys a raw config mapping sets: each key, a section's and
+    a mapping's included (a mapping setting is one leaf of the model)."""
+    paths: set[str] = set()
+    if isinstance(data, Mapping):
+        for key, value in data.items():
+            path = f"{prefix}{key}"
+            paths.add(path)
+            paths |= _given_paths(value, f"{path}.")
+    return paths
+
+
+def _at_default(config: BaseModel, path: str) -> bool:
+    """Whether the setting at ``path`` holds its field's default."""
+    node: Any = config
+    *parents, name = path.split(".")
+    for part in parents:
+        node = getattr(node, part)
+    field = type(node).model_fields[name]
+    return bool(getattr(node, name) == field.get_default(call_default_factory=True))
+
+
 class Config(_AssignmentChecked):
     """The whole configuration. Its ``backend`` preset is filled in when a
     config is validated from its input (the loader, ``Config(...)``,
@@ -99,6 +122,7 @@ class Config(_AssignmentChecked):
             "reranker, embedded SQLite graph/vector stores and registry) for every "
             "providers/aws.neptune/aws.opensearch key the config leaves unset."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     providers: ProvidersConfig = Field(
         default_factory=ProvidersConfig,
@@ -463,56 +487,29 @@ class Config(_AssignmentChecked):
         return None
 
     def inactive_provider_settings(self) -> list[str]:
-        """Settings the config sets that its providers do not read.
+        """Settings the config sets that its providers do not read
+        (``_effect.PROVIDER_GATES``, the rule the stage-cache keys apply).
 
         The endpoint and sampling settings of ``providers.llm`` while the
         language models are Bedrock's, the Bedrock model knobs while they are
-        not, the endpoint settings of ``providers.embedding`` while
-        embeddings are Bedrock's, and the cross-encoder settings of
-        ``providers.rerank`` under another reranker. Logged as a WARNING at
-        load: such a setting is ignored.
+        not, the inference-profile switch with no Bedrock model, the endpoint
+        settings of ``providers.embedding`` while embeddings are Bedrock's,
+        the cross-encoder settings of ``providers.rerank`` under another
+        reranker and ``models.rerank`` with no reranker. Logged as a WARNING
+        at load: such a setting is ignored.
         """
-        providers = self.providers
-        sections: list[tuple[str, BaseModel, frozenset[str], bool]] = [
-            (
-                "providers.llm",
-                providers.llm,
-                frozenset(LLMProviderConfig.model_fields) - {"kind"},
-                providers.llm.kind == BEDROCK,
-            ),
-            (
-                "aws.bedrock",
-                self.aws.bedrock,
-                frozenset(
-                    {
-                        "default_effort",
-                        "fast_effort",
-                        "ingestion_effort",
-                        "enable_1m_context",
-                        "model_overrides",
-                    }
-                ),
-                providers.llm.kind != BEDROCK,
-            ),
-            (
-                "providers.embedding",
-                providers.embedding,
-                frozenset(EmbeddingProviderConfig.model_fields) - {"kind"},
-                providers.embedding.kind == BEDROCK,
-            ),
-            (
-                "providers.rerank",
-                providers.rerank,
-                frozenset({"device", "max_length", "batch_size"}),
-                providers.rerank.kind != CROSS_ENCODER,
-            ),
-        ]
-        return [
-            f"{prefix}.{name}"
-            for prefix, section, names, inactive in sections
-            if inactive
-            for name in sorted(names & section.model_fields_set)
-        ]
+        names: list[str] = []
+        for gate in PROVIDER_GATES:
+            if not gate.unread(self):
+                continue
+            section: Any = self
+            for part in gate.section.split("."):
+                section = getattr(section, part)
+            names += [
+                f"{gate.section}.{name}"
+                for name in sorted(gate.names & section.model_fields_set)
+            ]
+        return names
 
     def ineffective_settings(self) -> list[str]:
         """Why settings the config sets do not do what they say, one message
@@ -526,6 +523,12 @@ class Config(_AssignmentChecked):
           intended chunk length in English text.
         - Community reports off with graphrag selected: global and drift,
           which answer from them, are refused on what ingestion builds.
+        - A setting the input sets (not one a preset filled in) to another
+          value than its default where nothing reads it: under a block
+          switched off (``enabled: false``), or ruled out by the setting
+          that selects it (``deduplicate_similarity_threshold`` without
+          ``deduplicate``; ``_effect.switched_off``, the rule the
+          stage-cache keys apply), unless a message above names it.
         """
         messages: list[str] = []
         guardrail = self.aws.bedrock.guardrail
@@ -585,6 +588,18 @@ class Config(_AssignmentChecked):
                 "ingestion builds no community reports, so global and drift "
                 "search, which answer from them, are refused (local reads "
                 "graphrag without them)"
+            )
+        set_off = sorted(
+            path
+            for path in _given_paths(self.as_input()) & switched_off(self)
+            if not any(path in message for message in messages)
+            and not _at_default(self, path)
+        )
+        if set_off:
+            messages.append(
+                "these settings are set where nothing reads them (under a "
+                "block switched off with enabled: false, or the setting that "
+                "selects them is off), so they have no effect: " + ", ".join(set_off)
             )
         return messages
 

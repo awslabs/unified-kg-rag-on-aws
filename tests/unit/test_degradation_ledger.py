@@ -97,6 +97,7 @@ def test_the_first_error_type_skips_an_entry_without_one() -> None:
                 "step": "iterative_controller",
                 "reason": "controller_unparsed",
                 "error_type": None,
+                "error_class": None,
             }
         ]
     }
@@ -117,6 +118,7 @@ def test_an_unresolved_lineage_read_degrades_no_answer() -> None:
                 "step": "findings_lineage",
                 "reason": "Report findings records",
                 "error_type": "RuntimeError",
+                "error_class": None,
             }
         ]
     }
@@ -124,6 +126,33 @@ def test_an_unresolved_lineage_read_degrades_no_answer() -> None:
     report = DegradationReport.of(ledger.metadata())
     assert report.citations_unresolved == ledger.unresolved
     assert report.degraded == [] and report.degraded_error is None
+
+
+def test_an_entry_names_the_class_of_its_error() -> None:
+    # imp A2-13: a throttled map call and a bug in one looked alike.
+    from unified_kg_rag.shared import StoreConnectionError
+    from unified_kg_rag.shared.exceptions import QueryTimeoutError
+
+    ledger = DegradationLedger()
+    ledger.record(DegradationStep.RETRIEVAL, "search", StoreConnectionError("down"))
+    ledger.record(
+        DegradationStep.GLOBAL_MAP, "map", QueryTimeoutError("late", timeout_seconds=1)
+    )
+    ledger.record(DegradationStep.DRIFT_ACTION, "action", RuntimeError("bug"))
+    ledger.record(DegradationStep.ROUTING, "router", "TypeNameOnly")
+    assert [(e.error_type, e.error_class) for e in ledger.entries] == [
+        ("StoreConnectionError", "store_unreachable"),
+        ("QueryTimeoutError", "timeout"),
+        ("RuntimeError", "failure"),
+        ("TypeNameOnly", None),
+    ]
+    assert [e["error_class"] for e in ledger.metadata()["degraded"]] == [
+        "store_unreachable",
+        "timeout",
+        "failure",
+        None,
+    ]
+    assert DegradationReport.of(ledger.metadata()).degraded == ledger.entries
 
 
 def test_a_report_reads_back_what_the_ledger_reports() -> None:
@@ -251,6 +280,7 @@ def test_a_failed_context_budgeting_degrades_the_answer() -> None:
             "step": "context_optimization",
             "reason": "answered without context",
             "error_type": "ValueError",
+            "error_class": "failure",
         }
     ]
     assert out.metadata["degraded_error"] == "ValueError"
@@ -304,7 +334,12 @@ def test_a_context_the_budget_empties_is_a_degradation() -> None:
             }
         )
     assert out.metadata["degraded"] == [
-        {"step": "context_optimization", "reason": "context_budget", "error_type": None}
+        {
+            "step": "context_optimization",
+            "reason": "context_budget",
+            "error_type": None,
+            "error_class": None,
+        }
     ]
 
 

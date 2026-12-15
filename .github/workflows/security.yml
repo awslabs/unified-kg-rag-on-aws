@@ -9,13 +9,20 @@ name: security
 # about one statement sits on that line (`# nosec`, `# nosemgrep`,
 # `# pragma: allowlist secret`). The gitleaks job scans the tree and the
 # pushed or proposed commits with gitleaks' default rules and the allowlist in
-# .gitleaks.toml.
+# .gitleaks.toml. A new advisory fails pip-audit only on a push to main, the
+# daily scheduled run, a manual run or a pull request that changes a
+# dependency input; on any other pull request it is reported
+# (.github/scripts/advisory_gate.py).
 
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Daily on main: an advisory published against a dependency main already
+  # has fails this run (and is reported) rather than unrelated pull requests.
+  schedule:
+    - cron: "23 5 * * *" # daily 05:23 UTC
 
 # The scan only reads the checkout and uploads its reports as a workflow
 # artifact (no SARIF upload to code scanning), so read access is enough.
@@ -23,7 +30,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-${{ github.ref }}
+  # The scheduled run has a group of its own: a pending run in a group is
+  # replaced by the next one, and a push's result must not be.
+  group: security-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
   # Supersede stale PR runs only, as quality.yml does.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -39,7 +48,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.24"
           python-version: "3.12"
@@ -94,9 +103,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The gate step diffs the pull request against its base.
+          fetch-depth: 0
+
+      - name: Does a new advisory fail this run?
+        # Only on a push to main, a scheduled or manual run, or a pull
+        # request that changes a dependency input (advisory_gate.py).
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/advisory_gate.py
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.24"
           python-version: "3.12"
@@ -104,6 +125,9 @@ jobs:
       - name: Audit the locked dependencies
         # pip-audit and its own dependencies resolve as of the date, as ASH's
         # do; move it when bumping pip-audit.
+        id: scan
+        # Reported, not failed, unless the gate step says it gates.
+        continue-on-error: ${{ steps.gate.outputs.gate != 'true' }}
         run: |
           uv export --frozen --all-extras --no-dev --no-emit-project \
             --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt"
@@ -122,6 +146,13 @@ jobs:
           uvx --exclude-newer 2026-11-01T00:00:00Z pip-audit==2.10.1 \
             --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip \
             --progress-spinner off "${ignores[@]}"
+
+      - name: Report the advisory this pull request does not gate on
+        if: steps.scan.outcome == 'failure'
+        run: |
+          msg="pip-audit found an advisory; this pull request changes no dependency input, so it does not fail (main's daily run reports it until a fix lands)."
+          echo "::warning::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
   gitleaks:
     # gitleaks' default rules over the checked-out tree and the commits this
