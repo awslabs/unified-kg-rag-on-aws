@@ -44,18 +44,29 @@ __all__ = [
 ]
 
 
+# Penn Treebank quote marks (``Title''), which tokenized corpora such as
+# Wikipedia dumps carry: quotation marks, read as '"' (a backtick is a
+# symbol, kept as content, and "''" an apostrophe pair, a joiner).
+_PTB_QUOTES = re.compile(r"``|''")
+
+
+def _fold_quotes(text: str) -> str:
+    """``text`` with its PTB quote marks (``_PTB_QUOTES``) as '"'."""
+    return _PTB_QUOTES.sub('"', text)
+
+
 def normalize_for_grounding(text: str | None) -> str:
     """Casefold + NFKC normalize, drop punctuation, and collapse whitespace.
 
-    Punctuation (Unicode category ``P*``) becomes a space, so "2년이다." and
-    "2년이다" compare equal; symbols (category ``S*``, e.g. "$", "+") are
+    Punctuation (Unicode category ``P*``, and the PTB quote marks ``````
+    and ``''``) becomes a space, so "2년이다." and "2년이다" compare equal; symbols (category ``S*``, e.g. "$", "+") are
     content and are kept. Word boundaries are kept: grounding compares running prose, where
     collapsing every symbol would make unrelated spans look equal.
     Unicode-aware so CJK / accented text matches.
     """
     if not text:
         return ""
-    normalized = unicodedata.normalize("NFKC", text).casefold()
+    normalized = unicodedata.normalize("NFKC", _fold_quotes(text)).casefold()
     normalized = "".join(
         " " if unicodedata.category(ch).startswith("P") else ch for ch in normalized
     )
@@ -235,7 +246,7 @@ def _name_tokens(text: str, join: bool) -> tuple[str, ...]:
     tokens, symbols are content. A token never mixes dense and other script,
     so "vendor는" yields "vendor" and "는".
     """
-    folded = _POSSESSIVE.sub("", _strip_marks(text).casefold())
+    folded = _POSSESSIVE.sub("", _strip_marks(_fold_quotes(text)).casefold())
     chars: list[str] = []
     for ch in folded:
         category = unicodedata.category(ch)

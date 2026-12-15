@@ -228,6 +228,11 @@ NAME_GROUNDING_CASES = [
     ("AB전자", "AB상사는 부품을 공급한다.", False),
     ("AB전자", "XAB전자는 부품을 공급한다.", False),
     ("Vendor 벤더", "Vendor(벤더)는 납품한다.", True),
+    # Penn Treebank quote marks (tokenized Wikipedia text) are quotation
+    # marks (imp A7-8: 95 of the 174 names the M build's replay missed).
+    ("The Poker Game", "the episode ``The Poker Game'' aired", True),
+    ("The Poker Game", "the episode ``The Poker Game '' aired", True),
+    ("Poker Game", "the episode ``The Poker Face'' aired", False),
     # Cannot judge / nothing to judge.
     ("", "Vendor ships.", False),
     (None, "Vendor ships.", False),
@@ -239,3 +244,12 @@ NAME_GROUNDING_CASES = [
 @pytest.mark.parametrize(("name", "text", "grounded"), NAME_GROUNDING_CASES)
 def test_is_name_grounded(name: str | None, text: str, grounded: bool) -> None:
     assert is_name_grounded(name, text) is grounded
+
+
+def test_a_span_in_ptb_quote_marks_is_grounded_in_plain_quotes() -> None:
+    assert is_grounded(
+        "``The Poker Game'' aired",
+        'The episode "The Poker Game" aired in 1999.',
+        min_span_tokens=3,
+        min_overlap_ratio=1.0,
+    )

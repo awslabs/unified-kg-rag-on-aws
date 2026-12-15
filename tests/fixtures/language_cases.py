@@ -2689,6 +2689,29 @@ CONTAINS: tuple[Case, ...] = (
     Case("نعم، لا يوجد دين.", 0.0, "ar", "rv23 eval 3", gold="لا"),
     Case("لا، لم توقع الشركة.", 1.0, "ar", "rv23 eval 3", gold="لا"),
     Case("いいえ、違います。", 0.0, "ja", "rv23 eval 3", gold="はい"),
+    # A bracket or a quotation mark ends the word it touches: Korean,
+    # Japanese and Chinese write a gloss, a foreign name or a citation right
+    # after a word, which deleting the bracket glued to it.
+    Case(
+        "스티브 윈우드(Steve Winwood)가 불렀다.",
+        1.0,
+        "ko",
+        "imp A8-1",
+        gold="Steve Winwood",
+    ),
+    Case(
+        "아크메(Acme Corp)의 대표가 서명했다.", 1.0, "ko", "imp A8-1", gold="Acme Corp"
+    ),
+    Case("甲醇钠的化学式写作“CHONa”[1]。", 1.0, "zh", "imp A8-1", gold="CHONa"),
+    # A gold that holds brackets itself is read the same way.
+    Case("曹操（魏王）是一位诗人。", 1.0, "zh", "imp A8-1", gold="曹操（魏王）"),
+    Case(
+        "스티브 윈우드(Stevie Wonder)가 불렀다.",
+        0.0,
+        "ko",
+        "imp A8-1",
+        gold="Stevie Winwood",
+    ),
 )
 
 
