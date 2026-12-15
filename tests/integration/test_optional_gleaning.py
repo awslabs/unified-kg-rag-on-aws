@@ -19,7 +19,6 @@ extraction.
 from __future__ import annotations
 
 import json
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +27,7 @@ import pytest
 
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.model_servers import FakeOllama
+from tests.fixtures.tally import Tally
 from tests.integration import test_embedded_e2e as e2e
 from unified_kg_rag.domain.models import DocStatus, PipelineStageStatus
 
@@ -42,7 +42,7 @@ _KINDS = {
 _FAILING = ["z1.txt", "z2.txt"]
 
 
-def _setup(tmp: Path, mode: dict[str, str]) -> tuple[Any, Any, Path, Counter]:
+def _setup(tmp: Path, mode: dict[str, str]) -> tuple[Any, Any, Path, Tally[str]]:
     """Index d0, then add z1 and z2 (Zorbix's). While ``mode["m"]`` is "cut",
     the gleaning output of Zorbix's units is cut at the output token limit
     (alike across both documents, as a server-side output cap). Returns the
@@ -50,14 +50,15 @@ def _setup(tmp: Path, mode: dict[str, str]) -> tuple[Any, Any, Path, Counter]:
     config = e2e._config(tmp / "stores", tmp / "viz")
     config.processing.gleaning.enabled = True
     server = FakeOllama(e2e._respond, "x", e2e.DIM)
-    calls: Counter = Counter()
+    # The model calls come from worker threads at once.
+    calls: Tally[str] = Tally()
 
     def transport(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/chat":
             body = json.loads(request.content)
             text = "".join(m["content"] for m in body["messages"])
             kind = next((k for p, k in _KINDS.items() if p in text), "other")
-            calls[kind] += 1
+            calls.add(kind)
             if kind == "gleaning" and "Zorbix" in text and mode["m"] == "cut":
                 chunk = {
                     "model": body["model"],
@@ -142,7 +143,7 @@ def test_documents_are_indexed_without_the_failed_gleaning_and_retried_once(
     # And not again: the documents read unchanged.
     calls.clear()
     e2e._ingest(config, providers, source, tmp_path / "run2")
-    assert sum(calls.values()) == 0, calls
+    assert sum(calls.counts().values()) == 0, calls
 
 
 def test_the_next_run_gleans_the_units_again(tmp_path: Path) -> None:

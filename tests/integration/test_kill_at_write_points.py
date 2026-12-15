@@ -30,6 +30,7 @@ import functools
 import os
 import shutil
 import sys
+import threading
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -104,11 +105,15 @@ class _KillFence:
     def __init__(self, kill_at: tuple[str, int] | None = None) -> None:
         self.kill_at = kill_at
         self.points: Counter[str] = Counter()
+        # The run's worker threads check the fence too (shared.write_fence).
+        self._lock = threading.Lock()
 
     def check(self) -> None:
         point = _write_point(sys._getframe(2))
-        self.points[point] += 1
-        if (point, self.points[point]) == self.kill_at:
+        with self._lock:
+            self.points[point] += 1
+            checks = self.points[point]
+        if (point, checks) == self.kill_at:
             raise _Died(point)
 
     check_held = check

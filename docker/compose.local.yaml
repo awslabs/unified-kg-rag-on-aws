@@ -57,7 +57,7 @@ services:
       retries: 30
 
   gremlin-server:
-    image: tinkerpop/gremlin-server:3.7.7@sha256:afc395b5e96cfeea72b6d0b59d22ad5cee502c31bfdad6f4d3b2de070d905e0f
+    image: tinkerpop/gremlin-server:3.7.8@sha256:57e3374b4ad5cd50c403090a9be7ea68db730b09fc0f82cdd8cbcb2479f37450
     environment:
       # The image's heap settings, plus a 16 MiB thread stack: a traversal
       # runs its chained steps recursively, and at the JVM's default 1 MiB
@@ -86,7 +86,7 @@ services:
       retries: 30
 
   ollama:
-    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     profiles: ["models"]
     environment:
       # Keep a model loaded between the pipeline's bursts of calls.

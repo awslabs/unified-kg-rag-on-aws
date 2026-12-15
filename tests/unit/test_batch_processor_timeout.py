@@ -27,6 +27,7 @@ import pytest
 from langchain_core.runnables import RunnableLambda
 
 from tests.fixtures.held_timeouts import HeldCallTimeouts
+from tests.fixtures.tally import Tally
 from unified_kg_rag.adapters.aws.bedrock import BaseBedrockModelFactory
 from unified_kg_rag.adapters.llm import langchain as langchain_mod
 from unified_kg_rag.adapters.llm.langchain import BATCH_ITEM_FAILED, BatchProcessor
@@ -409,11 +410,11 @@ def test_an_abandoned_call_still_running_fails_its_item_unresent(
 ) -> None:
     # A call that outlasts one more call timeout (a server dribbling bytes
     # past every read timeout) is not sent again beside it: the item fails.
-    calls: Counter[int] = Counter()
+    calls: Tally[int] = Tally()
     errors: dict[int, BaseException] = {}
 
     def call(item: dict[str, int]) -> dict[str, int]:
-        calls[item["v"]] += 1
+        calls.add(item["v"])
         release_hung_calls.wait()
         return {"echo": item["v"]}
 
@@ -441,11 +442,11 @@ def test_an_abandoned_call_cut_off_fails_its_item_as_its_own_error(
     # stops at the output-token limit. The retry sent the item again (the
     # same input reaches the same limit: another runaway) and the item's
     # error was not its own.
-    calls: Counter[int] = Counter()
+    calls: Tally[int] = Tally()
     errors: dict[int, BaseException] = {}
 
     def call(item: dict[str, int]) -> dict[str, int]:
-        calls[item["v"]] += 1
+        calls.add(item["v"])
         held_calls.hang()
         raise LLMOutputTruncatedError("output cut off at the token limit")
 
@@ -476,10 +477,10 @@ def test_a_still_running_call_cut_off_later_is_its_item_s_own_error(
     # item failed with ModelCallStillRunningError) and ended with its
     # output cut off before the batch did: the item's final error is the
     # cut-off, counted as its own.
-    calls: Counter[int] = Counter()
+    calls: Tally[int] = Tally()
 
     def call(item: dict[str, int]) -> dict[str, int]:
-        calls[item["v"]] += 1
+        calls.add(item["v"])
         release_hung_calls.wait()
         raise LLMOutputTruncatedError("output cut off at the token limit")
 

@@ -103,7 +103,9 @@ class TestCentrality:
     def test_only_the_displayed_methods_are_computed(self) -> None:
         # Closeness and eigenvector centrality were computed (when turned on)
         # and never displayed: the analyzer computes the three it shows.
-        analyzer = GraphAnalyzer(Config(), graph=_triangle_graph())
+        config = Config()
+        config.graph.visualization.centrality.calculate_betweenness = True
+        analyzer = GraphAnalyzer(config, graph=_triangle_graph())
         metrics = analyzer.calculate_centrality()["a"]
         assert set(metrics.model_dump(exclude_none=True)) == {
             "node_id",
@@ -112,6 +114,43 @@ class TestCentrality:
             "betweenness",
             "pagerank",
         }
+
+    @pytest.mark.parametrize("above", [False, True])
+    def test_betweenness_is_off_by_default_on_each_side_of_the_threshold(
+        self, above: bool, mocker, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # The default static render spent minutes in sampled betweenness on
+        # large graphs.
+        config = Config()
+        centrality = config.graph.visualization.centrality
+        threshold = centrality.betweenness_auto_sample_threshold
+        betweenness = mocker.patch(
+            "unified_kg_rag.domain.ingestion.graph_analyzer.nx.betweenness_centrality",
+            wraps=nx.betweenness_centrality,
+        )
+        caplog.set_level(logging.INFO)
+        graph = nx.path_graph(threshold + 1 if above else threshold)
+        metrics = GraphAnalyzer(config, graph=graph).calculate_centrality()
+        betweenness.assert_not_called()
+        assert all(m.betweenness is None for m in metrics.values())
+        assert all(m.degree is not None for m in metrics.values())
+        assert not [r for r in caplog.records if "sampled betweenness" in r.message]
+
+    def test_betweenness_turned_on_above_the_threshold_is_sampled(self, mocker) -> None:
+        config = Config()
+        centrality = config.graph.visualization.centrality
+        centrality.calculate_betweenness = True
+        centrality.betweenness_auto_sample_threshold = 3
+        betweenness = mocker.patch(
+            "unified_kg_rag.domain.ingestion.graph_analyzer.nx.betweenness_centrality",
+            wraps=nx.betweenness_centrality,
+        )
+        graph = nx.path_graph(5)
+        metrics = GraphAnalyzer(config, graph=graph).calculate_centrality()
+        betweenness.assert_called_once_with(
+            graph, k=3, seed=centrality.betweenness_seed
+        )
+        assert all(m.betweenness is not None for m in metrics.values())
 
 
 class TestStatistics:
