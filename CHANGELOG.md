@@ -320,6 +320,11 @@ From 0.4.0.
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
+  quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
+  every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
+  still says `metadata.rerank.status: unavailable`. A `cross_encoder` the config, the environment or a flag sets
+  still warns.
 - `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
   strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
 - `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
