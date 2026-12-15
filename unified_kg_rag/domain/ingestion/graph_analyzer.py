@@ -89,6 +89,7 @@ class GraphAnalyzer:
                 node_name=node_name,
             )
 
+        betweenness = self.centrality_config.calculate_betweenness
         centrality_methods = {
             "degree": (
                 self.centrality_config.calculate_degree,
@@ -96,19 +97,26 @@ class GraphAnalyzer:
                 {},
             ),
             "betweenness": (
-                self.centrality_config.calculate_betweenness,
+                betweenness,
                 nx.betweenness_centrality,
                 # k is the pivot-sample size; networkx raises when k exceeds the
                 # node count, so clamp it. None means "use all nodes" (exact).
                 # Exact betweenness is O(V*E) and stalls on large real graphs, so
                 # when k is unset AND the graph exceeds the auto-sample threshold
-                # we fall back to sampled betweenness (bounded runtime) instead
-                # of exact. A fixed seed makes sampled betweenness reproducible;
-                # it is ignored by networkx when k is None (exact).
-                {
-                    "k": self._resolve_betweenness_k(),
-                    "seed": self.centrality_config.betweenness_seed,
-                },
+                # we fall back to sampled betweenness (k sources; its time
+                # still grows with the graph) instead of exact. A fixed seed
+                # makes sampled betweenness reproducible; it is ignored by
+                # networkx when k is None (exact). k is resolved only when
+                # betweenness is on, so that a render without it does not log a
+                # switch to sampling.
+                (
+                    {
+                        "k": self._resolve_betweenness_k(),
+                        "seed": self.centrality_config.betweenness_seed,
+                    }
+                    if betweenness
+                    else {}
+                ),
             ),
             "pagerank": (
                 self.centrality_config.calculate_pagerank,
@@ -142,8 +150,9 @@ class GraphAnalyzer:
           raises when k > n).
         - If it is None (exact), keep exact only while the graph is at/below the
           auto-sample threshold; above it, switch to sampled betweenness (k =
-          threshold) so exact O(V*E) betweenness cannot stall the analysis phase
-          on a large real graph.
+          threshold) instead of exact O(V*E) betweenness. Each of the k
+          searches visits its source's component, so the time grows with k
+          times the nodes plus edges.
         """
         centrality = self.centrality_config
         n = self._graph.number_of_nodes() if self._graph else 0
@@ -153,7 +162,7 @@ class GraphAnalyzer:
         if n > threshold:
             logger.info(
                 "Graph has %s nodes (> %s); using sampled betweenness (k=%s) "
-                "instead of exact to bound runtime.",
+                "instead of exact.",
                 n,
                 threshold,
                 threshold,

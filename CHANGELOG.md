@@ -167,6 +167,14 @@ From 0.4.0.
 
 ### Changed
 
+- `run-visualization`'s static centrality chart (`centrality_comparison.html`) shows each node's degree and PageRank
+  and no betweenness bars by default: `graph.visualization.centrality.calculate_betweenness` is `false` at every graph
+  size. Above `betweenness_auto_sample_threshold` (2,000 nodes) betweenness searches from 2,000 sampled source nodes,
+  and its time still grows with the graph. On a 10,000-node scale-free graph the centrality step took 57 s with it and
+  0.08 s without; on a 74,368-node graph the betweenness call alone took 7 min 45 s on one CPU. Set
+  `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
+  logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
+  nodes and that `betweenness_seed` also applies to the automatic sampling.
 - A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
   error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
   `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
@@ -366,6 +374,11 @@ Each name below warns and still works, and is removed in 0.5.0
 - The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
   HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
   as `Acme`.
+- The release SBOM step and the `licenses` workflow resolve `pip-licenses` and its own dependencies as of a fixed date
+  (the release build's `--exclude-newer` date), as the workflows resolve their other tools outside `uv.lock`:
+  `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
+  the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
+  the workflows without `--exclude-newer`.
 - With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
   `sts:GetCallerIdentity` call. Each hit resolved its model's inference profile again for its usage record, and with
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock

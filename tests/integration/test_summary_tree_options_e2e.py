@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.tally import Tally
 from tests.fixtures.text_units import stored_text_units
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration import test_raptor_e2e as raptor
@@ -219,20 +220,22 @@ def test_a_tree_over_max_leaves_in_memory_fails_and_names_the_ways_out(
         return groups
 
     # Each batch reads its own units' vectors only (it scanned every unit's).
-    vectors = Counter[str]()
+    vectors: Tally[str] = Tally()
     by_id = OpenSearchIndexer.read_text_unit_fields
     pages = OpenSearchIndexer.scan_text_unit_pages
 
     def read(self: Any, ids: Any, suffix: Any, *, fields: list[str]) -> Any:
         units = by_id(self, ids, suffix, fields=fields)
         if "text_embedding" in fields:
-            vectors.update(str(u["id"]) for u in units)
+            for u in units:
+                vectors.add(str(u["id"]))
         return units
 
     def scanned(self: Any, suffix: Any, *, fields: list[str], **kwargs: Any) -> Any:
         for page in pages(self, suffix, fields=fields, **kwargs):
             if "text_embedding" in fields:
-                vectors.update(str(u["id"]) for u in page)
+                for u in page:
+                    vectors.add(str(u["id"]))
             yield page
 
     monkeypatch.setattr(SummaryTreeStage, "_leaves", counted)
@@ -242,7 +245,7 @@ def test_a_tree_over_max_leaves_in_memory_fails_and_names_the_ways_out(
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
     assert raptor.tree_nodes(providers)
     assert sum(held) == 17 and max(held) <= 10
-    assert len(vectors) == 17 and set(vectors.values()) == {1}
+    assert len(vectors) == 17 and set(vectors.counts().values()) == {1}
 
 
 def test_a_failed_tree_write_fails_the_stage_and_keeps_the_old_tree(

@@ -22,7 +22,6 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -37,6 +36,7 @@ from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
+from tests.fixtures.tally import Tally
 from unified_kg_rag.adapters.doc_status.dynamodb import DynamoDBDocStatusStore
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
@@ -62,7 +62,7 @@ class _Model:
     """Scripted chat model that counts graph-extraction calls per text."""
 
     def __init__(self) -> None:
-        self.extractions: Counter[str] = Counter()
+        self.extractions: Tally[str] = Tally()
 
     def respond(self, system: str, human: str) -> str:
         if "knowledge graph extraction expert" in system:
@@ -88,7 +88,7 @@ class _Model:
         raise AssertionError(f"unexpected prompt: {system[:80]!r}")
 
     def _extraction(self, text: str) -> str:
-        self.extractions[text.strip()] += 1
+        self.extractions.add(text.strip())
         if "UNREADABLE" in text:
             return "Sorry, I cannot help with that."
         names = [name for name in _NAMES if name in text]
@@ -624,7 +624,7 @@ def test_runs_a_stage_stops_before_indexing_keep_retrying_the_delta(
 
         def unreachable(text: str) -> str:
             if "UNREADABLE" in text:
-                stack.model.extractions[text.strip()] += 1
+                stack.model.extractions.add(text.strip())
                 raise ConnectionError("model down")
             return extraction(text)
 

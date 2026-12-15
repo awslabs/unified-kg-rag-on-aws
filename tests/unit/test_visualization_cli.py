@@ -286,6 +286,48 @@ class TestRunVisualization:
         assert get_renderer_class("static").needs_centrality
         assert not get_renderer_class("interactive").needs_centrality
 
+    @staticmethod
+    def _static_chart(
+        graph: nx.Graph, tmp_path: Path, config: Config
+    ) -> tuple[str, int]:
+        """The centrality chart that a static render writes, and its count of
+        betweenness bars."""
+        from unified_kg_rag.domain.ingestion.visualization_data import graph_data
+
+        data = graph_data(graph, {"hierarchy": []})
+        data["layout"] = {str(node): [0.0, 0.0] for node in graph}  # no spring layout
+        path = tmp_path / "data.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        run_visualization(path, tmp_path / "out", ["static"], config)
+        html = (tmp_path / "out" / "centrality_comparison.html").read_text(
+            encoding="utf-8"
+        )
+        return html, html.count('data-metric="betweenness"')
+
+    @pytest.mark.parametrize("above", [False, True])
+    def test_a_default_static_render_computes_no_betweenness(
+        self, above: bool, tmp_path: Path, config: Config, mocker
+    ) -> None:
+        # On each side of the sampling threshold.
+        centrality = config.graph.visualization.centrality
+        threshold = centrality.betweenness_auto_sample_threshold
+        betweenness = mocker.patch(
+            "unified_kg_rag.domain.ingestion.graph_analyzer.nx.betweenness_centrality",
+            wraps=nx.betweenness_centrality,
+        )
+        graph = nx.path_graph(threshold + 1 if above else threshold)
+        html, betweenness_bars = self._static_chart(graph, tmp_path, config)
+        betweenness.assert_not_called()
+        assert betweenness_bars == 0
+        assert html.count('data-metric="degree"') == 25
+
+    def test_calculate_betweenness_true_draws_its_bars(
+        self, tmp_path: Path, config: Config
+    ) -> None:
+        config.graph.visualization.centrality.calculate_betweenness = True
+        _, betweenness_bars = self._static_chart(nx.path_graph(5), tmp_path, config)
+        assert betweenness_bars == 5
+
     @pytest.mark.usefixtures("restore_renderer_registry")
     def test_main_exits_1_and_names_a_failed_renderer_beside_written_files(
         self,

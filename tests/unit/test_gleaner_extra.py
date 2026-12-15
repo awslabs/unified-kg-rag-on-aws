@@ -14,11 +14,11 @@ in the ``gleaner`` fixture exactly as in the logic suite.
 from __future__ import annotations
 
 import logging
-from collections import Counter
 
 import pytest
 
 import unified_kg_rag.adapters.ingestion.gleaner as gleaner_module
+from tests.fixtures.tally import Tally
 from unified_kg_rag.adapters.aws import bedrock as bedrock_module
 from unified_kg_rag.adapters.ingestion.gleaner import (
     GleaningRound,
@@ -1013,18 +1013,19 @@ class TestStopRule:
         consecutive rounds, so its call count is the round number.
         """
         index_of = {unit.text: i for i, unit in enumerate(units)}
-        calls: Counter[int] = Counter()
+        calls: Tally[int] = Tally()
 
         def _invoke(single_input, *args, **kwargs):
             i = index_of[single_input["text"]]
-            calls[i] += 1
+            calls.add(i)
             return answer(calls[i], i)
 
         gleaner.graph_refiner = mocker.Mock()
         gleaner.graph_refiner.invoke.side_effect = _invoke
         _, stats = gleaner.glean(units, _records(units, entities, relationships))
-        rounds = max(calls.values(), default=0)
-        sent = [sum(n >= r for n in calls.values()) for r in range(1, rounds + 1)]
+        counts = calls.counts()
+        rounds = max(counts.values(), default=0)
+        sent = [sum(n >= r for n in counts.values()) for r in range(1, rounds + 1)]
         return sent, stats
 
     def test_stops_at_max_rounds_while_units_keep_gaining(
