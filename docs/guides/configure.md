@@ -10,8 +10,9 @@ cp config-template.yaml config.yaml
 
 A config file holds only the keys you change; the others keep their
 defaults. Every key, its type, default and description is in the generated
-[Configuration Reference](../reference/configuration.md); this page covers what needs
-more than a table row. Model choice is in the Model Catalog's
+[Configuration Reference](../reference/configuration.md), and the keys most
+deployments set in its short [Essentials](../reference/configuration-essentials.md)
+page; this page covers what needs more than a table row. Model choice is in the Model Catalog's
 [Model selection notes](../reference/models.md#model-selection-notes), query
 and answer screening in [Guardrail](./guardrail.md), and tracing in
 [Observability](./observability.md).
@@ -31,6 +32,20 @@ Each layer overrides the one before:
 5. **Provider flags** (`--backend`, `--llm-provider`, ...), applied last. The
    config is rebuilt from what the file and the environment set, so switching
    `--backend` drops only what the old preset filled in, never a value you set.
+
+To see what a command will run with, add `--show-config` to it (any CLI that
+takes the provider flags): it prints the effective configuration, secrets
+masked, and exits 0 without running. With `--origin` it prints each setting a
+layer sets or that is not at its default, with the layer its value comes from:
+`flag`, `env <variable>`, `file <path>`, `preset backend=<backend>`, or
+`derived` (a path resolved against the file's directory). `--output-format
+json` prints the same as JSON where the command takes it.
+
+```bash
+run-ingestion --config-path config.yaml --show-config --origin
+# processing.max_concurrency = 20  (preset backend=local)
+# search.reranking.top_k = 7  (env UKR__SEARCH__RERANKING__TOP_K)
+```
 
 The file is validated when it loads. A wrong type or value
 (`Configuration validation error: ...`), invalid YAML, a missing

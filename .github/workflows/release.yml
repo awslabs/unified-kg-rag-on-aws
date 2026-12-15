@@ -91,6 +91,26 @@ jobs:
         # date when bumping hatchling or twine.
         run: uv build --out-dir dist --exclude-newer 2026-11-01T00:00:00Z
 
+      - name: Check the build is reproducible
+        # The same commit must build the same bytes: a second build of this
+        # checkout, same command, into another directory, compared file by
+        # file. Nothing else checks it, so a build hook that wrote a
+        # timestamp or a path of the build machine would end it silently;
+        # this fails before anything is published.
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/rebuild" --exclude-newer 2026-11-01T00:00:00Z
+          first="$(find dist -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
+          second="$(find "$RUNNER_TEMP/rebuild" -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
+          if [ "$first" != "$second" ]; then
+            printf 'the builds wrote different files:\n%s\n--\n%s\n' "$first" "$second" >&2
+            exit 1
+          fi
+          while read -r f; do
+            cmp "dist/$f" "$RUNNER_TEMP/rebuild/$f"
+          done <<<"$first"
+          echo "byte-identical on a second build:"
+          echo "$first"
+
       - name: Check the distribution metadata
         run: uvx --exclude-newer 2026-11-01T00:00:00Z twine@7.0.0 check --strict dist/*
 

@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ._common import ConfigSection, S3EncryptionType
 from ._migration import unknown_key_note
@@ -85,11 +85,13 @@ class GuardrailConfig(ConfigSection):
             "the query path. The guardrail must exist in "
             "aws.bedrock.region_name."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     version: str = Field(
         default="DRAFT",
         min_length=1,
         description="Guardrail version to apply (e.g. 'DRAFT' or a published version number)",
+        json_schema_extra=ESSENTIAL,
     )
     trace: bool = Field(
         default=False,
@@ -403,6 +405,7 @@ class BedrockConfig(ConfigSection):
             "whose only Bedrock route is a VPC endpoint, leave it null or set "
             "the VPC's region."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     assumed_role_arn: str | None = Field(
         default=None, description="AWS assumed role ARN for Bedrock service"
@@ -470,6 +473,7 @@ class BedrockConfig(ConfigSection):
             "an unsupported level fails fast; lower it to cut cost and "
             "latency."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     fast_effort: EffortLevel = Field(
         default="low",
@@ -479,6 +483,7 @@ class BedrockConfig(ConfigSection):
             "thinks adaptively, so this sets how much it reasons on fast-tier "
             "calls; it has no effect on a fast model that does not reason."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     ingestion_effort: EffortLevel | None = Field(
         default=None,
@@ -492,6 +497,7 @@ class BedrockConfig(ConfigSection):
             "cost without changing query-time effort. null inherits "
             "default_effort. Fast-tier ingestion calls keep fast_effort."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     guardrail: GuardrailConfig = Field(
         default_factory=GuardrailConfig,
@@ -520,17 +526,19 @@ class NeptuneConfig(ConfigSection):
             " graph store (the CDK stack injects it as "
             "UKR__AWS__NEPTUNE__ENDPOINT)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     port: int = Field(
         default=8182,
         ge=1,
         le=65535,
         description="Neptune database connection port",
-        json_schema_extra=evidence("upstream", "Neptune's port"),
+        json_schema_extra={**evidence("upstream", "Neptune's port"), **ESSENTIAL},
     )
     use_iam: bool = Field(
         default=True,
         description=("SigV4-sign Neptune requests (IAM database " "authentication)."),
+        json_schema_extra=ESSENTIAL,
     )
     use_ssl: bool = Field(
         default=True,
@@ -539,6 +547,7 @@ class NeptuneConfig(ConfigSection):
             "a plain TinkerPop Gremlin Server (ws://), together with "
             "use_iam: false."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     pool_size: int = Field(
         default=4,
@@ -565,15 +574,17 @@ class OpenSearchConfig(ConfigSection):
             "opensearch vector store (the CDK stack injects it "
             "as UKR__AWS__OPENSEARCH__ENDPOINT)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     port: int = Field(
         default=443,
         ge=1,
         le=65535,
         description="OpenSearch cluster connection port",
-        json_schema_extra=evidence(
-            "upstream", "the HTTPS port of an OpenSearch Service domain"
-        ),
+        json_schema_extra={
+            **evidence("upstream", "the HTTPS port of an OpenSearch Service domain"),
+            **ESSENTIAL,
+        },
     )
     username: str | None = Field(
         default=None, description="OpenSearch authentication username"
@@ -582,7 +593,11 @@ class OpenSearchConfig(ConfigSection):
         default=None,
         description="OpenSearch authentication password (masked in logs/repr)",
     )
-    use_ssl: bool = Field(default=True, description="Enable SSL/TLS connection")
+    use_ssl: bool = Field(
+        default=True,
+        description="Enable SSL/TLS connection",
+        json_schema_extra=ESSENTIAL,
+    )
     verify_certs: bool = Field(default=True, description="Verify SSL/TLS certificates")
     use_iam: bool = Field(
         default=False,
@@ -593,6 +608,7 @@ class OpenSearchConfig(ConfigSection):
             "UKR__AWS__OPENSEARCH__PASSWORD (for example in "
             ".env)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     allow_anonymous: bool = Field(
         default=False,
@@ -669,6 +685,7 @@ class S3Config(ConfigSection):
     bucket_name: str | None = Field(
         default=None,
         description=("Bucket for the stage-cache sync (run-ingestion --s3-sync)."),
+        json_schema_extra=ESSENTIAL,
     )
     encryption: S3EncryptionConfig = Field(
         default_factory=S3EncryptionConfig,
@@ -684,6 +701,7 @@ class DynamoDBConfig(ConfigSection):
             "DynamoDB table holding each document's status and text units, "
             "partitioned by index namespace."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     create_table_if_missing: bool = Field(
         default=True,
@@ -714,6 +732,7 @@ class AWSConfig(ConfigSection):
             "regions (e.g. ap-northeast-2) "
             "do not."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     profile_name: str | None = Field(
         default=None,
@@ -723,6 +742,7 @@ class AWSConfig(ConfigSection):
             "role, ...); AWS_PROFILE fills it only when the file"
             " leaves it unset."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     bedrock: BedrockConfig = Field(
         default_factory=BedrockConfig, description="AWS Bedrock service configuration"
