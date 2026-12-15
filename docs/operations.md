@@ -646,6 +646,12 @@ it with the CLI and CloudFormation sees no change:
    `-c neptune_parameter_group_family=<target family>`: the family must
    match the engine version, or the deploy fails
    ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
+   That deploy creates the stack's own cluster parameter group of the new
+   family and attaches it, so the instances show `pending-reboot` again:
+   reboot each instance once more. The group made by hand belongs to no
+   stack, and `cdk destroy` leaves it: delete it
+   (`aws neptune delete-db-cluster-parameter-group`) once the deploy has
+   attached the stack's own group.
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
    `available`, run a query and one incremental ingestion before the next
    large run.
