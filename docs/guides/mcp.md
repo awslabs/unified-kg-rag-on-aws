@@ -114,6 +114,15 @@ error to report. An argument a tool does not take is refused
 (`[invalid_argument] depth: Extra inputs are not permitted`; every input
 schema says `additionalProperties: false`), not ignored.
 
+A client that asks for progress (a `progressToken` in the call's `_meta`, as
+an SDK's `progress_callback` sends) is sent the steps of a `kg_answer` call
+as `notifications/progress` while it runs: `start <query_id>` once the query
+is admitted, `routed <strategy>`, `sources` (the answer model is given
+its sources) and `answering` at its first answer chunk; a `kg_search`
+call sends `routed <strategy>` once it searched. Best effort: a notification
+that fails never fails the call, and a client that asks for none gets the
+same result without them.
+
 ## Supporting content
 
 `kg_search` and `kg_answer` return `records`, and the graph tools return
