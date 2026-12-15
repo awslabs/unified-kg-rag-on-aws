@@ -307,6 +307,11 @@ From 0.4.0.
 
 ### Fixed
 
+- `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
+  `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
+  and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the
+  `run-rag` line and of the MCP `abstention_reason` field description; a test keeps every reason in every console
+  locale.
 - A query whose deadline passed while the provider throttled its model requests says so: "The query did not finish
   within 15 s (search.query_timeout_seconds); its calls in flight were cancelled, after 3 throttled model requests
   (retry later, lower search.max_concurrency, or raise the model's quota)", where the timeout named no cause though

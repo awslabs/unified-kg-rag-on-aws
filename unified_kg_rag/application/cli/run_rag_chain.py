@@ -75,8 +75,9 @@ from unified_kg_rag.application.config import env_var, load_cli_dotenv
 from unified_kg_rag.domain.models import Citation, SearchStrategy
 from unified_kg_rag.domain.retrieval.abstention import (
     ABSTENTION_REASON_KEY,
-    REASON_CONTENT_FILTERED,
+    QUERY_LIMIT_SETTINGS,
     REASON_QUERY_LIMIT,
+    abstention_text,
     skipped_at_limit,
 )
 from unified_kg_rag.domain.retrieval.filters import filter_pairs, split_filter_pair
@@ -221,26 +222,16 @@ def _outcome_lines(
     outcome: QueryOutcome, abstention_reason: str | None = None
 ) -> list[str]:
     """What the answer (or search) was given without, as the console says
-    it: a decline at the query's limits or by the model provider's content
-    filter (whose reply is the fixed "no information" decline in the
-    question's language), the steps that failed (a partial answer) apart
-    from those its limits skipped, and the citation reads that failed."""
+    it: why it declined (``abstention_text``, every reason: the reply is
+    the fixed "no information" decline in the question's language), the
+    steps that failed (a partial answer) apart from those its limits
+    skipped, and the citation reads that failed."""
     lines = []
-    if abstention_reason == REASON_QUERY_LIMIT:
-        settings = ("search.query_max_model_calls", "search.query_max_input_tokens")
-        lines.append(
-            "Declined: the query's limits ("
-            + ", ".join(f"{key} or {env_var(key)}" for key in settings)
-            + ") left no room for the steps that would have found a context; "
-            "raise them in --config-path's file or the environment to answer"
-        )
-    elif abstention_reason == REASON_CONTENT_FILTERED:
-        lines.append(
-            "Declined: the model provider's content filter (or guardrail) "
-            "stopped this answer, so the reply above is the fixed decline, not "
-            "a finding that the data holds no answer; the log names the stop "
-            "reason"
-        )
+    if abstention_reason:
+        # The settings a CLI user sets: --config-path's file or the
+        # environment, not the Python API's RAGInput.limits.
+        limits = ", ".join(f"{key} or {env_var(key)}" for key in QUERY_LIMIT_SETTINGS)
+        lines.append(f"Declined: {abstention_text(abstention_reason, limits=limits)}")
     degraded = outcome.degraded if outcome.partial else []
     failed = [d for d in degraded if not skipped_at_limit(d.reason)]
     skipped = [d for d in degraded if skipped_at_limit(d.reason)]

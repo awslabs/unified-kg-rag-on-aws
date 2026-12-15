@@ -50,6 +50,9 @@ What the text output shows:
   chunk when the file has several) or name (an entity, a community report;
   a relationship's two ends), score and the start of the text, the first
   20 unless `--verbose`.
+- **A declined answer** (`metadata.abstained`) is followed by a line naming
+  why, one per reason of [Declined answers](#declined-answers)
+  (`Declined: retrieval found no context for this question, ...`).
 - **A partial answer** (one given without a step that failed, such as a
   throttled map call of global search) says so on a line after it:
   `Partial answer: given without steps that failed: global_map (1/3 reports
