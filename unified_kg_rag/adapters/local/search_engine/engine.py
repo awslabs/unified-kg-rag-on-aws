@@ -15,9 +15,11 @@ every engine on the file (the indexer's and the retriever's), and reloaded
 when its generation changes: every write transaction bumps it. kNN is exact
 (numpy over the filtered documents), BM25 is Lucene's (``bm25``), text is
 analyzed by the registry in ``analyzers``, and the query DSL is the subset in
-``query``; anything else is rejected (``StoreRequestRejectedError``). Memory
-is about documents x dimension x 4 bytes per vector field; loading an index of
-more than 100,000 documents logs a warning.
+``query``; anything else is rejected (``StoreRequestRejectedError``). A loaded
+index holds about its share of the file: the vectors (documents x dimension x
+4 bytes per vector field, filled in place, so the load makes no second copy)
+and the documents' fields; loading an index of more than 100,000 documents
+logs a warning.
 
 There is no ``hybrid`` query and no search pipeline: ``OpenSearchRetriever``
 fuses a lexical and a kNN search itself
@@ -966,12 +968,24 @@ class SQLiteSearchEngine:
         for name, spec in specs.items():
             if spec.type != "knn_vector" or spec.dimension is None:
                 continue
-            rows = connection.execute(
-                "SELECT id, vec FROM vectors WHERE index_name = ? AND field = ? "
-                "ORDER BY id",
+            # One row's blob alive at a time: the rows fill a matrix sized
+            # from a count, rather than all blobs fetched and then stacked
+            # (a second copy of every vector at load).
+            (count,) = connection.execute(
+                "SELECT COUNT(*) FROM vectors WHERE index_name = ? AND field = ?",
                 (index, name),
-            ).fetchall()
-            ids = [r[0] for r in rows]
+            ).fetchone()
+            matrix = np.empty((count, spec.dimension), dtype=np.float32)
+            ids: list[str] = []
+            for row, (doc_id, blob) in enumerate(
+                connection.execute(
+                    "SELECT id, vec FROM vectors WHERE index_name = ? AND field = ? "
+                    "ORDER BY id",
+                    (index, name),
+                )
+            ):
+                matrix[row] = np.frombuffer(blob, dtype=np.float32)
+                ids.append(doc_id)
             if orphans := [doc_id for doc_id in ids if doc_id not in sources]:
                 raise StoreConfigurationError(
                     f"Embedded search engine: index '{index}' of the SQLite "
@@ -980,16 +994,12 @@ class SQLiteSearchEngine:
                     "The file was changed outside this engine; re-index it "
                     "(indexing.reset: true)."
                 )
-            matrix = (
-                np.vstack([np.frombuffer(r[1], dtype=np.float32) for r in rows])
-                if rows
-                else np.zeros((0, spec.dimension), dtype=np.float32)
-            )
             vectors[name] = VectorField(
                 ids=ids,
                 rows={doc_id: i for i, doc_id in enumerate(ids)},
                 matrix=matrix,
-                norms=np.linalg.norm(matrix, axis=1).astype(np.float32),
+                # Row norms without np.linalg.norm's squared copy of the matrix.
+                norms=np.sqrt(np.einsum("ij,ij->i", matrix, matrix)),
                 dimension=spec.dimension,
                 space_type=spec.space_type or "l2",
             )

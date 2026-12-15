@@ -1369,6 +1369,104 @@ def test_generation_reload_across_two_engines(engine, tmp_path: Path) -> None:
         reader.close()
 
 
+def _vector_store(path: Path, vectors: dict[str, list[float]], dimension: int) -> None:
+    engine = SQLiteSearchEngine(path)
+    engine.create_index(
+        "v-1",
+        {
+            "mappings": {
+                "properties": {
+                    "id": {"type": "keyword"},
+                    "vec": {
+                        "type": "knn_vector",
+                        "dimension": dimension,
+                        "method": {"name": "hnsw", "space_type": "cosinesimil"},
+                    },
+                }
+            }
+        },
+    )
+    engine.bulk_index(
+        "v-1", [{"id": doc_id, "vec": vec} for doc_id, vec in vectors.items()]
+    )
+    engine.close()
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    dimension=st.integers(min_value=1, max_value=12),
+    ids=st.sets(st.text("abcdefgh0123", min_size=1, max_size=6), max_size=25),
+    seed=st.integers(min_value=0, max_value=2**32 - 1),
+)
+def test_a_loaded_vector_field_holds_every_stored_vector_in_id_order(
+    dimension: int, ids: set[str], seed: int
+) -> None:
+    # The loader fills one matrix row by row: it must hold what the stacked
+    # rows of every stored blob held, in id order, with their norms.
+    import tempfile
+
+    rng = np.random.default_rng(seed)
+    vectors = {
+        doc_id: rng.standard_normal(dimension).astype(np.float32).tolist()
+        for doc_id in ids
+    }
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "vector.sqlite3"
+        _vector_store(path, vectors, dimension)
+        engine = SQLiteSearchEngine(path, create=False)
+        try:
+            field = engine._load("v-1").vectors["vec"]
+        finally:
+            engine.close()
+            engine_module._INDEX_CACHE.clear()
+    expected_ids = sorted(ids)
+    expected = (
+        np.vstack([np.asarray(vectors[i], dtype=np.float32) for i in expected_ids])
+        if ids
+        else np.zeros((0, dimension), dtype=np.float32)
+    )
+    assert field.ids == expected_ids
+    assert field.rows == {doc_id: i for i, doc_id in enumerate(expected_ids)}
+    assert field.matrix.dtype == np.float32
+    assert field.matrix.shape == (len(ids), dimension)
+    np.testing.assert_array_equal(field.matrix, expected)
+    assert field.norms.dtype == np.float32
+    np.testing.assert_allclose(
+        field.norms, np.linalg.norm(expected, axis=1), rtol=1e-6, atol=0
+    )
+
+
+def test_loading_vectors_allocates_about_one_copy_of_them(tmp_path: Path) -> None:
+    # Fetching every blob and stacking them held two copies of the vectors
+    # and np.linalg.norm a third (peak about 3x the matrix); the loader now
+    # holds the matrix and one row's blob.
+    import tracemalloc
+
+    count, dimension = 2_000, 1_024
+    rng = np.random.default_rng(0)
+    path = tmp_path / "vector.sqlite3"
+    _vector_store(
+        path,
+        {
+            f"d{i:05d}": rng.standard_normal(dimension).astype(np.float32).tolist()
+            for i in range(count)
+        },
+        dimension,
+    )
+    engine = SQLiteSearchEngine(path, create=False)
+    gc.collect()
+    tracemalloc.start()
+    try:
+        field = engine._load("v-1").vectors["vec"]
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+        engine.close()
+        engine_module._INDEX_CACHE.clear()
+    assert field.matrix.nbytes == count * dimension * 4
+    assert peak < 1.2 * field.matrix.nbytes
+
+
 class _CommitBefore:
     """A connection that lets ``write`` commit just before the first statement
     starting with ``prefix``: between two reads of one operation."""
