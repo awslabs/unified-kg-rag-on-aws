@@ -675,6 +675,24 @@ class BedrockCrossRegionModelHelper:
             bedrock_client, region_name
         )
 
+    @classmethod
+    def lists_no_profile_for(
+        cls, model_id: str, region_name: str, enable_global_profile: bool = False
+    ) -> bool:
+        """Whether ``region_name``'s profile list was read and holds no profile
+        :meth:`get_cross_region_model_id` would invoke ``model_id`` by. The
+        list is read once per process: that method then returns ``model_id``
+        itself."""
+        profiles = cls._profiles_by_region.get(region_name)
+        if profiles is None:
+            return False
+        candidates = {cls._build_cross_region_model_id(model_id, region_name)}
+        if enable_global_profile:
+            candidates.add(
+                cls._build_cross_region_model_id(model_id, region_name, is_global=True)
+            )
+        return not candidates & profiles
+
 
 def _raise_if_unread(**_: Any) -> None:
     """``before-send``: no request once the reader stopped, nor once the
@@ -1043,6 +1061,17 @@ class BedrockLanguageModelFactory(
     DEFAULT_TOP_K: ClassVar[int] = 50
     DEFAULT_THINKING_BUDGET_TOKENS: ClassVar[int] = 2048
 
+    def __init__(
+        self,
+        config: Config,
+        boto_session: boto3.Session | None = None,
+        region_name: str | None = None,
+    ) -> None:
+        super().__init__(config, boto_session, region_name)
+        # The id each model id is invoked by, once known (resolved_model_id):
+        # the factory's session, region and profile settings do not change.
+        self._invocation_ids: dict[str, str] = {}
+
     def _get_boto_service_name(self) -> str:
         return "bedrock-runtime"
 
@@ -1080,10 +1109,34 @@ class BedrockLanguageModelFactory(
 
     def resolved_model_id(self, model_id: str) -> str:
         """The id :meth:`get_model` invokes ``model_id`` by, and records its
-        usage under: its cross-region inference profile when one resolves."""
+        usage under: its cross-region inference profile when one resolves.
+
+        Known ids are not resolved again: the id the last model built for
+        ``model_id`` took, else a profile resolved before, or ``model_id``
+        itself once the region's profile list holds no profile for it. A
+        query extraction cache hit records its usage under this id on the
+        event loop, and with ``aws.bedrock.assumed_role_arn`` a resolution
+        calls ``sts:GetCallerIdentity``. A failed resolution here, which also
+        returns ``model_id``, is not kept."""
+        model_id = str(model_id)
+        known = self._invocation_ids.get(model_id)
+        if known is not None:
+            return known
+        resolved = self._cross_region_model_id(model_id)
+        if resolved != model_id or BedrockCrossRegionModelHelper.lists_no_profile_for(
+            model_id,
+            self.region_name or "",
+            self.config.aws.bedrock.enable_global_profile,
+        ):
+            self._invocation_ids[model_id] = resolved
+        return resolved
+
+    def _cross_region_model_id(self, model_id: str) -> str:
+        """``model_id``'s cross-region inference profile when one resolves,
+        else ``model_id`` (``BedrockCrossRegionModelHelper``)."""
         return BedrockCrossRegionModelHelper.get_cross_region_model_id(
             self.boto_session,
-            str(model_id),
+            model_id,
             self.region_name or "",
             assumed_role_arn=self.config.aws.bedrock.assumed_role_arn,
             enable_global_profile=self.config.aws.bedrock.enable_global_profile,
@@ -1096,7 +1149,9 @@ class BedrockLanguageModelFactory(
     ) -> ChatBedrock | ChatBedrockConverse:
         model_id = str(model_id)
         model_info = self.get_model_info(model_id)
-        resolved_model_id = self.resolved_model_id(model_id)
+        # Resolved for each model built, not read from the kept ids: a kept
+        # id can be the bare id of a failed resolution.
+        resolved_model_id = self._cross_region_model_id(model_id)
         is_cross_region = base_model_id(resolved_model_id) != resolved_model_id
         if model_info.requires_inference_profile and not is_cross_region:
             # Claude 4.6+ ships INFERENCE_PROFILE-only (no ON_DEMAND throughput),
@@ -1144,6 +1199,8 @@ class BedrockLanguageModelFactory(
             model_config["streaming"] = True
         model_class = ChatBedrockConverse if use_converse else ChatBedrock
         model = model_class(**model_config)
+        # The id this model's calls are recorded under: a cache hit's too.
+        self._invocation_ids[model_id] = resolved_model_id
         logger.debug(
             "Created language model: '%s' with class %s",
             resolved_model_id,

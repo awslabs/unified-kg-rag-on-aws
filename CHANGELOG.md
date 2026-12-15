@@ -385,6 +385,11 @@ Each name below warns and still works, and is removed in 0.5.0
   only after the last count. The schema is now counted in a worker thread. The CountTokens client also sends no
   request once the query stopped (its reader's stop, its deadline), as the model clients send none (ADR-0007): the
   counts a stopped query left in worker threads went on after the stop.
+- With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
+  `sts:GetCallerIdentity` call. Each hit resolved its model's inference profile again for its usage record, and with
+  the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
+  model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
+  under the kept id with no AWS call.
 - Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) steps say what a cluster with
   `neptune_audit_log` needs: a target family that the stack accepts, a new cluster parameter group in the upgrade
   command (without it, Neptune refuses the command with `InvalidParameterCombination`), then a deploy with
