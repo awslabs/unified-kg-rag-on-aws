@@ -366,10 +366,10 @@ Each name below warns and still works, and is removed in 0.5.0
 - The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
   HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
   as `Acme`.
-- Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) step names the new cluster parameter
-  group that a cluster with `neptune_audit_log` must pass (without it, Neptune refuses the step's command with
-  `InvalidParameterCombination`), the reboot that applies it, and what the next `cdk deploy` needs
-  (`neptune_parameter_group_family`, one more reboot, the group made by hand deleted). In
+- Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) steps say what a cluster with
+  `neptune_audit_log` needs: a target family that the stack accepts, a new cluster parameter group in the upgrade
+  command (without it, Neptune refuses the command with `InvalidParameterCombination`), then a deploy with
+  `neptune_parameter_group_family`, a reboot, and the deletion of the group made by hand. In
   [Alarms](docs/operations.md#alarms), the threshold of `NeptuneLowFreeableMemory` is 1/32 of the instance's memory
   (it said 512 MiB). The replica lag to check before an evaluation is
   `ClusterReplicaLagMaximum` (it said `ReplicaLag`, which Neptune does not publish), and the

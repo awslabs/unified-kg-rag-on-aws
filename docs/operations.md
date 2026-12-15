@@ -619,6 +619,13 @@ it with the CLI and CloudFormation sees no change:
    'DBEngineVersions[].ValidUpgradeTarget[].EngineVersion'`, and that the
    target supports the TinkerPop version of the pinned `gremlinpython`
    ([Neptune engine releases](https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases.html)).
+   With `neptune_audit_log`, also read the family of the target (`aws
+   neptune describe-db-engine-versions --engine neptune --engine-version
+   <target> --query 'DBEngineVersions[].DBParameterGroupFamily'`) and
+   check that `neptune_parameter_group_family` accepts it
+   ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
+   If it does not, do not upgrade: step 4 deploys with that family, and a
+   stack that cannot name it cannot update the cluster after the upgrade.
 2. Try it on a copy first: restore the latest cluster snapshot to a new
    cluster (`aws neptune restore-db-cluster-from-snapshot`, then add an
    instance), upgrade the copy, and run a query and an incremental ingestion
@@ -638,20 +645,35 @@ it with the CLI and CloudFormation sees no change:
    the command must name a new one, or Neptune refuses it
    (`InvalidParameterCombination`). Create a cluster parameter group of the
    target's family with `neptune_enable_audit_log` set to `1`, and add
-   `--db-cluster-parameter-group-name <group>`. Once the upgrade ends,
-   reboot each instance (`aws neptune reboot-db-instance`): the parameter is
-   static, and `describe-db-clusters` shows `pending-reboot` until then.
-   The stack still declares the old family for its parameter group, so
-   the next `cdk deploy` needs
-   `-c neptune_parameter_group_family=<target family>`: the family must
-   match the engine version, or the deploy fails
+   `--db-cluster-parameter-group-name <group>`. The rest of this step is
+   for `neptune_audit_log` only. When the upgrade ends,
+   `describe-db-clusters` shows `pending-reboot`, and the stack still
+   declares the old family for its parameter group. Run `cdk diff
+   GraphRagStorage` (for another `env_name`, its storage stack,
+   `GraphRagProdStorage`) with the deploy's usual `-c` flags and the
+   family set to `-c neptune_parameter_group_family=<target family>`: only
+   the cluster parameter group (replaced) and the cluster must change, and
+   anything else waits for a later deploy. Then run `cdk deploy` on that
+   stack with the same flags, before any other deploy: until then, a
+   deploy that changes the cluster fails, because the stack sends its
+   group of the old family, and the stack stops in
+   `UPDATE_ROLLBACK_FAILED`. Keep that family in the `context` of
+   `cdk.json`, or give it to every later deploy: the family must match the
+   engine version
    ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
-   That deploy creates the stack's own cluster parameter group of the new
-   family and attaches it, so the instances show `pending-reboot` again:
-   reboot each instance once more. The group made by hand belongs to no
-   stack, and `cdk destroy` leaves it: delete it
-   (`aws neptune delete-db-cluster-parameter-group`) once the deploy has
-   attached the stack's own group.
+   When the instances show `pending-reboot`, reboot each instance
+   (`aws neptune reboot-db-instance`), also one that you rebooted after
+   the upgrade, and check that it shows `in-sync`. Then delete the group
+   made by hand (`aws neptune delete-db-cluster-parameter-group`): it
+   belongs to no stack, and `cdk destroy` leaves it. While the cluster
+   uses it, Neptune refuses the deletion. A stack that stopped in
+   `UPDATE_ROLLBACK_FAILED` can continue. First check with
+   `describe-db-clusters` that the cluster still uses the group made by
+   hand. Then run `aws cloudformation continue-update-rollback --stack-name
+   <stack> --resources-to-skip <logical id>`, with the logical id of the
+   `AWS::Neptune::DBCluster` resource that shows `UPDATE_FAILED` after
+   `UPDATE_ROLLBACK_IN_PROGRESS` in the stack's events. Skip no other
+   resource. Do the deploy above immediately after it.
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
    `available`, run a query and one incremental ingestion before the next
    large run.
