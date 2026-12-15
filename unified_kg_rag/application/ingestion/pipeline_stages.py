@@ -9,7 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 from pydantic import ValidationError
-from structlog.contextvars import bind_contextvars, reset_contextvars
+from structlog.contextvars import (
+    bind_contextvars,
+    bound_contextvars,
+    reset_contextvars,
+)
 
 from unified_kg_rag import __version__
 from unified_kg_rag.adapters.ingestion.chunker import ChunkerFactory
@@ -469,9 +473,17 @@ class PipelineStage(ABC):
             raise
         except Exception as raised:  # noqa: BLE001 - logged, recorded, raised
             error, named_after = self._stage_error(raised, ledger)
-            log_error(
-                logger, logging.ERROR, "Stage '%s' failed: %s", self.name, error=error
-            )
+            error_class = classify(error)
+            # Its record names the class beside the stage bound above (the
+            # deployed stack's saved query lists a run's by pipeline_id).
+            with bound_contextvars(error_class=error_class.value):
+                log_error(
+                    logger,
+                    logging.ERROR,
+                    "Stage '%s' failed: %s",
+                    self.name,
+                    error=error,
+                )
             span.record_exception(error)
             span.set_attribute(ERROR_TYPE, type(error).__name__)
             end_time = datetime.now()
@@ -487,7 +499,7 @@ class PipelineStage(ABC):
                 # metadata, its S3 checkpoint) and shown by every surface.
                 error_message=operator_error_text(error),
             )
-            result.error_class = classify(error)
+            result.error_class = error_class
             # The model's error a stage failure was named after, else its own.
             result.error_type = type(named_after or error).__name__
             return result

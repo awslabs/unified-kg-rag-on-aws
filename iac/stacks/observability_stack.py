@@ -22,9 +22,11 @@ import math
 from aws_cdk import Annotations, Duration, Stack
 from aws_cdk import aws_cloudwatch as cw
 from aws_cdk import aws_cloudwatch_actions as cw_actions
+from aws_cdk import aws_logs as logs
 from constructs import Construct
 
 from iac.config import DeploymentConfig
+from iac.stacks.log_queries import QUERIES, query_name
 from iac.stacks.orchestration_stack import OrchestrationStack
 from iac.stacks.storage_stack import OPENSEARCH_MASTER_NODES, StorageStack
 
@@ -404,6 +406,7 @@ class ObservabilityStack(Stack):
         self._add_store_health_alarms()
         self._add_capacity_alarms()
         self._add_query_alarms()
+        self._add_saved_queries()
 
         # All alarms route to the orchestration SNS topic, but with no subscriber
         # they fire into the void. Warn at synth (rather than silently) when no
@@ -795,6 +798,20 @@ class ObservabilityStack(Stack):
             label=f"{resource} %",
             period=Duration.minutes(1),
         )
+
+    def _add_saved_queries(self) -> None:
+        """The saved Logs Insights queries over the task log group
+        (``log_queries``): free, named ``<prefix>/<key>``."""
+        for key, query in QUERIES.items():
+            logs.CfnQueryDefinition(
+                self,
+                f"Query-{key}",
+                name=query_name(self.config.prefix, key),
+                query_string=query,
+                # By name: the compute stack's group has a fixed one, and a
+                # name is no cross-stack reference.
+                log_group_names=[self.compute.log_group_name],
+            )
 
     def _add_capacity_alarms(self) -> None:
         # Throttling of this deployment's own model requests, from the app's
