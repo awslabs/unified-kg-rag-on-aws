@@ -40,7 +40,10 @@ from unified_kg_rag.adapters.graph_query.gremlin import (
     profile_traversal,
 )
 from unified_kg_rag.adapters.llm.retry import acall_with_transient_retry
-from unified_kg_rag.adapters.retrieval.base import seed_shares
+from unified_kg_rag.adapters.retrieval.base import (
+    record_absorbed_failure,
+    seed_shares,
+)
 from unified_kg_rag.adapters.retrievers.graph_expansion import (
     GraphExpansionRetriever,
     edge_source_kinds,
@@ -743,4 +746,5 @@ class NeptuneRetriever(GraphExpansionRetriever):
             log_error(
                 logger, logging.ERROR, "Gremlin traversal execution failed: %s", error=e
             )
+            record_absorbed_failure("Gremlin traversal", e)
             return []

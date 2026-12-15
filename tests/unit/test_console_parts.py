@@ -1374,6 +1374,19 @@ def test_every_console_error_code_is_named_in_the_page_s_language() -> None:
     assert unnamed == []
 
 
+def test_every_error_class_is_named_in_every_locale() -> None:
+    """The Ask page titles an error by its class (``ask.error.<class>``);
+    a class without a key showed the raw key (imp A2-6: two classes
+    added)."""
+    from unified_kg_rag.shared.exceptions import ErrorClass
+
+    locales = Path(__file__).parents[2] / "console/web/src/i18n/locales"
+    for path in sorted(locales.glob("*.json")):
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        missing = [c.value for c in ErrorClass if f"ask.error.{c.value}" not in catalog]
+        assert missing == [], path.name
+
+
 def test_every_removed_key_reason_is_named_in_the_page_s_language() -> None:
     """The reason a removed key is gone stayed the server's English in every
     locale, where the deprecated-key messages are the page's (rv48): each

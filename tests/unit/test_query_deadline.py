@@ -1044,3 +1044,27 @@ def test_a_caller_deadline_bounds_a_query_without_its_own_timeout() -> None:
     assert 0 < unbounded.seconds <= 30
     assert own.seconds == 5.0 and own.at is not None and own.at < at
     assert _QueryDeadline(None).at is None
+
+
+@pytest.mark.parametrize("throttled", [0, 1, 3])
+async def test_a_deadline_passed_during_throttling_says_so(throttled: int) -> None:
+    # imp A2-11: throttling retries that outlasted the deadline read as a
+    # plain timeout ("did not finish within 15 s"), though the usage meter
+    # counted the throttled requests.
+    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.shared import usage
+
+    with usage.usage_scope(), pytest.raises(QueryTimeoutError) as raised:
+        async with _QueryDeadline(0.05):
+            for _ in range(throttled):
+                usage.record_request("query", "m", throttled=True)
+            usage.record_request("query", "m")
+            await asyncio.sleep(1)
+    text = str(raised.value)
+    assert "did not finish within" in text
+    if throttled:
+        plural = "s" if throttled > 1 else ""
+        assert f"after {throttled} throttled model request{plural}" in text
+        assert "search.max_concurrency" in text
+    else:
+        assert "throttled" not in text

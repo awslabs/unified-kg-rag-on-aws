@@ -584,6 +584,7 @@ async def test_no_structured_answer_runs_the_fallback(reply: Any, reason: str) -
                 "step": "structured_query",
                 "reason": reason,
                 "error_type": "RuntimeError",
+                "error_class": "failure",
             }
         ]
     elif reason == "unreadable_plan":
@@ -595,6 +596,7 @@ async def test_no_structured_answer_runs_the_fallback(reply: Any, reason: str) -
                 "step": "structured_query",
                 "reason": reason,
                 "error_type": "ModelOutputError",
+                "error_class": "failure",
             }
         ]
         assert result.metadata["degraded_error"] == "ModelOutputError"
@@ -616,6 +618,7 @@ async def test_store_failures_are_degradations_unknown_values_not() -> None:
             "step": "structured_query",
             "reason": "timeout",
             "error_type": "GraphQueryExecutionError",
+            "error_class": "failure",
         }
     ]
     assert result.metadata["degraded_error"] == "GraphQueryExecutionError"
@@ -1303,6 +1306,7 @@ async def test_a_query_the_store_cannot_run_falls_back_degraded(
             "step": "structured_query",
             "reason": reason,
             "error_type": type(error).__name__,
+            "error_class": "failure",
         }
     ]
 

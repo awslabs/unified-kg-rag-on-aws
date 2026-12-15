@@ -63,6 +63,10 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.domain.models.config import McpServerConfig
 from unified_kg_rag.domain.models.schema import ExtractionSchema
 from unified_kg_rag.domain.retrieval import source_fields
+from unified_kg_rag.domain.retrieval.abstention import (
+    ABSTENTION_REASONS,
+    abstention_text,
+)
 from unified_kg_rag.domain.retrieval.degradation import Degradation
 from unified_kg_rag.domain.retrieval.kind_shares import (
     cut_by_kind,
@@ -72,7 +76,6 @@ from unified_kg_rag.domain.retrieval.source_fields import EntityRef
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger, observability
 from unified_kg_rag.shared.exceptions import (
-    INTERNAL_ERROR_MESSAGE,
     ConfigurationError,
     ErrorClass,
     GraphRAGException,
@@ -81,6 +84,7 @@ from unified_kg_rag.shared.exceptions import (
     classify,
     error_class_of,
     error_text,
+    masked_error_text,
     query_failure_ids,
     shown_error_text,
     shows_error_text,
@@ -327,10 +331,9 @@ class _AnswerHead(BaseModel):
     )
     abstention_reason: str | None = Field(
         default=None,
-        description=(
-            "Why the answer declines: no_context, no_reports, query_limit, "
-            "marker, insufficient_context or content_filtered (the model "
-            "provider's content filter stopped the answer)"
+        description="Why the answer declines (null for an answer): "
+        + "; ".join(
+            f"{reason}: {abstention_text(reason)}" for reason in ABSTENTION_REASONS
         ),
     )
 
@@ -1093,7 +1096,7 @@ class KnowledgeGraphTools:
             (
                 outcome.error_message or "The query was refused."
                 if shows_error_text(error_class, "caller")
-                else INTERNAL_ERROR_MESSAGE
+                else masked_error_text(error_class)
             ),
             error_class,
         )

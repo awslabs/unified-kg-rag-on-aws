@@ -90,6 +90,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     degradation_scope,
     note_query_translation,
     query_scope,
+    reading_for,
     record_degradation,
 )
 from unified_kg_rag.adapters.retrieval.memory_manager import (
@@ -155,6 +156,7 @@ from unified_kg_rag.domain.models import (
     Source,
     validate_safe_name,
 )
+from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.models.config import EffortLevel
 from unified_kg_rag.domain.models.namespace import (
     deprecated_namespace_warning,
@@ -228,6 +230,7 @@ from unified_kg_rag.shared.exceptions import (
     ErrorClass,
     InvalidArgumentError,
     LLMContentFilteredError,
+    LLMOutputTruncatedError,
     MethodologyNotIndexedError,
     OptionalCallSkipped,
     UsageLimitExceededError,
@@ -235,6 +238,7 @@ from unified_kg_rag.shared.exceptions import (
     error_class_of,
     operator_error_text,
     tag_query_failure,
+    tag_query_outcome,
 )
 from unified_kg_rag.shared.genai import ERROR_TYPE, GEN_AI_CONVERSATION_ID
 from unified_kg_rag.shared.logging import log_failure
@@ -1097,7 +1101,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 answered: dict[str, Any] = generate.invoke(state, config)
             except LLMContentFilteredError:
                 return self._filtered_answer(state)
-            return answered
+            return self._checked_answer(answered)
 
         async def aanswer_or_filtered(
             state: dict[str, Any], config: RunnableConfig
@@ -1108,13 +1112,15 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 answered: dict[str, Any] = await generate.ainvoke(state, config)
             except LLMContentFilteredError:
                 return self._filtered_answer(state)
-            return answered
+            return self._checked_answer(answered)
 
         # A response the provider's content filter stopped is no answer: it
         # is declined (abstention reason content_filtered), not reported as
         # the empty answer it holds. The guard logged it (StopReasonGuard).
         # So is a query whose retrieval step the filter stopped on the
-        # context it read (ContextContentFilteredError): no answer call.
+        # context it read (ContextContentFilteredError): no answer call. A
+        # response that holds no text, though it stopped as an answer, fails
+        # the query (_checked_answer).
         answer_step: Runnable[Any, Any] = RunnableLambda(
             answer_or_filtered, afunc=aanswer_or_filtered
         )
@@ -2283,6 +2289,26 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             first_chunk_seconds=self.config.search.model_timeout_seconds,
         )
 
+    def _checked_answer(self, state: dict[str, Any]) -> dict[str, Any]:
+        """``state``, unless the answer model was asked (it had a context)
+        and its response holds no text but whitespace: a model that stopped
+        normally without writing (a reasoning model whose reply was only the
+        reasoning the answer drops) gave no answer, and nothing was found
+        absent either, so the query fails (``LLMOutputTruncatedError``, the
+        package's own text) instead of reporting an empty answer."""
+        if self._context_is_empty(state) or str(state.get("answer") or "").strip():
+            return state
+        prompt = self._answer_prompt(state.get("resolved_strategy")).__name__
+        logger.warning(
+            "'%s' response held no text though it stopped as an answer: "
+            "the query has no answer",
+            prompt,
+        )
+        raise LLMOutputTruncatedError(
+            f"'{prompt}' response held no text though it stopped as an answer "
+            "(an empty reply): the query has no answer"
+        )
+
     @staticmethod
     def _context_insufficient(state: dict[str, Any]) -> bool:
         """Whether the strategy flagged its context insufficient
@@ -2508,11 +2534,14 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         if not cited:
             return state
         try:
-            await citations.aresolve_documents(
-                cited,
-                functools.partial(self._fetch_text_units, state),
-                self.config.search.citations.lineage_units,
-            )
+            # A read a store failed and the retriever absorbed is this
+            # lineage's, not a step the answer was given without.
+            with reading_for(DegradationStep.CITATION_LINEAGE, unresolved=True):
+                await citations.aresolve_documents(
+                    cited,
+                    functools.partial(self._fetch_text_units, state),
+                    self.config.search.citations.lineage_units,
+                )
         except QueryTimeoutError:
             raise
         except Exception as e:  # noqa: BLE001 - citations never fail an answer
@@ -3223,6 +3252,19 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         facts = self._query_facts(query, result=result, error=error, ran=ran)
         if not search:
             self._record_query_metrics(started, query, facts, usage=usage)
+        # The one outcome every surface reports, its audit record's too:
+        # stamped on the result (metadata["outcome"]) or the error raised.
+        outcome = query_audit.outcome_of(
+            facts.error_class,
+            raised=error is not None,
+            stopped=stopped,
+            blocked=bool(facts.metadata.get("blocked")),
+            abstained=bool(facts.metadata.get("abstained")),
+        )
+        if result is not None:
+            result.metadata[OUTCOME_KEY] = outcome.value
+        if error is not None:
+            tag_query_outcome(error, outcome.value)
         if not query_audit.audit_enabled():
             return
         try:
@@ -3237,13 +3279,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                     fields=facts.fields,
                     namespace=facts.namespace,
                     strategy=facts.ran,
-                    outcome=query_audit.outcome_of(
-                        facts.error_class,
-                        raised=error is not None,
-                        stopped=stopped,
-                        blocked=bool(facts.metadata.get("blocked")),
-                        abstained=bool(facts.metadata.get("abstained")),
-                    ),
+                    outcome=outcome,
                     error_class=facts.error_class,
                     degraded=bool(DegradationReport.of(facts.metadata).degraded),
                     query_limited=self._query_limited(
@@ -5606,11 +5642,41 @@ class _DeadlineScope:
         message = (
             f"{what} within {deadline_text(limit if stated is None else stated)} s"
         )
-        logger.warning("%s (%s); cancelled its calls in flight", message, setting)
+        throttled = _throttled_requests()
+        logger.warning(
+            "%s (%s); cancelled its calls in flight%s",
+            message,
+            setting,
+            _throttled_note(throttled),
+        )
         return QueryTimeoutError(
-            f"{message} ({setting}); its calls in flight were cancelled",
+            f"{message} ({setting}); its calls in flight were cancelled"
+            f"{_throttled_note(throttled)}",
             timeout_seconds=limit,
         )
+
+
+def _throttled_requests() -> int:
+    """The requests the provider throttled so far in the query's usage
+    scope (``throttled_requests``), 0 outside one."""
+    meter = usage.current_meter()
+    if meter is None:
+        return 0
+    return int(meter.snapshot().get("throttled_requests") or 0)
+
+
+def _throttled_note(throttled: int) -> str:
+    """What a passed deadline adds when the provider throttled the query's
+    requests: the backoff of those retries spent the time, so the cause is
+    the model's capacity (as ``resource_exhausted`` names it once the
+    retries end first), not a slow store or model."""
+    if not throttled:
+        return ""
+    return (
+        f", after {throttled} throttled model request"
+        f"{'' if throttled == 1 else 's'} (retry later, lower "
+        "search.max_concurrency, or raise the model's quota)"
+    )
 
 
 # The deadline scope of the query running in this context (None outside
