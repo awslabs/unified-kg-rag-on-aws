@@ -307,6 +307,10 @@ From 0.4.0.
 
 ### Fixed
 
+- A query whose deadline passed while the provider throttled its model requests says so: "The query did not finish
+  within 15 s (search.query_timeout_seconds); its calls in flight were cancelled, after 3 throttled model requests
+  (retry later, lower search.max_concurrency, or raise the model's quota)", where the timeout named no cause though
+  its usage counted the throttled requests (`throttled_requests`). The class stays `timeout`.
 - The console names a masked failure by its type as the CLIs do (`LanguageModelError from ResponseError, HTTP 500:
   The call failed with an unexpected error ...`): its Ask error event, history row, strategy check and API errors
   said only the generic sentence, so its operator could not tell a throttled model from a bug where `run-rag`

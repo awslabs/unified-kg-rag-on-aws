@@ -5642,11 +5642,41 @@ class _DeadlineScope:
         message = (
             f"{what} within {deadline_text(limit if stated is None else stated)} s"
         )
-        logger.warning("%s (%s); cancelled its calls in flight", message, setting)
+        throttled = _throttled_requests()
+        logger.warning(
+            "%s (%s); cancelled its calls in flight%s",
+            message,
+            setting,
+            _throttled_note(throttled),
+        )
         return QueryTimeoutError(
-            f"{message} ({setting}); its calls in flight were cancelled",
+            f"{message} ({setting}); its calls in flight were cancelled"
+            f"{_throttled_note(throttled)}",
             timeout_seconds=limit,
         )
+
+
+def _throttled_requests() -> int:
+    """The requests the provider throttled so far in the query's usage
+    scope (``throttled_requests``), 0 outside one."""
+    meter = usage.current_meter()
+    if meter is None:
+        return 0
+    return int(meter.snapshot().get("throttled_requests") or 0)
+
+
+def _throttled_note(throttled: int) -> str:
+    """What a passed deadline adds when the provider throttled the query's
+    requests: the backoff of those retries spent the time, so the cause is
+    the model's capacity (as ``resource_exhausted`` names it once the
+    retries end first), not a slow store or model."""
+    if not throttled:
+        return ""
+    return (
+        f", after {throttled} throttled model request"
+        f"{'' if throttled == 1 else 's'} (retry later, lower "
+        "search.max_concurrency, or raise the model's quota)"
+    )
 
 
 # The deadline scope of the query running in this context (None outside
