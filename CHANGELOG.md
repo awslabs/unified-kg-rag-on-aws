@@ -363,6 +363,9 @@ Each name below warns and still works, and is removed in 0.5.0
   from model ... was cut at the output token limit (done_reason=length): raise models.default_max_output_tokens
   ..."), where it said "processed 5 inputs but produced 0 outputs. Check the stage configuration and input data
   quality", while a stage whose calls failed with HTTP 500 named its cause.
+- The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
+  HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
+  as `Acme`.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
