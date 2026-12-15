@@ -994,3 +994,63 @@ async def test_a_custom_strategy_cannot_pass_a_filter_the_stores_refuse(
     assert [r.source for r in found.results] == ["s"]
     await strategy.graph_retriever.aclose()  # type: ignore[union-attr]
     indexer.close()
+
+
+# --- a read where nothing was ingested ---------------------------------------
+
+
+async def test_a_query_reads_a_missing_graph_store_without_creating_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A read opened the store's connection, which created the file and its
+    # directory (with the schema) and logged nothing: a graph path pointing
+    # where nothing was ingested expanded to no rows and left a store behind.
+    path = tmp_path / "g" / "graph.sqlite3"
+    config = _config(tmp_path)
+    config.providers.graph.sqlite_path = str(path)
+    retriever = SQLiteGraphRetriever(config)
+    with caplog.at_level("WARNING"):
+        for _ in range(2):
+            assert await retriever._traverse(["s"], SearchQuery(query="q")) == []
+            assert retriever._store.query_read_only(
+                "SELECT COUNT(*) FROM vertices",
+                [],
+                functions={},
+                timeout_seconds=5,
+            ) == [(0,)]
+    await retriever.aclose()
+    assert not path.parent.exists()
+    warnings = [r for r in caplog.records if "No embedded graph store" in r.message]
+    assert len(warnings) == 1
+    assert str(path.resolve()) in warnings[0].getMessage()
+    assert "providers.graph.sqlite_path" in warnings[0].getMessage()
+
+
+def test_a_writer_reads_a_missing_store_silently_then_creates_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _config(tmp_path)
+    path = Path(config.providers.graph.sqlite_path)
+    indexer = SQLiteGraphIndexer(config)
+    with caplog.at_level("WARNING"):
+        assert indexer.holds_any_item(None) is False
+        assert indexer.read_entities(["a"]) == []
+    assert not path.exists()
+    assert not [r for r in caplog.records if "No embedded graph store" in r.message]
+    indexer.upsert_entities([_entity("a")])
+    assert path.exists()
+    assert [e.id for e in indexer.read_entities(["a"])] == ["a"]
+    # A reader of the file now reads what was written.
+    reader = SQLiteGraphStore(path, reader=True)
+    with reader.read("count") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM vertices").fetchone()[0] == 1
+    reader.close()
+    indexer.close()
+
+
+def test_initialize_creates_the_graph_store(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    indexer = SQLiteGraphIndexer(config)
+    indexer.initialize()
+    assert Path(config.providers.graph.sqlite_path).exists()
+    indexer.close()

@@ -132,27 +132,40 @@ class SQLiteGraphStore:
     read or written otherwise (a corrupt file, an unwritable path).
     """
 
-    def __init__(self, path: str | Path, *, timeout_seconds: float = 30.0) -> None:
+    def __init__(
+        self, path: str | Path, *, timeout_seconds: float = 30.0, reader: bool = False
+    ) -> None:
         """Args:
-        path: Database file (created on first use), or ``":memory:"`` for a
-            private in-memory one.
+        path: Database file (created by the first write, or by opening
+            ``connection``), or ``":memory:"`` for a private in-memory one.
+            While the file does not exist (nothing was ingested there) a
+            read reads an empty in-memory database instead of leaving an
+            empty file behind, as the embedded vector engine and the
+            registry read.
         timeout_seconds: How long a statement waits for another
             connection's lock before failing with ``StoreTimeoutError``.
+        reader: Whether the store serves queries only (a retriever's): its
+            first read of a missing file warns, with the path, that the
+            graph reads nothing.
         """
         self.path = str(path)
         self.timeout_seconds = timeout_seconds
+        self._reader_only = reader
         self._connection: sqlite3.Connection | None = None
         self._lock = threading.RLock()
+        # What a read uses while the file does not exist (``_read_connection``).
+        self._empty: sqlite3.Connection | None = None
         # The read-only connection of structured queries (query_read_only).
         self._read_only: sqlite3.Connection | None = None
         self._read_only_lock = threading.Lock()
 
     @classmethod
-    def from_config(cls, config: Config) -> SQLiteGraphStore:
+    def from_config(cls, config: Config, *, reader: bool = False) -> SQLiteGraphStore:
         """The store at ``providers.graph.sqlite_path``."""
         return cls(
             config.providers.graph.sqlite_path,
             timeout_seconds=config.search.store_timeout_seconds,
+            reader=reader,
         )
 
     @property
@@ -172,12 +185,38 @@ class SQLiteGraphStore:
                     )
             return self._connection
 
+    def _read_connection(self) -> sqlite3.Connection:
+        """The connection a read uses: ``connection``, or, while the file
+        does not exist, an empty in-memory database with the schema."""
+        with self._lock:
+            if (
+                self._connection is not None
+                or self.path == ":memory:"
+                or Path(self.path).exists()
+            ):
+                return self.connection
+            if self._empty is None:
+                self._empty = connect(
+                    ":memory:", timeout_seconds=self.timeout_seconds, schema=_SCHEMA
+                )
+                if self._reader_only:
+                    logger.warning(
+                        "No embedded graph store at '%s' "
+                        "(providers.graph.sqlite_path; a relative path resolves "
+                        "against the config file's directory): nothing was "
+                        "ingested there, so the graph reads nothing. Run "
+                        "run-ingestion with this configuration first.",
+                        Path(self.path).resolve(),
+                    )
+            return self._empty
+
     def close(self) -> None:
         """Close the connections (reopened on next use)."""
         with self._lock:
-            if self._connection is not None:
-                self._connection.close()
-                self._connection = None
+            for connection in (self._connection, self._empty):
+                if connection is not None:
+                    connection.close()
+            self._connection = self._empty = None
         with self._read_only_lock:
             if self._read_only is not None:
                 self._read_only.close()
@@ -214,7 +253,7 @@ class SQLiteGraphStore:
         with (
             self._lock,
             self.errors(operation),
-            read_snapshot(self.connection) as connection,
+            read_snapshot(self._read_connection()) as connection,
         ):
             yield connection
 
@@ -234,11 +273,11 @@ class SQLiteGraphStore:
         """A read-only connection, held for one statement: a connection of
         its own opened ``mode=ro`` with ``query_only`` (so a structured query
         never waits on, or blocks, the store's own connection), or, for an
-        in-memory database, the store's connection with ``query_only`` on
-        for the statement."""
-        if self.path == ":memory:":
+        in-memory database or a file that does not exist, the store's read
+        connection with ``query_only`` on for the statement."""
+        if self.path == ":memory:" or not Path(self.path).exists():
             with self._lock:
-                connection = self.connection
+                connection = self._read_connection()
                 connection.execute("PRAGMA query_only = ON")
                 try:
                     yield connection
@@ -247,7 +286,7 @@ class SQLiteGraphStore:
             return
         with self._read_only_lock:
             if self._read_only is None:
-                self.connection  # noqa: B018 - creates the file and its schema
+                self.connection  # noqa: B018 - a pre-schema file gets its schema
                 with self.errors("open the database read-only"):
                     connection = sqlite3.connect(
                         f"{Path(self.path).resolve().as_uri()}?mode=ro",

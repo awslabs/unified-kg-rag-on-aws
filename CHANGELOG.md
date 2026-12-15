@@ -1063,6 +1063,23 @@ Each name below warns and still works, and is removed in 0.5.0
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- A denied OpenSearch credential at the indexing client's connection check (`run-ingestion`'s store check and every
+  write) is reported as denied: `StoreAccessDeniedError` "Failed to connect to OpenSearch at <host>:<port>:
+  status=403, ..." naming the grants, error class `configuration` (exit 2), as the query path reports it. It read
+  "Failed to connect to OpenSearch." with no endpoint, class `store_unreachable` (exit 1), the same text as a refused
+  port or a cluster that did not answer, which now name `<host>:<port>` too (`StoreConnectionError`, and
+  `StoreTimeoutError` for no answer; class `store_unreachable` as before).
+- On `backend: local`, a query the embedded search engine could not answer under another writer's lock fails with the
+  engine's own message, naming the database, the lock and `search.store_timeout_seconds` ("Embedded search engine:
+  could not ...: the SQLite database '...' stayed locked by another writer ... (searching <index>)"), where it read
+  "OpenSearch did not answer a request on <index> within 3.0 s in 3 attempt(s)" (one attempt was made). A search or
+  query vector the embedded engine rejects names it, without OpenSearch's cluster-setting advice; two filter refusals
+  and the indexer's reset log no longer name OpenSearch on the embedded engine.
+- A read of the embedded graph store where nothing was ingested (`providers.graph.sqlite_path` pointing elsewhere, a
+  relative path from another directory) creates no file: it reads an empty graph, and a query's first such read warns
+  once with the resolved path ("No embedded graph store at '...' (providers.graph.sqlite_path; ...)"), as the embedded
+  vector store and the registry read. It created the database and its directory, with the schema, logged nothing and
+  expanded to no rows; an ingestion run still creates the file when it opens the store.
 
 ### Security
 
