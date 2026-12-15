@@ -105,7 +105,7 @@ from unified_kg_rag.shared.exceptions import (
     GraphRAGException,
     InvalidArgumentError,
     classify,
-    shown_error_text,
+    operator_error_text,
     shows_error_text,
 )
 from unified_kg_rag.shared.logging import log_error
@@ -426,21 +426,9 @@ class ConsoleState:
 
 # The HTTP status of an error of each class (docs/reference/exit-codes-and-json.md):
 # a request to change is a 4xx, as the CLIs exit 2 for it, a store or model
-# server out of reach a 503 and a passed deadline a 504.
-HTTP_STATUS: dict[ErrorClass, int] = {
-    ErrorClass.INVALID_FILTER: 400,
-    ErrorClass.INVALID_ARGUMENT: 400,
-    ErrorClass.NOT_INDEXED: 404,
-    ErrorClass.INDEX_NOT_FOUND: 404,
-    ErrorClass.CONFIGURATION: 400,
-    ErrorClass.TIMEOUT: 504,
-    # A query that needs more model calls or input tokens than its limits
-    # allow: the request (or the limit) to change.
-    ErrorClass.LIMIT_EXCEEDED: 422,
-    ErrorClass.STORE_UNREACHABLE: 503,
-    ErrorClass.MODEL_UNREACHABLE: 503,
-    ErrorClass.FAILURE: 500,
-}
+# server out of reach a 503 and a passed deadline a 504: ErrorClass.http_status,
+# a view of the one class table (shared.exceptions).
+HTTP_STATUS: dict[ErrorClass, int] = {c: c.http_status for c in ErrorClass}
 
 
 def _error(
@@ -464,7 +452,13 @@ def _error(
                 ErrorClass.INVALID_ARGUMENT if status < 500 else ErrorClass.FAILURE
             )
     return JSONResponse(
-        {"error": message, "code": code, "error_class": error_class.value, **extra},
+        {
+            "error": message,
+            "code": code,
+            "error_class": error_class.value,
+            "retryable": error_class.retryable,
+            **extra,
+        },
         status_code=status,
     )
 
@@ -478,8 +472,9 @@ def _classified_error(e: Exception) -> JSONResponse:
     code = (
         "invalid" if error_class is ErrorClass.INVALID_ARGUMENT else error_class.value
     )
-    # An unexpected error's text (botocore's, with ARNs) stays in the log.
-    message = shown_error_text(e, audience="operator")
+    # An unexpected error's text (botocore's, with ARNs) stays in the log;
+    # it is named by its type, as the CLIs name it.
+    message = operator_error_text(e)
     return _error(HTTP_STATUS[error_class], code, message, error_class=error_class)
 
 
@@ -1349,8 +1344,8 @@ code{{background:#fff;padding:.1rem .3rem;border-radius:4px}}</style></head><bod
 <pre><code>cd console/web
 npm ci
 npm run build</code></pre>
-<p>Or set <code>UKR_CONSOLE_WEB_DIRECTORY</code> to a built copy (a wheel
-install carries none: build it in a source checkout).</p>
+<p>Or set <code>UKR_CONSOLE_WEB_DIRECTORY</code> to a built copy (a release
+wheel carries one; a package built from source without it does not).</p>
 </body></html>"""
 
 

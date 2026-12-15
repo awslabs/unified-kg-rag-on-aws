@@ -13,8 +13,16 @@ flag: [CLI Reference](../reference/cli.md#run-console).
 
 ## Start the console
 
-The console is the `console` extra; its web client is built once with
-Node.js 20.19 or later (the build output is not in the repository):
+The console is the `console` extra. A release wheel from PyPI carries its
+built web client, so an install needs no Node.js and no clone:
+
+```bash
+pip install 'unified-kg-rag-on-aws[console]'
+run-console --config-path config.yaml --source-directory ./workspace
+```
+
+In a clone, build the client once with Node.js 20.19 or later (the build
+output is not in the repository):
 
 ```bash
 uv sync --inexact --extra console
@@ -60,10 +68,11 @@ keeps it in an HttpOnly cookie, and every request without it is refused.
   config's); the header's picker switches to another.
 
 Without a build, the page at the address says how to build the client;
-the API still answers at `/api/status`. The client is found in
-`console/web/dist` of the source checkout the package runs from, or where
-`UKR_CONSOLE_WEB_DIRECTORY` points: an installed wheel carries no build, so
-build it in a checkout and point the variable at its `dist`.
+the API still answers at `/api/status`. The client is found where
+`UKR_CONSOLE_WEB_DIRECTORY` points, else in `console/web/dist` of the source
+checkout the package runs from, else in the copy an installed release wheel
+carries. A package built from source without the client carries none: build
+it in a checkout and point the variable at its `dist`.
 
 ## Try the demo
 

@@ -110,6 +110,8 @@
   "ask.error.model_unreachable": "Ein Modellserver war nicht erreichbar: Starten Sie ihn oder prüfen Sie seine base_url",
   "ask.error.invalid_argument": "Die Anfrage wurde abgelehnt: ein Argument ist zu ändern",
   "ask.error.configuration": "Mit dieser Konfiguration lässt sich die Abfrage nicht ausführen",
+  "ask.error.content_refused": "Der Inhaltsfilter des Modellanbieters hat die Frage abgelehnt",
+  "ask.error.resource_exhausted": "Das Modell ist ausgelastet (gedrosselt, Kontingent erschöpft oder nicht verfügbar): später erneut versuchen",
   "ask.error.failure": "Die Abfrage ist fehlgeschlagen",
   "ask.error.failureHelp": "Der Aufruf ist im Server fehlgeschlagen (ein Speicher- oder Modellfehler). Einzelheiten stehen im Server-Log unter der Abfrage-ID {{query_id}}.",
   "ask.meta.strategy": "Strategie",

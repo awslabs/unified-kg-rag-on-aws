@@ -229,5 +229,9 @@ docs/benchmarks.md
 # Local-only publish-prep artifacts — not part of the published project
 .awslabs/
 
+# The console's web client staged into the package for a wheel
+# (.github/scripts/stage_console_web.py)
+/unified_kg_rag/application/cli/console/web/
+
 # The console demo workspace (console/demo/demo.py)
 .console-demo/
