@@ -266,7 +266,7 @@ def test_claude_request_sends_no_stop_sequence() -> None:
     info = _info(LanguageModelId.CLAUDE_V5_5_SONNET)
     converse = factory._build_model_config(info, "us.anthropic.claude-sonnet-5-5", True)
     assert "stop_sequences" not in converse
-    model = LanguageModelId.CLAUDE_V3_7_SONNET
+    model = LanguageModelId.CLAUDE_V4_1_OPUS
     invoke = factory._build_model_config(_info(model), model.value, False)
     assert "stop_sequences" not in invoke
     assert "stop_sequences" not in invoke["model_kwargs"]

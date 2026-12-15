@@ -68,10 +68,11 @@ def test_default_cap_replaces_the_model_maximum() -> None:
 
 def test_cap_applies_on_the_invoke_model_path() -> None:
     factory = _factory()
-    info = factory.get_model_info(LanguageModelId.CLAUDE_V3_5_SONNET_V2)
+    # An older Claude id without a row gets the legacy family default, whose
+    # 4,096-token maximum is below the cap, so it gets its maximum.
+    info = factory.get_model_info("anthropic.claude-3-5-sonnet-20241022-v2:0")
     cfg = factory._build_model_config(info, "anthropic.claude-x", False)
-    # Claude 3.5 Sonnet v2 tops out below the cap, so it gets its maximum.
-    assert cfg["model_kwargs"]["max_tokens"] == 8192
+    assert cfg["model_kwargs"]["max_tokens"] == 4096
 
 
 def test_prompt_floor_raises_the_cap_up_to_the_model_maximum() -> None:

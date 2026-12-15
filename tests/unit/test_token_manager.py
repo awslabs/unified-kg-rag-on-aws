@@ -131,7 +131,7 @@ class TestContextBudgetDerivation:
         for model_id in (
             LanguageModelId.CLAUDE_V4_5_SONNET,
             LanguageModelId.CLAUDE_V4_5_HAIKU,
-            LanguageModelId.CLAUDE_V3_HAIKU,
+            LanguageModelId.CLAUDE_V4_1_OPUS,
             LanguageModelId.CLAUDE_V5_SONNET,
         ):
             mgr = _make_manager(mocker, answer_model_id=model_id)

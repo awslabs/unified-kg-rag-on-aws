@@ -360,6 +360,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Removed
 
+- The `LanguageModelId` members and capability records of the nine Claude models Bedrock no longer serves (Claude 3
+  Haiku, Sonnet and Opus, 3.5 Haiku, 3.5 Sonnet v1 and v2, 3.7 Sonnet, Sonnet 4, Opus 4: GetFoundationModel answers
+  `ResourceNotFoundException` in six regions). A config that names one of their ids gets its Claude family default
+  and one WARNING, as any id without a record; its calls failed before as after.
 - The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
   `GET /api/config/schema`, the namespace view from `GET /api/namespace/methodologies`), and no document listed it.
 

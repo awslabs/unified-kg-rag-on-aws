@@ -519,14 +519,14 @@ def test_a_ceiling_keeps_the_thinking_budget_of_the_effort() -> None:
     )
     assert _bedrock_max_tokens(config, haiku, **fast, effort="high") == 8192 + 1024
     # A model that does not reason gets the ceiling, never under 1,024.
-    no_thinking = LanguageModelId.CLAUDE_V3_5_SONNET_V2
+    no_thinking = LanguageModelId.CLAUDE_V4_5_HAIKU
     assert _bedrock_max_tokens(config, no_thinking, output_ceiling=2000) == 2000
     assert _bedrock_max_tokens(config, no_thinking, output_ceiling=500) == 1024
 
 
 def test_a_ceiling_stays_above_a_manual_thinking_budget() -> None:
     config = Config()
-    model = LanguageModelId.CLAUDE_V3_7_SONNET
+    model = LanguageModelId.CLAUDE_V4_5_SONNET
     info = BedrockLanguageModelFactory(
         config, boto_session=FakeBotoSession()  # type: ignore[arg-type]
     ).get_model_info(model)
