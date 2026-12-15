@@ -200,6 +200,7 @@ from unified_kg_rag.shared.exceptions import (
     ModelCallStillRunningError,
     classify,
     operator_error_text,
+    own_text,
 )
 from unified_kg_rag.shared.genai import ERROR_TYPE
 from unified_kg_rag.shared.logging import log_error, log_failure
@@ -513,7 +514,10 @@ class PipelineStage(ABC):
         the model's or a setting's, and one that is no item's own (the
         throttling, server error or timeout that outlasted the retries) as
         the model's, its quota's or the service's, with how many calls it
-        ended; not the documents'. A timeout among those is named as one,
+        ended; not the documents'. An item's own failure whose message is
+        the package's (a response cut at the output-token limit: its stop
+        reason and the setting to raise) is named by that message. A
+        timeout among those is named as one,
         with the call timeout it passed and the settings that set it
         (:func:`_timeout_remedy`). With the error a named failure was named
         after (its ``error_type``), else ``None``."""
@@ -560,6 +564,18 @@ class PipelineStage(ABC):
                 f"Stage '{self.name}' failed: {count} of its "
                 f"{ledger.failures} failed model calls ended in {cause} after "
                 f"their retries{blame}" + _failed_files_note(error.failed_files),
+                failed_files=error.failed_files,
+                own_text=True,
+            )
+        elif (own := own_text(dominant)) is not None:
+            # An item's own failure whose message is the package's (a
+            # response cut at the output-token limit, stopped by the content
+            # filter or at a stop value that is no answer): what it says and
+            # the setting it names, not "check the stage configuration".
+            named = PipelineStageError(
+                f"Stage '{self.name}' failed: {count} of its {ledger.failures} "
+                f"failed model calls ended alike, the first: {own}"
+                + _failed_files_note(error.failed_files),
                 failed_files=error.failed_files,
                 own_text=True,
             )

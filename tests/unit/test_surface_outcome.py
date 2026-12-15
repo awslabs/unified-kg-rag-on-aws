@@ -384,11 +384,11 @@ def test_an_empty_query_is_a_usage_error(
 def test_a_surface_builds_its_query_as_an_invalid_argument() -> None:
     from unified_kg_rag.shared.exceptions import (
         ErrorClass,
-        ToolArgumentError,
+        InvalidArgumentError,
         classify,
     )
 
-    with pytest.raises(ToolArgumentError) as refused:
+    with pytest.raises(InvalidArgumentError) as refused:
         RAGInput.checked(query=" \n ")
     assert classify(refused.value) is ErrorClass.INVALID_ARGUMENT
     assert str(refused.value) == "query: The query is empty."

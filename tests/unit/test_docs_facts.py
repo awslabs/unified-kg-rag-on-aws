@@ -509,3 +509,27 @@ def test_the_token_rate_upgrading_step_says_indexed_documents_keep_their_chunks(
         assert stated in text, stated
     for wrong in ("the next build re-chunks", "to keep the old character sizes"):
         assert wrong not in text, wrong
+
+
+@pytest.mark.parametrize(
+    ("page", "phrase"),
+    [
+        ("docs/guides/mcp.md", "private network"),
+        ("docs/guides/mcp.ko.md", "사설 네트워크"),
+        ("docs/design/surfaces.md", "private network"),
+    ],
+)
+def test_the_mcp_private_network_deployment_names_the_allowed_hosts(
+    page: str, phrase: str
+) -> None:
+    # Regression: the pages offered a remote MCP server "on a private
+    # network whose every client may read the namespace", with no proxy in
+    # front and no Host or Origin check. Each paragraph that offers it names
+    # --allowed-host.
+    text = (REPO_ROOT / page).read_text(encoding="utf-8")
+    paragraphs = [
+        " ".join(p.split()) for p in text.split("\n\n") if phrase in " ".join(p.split())
+    ]
+    assert paragraphs, phrase
+    for paragraph in paragraphs:
+        assert "`--allowed-host`" in paragraph, paragraph

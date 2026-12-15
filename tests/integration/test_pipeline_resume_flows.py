@@ -821,6 +821,44 @@ def test_a_model_the_provider_refuses_exits_2_naming_it(
     )
 
 
+def test_extraction_cut_at_its_output_limit_names_the_cut_and_the_setting(
+    harness: _Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # imp A2-3: every extraction response cut at the output-token limit
+    # failed the stage with "processed 2 inputs but produced 0 outputs.
+    # Check the stage configuration and input data quality", while a 500
+    # named its cause.
+    from unified_kg_rag.shared.exceptions import LLMOutputTruncatedError
+
+    cut = (
+        "'GraphExtractionPrompt' response from model 'fake-model' was cut at "
+        "the output token limit (done_reason=length): raise "
+        "models.default_max_output_tokens"
+    )
+    respond = stages_test._respond
+
+    def truncate(system: str, human: str) -> str:
+        if "knowledge graph extraction expert" in system:
+            raise LLMOutputTruncatedError(cut)
+        return respond(system, human)
+
+    monkeypatch.setattr(stages_test, "_respond", truncate)
+    capsys.readouterr()
+    assert harness.run("--output-format", "json") == 1
+    result = json.loads(capsys.readouterr().out)
+    (stage,) = [s for s in result["stages"] if s["status"] == "failed"]
+    assert stage["stage_name"] == "graph_extraction"
+    assert stage["error_message"] == (
+        "Stage 'graph_extraction' failed: 2 of its 2 failed model calls ended "
+        f"alike, the first: {cut} It failed on 2 files: contract.txt, "
+        "logistics.txt"
+    )
+    assert "Check the stage configuration" not in result["error"]
+    assert cut in result["error"]
+
+
 def _answer_badly_once(
     monkeypatch: pytest.MonkeyPatch, task: str, bad: str
 ) -> list[str]:
