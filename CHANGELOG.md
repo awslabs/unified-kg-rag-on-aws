@@ -153,7 +153,7 @@ From 0.4.0.
 - A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
   error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
   `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
-  (*Upgrading* 9). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  (*Upgrading* 11). With the vector store answering HTTP 500 to every search the query read as a corpus without an
   answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
   lineage read's failure still marks only the citations.
 - CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
