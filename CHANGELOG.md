@@ -265,6 +265,9 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [ontology guide](docs/guides/ontology.md) has a recipe for a versioned ontology an ontology tool exports
+  (the AWS Context Ontology Accelerator's shape): what maps, how its align and strict modes map onto `schema_mode`,
+  and how to narrow a version over the class cap. A test runs it as written on a synthetic file of that shape.
 - Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
   (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
