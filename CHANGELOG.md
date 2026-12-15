@@ -61,6 +61,12 @@ From 0.4.0.
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
+11. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+   store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
+   now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
+   exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
+   for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
+   means every read answered.
 
 ### Added
 
@@ -144,6 +150,12 @@ From 0.4.0.
 
 ### Changed
 
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 11). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
 - CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
   that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
   themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
