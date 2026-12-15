@@ -25,7 +25,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, SecretStr, StringConstraints
 
 from unified_kg_rag.domain.models.config._common import ConfigSection
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 ProviderKind = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1)
@@ -61,6 +61,7 @@ class EndpointConfig(ConfigSection):
             "Ollama or http://localhost:8000/v1 for an OpenAI-compatible server "
             "(vLLM, llama.cpp, LM Studio). Ignored by bedrock."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     api_key: SecretStr | None = Field(
         default=None,
@@ -87,6 +88,7 @@ class LLMProviderConfig(EndpointConfig):
     kind: ProviderKind = Field(
         default=BEDROCK,
         description="Language-model provider: bedrock | openai_compatible | ollama.",
+        json_schema_extra=ESSENTIAL,
     )
     context_window_size: int = Field(
         default=32768,
@@ -137,6 +139,7 @@ class EmbeddingProviderConfig(EndpointConfig):
     kind: ProviderKind = Field(
         default=BEDROCK,
         description="Embedding provider: bedrock | openai_compatible | ollama.",
+        json_schema_extra=ESSENTIAL,
     )
     max_input_tokens: int = Field(
         default=8192,
@@ -158,6 +161,7 @@ class RerankProviderConfig(ConfigSection):
             "that cannot load, queries run unreranked, logged once and visible "
             "as kg_rag.rerank_enabled=false on the fusion span."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     device: str | None = Field(
         default=None,
@@ -185,6 +189,7 @@ class GraphProviderConfig(ConfigSection):
             "the same adapter, configured by aws.neptune with use_iam: false) | "
             "sqlite (an embedded single-host graph in providers.graph.sqlite_path)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     sqlite_path: str = Field(
         default=".unified-kg-rag/graph.sqlite3",
@@ -204,6 +209,7 @@ class VectorProviderConfig(ConfigSection):
             "embedded store in sqlite_path that answers the same queries, for "
             "about 100k documents per index; no server)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     sqlite_path: str = Field(
         default=".unified-kg-rag/vector.sqlite3",
@@ -218,6 +224,7 @@ class DocStatusProviderConfig(ConfigSection):
     kind: ProviderKind = Field(
         default=DYNAMODB,
         description="Document-status registry for incremental indexing: dynamodb | sqlite.",
+        json_schema_extra=ESSENTIAL,
     )
     enabled: bool = Field(
         default=False,
@@ -226,6 +233,7 @@ class DocStatusProviderConfig(ConfigSection):
             "incremental (only new, changed and failed documents are "
             "processed)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     sqlite_path: str = Field(
         default=".unified-kg-rag/doc-status.sqlite3",
