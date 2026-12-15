@@ -317,9 +317,10 @@ From 0.4.0.
 
 - Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) step names the new cluster parameter
   group that a cluster with `neptune_audit_log` must pass (without it, Neptune refuses the step's command with
-  `InvalidParameterCombination`) and the reboot that applies it. In [Alarms](docs/operations.md#alarms), the
-  threshold of `NeptuneLowFreeableMemory` is 1/32 of the instance's memory (it said 512 MiB). The replica lag to check
-  before an evaluation is `ClusterReplicaLagMaximum` (it said `ReplicaLag`, which Neptune does not publish), and the
+  `InvalidParameterCombination`), the reboot that applies it, and the `neptune_parameter_group_family` that the next
+  `cdk deploy` needs. In [Alarms](docs/operations.md#alarms), the threshold of `NeptuneLowFreeableMemory` is 1/32 of
+  the instance's memory (it said 512 MiB). The replica lag to check before an evaluation is
+  `ClusterReplicaLagMaximum` (it said `ReplicaLag`, which Neptune does not publish), and the
   [start-up endpoint check](docs/operations.md#start-up-endpoint-check) names `structured` with the strategies that
   need the Neptune endpoint. [Troubleshooting](docs/troubleshooting.md) quotes the `run-ingestion` refusal of a stage
   that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and

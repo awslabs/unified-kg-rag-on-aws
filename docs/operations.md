@@ -641,6 +641,11 @@ it with the CLI and CloudFormation sees no change:
    `--db-cluster-parameter-group-name <group>`. Once the upgrade ends,
    reboot each instance (`aws neptune reboot-db-instance`): the parameter is
    static, and `describe-db-clusters` shows `pending-reboot` until then.
+   The stack still declares the old family for its parameter group, so
+   the next `cdk deploy` needs
+   `-c neptune_parameter_group_family=<target family>`: the family must
+   match the engine version, or the deploy fails
+   ([`iac/README.md`](../iac/README.md#configuration-cdkjson-context---c-keyvalue)).
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
    `available`, run a query and one incremental ingestion before the next
    large run.
