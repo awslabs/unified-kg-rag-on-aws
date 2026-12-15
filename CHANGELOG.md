@@ -343,6 +343,12 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
+  by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
+  'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
+  from model ... was cut at the output token limit (done_reason=length): raise models.default_max_output_tokens
+  ..."), where it said "processed 5 inputs but produced 0 outputs. Check the stage configuration and input data
+  quality", while a stage whose calls failed with HTTP 500 named its cause.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
