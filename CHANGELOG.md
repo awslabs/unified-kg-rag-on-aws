@@ -61,7 +61,7 @@ From 0.4.0.
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
-9. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+11. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
    store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
    now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
    exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
