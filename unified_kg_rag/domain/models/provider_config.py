@@ -302,6 +302,7 @@ LOCAL_PRESET: dict[str, Any] = {
     # A local model server runs few requests at once and queues the rest, and
     # a queued request's wait counts against providers.llm.timeout_seconds:
     # the AWS default of 40 LLM calls in flight would only deepen the queue.
+    # Not for a Bedrock LLM (apply_backend_preset).
     "processing": {"max_concurrency": 20},
     # The retrieval context budget the default local model accepts: its
     # 32,768-token window (providers.llm.context_window_size) minus the
@@ -396,6 +397,10 @@ def apply_backend_preset(data: dict[str, Any]) -> dict[str, Any]:
         isinstance(llm, dict) and "context_window_size" in llm
     ):
         preset.pop("search")
+    # The concurrency is a local model server's (it queues what it cannot
+    # run at once): a Bedrock LLM keeps the regular default.
+    if kind("llm") == BEDROCK:
+        preset.pop("processing")
     merged = _merge_under(preset, data)
     assert isinstance(merged, dict)
     return merged
