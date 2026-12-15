@@ -10,8 +10,9 @@ cp config-template.yaml config.yaml
 
 A config file holds only the keys you change; the others keep their
 defaults. Every key, its type, default and description is in the generated
-[Configuration Reference](../reference/configuration.md); this page covers what needs
-more than a table row. Model choice is in the Model Catalog's
+[Configuration Reference](../reference/configuration.md), and the keys most
+deployments set in its short [Essentials](../reference/configuration-essentials.md)
+page; this page covers what needs more than a table row. Model choice is in the Model Catalog's
 [Model selection notes](../reference/models.md#model-selection-notes), query
 and answer screening in [Guardrail](./guardrail.md), and tracing in
 [Observability](./observability.md).

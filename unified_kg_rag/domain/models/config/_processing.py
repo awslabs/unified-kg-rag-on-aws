@@ -16,7 +16,7 @@ from pydantic import (
 )
 
 from unified_kg_rag.domain.languages import PROFILES, LanguageCode
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 from unified_kg_rag.domain.models.namespace import deprecated_namespace_warning
 from unified_kg_rag.shared.utils.deprecation import warn_deprecated
 
@@ -71,6 +71,7 @@ class DocumentParsingConfig(ConfigSection):
             "run-ingestion --namespace sets it for one run. Lowercase "
             "letters, digits, '-' and '_'. Was index_value (deprecated)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     source_scope: str | None = Field(
         default=None,
@@ -151,6 +152,7 @@ class ChunkingConfig(ConfigSection):
             " fast LLM call per pre-chunk); simple splits by size with no LLM "
             "call."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     length_unit: ChunkLengthUnit = Field(
         default=ChunkLengthUnit.TOKENS,
@@ -170,6 +172,7 @@ class ChunkingConfig(ConfigSection):
             "fallback 4800, pre-chunk 50000 and its overlap 500). Switching "
             "re-chunks and re-extracts the corpus."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     min_chunk_size: int = Field(
         default=250,
@@ -180,7 +183,7 @@ class ChunkingConfig(ConfigSection):
             "characters) keeps headings and short trailing paragraphs from "
             "becoming chunks of their own."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra={**evidence("unmeasured"), **ESSENTIAL},
     )
     max_chunk_size: int = Field(
         default=2000,
@@ -195,7 +198,7 @@ class ChunkingConfig(ConfigSection):
             "characters per token and a Han/Hangul/Kana character ~1, so "
             "size CJK corpora by their characters."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra={**evidence("unmeasured"), **ESSENTIAL},
     )
     chunk_overlap: int = Field(
         default=125,
@@ -207,9 +210,12 @@ class ChunkingConfig(ConfigSection):
             "intelligent chunker's model-chosen boundaries cut between lines "
             "and share no text."
         ),
-        json_schema_extra=evidence(
-            "deviation", "MS GraphRAG's and LightRAG's chunk overlap, 100 tokens"
-        ),
+        json_schema_extra={
+            **evidence(
+                "deviation", "MS GraphRAG's and LightRAG's chunk overlap, 100 tokens"
+            ),
+            **ESSENTIAL,
+        },
     )
     pre_chunk_size: int = Field(
         default=12500,
@@ -310,6 +316,7 @@ class TranslationConfig(ConfigSection):
         "descriptions, claims, community reports and the summary tree are "
         "written in it, the graph indexes are analyzed for it, and a query "
         "without a requested language is processed into it.",
+        json_schema_extra=ESSENTIAL,
     )
     target_language: LanguageCode = Field(
         default=LanguageCode.EN,
@@ -320,6 +327,7 @@ class TranslationConfig(ConfigSection):
             "reports and the summary tree are written in it (with "
             "translation disabled, source_language takes this role)."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     additional_target_languages: list[LanguageCode] | None = Field(
         default=None,
@@ -585,6 +593,7 @@ class GraphExtractionConfig(ConfigSection):
             "model choose any relevant types. Labels must differ in more "
             "than case and word separators."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     relationship_types: list[RelationshipTypeField] = Field(
         default_factory=list,
@@ -719,6 +728,7 @@ class GleaningConfig(ConfigSection):
             "Extra extraction passes per text unit that ask the "
             "model for the entities and relationships it missed."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     max_rounds: int = Field(
         default=3,
@@ -734,7 +744,7 @@ class GleaningConfig(ConfigSection):
             "docs/concepts/defaults-and-evidence.md#gleaning-rounds). 1 is MS "
             "GraphRAG's default and the cost lever."
         ),
-        json_schema_extra=evidence("measured", "#gleaning-rounds"),
+        json_schema_extra={**evidence("measured", "#gleaning-rounds"), **ESSENTIAL},
     )
     max_entities_per_prompt: int = Field(
         default=100,
@@ -763,6 +773,7 @@ class ClaimExtractionConfig(ConfigSection):
             "and one turning it off for a namespace that holds claims, is "
             "refused while the namespace holds other source scopes' documents."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     max_entities_per_prompt: int = Field(
         default=100,
@@ -788,7 +799,7 @@ class ProcessingConfig(ConfigSection):
             " 20, since a local model server queues the calls it cannot run at"
             " once."
         ),
-        json_schema_extra=evidence("operational"),
+        json_schema_extra={**evidence("operational"), **ESSENTIAL},
     )
     embedding_concurrency: int = Field(
         default=16,

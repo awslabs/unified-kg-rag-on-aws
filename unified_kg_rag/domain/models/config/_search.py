@@ -14,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ..retrieval import (
     QueryLimits,
@@ -88,6 +88,7 @@ class SearchConfig(ConfigSection):
             "explicitly, and one reading what the namespace does not hold is "
             "refused."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     search_type: SearchType = Field(
         default=SearchType.HYBRID,

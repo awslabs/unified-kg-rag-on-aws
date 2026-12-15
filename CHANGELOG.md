@@ -64,6 +64,10 @@ From 0.4.0.
 
 ### Added
 
+- [Configuration Essentials](docs/reference/configuration-essentials.md): a generated page of the settings most
+  deployments set (the keys `config-template.yaml` shows and the configure guide's table names), each tagged
+  `tier: essential` in its field's JSON schema; every other setting is advanced. A test keeps the tags equal to those
+  keys.
 - `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
   as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
   stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
