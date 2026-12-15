@@ -288,6 +288,29 @@ def test_local_preset_keeps_twenty_llm_calls_in_flight() -> None:
     )
 
 
+def test_local_preset_keeps_the_aws_concurrency_for_a_bedrock_llm() -> None:
+    # Local stores with Bedrock models (local-mode.md): Bedrock does not
+    # queue calls on one server, so the preset's local-server value does not
+    # apply, as its search budgets do not.
+    mixed = Config(
+        backend="local",
+        providers={
+            "llm": {"kind": "bedrock"},
+            "embedding": {"kind": "bedrock"},
+            "rerank": {"kind": "bedrock"},
+        },
+    )
+    assert mixed.processing.max_concurrency == 40
+    assert "processing" not in mixed.as_input()
+    # A local model server behind the OpenAI-compatible API queues too.
+    compatible = Config(
+        backend="local",
+        providers={"llm": {"kind": "openai_compatible", "base_url": "http://h/v1"}},
+        models={"default": "m"},
+    )
+    assert compatible.processing.max_concurrency == 20
+
+
 def test_local_preset_yields_to_values_the_config_sets() -> None:
     config = Config(
         backend="local",

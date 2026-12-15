@@ -101,6 +101,13 @@ From 0.4.0.
 
 ### Changed
 
+- `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
+  `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
+  at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
+  model calls in flight; set `processing.max_concurrency: 20` to keep the earlier value.
+- `get_config()` without a path loads a new config on every call, as it does with one: it kept one module-wide
+  config, so a `UKR__` variable set after the first call was never read and one caller's change to it was the next
+  caller's. Loading takes a fraction of a millisecond.
 - The load WARNING for provider settings no provider reads also names `aws.bedrock.query_prompt_cache_ttl` under a
   local language model, `aws.bedrock.enable_global_profile` with no Bedrock model, and `models.rerank` with
   `providers.rerank.kind: none`, and the one for settings without effect names those the setting that selects them
@@ -252,6 +259,8 @@ From 0.4.0.
 - The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
   HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
   as `Acme`.
+- Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
+  (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
   ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
   such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
