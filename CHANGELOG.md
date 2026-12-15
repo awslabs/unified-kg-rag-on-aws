@@ -374,6 +374,11 @@ Each name below warns and still works, and is removed in 0.5.0
 - The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
   HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
   as `Acme`.
+- The release SBOM step and the `licenses` workflow resolve `pip-licenses` and its own dependencies as of a fixed date
+  (the release build's `--exclude-newer` date), as the workflows resolve their other tools outside `uv.lock`:
+  `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
+  the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
+  the workflows without `--exclude-newer`.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
