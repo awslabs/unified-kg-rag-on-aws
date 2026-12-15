@@ -312,9 +312,11 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `stages` (each estimated stage's `stage`, `role`, `model`, `calls`,
   `input_tokens`, `output_tokens`, `usd`, `null` without a price, and
   `bound`: `exact`, `at most` or `about`, over the units of an intelligent
-  chunking or text translated into another language), their totals `calls`, `input_tokens`, `output_tokens` and `usd`
+  chunking, text translated into another language or the community reports,
+  counted at their measured rate per text-unit token), their totals `calls`, `input_tokens`, `output_tokens` and `usd`
   (`null` when a model has no price), the `unpriced_models`, `not_estimated`
-  (the graph-dependent stages, each with what it calls the model for) and
+  (the graph-dependent stages without a measured rate, each with what it
+  calls the model for) and
   `output_tokens_per_input_token`
   ([Ingest: Run budget and cost estimate](../guides/ingest.md#run-budget-and-cost-estimate)).
 - **`run-eval`**: the `output_directory`, `upload_error`, the `files` it

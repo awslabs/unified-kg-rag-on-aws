@@ -33,6 +33,7 @@ from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
 from unified_kg_rag.application.ingestion.estimate import estimate_ingestion
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.domain.ingestion.estimate import GRAPH_DEPENDENT_RATES
 from unified_kg_rag.domain.models import (
     Config,
     ModelRole,
@@ -316,7 +317,23 @@ def test_the_estimate_prices_with_models_prices(tmp_path: Path) -> None:
     assert estimate.unpriced_models == [] and estimate.usd is not None
     expected = (estimate.input_tokens * 2.0 + estimate.output_tokens * 10.0) / 1e6
     assert estimate.usd == pytest.approx(expected)
-    assert "community_detection" in estimate.not_estimated
+    # imp A5-4: the reports were 32-38% of three held-out runs' USD and the
+    # estimate left them out (23-41% low); they are priced at their rate
+    # per text-unit token, about.
+    assert "community_detection" not in estimate.not_estimated
+    reports = {row.stage: row for row in estimate.stages}["community_detection"]
+    assert reports.bound == "about" and reports.usd
+    assert reports.role == ModelRole.COMMUNITY_REPORT.value
+    text = estimate.text_unit_tokens
+    rate = GRAPH_DEPENDENT_RATES[PipelineStageType.COMMUNITY_DETECTION]
+    assert reports.input_tokens == round(rate.input * text)
+    assert reports.output_tokens == round(rate.output * text)
+    assert reports.calls == max(1, round(rate.calls * text))
+    # Reports off: nothing to estimate or name.
+    config.graph.community_detection.report_generation.enabled = False
+    off = estimate_ingestion(config, tmp_path / "corpus")
+    assert "community_detection" not in {row.stage for row in off.stages}
+    assert "community_detection" not in off.not_estimated
 
 
 def test_a_run_stops_at_its_call_budget_and_resumes_from_the_cache(
@@ -784,6 +801,28 @@ def _documented_rates() -> dict[str, tuple[float, float]]:
         except ValueError:
             continue
     return rows
+
+
+def test_the_report_rate_is_the_documented_one() -> None:
+    # The community reports' rate per text-unit token is the page's row
+    # (the fr-final B5-6 pattern: a refit or an edit fails here).
+    page = Path(__file__).parents[2] / "docs" / "guides" / "ingest.md"
+    documented: dict[str, tuple[float, float, float]] = {}
+    for line in page.read_text(encoding="utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 5 and cells[0].startswith("`"):
+            try:
+                documented[cells[0].split("`")[1]] = (
+                    float(cells[1]),
+                    float(cells[2]),
+                    float(cells[3]),
+                )
+            except ValueError:
+                continue
+    assert {
+        stage.value: (rate.calls, rate.input, rate.output)
+        for stage, rate in GRAPH_DEPENDENT_RATES.items()
+    } == documented
 
 
 def test_the_measured_output_rates_are_the_documented_ones() -> None:

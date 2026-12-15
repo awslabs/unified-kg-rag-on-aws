@@ -3185,9 +3185,14 @@ def test_run_ingestion_estimate_prints_the_estimate_and_runs_nothing(
     run_ingestion_pipeline.main()
     estimate = json.loads(capsys.readouterr().out)
     assert estimate["documents"] == 1 and estimate["text_units"] >= 1
-    assert [s["stage"] for s in estimate["stages"]] == ["graph_extraction", "gleaning"]
+    assert [s["stage"] for s in estimate["stages"]] == [
+        "graph_extraction",
+        "gleaning",
+        "community_detection",
+    ]
+    assert estimate["stages"][-1]["bound"] == "about"
     assert estimate["usd"] is None and estimate["unpriced_models"]
-    assert set(estimate["not_estimated"]) == {"graph_resolution", "community_detection"}
+    assert set(estimate["not_estimated"]) == {"graph_resolution"}
     # An estimate writes nothing.
     assert not cache.exists()
 

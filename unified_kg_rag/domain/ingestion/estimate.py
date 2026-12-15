@@ -7,9 +7,11 @@ and prices the model calls that its text units decide: the intelligent
 chunker's boundary calls, the translation, the graph extraction, the
 gleaning rounds and the claim extraction, each call at its prompt's
 templates plus the text it reads, by the local token estimate the usage
-meter counts a call's start at. The stages whose calls depend on the graph
-the extraction finds (the description summaries, the community reports,
-the summary tree) are named, not estimated.
+meter counts a call's start at. Of the stages whose calls depend on the
+graph the extraction finds, the community reports are estimated from the
+corpus's text-unit tokens at measured rates (:data:`GRAPH_DEPENDENT_RATES`);
+the others (the description summaries, the summary tree) are named, not
+estimated.
 
 Output tokens are not known before the calls: each stage's are estimated
 at its measured rate (:data:`STAGE_OUTPUT_RATES`): a number of tokens per
@@ -42,6 +44,7 @@ from unified_kg_rag.domain.pricing import (
 )
 
 __all__ = [
+    "GRAPH_DEPENDENT_RATES",
     "GRAPH_DEPENDENT_STAGES",
     "EstimateBound",
     "OutputRate",
@@ -50,7 +53,9 @@ __all__ = [
     "StageCalls",
     "StageEstimate",
     "STAGE_MODEL_ROLES",
+    "TextUnitRate",
     "graph_dependent_calls",
+    "graph_dependent_rows",
     "price_stages",
     "run_model_roles",
     "unpriced_run_models",
@@ -98,6 +103,35 @@ STAGE_OUTPUT_RATES: dict[PipelineStageType, OutputRate] = {
     PipelineStageType.GRAPH_EXTRACTION: OutputRate(per_call=1600.0, per_text_token=7.1),
     PipelineStageType.GLEANING: OutputRate(per_call=1300.0, per_text_token=2.9),
     PipelineStageType.CLAIM_EXTRACTION: OutputRate(per_call=1600.0, per_text_token=7.1),
+}
+
+
+class TextUnitRate(NamedTuple):
+    """A graph-dependent stage's model calls, input and output tokens per
+    token of the corpus's text units (the estimate's token estimate): what
+    the graph it reads grows with, before the extraction finds it."""
+
+    calls: float
+    input: float
+    output: float
+
+
+# The community-detection stage's calls and tokens per text-unit token
+# (its community reports and the summaries of their members' descriptions),
+# fitted on one real build: the e2e-rv Korean Wikipedia build (2026-12-05,
+# Sonnet 5.5 at default_effort high: 70 calls, 321,472 input and 130,060
+# output tokens over 15,743 text-unit tokens). Checked on three held-out
+# builds of two English Wikipedia articles (2026-12-15, 16,672 text-unit
+# tokens; extraction tier Sonnet 5.5, Haiku 4.5, Haiku 5.5): the stage wrote
+# 10.7, 10.9 and 13.9 output tokens a text-unit token, and the run estimate
+# came within +10%, +4% and -16% of each run's USD, where leaving the
+# reports out put it 23%, 27% and 41% low (docs/guides/ingest.md, Run
+# budget and cost estimate). Input is priced at the full input rate, as
+# every row (42% of the fitted build's report input was prompt-cache reads).
+GRAPH_DEPENDENT_RATES: dict[PipelineStageType, TextUnitRate] = {
+    PipelineStageType.COMMUNITY_DETECTION: TextUnitRate(
+        calls=0.0044, input=20.4, output=8.3
+    ),
 }
 
 
@@ -214,7 +248,7 @@ def unpriced_run_models(
     return unpriced
 
 
-def graph_dependent_calls(
+def _graph_dependent(
     config: Config, stages: Collection[PipelineStageType]
 ) -> dict[str, str]:
     """Of ``stages`` (a run's), those that call a model for what the
@@ -224,6 +258,54 @@ def graph_dependent_calls(
         for name, (what, calls) in GRAPH_DEPENDENT_STAGES.items()
         if PipelineStageType(name) in stages and calls(config)
     }
+
+
+def graph_dependent_calls(
+    config: Config, stages: Collection[PipelineStageType]
+) -> dict[str, str]:
+    """Of ``stages`` (a run's), those that call a model for what the
+    extraction finds under ``config`` and that have no measured rate
+    (:data:`GRAPH_DEPENDENT_RATES`): named, not estimated."""
+    return {
+        name: what
+        for name, what in _graph_dependent(config, stages).items()
+        if PipelineStageType(name) not in GRAPH_DEPENDENT_RATES
+    }
+
+
+# The role each estimated graph-dependent stage's calls are priced on.
+_GRAPH_DEPENDENT_ROLES: dict[PipelineStageType, ModelRole] = {
+    PipelineStageType.COMMUNITY_DETECTION: ModelRole.COMMUNITY_REPORT,
+}
+
+
+def graph_dependent_rows(
+    config: Config,
+    stages: Collection[PipelineStageType],
+    text_unit_tokens: int,
+) -> list[StageCalls]:
+    """The calls of ``stages``' graph-dependent stages that have a measured
+    rate (:data:`GRAPH_DEPENDENT_RATES`) and that a run under ``config``
+    calls, over a corpus of ``text_unit_tokens``: ``about``, since the
+    graph they read is not known yet."""
+    if text_unit_tokens <= 0:
+        return []
+    rows: list[StageCalls] = []
+    for name in _graph_dependent(config, stages):
+        stage = PipelineStageType(name)
+        if (rate := GRAPH_DEPENDENT_RATES.get(stage)) is None:
+            continue
+        rows.append(
+            StageCalls(
+                stage=stage.value,
+                role=_GRAPH_DEPENDENT_ROLES[stage].value,
+                calls=max(1, round(rate.calls * text_unit_tokens)),
+                input_tokens=round(rate.input * text_unit_tokens),
+                output_tokens=round(rate.output * text_unit_tokens),
+                bound="about",
+            )
+        )
+    return rows
 
 
 class StageCalls(BaseModel):
@@ -236,14 +318,16 @@ class StageCalls(BaseModel):
     output_tokens: int = Field(
         ge=0,
         description="Their estimated output tokens (the stage's "
-        "STAGE_OUTPUT_RATES over its calls and the text they read)",
+        "STAGE_OUTPUT_RATES over its calls and the text they read, or its "
+        "GRAPH_DEPENDENT_RATES over the text-unit tokens)",
     )
     bound: EstimateBound = Field(
         description="exact; at most (a stage that may make fewer: gleaning "
         "rounds past the first, units a stored translation serves); or about "
         "(over the units of an intelligent chunking, cut here as without "
-        "boundary answers, or over text translated into another index "
-        "language, counted at the source text)"
+        "boundary answers, over text translated into another index "
+        "language, counted at the source text, or a stage whose calls "
+        "depend on the extracted graph, at its measured rate)"
     )
 
 
@@ -263,7 +347,7 @@ class RunEstimate(BaseModel):
     stages: list[StageEstimate] = Field(description="The estimated stages")
     not_estimated: dict[str, str] = Field(
         description="The stages of the run whose calls depend on the extracted "
-        "graph, and what each calls the model for"
+        "graph and that have no measured rate, and what each calls the model for"
     )
     calls: int = Field(ge=0, description="The estimated stages' calls")
     input_tokens: int = Field(ge=0, description="Their input tokens")
