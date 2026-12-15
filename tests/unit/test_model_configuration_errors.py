@@ -134,6 +134,34 @@ def test_a_refused_model_or_credential_is_a_configuration_error(
 
 
 @pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        (
+            "ResourceNotFoundException",
+            "Access denied. This Model is marked by provider as Legacy and you "
+            "have not been actively using the model in the last 30 days. Please "
+            "upgrade to an active model on Amazon Bedrock",
+        ),
+        ("ValidationException", "This model version has reached the end of its life."),
+    ],
+)
+def test_a_legacy_model_s_refusal_names_its_lifecycle(code: str, message: str) -> None:
+    # imp A5-3: Bedrock refuses a Legacy model to an account that has not
+    # called it in 30 days with ResourceNotFoundException; the remedy said to
+    # check the id and the region, both of which were right.
+    error = bedrock_configuration_error(
+        _client_error(code, message),
+        model_id="anthropic.claude-sonnet-4-5-20250929-v1:0",
+        region="us-west-2",
+    )
+    assert isinstance(error, ModelConfigurationError)
+    text = str(error)
+    assert "Legacy" in text and "choose an active model" in text
+    assert "offered in region" not in text and "a typo" not in text
+    assert "actively using" not in text and "reached the end" not in text
+
+
+@pytest.mark.parametrize(
     "exc",
     [
         # The item's own request (too long), not the model.
