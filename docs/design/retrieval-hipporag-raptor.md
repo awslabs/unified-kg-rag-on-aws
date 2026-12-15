@@ -267,7 +267,7 @@ at HippoRAG commit `d5c8329`. The deliberate differences:
 
 | HippoRAG 2 | Here | Why |
 |---|---|---|
-| PPR over the whole graph | over a bounded neighbourhood of the seeds (`max_hops`, the expansion budget, `max_edges_per_vertex`) | a query reads a few store requests, not the corpus; the mass past `h` hops is at most `d^(h+1)` |
+| PPR over the whole graph | over a bounded neighbourhood of the seeds (`max_hops` 2, `max_neighbourhood_entities` 100, `max_edges_per_vertex` 50) | a query reads a few store requests, not the corpus; the mass past `h` hops is at most `d^(h+1)` |
 | Recognition memory: an LLM filters the top facts | no filter | no query-time LLM call; the facts are fused hybrid hits |
 | Facts by dense similarity to triple embeddings, min-max over all facts | the top relationships-index hits by kNN (`fact_search_type`, lexical or hybrid on request), scores relative to the best | the relationship descriptions are the facts this index holds; the top `fact_top_k` alone are searched |
 | Passage weights from a dense score of every passage | the top `passage_seed_top_k` hybrid hits, min-max over them (the last hit resets with 0) | a bounded search; hybrid like every strategy here. The parity tests give both sides every passage, so they check the weighting, not the cut to `passage_seed_top_k`; on synthetic graphs (300 passages) the cut, not the reset with 0, moved the top 5 (overlap 0.55 against the original's every-passage reset). Its effect on answers is unmeasured, as is a floor |
@@ -275,10 +275,13 @@ at HippoRAG commit `d5c8329`. The deliberate differences:
 | The answer reads passages only (`qa_top_k` 5) | the `ppr_facts` bucket's relationship descriptions reach the context beside the passages; `fact_top_k` is at least 1 and a `ppr_facts` weight of 0 keeps them, so no setting removes them | the facts are fused hits like every section here; unmeasured against passages only |
 | Synonymy edges between similar phrases | none | not a merge substitute: entity resolution (§4.2) joins only names with the same compact key, and similar names only with `processing.fuzzy_entity_resolution` (off by default), so near-synonyms stay separate entities linked only through shared passages; synonymy edges (kNN over entity name embeddings, upstream's rule) were measured and not built: no recall gain, and their false joins are numbers and dates ([evidence](../concepts/defaults-and-evidence.md#synonymy-edges)) |
 | Fact edge weight: the triples between two phrases | 1 per stored relationship (merged over its text units) | one relationship per pair and type after merging |
-| Every phrase links to its passages | not past `entity_frequency_threshold` units, seeds included | bounds the graph a hub entity would fill |
+| Every phrase links to its passages | `ppr`: not past `entity_frequency_threshold` units, seeds included (the entity stays a node); `local`'s ranking drops a non-seed entity past it from the graph | bounds the graph a hub entity would fill |
+| An entity's passages, and the specificity divisor of its reset weight, come from the passages' triples (`HippoRAG.py:1224-1228`, `:1257-1263`) | the entity's extracted `text_unit_ids`, relationship or not (`adapters/retrieval/ppr_ranking.py`, `domain/retrieval/ppr.py`) | the extraction records where each entity is named | unmeasured: changes the reset weights and the graph |
+| A passage is a whole input document (`preprocess_chunk_max_token_size` None, `utils/config_utils.py:113-116`) | a chunker text unit | one leaf set for every methodology | multi-chunk documents only |
+| Facts and passages are scored with separate instruction-prefixed query embeddings (`HippoRAG.py:1918-1920`, `:1955-1958`) | one plain query embedding | one embedding a query for every index | matters for instruction-tuned embedders only; unmeasured |
+| Every passage seeds (weighted by its dense score) | the top `passage_seed_top_k` (20) | a bounded search (row above) | unmeasured |
 | A passage links to every phrase it contains | to the reached entities citing it; a passage hit none cites has no edge | the neighbourhood is read from the seeds outward, not passage by passage |
 | (the `local` ranking) | its own seeding, `summed_seed_weights`, on raw search scores | the variant the retrieval screen measured |
-| Self-loops kept | dropped | they only hold mass on their node |
 
 ### 6.5 RAPTOR summary tree (`raptor`, `tree`, opt-in)
 
@@ -686,20 +689,21 @@ Deviations from upstream, each deliberate:
 | # | Upstream | Here | Why |
 |---|---|---|---|
 | 1 | UMAP (unseeded) | PCA (numpy eigendecomposition of the covariance), sign-fixed, rounded | determinism, no numba/llvmlite, scale (Zhou et al.: GMM with UMAP did not finish in two days on the largest sets) |
-| 2 | GMM, BIC over 1..49 | `kmeans` by default; `gmm` with a bounded grid, `upstream` grid optional | scale, stability on deltas |
+| 2 | GMM, BIC over 1..49 | `kmeans` by default (`target_children` a parent); `gmm` with a bounded grid, `upstream` grid optional | scale, stability on deltas |
 | 3 | a one-node cluster is summarized | promoted without a call | no summary that only paraphrases one child |
 | 4 | the recursion resets the reduction, threshold and tokenizer to defaults | the recursion keeps the configured ones | an upstream quirk |
-| 5 | 3,500 cl100k tokens per cluster | 8,000 by the run's token counter | Claude's window; CJK-correct counts |
+| 5 | 3,500 cl100k tokens per cluster | 8,000 by the run's token counter (`max_cluster_tokens`) | Claude's window; CJK-correct counts |
 | 6 | 100-token chunks | the repository's chunker | one leaf set for every methodology |
 | 7 | a generic English prompt | faithfulness rules, conflicts reported, the index language, a length hint | hallucination risk; multilingual requirement |
 | 8 | one tree per input text | `corpus` scope by default, `document` available | multi-document corpora |
-| 9 | stop at ≤ 11 nodes or 5 layers | the same, plus a stop when a level shrinks less than 20% | no near-identical levels |
+| 9 | stop at ≤ 11 nodes or 5 layers | the same, plus a stop when a level shrinks less than 20% (`min_level_shrink`) | no near-identical levels |
 | 10 | a node with no posterior above the threshold joins no cluster (it leaves the tree) | it joins its most likely cluster | every leaf stays reachable |
 | 10a | GMM and k-means start from scikit-learn's k-means++ | farthest-first from a hash-ranked sample of the node ids | a node added or removed changes the start by one node, so a delta does not re-cluster for that alone (on real embeddings a 0.5% delta still kept only 23-25% of the level-0 clusters: §6.5, Reduce and Partition) |
-| 11 | collapsed tree: cosine, `top_k` 10, 3,500 tokens | BM25 + kNN + graph signal, RRF, rerank, level quotas, passage expansion | hybrid-retrieval requirement; provenance |
+| 11 | collapsed tree: cosine, `top_k` 10, 3,500 tokens | BM25 + kNN + graph signal, RRF, rerank, level quotas (`summary_top_k`), passage expansion | hybrid-retrieval requirement; provenance |
 | 12 | an in-memory pickle, no updates | a stored index, rebuilt with reuse, fail-closed removal, filters, tenancy | production indexing |
 | 13 | 100-token summaries (`summarization_length`, `tree_builder.py`) | `max_summary_tokens` 300 | a cluster here holds the repository's longer chunks, up to 8,000 tokens (rows 5 and 6); unmeasured |
 | 14 | tree traversal, top-down level by level (`retrieve_information`, `collapse_tree=False`), beside the default collapsed tree | the collapsed tree only (`tree`) | the RAPTOR paper found the collapsed tree ahead on QASPER; one mode to fuse with the hybrid stack |
+| 15 | an over-length cluster is clustered again, with no minimum split (`cluster_utils.py:172-181`) | at least two clusters, then packed in id order (`domain/ingestion/summary_tree.py`) | a split always shrinks the cluster, so the build ends (upstream's recursion has no such floor) |
 
 Where the tree keeps its state: the leaf-set digest is read from the
 stored text units, not the registry, so the tree works without the

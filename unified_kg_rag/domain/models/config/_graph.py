@@ -91,7 +91,9 @@ class ReportGenerationConfig(ConfigSection):
         default=50,
         ge=1,
         description="Maximum entities per community report",
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence(
+            "deviation", "MS GraphRAG's reports have no entity cap"
+        ),
     )
     max_report_context_tokens: int = Field(
         default=4000,

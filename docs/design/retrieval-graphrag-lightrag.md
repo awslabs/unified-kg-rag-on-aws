@@ -371,7 +371,7 @@ as upstream starts at level 0
 order the selection gives them (rank for the fixed cut, rating for dynamic
 selection, similarity for the similarity fallback; MS GraphRAG shuffles
 them), into batches of `map_context_tokens` (MS
-GraphRAG's `data_max_tokens`); each map
+GraphRAG's `max_context_tokens`, `query/factory.py:174`); each map
 call (`search.max_concurrency` at a time, awaited on the event loop, so the
 query deadline cancels them and starts no queued one) extracts key points scored 0-100,
 each naming its `report_ids` (MS GraphRAG's `[Data: Reports (ids)]`; a
@@ -427,26 +427,35 @@ The deliberate differences (a file is relative to the `graphrag/` package):
 | MS GraphRAG | Here | Why | Evidence |
 |---|---|---|---|
 | Relationships grouped by source and target (`index/operations/extract_graph`) | typed, directed relationship ids | two relationship types between a pair stay two facts | design |
-| Leiden: one pass, `max_cluster_size` 10, one trial of one iteration, only the largest component (`use_lcc`); no level cap | the same first pass, communities over 20 split again, coarser levels above it, 3 trials with 2 extra iterations, small components skipped; `max_levels` (5) caps the first pass's splits from the top, so a deeper split tree loses its top and depth 0 is finer than upstream's level 0 | report size against corpus size; the best partition of 3 seeded runs | first pass: `test_community_hierarchy_quality.py`; the cap: §4.3; the rest unmeasured (§4.3) |
+| Leiden: one pass, `max_cluster_size` 10, one trial of one iteration, only the largest component (`use_lcc`); no level cap | the same first pass, communities over 20 (`max_cluster_size`) split again, coarser levels above it, 3 trials (`trials`) with 2 extra iterations (`extra_forced_iterations`), small components skipped; `max_levels` (5) caps the first pass's splits from the top, so a deeper split tree loses its top and depth 0 is finer than upstream's level 0 | report size against corpus size; the best partition of 3 seeded runs | first pass: `test_community_hierarchy_quality.py`; the cap: §4.3; the rest unmeasured (§4.3) |
 | Every Leiden community kept, whatever its size (`index/operations/cluster_graph.py`, `create_communities.py`: no size floor) | a leaf community under `min_community_size` (3) entities merges into the neighbour it shares the most edge weight with, unless that would exceed `max_cluster_size`; so do the one-entity communities of a graph whose every edge weighs 0 | a one- or two-entity report restates its members at a report call each, and is a leaf in every deeper cut | design; unmeasured on answers (§4.3) |
 | A reversed pair keeps the last row's weight (`index/operations/cluster_graph.py`) | every relationship between a pair adds its weight | the pair's total strength | unmeasured |
 | Each entity hands the report context one relationship, its first (`graph_context/context_builder.py`); entities without one are left out (`sort_context.py`) | every relationship among the community's entities, in `sort_context`'s order; the unlinked entities last | a report describes the community's relationships | recorded answers: upstream's reports saw 217 of the 380 relationships of 30 communities |
-| Report context 8,000 tokens with communities of at most 10 | 4,000 tokens, communities of at most 20 | cost | unmeasured |
+| Report context 8,000 tokens with communities of at most 10 | 4,000 tokens (`max_report_context_tokens`), communities of at most 20 | cost | unmeasured |
+| A report's context holds every entity of its community (no entity cap) | at most `max_entities_per_report` (50), by degree | bounds the report input of a large community | unmeasured |
+| A report asks for 5-10 key insights within `max_report_length` words, 2,000 by default (`prompts/index/community_report.py`, `config/defaults.py`) | 7-10 findings (`content_length: medium`), no word cap (`domain/prompts/graph_extraction.py`) | report size, and so the map batches it fills | unmeasured |
 | Report rank = the model's rating | the members' document-backed degrees; the rating kept as `rating` | no model call | design |
 | Sub-community reports replace raw context that does not fit | added beside it, under a second budget | keeps the best-connected records verbatim | unmeasured |
 | One gleaning round | three, a unit re-asked only while it adds | graph recall | [measured](../concepts/defaults-and-evidence.md#gleaning-rounds) |
 | Fixed 1,200-token chunks with 100 tokens of overlap | the `intelligent` chunker (250-2,000 tokens) by default | semantic boundaries | unmeasured |
 | Local: the question embedded against entity descriptions, 10 oversampled to 20 entities, no model call (`query/context_builder/entity_extraction.py`) | a fast-model call extracts the entity names, each looked up on its own; the raw question only when none | multi-entity questions seed each entity | unmeasured |
 | Local: no walk past the entities' relationships | graph expansion to `search.graph_expansion.max_hops` (3) | multi-hop chains | unmeasured |
-| Local: 20 entities, every in-network relationship plus 10 per entity of the others (`query/context_builder/local_context.py`), shares of 12,000 tokens (`text_unit_prop` 0.5, `community_prop` 0.15) | type quotas (10 entities, 10 relationships at `top_k` 10) and type shares of 30,000 tokens (§7) | one budget model for every strategy | unmeasured |
+| Local: 20 entities, every in-network relationship plus 10 per entity of the others (`query/context_builder/local_context.py`), shares of 12,000 tokens (`text_unit_prop` 0.5, `community_prop` 0.15) | type quotas (10 entities, 10 relationships at `top_k` 10: `type_quota`'s `entity_floor` and `relationship_floor`) and type shares of 30,000 tokens (§7) | one budget model for every strategy | unmeasured |
+| Local: every mapped entity reaches the context | an expanded entity cited by more than `entity_frequency_threshold` (20) text units is dropped, the seeds kept | a hub entity would fill the context | [measured](../concepts/defaults-and-evidence.md#retrieval-switches) |
+| Local: the entities are looked up by vector search only, nothing is reranked and no MMR runs (`query/context_builder/entity_extraction.py`) | BM25 and vector search fused, the text units reranked, MMR (`diversity_lambda` 0.5) choosing each type's quota (`adapters/retrieval/hybrid_scorer.py`) | the hybrid scorer every strategy shares | design; MMR [measured](../concepts/defaults-and-evidence.md#lightrag-chunk-picking-and-mmr-diversity) on `mix` only |
+| Local: the text units ranked by the first mapped entity that cites them, then by its relationship count (`query/structured_search/local_search/mixed_context.py:321-341`) | HippoRAG 2's PageRank (`text_unit_ranking: ppr`, the default) or `support`; neither is upstream's | multi-hop recall | [measured](../concepts/defaults-and-evidence.md#local-ppr-ranking) |
+| Local, DRIFT: the answer's `response_type` "Multiple Paragraphs" (`cli/main.py:418`) | the concise answer (one sentence plus support) for every strategy but `global` (`answer_prompt_style`) | answers | [measured](../concepts/defaults-and-evidence.md#answer-style) for `global` only |
 | Local reports: the entities' communities at every level up to `community_level` (`read_indexer_entities`, `read_indexer_reports`) | the reports most similar to the query entities | answers | [measured](../concepts/defaults-and-evidence.md#local-report-selection) |
 | Global (static): every report at a level up to `community_level` (2), shuffled: `read_indexer_reports`' roll-up groups by the community title, one per community, so it keeps every level (`query/indexer_adapters.py:74-103`) | one cut, each entity in one report | the map calls cover each entity once, not up to three times at broad and fine levels | recorded answer (`tests/fixtures/graphrag_lightrag/`); unmeasured on answers |
 | Global: the whole selection, shuffled | at most 99 reports in rank order: a larger cut gives way to the deepest shallower cut that fits (into the coarser levels above the first pass), and only when none fits, or under a report-key filter, to the 99 of the configured cut most similar to the query | bounded map calls; repeatable | unmeasured |
+| Global: every batch of the selection is mapped | under `map_reduce_min_results` (3) reports no map call runs; the reports go to the answer as they are | a map call adds nothing to two reports | unmeasured (small corpora only) |
 | Global: a reduce call over the key points | the key points and up to 4,000 tokens of the reports they cite, no reduce call | answers | [measured](../concepts/defaults-and-evidence.md#global-evidence-cap) |
 | Global: the reduce packs the key points into `data_max_tokens` 12,000 (`query/factory.py:158`, `config/defaults.py:201`) | `max_map_reduce_tokens` 8,000 | cost | unmeasured |
 | Dynamic selection stops at `community_level` | follows relevant reports to the leaves | — | unmeasured |
 | DRIFT: the reports of every level up to `community_level` (`api/query.py:432`) | reports of any depth | — | unmeasured |
-| DRIFT: 20 follow-ups, 3 rounds; a random primer template; open follow-ups shuffled | 10 and 2; the most important report; best-scored first | cost (27 calls at most, not 67); repeatable | unmeasured |
+| DRIFT: 20 follow-ups, 3 rounds; a random primer template; open follow-ups shuffled | 10 and 2 (`k_followups`, `n_depth`); the most important report; best-scored first | cost (27 calls at most, not 67); repeatable | unmeasured |
+| DRIFT: the reduce reads every intermediate answer, uncapped, and no evidence (`query/structured_search/drift_search/search.py:375-386`) | the best-scored answers within `max_answer_tokens` (8,000) plus the reranked local evidence (`adapters/search_strategies/drift_search.py`) | bounded answer input; cited evidence | unmeasured |
+| DRIFT: its local step uses local's `mixed_context` order and shares | `support` ranking (`text_unit_ranking`) and the type shares (§7) | local's measured ranking is unmeasured under DRIFT | unmeasured |
 
 ### 6.2 LightRAG Methodology (`lightrag_search.py`)
 
@@ -466,7 +475,8 @@ low-level keywords) on the shared hybrid infrastructure:
 
 The cited chunks are picked per side, entities first, as upstream does: the
 relationship side drops only the chunks the entity side picked
-(`entity_chunks`), and each side is cut to `chunk_stream_top_k`. The two
+(`entity_chunks`). Each side is then cut to `chunk_stream_top_k` before the
+fusion and the rerank, which upstream does not do (§6.2.1). The two
 sides are separate fusion streams (`lightrag_linked_chunks`,
 `lightrag_relation_chunks`) beside mix's naive chunks, so RRF interleaves
 them as upstream's round robin does, and the text quota cuts the merged
@@ -552,6 +562,10 @@ file is relative to the `lightrag/` package):
 | An edge keyed by its sorted endpoint pair | typed, directed relationships | as GraphRAG's row above | design |
 | Fixed 1,200-token chunks with 100 tokens of overlap (`lightrag.py`) | the `intelligent` chunker by default | semantic boundaries | unmeasured |
 | No multi-hop traversal | opt-in graph expansion | upstream has none, so it is off by default | — |
+| Every chunk the polling picks for the entities and relationships joins one pool, the pool is reranked, then cut to `chunk_top_k` (`operate.py:5372-5381`, `utils.py:4363-4401`) | each side's chunks cut to `chunk_stream_top_k` (20) before the fusion and the rerank | bounded fusion streams | unmeasured: with a reranker a chunk of a lower-ranked item cannot reach the context |
+| The rerank's top `chunk_top_k` chunks are the context's | the rerank, then MMR (`diversity_lambda` 0.5) picks the 20 text slots | the hybrid scorer every strategy shares | [measured](../concepts/defaults-and-evidence.md#lightrag-chunk-picking-and-mmr-diversity): no difference |
+| One gleaning round (`DEFAULT_MAX_GLEANING` 1, `constants.py`) | three (shared with GraphRAG's extraction) | graph recall | [measured](../concepts/defaults-and-evidence.md#gleaning-rounds) |
+| Query modes `local`, `global` and `bypass` besides `hybrid`, `mix` and `naive` | not offered: `local` and `global` name GraphRAG's strategies here | one name per strategy | — |
 | A vector hit under cosine 0.2 is dropped (`cosine_better_than_threshold`, `constants.py:57`, `lightrag.py:735`, applied in the store query), so an off-topic question finds nothing and gets the fail response without an answer call | no similarity floor: BM25 and vector hits fused, every quota filled; an off-topic question gets ~200 sections and an answer call (~3.3x `naive`'s cost) that declines in prose | fusion scores are not cosines; a floor would apply to the raw kNN leg before fusion | unmeasured on answers and abstention (off-topic contexts measured, n = 3 questions x 2) |
 | No keywords and a query of 50 characters or more: the fail response for every mode, `mix` too, before any store is read (`operate.py:3845-3854`) | `hybrid`: no graph sections; `mix`: the naive chunks | a long question still gets its chunk answer | unmeasured |
 
