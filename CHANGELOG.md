@@ -116,6 +116,11 @@ From 0.4.0.
 
 ### Changed
 
+- Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
+  for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
+  the job summary, and past the expiry (or without an issue) collection fails in every job
+  ([CONTRIBUTING.md: Flaky tests](CONTRIBUTING.md#flaky-tests)). Flaky tests had stopped pull requests one at a time
+  until each was fixed.
 - The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
   (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
   it unnoticed.

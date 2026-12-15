@@ -312,7 +312,7 @@ jobs:
           LOCAL_STORES: "1"
           COVERAGE_CORE: sysmon
         run: >-
-          uv run pytest -m "local_stores and not perf and not weekly"
+          uv run pytest -m "local_stores and not perf and not weekly and not quarantine"
           --cov=unified_kg_rag --cov-report=
 
       - name: Upload coverage data
@@ -419,6 +419,60 @@ jobs:
 
       - name: pytest
         run: uv run --python 3.13 --frozen pytest -q -n logical
+
+  quarantine:
+    # The tests marked quarantine: known flaky, each with its issue and an
+    # expiry at most 14 days ahead (tests/fixtures/quarantine.py,
+    # CONTRIBUTING.md "Flaky tests"). Every other job deselects them; this
+    # one runs them and reports each outcome in the job summary without
+    # failing, so a flake stops no pull request while its issue is open.
+    # Not a required check. A marker past its expiry (or without its issue)
+    # fails collection in every job, this one too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        run: uv sync --locked --extra otel --extra eval --extra viz --extra ontology --extra mcp --extra docx --extra console
+
+      - name: The quarantined tests
+        # pytest exits 1 when a test failed (reported, not failed here), 5
+        # when nothing is quarantined; a collection error (an expired or
+        # incomplete quarantine marker, a file that does not import) and any
+        # other status fail the job.
+        run: |
+          status=0
+          uv run --frozen pytest -n logical -rA -p no:cacheprovider \
+            -m "quarantine and not aws and not perf and not weekly" \
+            > "$RUNNER_TEMP/quarantine.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/quarantine.log"
+          {
+            echo "### Quarantined tests"
+            echo
+            case "$status" in
+              0) echo "Every quarantined test passed." ;;
+              1) echo "A quarantined test failed (or a file failed to collect): see the log." ;;
+              5) echo "No test is quarantined." ;;
+              *) echo "pytest exited $status: see the log." ;;
+            esac
+            echo
+            grep -E '^(PASSED|FAILED|ERROR|XFAIL|XPASS) ' "$RUNNER_TEMP/quarantine.log" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qE '^ERROR [^ :]+\.py( |$)' "$RUNNER_TEMP/quarantine.log"; then
+            echo "::error::A test file failed to collect (see the log)"
+            exit 1
+          elif [ "$status" = 1 ]; then
+            echo "::warning::A quarantined test failed (reported, not gating)"
+          elif [ "$status" != 0 ] && [ "$status" != 5 ]; then
+            exit "$status"
+          fi
 
   console-web:
     # The console's web client: the lockfile installs, it type-checks, lints,
