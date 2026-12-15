@@ -81,7 +81,10 @@ def test_every_surface_reads_one_classification(
     message = describe_error(error)[0]
     assert message.startswith(f"[{error_class.value}] ")
     if not callers:
-        assert message == f"[{error_class.value}] {INTERNAL_ERROR_MESSAGE}"
+        # The class's own masked text (imp A2-4): an unreachable store or a
+        # refused setting is no "unexpected error", and names no endpoint.
+        assert message == f"[{error_class.value}] {x.masked_error_text(error_class)}"
+        assert ("unexpected error" in message) is (error_class is x.ErrorClass.FAILURE)
     # The console's kind is the class (its page names each).
     assert _error_kind(error if isinstance(error, Exception) else Exception()) == (
         error_class.value
@@ -140,6 +143,27 @@ def test_every_surface_reads_the_one_class_table() -> None:
         assert x.shows_error_text(error_class, "operator") is (
             error_class is not x.ErrorClass.FAILURE
         )
+
+
+def test_every_class_s_masked_text_says_what_the_class_means() -> None:
+    # imp A2-4: one masked text served every class a caller may not read,
+    # "an unexpected error", also for the expected outcome of an
+    # unreachable store.
+    meanings = {
+        x.ErrorClass.CONFIGURATION: "configuration",
+        x.ErrorClass.STORE_UNREACHABLE: "store",
+        x.ErrorClass.MODEL_UNREACHABLE: "model server",
+        x.ErrorClass.FAILURE: "unexpected error",
+    }
+    for error_class in x.ErrorClass:
+        masked = x.masked_error_text(error_class)
+        if x.shows_error_text(error_class, "caller"):
+            continue
+        assert meanings[error_class] in masked
+        assert ("retry later" in masked) is error_class.name.endswith("UNREACHABLE")
+    assert set(meanings) == {
+        c for c in x.ErrorClass if not x.shows_error_text(c, "caller")
+    }
 
 
 def test_the_docs_class_table_matches_the_one_class_table() -> None:

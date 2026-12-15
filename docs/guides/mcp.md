@@ -103,8 +103,10 @@ A failed call's tool error names its
 after the SDK's `Error executing tool <name>: `, the stable key to branch on: `[invalid_argument]`, `[invalid_filter]`,
 `[not_indexed]`, `[index_not_found]` and `[timeout]` carry a message for the
 caller (an argument to change, or a call to retry later); `[store_unreachable]`,
-`[model_unreachable]`, `[configuration]` and `[failure]` a generic one (the
-server log has the details: an outage's text, an unexpected failure's type and
+`[model_unreachable]`, `[configuration]` and `[failure]` their class's own, with
+no endpoint (a store or model server that could not be reached: retry later;
+the server's configuration cannot serve the call; an unexpected error), and the
+server log has the details (an outage's text, an unexpected failure's type and
 where it happened, its text at `DEBUG`), so an agent can tell an outage to retry from an
 error to report. An argument a tool does not take is refused
 (`[invalid_argument] depth: Extra inputs are not permitted`; every input
@@ -344,9 +346,12 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   a `kg_rag.mcp.tool` span; its arguments are recorded only with
   `observability.capture_content`, after `redact_patterns`. Logs carry a
   digest of the query, not its text. A store or model failure reaches the
-  caller as a generic message; the server log has the details (an outage's
-  text; for an unexpected failure its type and where it happened, its text
-  and traceback at `DEBUG`).
+  caller as its class's message, no endpoint (`[store_unreachable] A store
+  this server reads could not be reached; retry later ...`, the same for
+  `model_unreachable`, a refused setting's `configuration`, and for any
+  other failure `The call failed with an unexpected error`); the server
+  log has the details (an outage's text; for an unexpected failure its
+  type and where it happened, its text and traceback at `DEBUG`).
   `--metrics-sink cloudwatch` publishes each `kg_answer` call's query
   metrics (`query_latency_ms`, `query_failed`, ...) as CloudWatch EMF on
   stderr, with the logs (stdout is the protocol's), for the CDK stack's
@@ -371,3 +376,5 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `Strategy '...' is not offered` / `does not hold` | Call `kg_describe_schema` and pick a listed strategy |
 | `holds no knowledge graph` | The namespace was built with `raptor` only; the graph tools need graphrag, lightrag or hipporag |
 | `The call failed with an unexpected error` | Read the server's stderr log |
+| `could not be reached; retry later` | A store or model server is down: retry; the server's stderr log names it |
+| `The server's configuration cannot serve this call` | Read the server's stderr log for the refused store, model or setting |

@@ -287,6 +287,11 @@ From 0.4.0.
 
 ### Fixed
 
+- An MCP caller reads what its error class means where it read "The call failed with an unexpected error (a store
+  or model error)" for every class whose text it may not see: `store_unreachable` and `model_unreachable` say the
+  store or model server could not be reached and to retry later, `configuration` that the server's configuration
+  cannot serve the call (the operator's log has the details). No endpoint reaches the caller; `failure` keeps the
+  old text.
 - An answer model response that holds no text (whitespace only) although it stopped as an answer (`stop`,
   `end_turn`; a reasoning model whose reply is only the reasoning the answer drops) fails the query (`failure`, exit
   1, its message naming the answer prompt) instead of being reported as an empty answer with exit 0 and audit
