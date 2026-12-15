@@ -557,7 +557,12 @@ by default**.
   SQLite stores, the `docker/compose.local.yaml` containers (`LOCAL_STORES=1`)
   and Neptune and OpenSearch Service (`-m aws`); `test_store_parity.py`
   checks that SQLite and an OpenSearch container rank a synthetic corpus alike
-  (same lexical and hybrid top 10, kNN recall@10 ≥ 0.98).
+  (same lexical and hybrid top 10, kNN recall@10 ≥ 0.98), and
+  `test_store_error_conformance.py` states the store error matrix (what a
+  read and a write raise, its error class, whether a query fails on it and
+  what the message names) for the embedded stores (absent, corrupt, locked
+  file), the OpenSearch and Gremlin clients against local stubs (refused,
+  silent, denied) and every harness backend (a namespace never ingested).
 - **End to end**: `test_embedded_e2e.py` ingests, updates incrementally and
   asks every strategy on each store backend (SQLite; the containers in the
   CI `local-stores` job); `test_ingestion_crash.py` SIGKILLs an ingestion
