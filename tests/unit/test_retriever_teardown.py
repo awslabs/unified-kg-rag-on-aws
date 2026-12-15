@@ -20,6 +20,7 @@ from unified_kg_rag.adapters.retrievers.opensearch_retriever import OpenSearchRe
 from unified_kg_rag.adapters.storage.neptune_indexer import NeptuneIndexer
 from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
 from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
+from unified_kg_rag.domain.models import Config
 
 pytestmark = pytest.mark.unit
 
@@ -77,7 +78,7 @@ def test_neptune_indexer_close_delegates() -> None:
 
 
 async def test_chain_aclose_closes_all_cached_retrievers() -> None:
-    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain = GraphRAGChain(config=Config())
     r1 = MagicMock()
     r1.aclose = AsyncMock()
     r2 = MagicMock()
@@ -92,7 +93,7 @@ async def test_chain_aclose_closes_all_cached_retrievers() -> None:
 
 
 async def test_chain_aclose_never_raises_on_broken_retriever() -> None:
-    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain = GraphRAGChain(config=Config())
     bad = MagicMock()
     bad.aclose = AsyncMock(side_effect=RuntimeError("boom"))
     chain._retriever_cache = {("graph", None): bad}
@@ -102,7 +103,7 @@ async def test_chain_aclose_never_raises_on_broken_retriever() -> None:
 
 
 def test_chain_close_closes_all_cached_retrievers() -> None:
-    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain = GraphRAGChain(config=Config())
     r1 = MagicMock()
     r2 = MagicMock()
     chain._retriever_cache = {("graph", None): r1, ("document", None): r2}

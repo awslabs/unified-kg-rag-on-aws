@@ -1909,10 +1909,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
     ) -> dict[asyncio.AbstractEventLoop | None, list[BaseGraphRAGRetriever]]:
         """Remove cached entries (of ``loops``, or all) grouped by their loop."""
         return _take_cached(
-            getattr(self, "_retriever_cache", {}),
-            getattr(self, "_strategy_cache", {}),
-            getattr(self, "_cache_lock", None) or threading.RLock(),
-            loops,
+            self._retriever_cache, self._strategy_cache, self._cache_lock, loops
         )
 
     async def aclose(self) -> None:
@@ -1941,18 +1938,12 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                     _release_retrievers, retrievers, loop, wait=True
                 )
         try:
-            background = getattr(self, "_background_closes", None)
-            if background is not None:
-                await asyncio.to_thread(background.join)
+            await asyncio.to_thread(self._background_closes.join)
         except Exception as e:  # noqa: BLE001 - teardown must never raise
             logger.debug("Error waiting for background retriever closes: %s", e)
         finally:
-            extractions = getattr(self, "_background_extractions", None)
-            if extractions is not None:
-                await extractions.acancel()
-            runner = getattr(self, "_loop_runner", None)
-            if runner is not None:
-                await asyncio.to_thread(runner.stop)
+            await self._background_extractions.acancel()
+            await asyncio.to_thread(self._loop_runner.stop)
 
     def __enter__(self) -> Self:
         return self
@@ -1970,15 +1961,13 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         """Synchronous teardown of cached retrievers and the sync-API loop
         (``with GraphRAGChain(...) as chain:`` calls it; ``async with``
         calls :meth:`aclose`)."""
-        extractions = getattr(self, "_background_extractions", None)
-        if extractions is not None:
-            extractions.cancel()
+        self._background_extractions.cancel()
         _release_cached_resources(
-            getattr(self, "_retriever_cache", {}),
-            getattr(self, "_strategy_cache", {}),
-            getattr(self, "_cache_lock", None) or threading.RLock(),
-            getattr(self, "_loop_runner", None),
-            getattr(self, "_background_closes", None),
+            self._retriever_cache,
+            self._strategy_cache,
+            self._cache_lock,
+            self._loop_runner,
+            self._background_closes,
         )
 
     def _context_budget(self, state: dict[str, Any]) -> tuple[int | None, bool]:
