@@ -1085,13 +1085,15 @@ async def test_a_query_s_effort_and_limits_tag_its_span_and_metrics(
 
 def test_an_effort_tags_the_query_s_span_and_metrics() -> None:
     chain = _simple_chain()
-    settings = chain._spend_settings(
+    settings = chain._recorder.spend_settings(
         _SIMPLE_QUERY.model_copy(update={"effort": "high"})
     )
     assert settings == {"effort": "high"}
     # A refused input's, as it was given.
-    assert chain._spend_settings({"query": "q", "effort": "max"}) == {"effort": "max"}
-    assert chain._spend_settings({"query": "q"}) == {}
+    assert chain._recorder.spend_settings({"query": "q", "effort": "max"}) == {
+        "effort": "max"
+    }
+    assert chain._recorder.spend_settings({"query": "q"}) == {}
 
 
 async def test_a_failed_query_is_counted_and_a_search_is_not(
@@ -2425,24 +2427,22 @@ def test_a_refused_call_or_a_limit_abstention_reads_as_limited() -> None:
     # The query_limited metric and span attribute: a call the limits refused
     # (limit_exceeded) and an abstention for them count, as does a step they
     # left out; another degradation does not.
-    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
+    from unified_kg_rag.application.retrieval.query_records import query_limited
 
-    _query_limited = GraphRAGChain._query_limited
-
-    assert _query_limited({}, "limit_exceeded")
-    assert _query_limited({"abstention_reason": "query_limit"}, None)
-    assert _query_limited(
+    assert query_limited({}, "limit_exceeded")
+    assert query_limited({"abstention_reason": "query_limit"}, None)
+    assert query_limited(
         {"degraded": [{"step": "translation", "reason": "query_limit: untranslated"}]},
         None,
     )
-    assert not _query_limited(
+    assert not query_limited(
         {"degraded": [{"step": "rerank", "reason": "error"}]}, "failure"
     )
     # Auto routed past the strategies the limits leave no room for (rv34).
-    assert _query_limited(
+    assert query_limited(
         {"routing": {"decided_by": "only_candidate", "over_limits": ["mix"]}}, None
     )
-    assert not _query_limited({"routing": {"decided_by": "router"}}, None)
+    assert not query_limited({"routing": {"decided_by": "router"}}, None)
 
 
 # --- span timings (run-eval's per-stage latency) ---------------------------

@@ -157,7 +157,7 @@ async def test_an_unpriced_embedding_model_leaves_the_query_cost_a_number() -> N
         },
     }
     try:
-        chain._record_query(
+        chain._recorder.record(
             0.0, {"search_strategy": "simple"}, search=False, query_id="q", usage=usage
         )
     finally:
