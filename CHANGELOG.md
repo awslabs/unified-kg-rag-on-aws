@@ -116,6 +116,11 @@ From 0.4.0.
 
 ### Changed
 
+- Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
+  for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
+  the job summary, and past the expiry (or without an issue) collection fails in every job
+  ([CONTRIBUTING.md: Flaky tests](CONTRIBUTING.md#flaky-tests)). Flaky tests had stopped pull requests one at a time
+  until each was fixed.
 - The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
   (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
   it unnoticed.
@@ -177,17 +182,6 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
-- Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
-  for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
-  the job summary, and past the expiry (or without an issue) collection fails in every job
-  ([CONTRIBUTING.md: Flaky tests](CONTRIBUTING.md#flaky-tests)). Flaky tests had stopped pull requests one at a time
-  until each was fixed.
-- The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
-  (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
-  it unnoticed.
-- CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
-  the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
-  longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
