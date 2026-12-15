@@ -105,8 +105,17 @@ def test_every_surface_reads_one_classification(
     )
 
 
-def test_the_former_name_is_the_same_class() -> None:
-    assert x.ToolArgumentError is x.InvalidArgumentError
+def test_the_former_name_is_the_same_class_and_warns() -> None:
+    # Decision D14: deprecated, removed with the other deprecated names.
+    from unified_kg_rag.shared.utils.deprecation import REMOVED_IN
+
+    with pytest.warns(DeprecationWarning, match=f"removed in {REMOVED_IN}"):
+        assert x.ToolArgumentError is x.InvalidArgumentError
+    with pytest.warns(DeprecationWarning, match="InvalidArgumentError"):
+        from unified_kg_rag.shared.exceptions import ToolArgumentError
+    assert ToolArgumentError is x.InvalidArgumentError
+    with pytest.raises(AttributeError):
+        x.NoSuchError  # noqa: B018
 
 
 def test_every_class_has_an_exit_code() -> None:

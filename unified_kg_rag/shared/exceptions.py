@@ -3,7 +3,7 @@
 import signal
 from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
-from typing import Any, Literal, NamedTuple, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self, TypeVar
 
 _E = TypeVar("_E", bound=BaseException)
 
@@ -269,8 +269,24 @@ class InvalidArgumentError(GraphRAGException, ValueError):
     model call (error class ``invalid_argument``)."""
 
 
-# The name before 0.3.0 (MCP's), kept: the same class.
-ToolArgumentError = InvalidArgumentError
+# The name before 0.3.0 (MCP's): deprecated, the same class, read through
+# the module's __getattr__ so each use warns (decision D14).
+if TYPE_CHECKING:
+    ToolArgumentError = InvalidArgumentError
+else:
+
+    def __getattr__(name: str) -> Any:
+        if name == "ToolArgumentError":
+            from .utils.deprecation import deprecation_message, warn_deprecated
+
+            warn_deprecated(
+                deprecation_message(
+                    "ToolArgumentError",
+                    "catch InvalidArgumentError, the same class",
+                )
+            )
+            return InvalidArgumentError
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class LanguageModelError(ModelError):
@@ -522,6 +538,16 @@ class ModelConfigurationError(ConfigurationError, ModelError):
     before its first model call). The message is the package's own (the
     model id, the setting and the remedy, the provider's error by its
     ``error_name``), never the provider's text."""
+
+    own_text = True
+
+
+class RetrievalFailedError(GraphRAGException):
+    """A query found no context while store reads it needed had failed: what
+    they would have read is unknown, so it fails rather than declining as if
+    the corpus held no answer (``no_context``). Its message is the package's
+    own (how many reads failed, the first one's label and error name); the
+    first failed read's error is its cause."""
 
     own_text = True
 

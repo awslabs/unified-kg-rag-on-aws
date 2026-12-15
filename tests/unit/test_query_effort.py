@@ -29,7 +29,7 @@ from unified_kg_rag.domain.models import Config, LanguageModelId, ModelRole
 from unified_kg_rag.domain.models.config import EFFORT_THINKING_TOKENS
 from unified_kg_rag.domain.models.evaluation import EvaluationResult
 from unified_kg_rag.ports.model_factory import CEILING_ANSWER_TOKENS
-from unified_kg_rag.shared.exceptions import ToolArgumentError
+from unified_kg_rag.shared.exceptions import InvalidArgumentError
 
 pytestmark = pytest.mark.unit
 
@@ -83,7 +83,7 @@ async def test_enable_thinking_is_a_deprecated_alias(config: Config) -> None:
 
 
 def test_an_unknown_effort_is_refused_before_any_call() -> None:
-    with pytest.raises(ToolArgumentError, match="effort"):
+    with pytest.raises(InvalidArgumentError, match="effort"):
         RAGInput.checked(query="q", effort="extreme")
 
 
@@ -173,7 +173,7 @@ async def test_an_effort_the_answer_model_cannot_apply_is_refused_first(
 
     factory = _ModelInfoFactory(**info)
     chain, _, _ = _make_chain(config, factory=factory)
-    with pytest.raises(ToolArgumentError, match=match) as raised:
+    with pytest.raises(InvalidArgumentError, match=match) as raised:
         await chain.ainvoke(_input(effort=effort))
     assert "effort" in str(raised.value)
     assert classify(raised.value) is ErrorClass.INVALID_ARGUMENT
@@ -182,7 +182,7 @@ async def test_an_effort_the_answer_model_cannot_apply_is_refused_first(
     assert (await chain.ainvoke(_input())).answer == _ANSWER
     # The same check without a query (run-eval's warm-up of every item's
     # effort), and none for no effort.
-    with pytest.raises(ToolArgumentError, match=match):
+    with pytest.raises(InvalidArgumentError, match=match):
         chain.check_effort(effort)
     chain.check_effort(None)
 
