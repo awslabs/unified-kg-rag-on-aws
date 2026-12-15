@@ -379,6 +379,12 @@ Each name below warns and still works, and is removed in 0.5.0
   `prettytable`, which `pip-licenses` needs and the lock does not hold, resolved to the newest release on the day of
   the run (3.19.0, uploaded after that date). A unit test fails for a `uv build`, `uvx` or `uv run --with` command of
   the workflows without `--exclude-newer`.
+- A `structured` query stops at its deadline (`search.query_timeout_seconds`) while it cuts the planner's schema to
+  `search.structured.max_schema_tokens`. For an answer model that accepts CountTokens, the cut counts the schema again
+  for each entry it drops, one request after another. It counted on the query's event loop, so the deadline fired
+  only after the last count. The schema is now counted in a worker thread. The CountTokens client also sends no
+  request once the query stopped (its reader's stop, its deadline), as the model clients send none (ADR-0007): the
+  counts a stopped query left in worker threads went on after the stop.
 - Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) steps say what a cluster with
   `neptune_audit_log` needs: a target family that the stack accepts, a new cluster parameter group in the upgrade
   command (without it, Neptune refuses the command with `InvalidParameterCombination`), then a deploy with

@@ -542,7 +542,11 @@ class StructuredSearchStrategy(BaseSearchStrategy):
         run: _Run,
     ) -> ValidatedPlan | None:
         settings = self.settings
-        schema, run.schema_cut = schema_text(
+        # Off the event loop: a schema over its budget is counted again for
+        # each entry it drops, each count one CountTokens request for an
+        # answer model that accepts it.
+        schema, run.schema_cut = await asyncio.to_thread(
+            schema_text,
             profile,
             max_tokens=settings.max_schema_tokens,
             count_tokens=self.token_manager.count_tokens,
