@@ -10,9 +10,14 @@ instead of printing "An unexpected error occurred" with a traceback.
 from __future__ import annotations
 
 import argparse
+import json
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any, NoReturn
+
+import yaml
 
 from unified_kg_rag.application.cli.conventions import usage_error
 from unified_kg_rag.application.config import (
@@ -89,11 +94,81 @@ def load_cli_config(args: argparse.Namespace) -> Config:
     load_plugins()
 
     path = getattr(args, "config_path", None)
-    loaded = ConfigLoader(
+    loader = ConfigLoader(
         Path(path) if path else None,
         allow_unknown_keys=getattr(args, "allow_unknown_keys", False),
         warn_ineffective=False,
-    ).load_config()
+    )
+    loaded = loader.load_config()
     config = apply_provider_arguments(loaded, args)
     warn_ineffective_settings(config)
+    if getattr(args, "show_config", False):
+        show_config(config, args, loader.file_data)
     return config
+
+
+def show_config(
+    config: Config, args: argparse.Namespace, file_data: dict[str, Any]
+) -> NoReturn:
+    """Print ``config`` as ``--show-config`` asks (with ``--origin``, each
+    setting a layer sets or that is not at its default, with its origin:
+    ``application.config.config_origins``) and exit 0. JSON under
+    ``--output-format json``, else YAML or one line per setting. Secrets
+    are masked."""
+    from unified_kg_rag.application.cli.console.settings_api import masked
+    from unified_kg_rag.application.cli.provider_args import flag_keys
+    from unified_kg_rag.application.config import config_origins
+
+    as_json = getattr(args, "output_format", None) == "json"
+    if getattr(args, "origin", False):
+        settings = config_origins(
+            config,
+            file_data=file_data,
+            config_path=getattr(args, "config_path", None),
+            flag_keys=flag_keys(args),
+        )
+        shown = masked(_nested(settings))
+        rows = [(key, _at(shown, key), origin) for key, _, origin in settings]
+        if as_json:
+            print(
+                json.dumps(
+                    {
+                        "settings": [
+                            {"key": key, "value": value, "origin": origin}
+                            for key, value, origin in rows
+                        ]
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        else:
+            for key, value, origin in rows:
+                print(f"{key} = {json.dumps(value, ensure_ascii=False)}  ({origin})")
+    else:
+        effective = masked(config.model_dump(mode="json"))
+        if as_json:
+            print(json.dumps({"config": effective}, ensure_ascii=False))
+        else:
+            print(
+                yaml.safe_dump(effective, allow_unicode=True, sort_keys=False), end=""
+            )
+    sys.exit(0)
+
+
+def _nested(settings: list[tuple[str, Any, str]]) -> dict[str, Any]:
+    """The dotted ``settings`` as nested mappings (what ``masked`` reads)."""
+    tree: dict[str, Any] = {}
+    for key, value, _ in settings:
+        *parents, name = key.split(".")
+        node = tree
+        for part in parents:
+            node = node.setdefault(part, {})
+        node[name] = value
+    return tree
+
+
+def _at(tree: dict[str, Any], key: str) -> Any:
+    node: Any = tree
+    for part in key.split("."):
+        node = node[part]
+    return node

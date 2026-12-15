@@ -64,6 +64,11 @@ From 0.4.0.
 
 ### Added
 
+- `--show-config` on every CLI that takes the provider flags prints the effective configuration (defaults, `backend`
+  preset, file, `UKR__` variables and flags applied; secrets masked) and exits 0 without running; with `--origin` it
+  prints each setting a layer sets or that is not at its default with where its value comes from (`flag`,
+  `env <variable>`, `file <path>`, `preset backend=<backend>`, `derived`), as text or, under `--output-format json`,
+  JSON ([Configuration](docs/guides/configure.md)).
 - [Configuration Essentials](docs/reference/configuration-essentials.md): a generated page of the settings most
   deployments set (the keys `config-template.yaml` shows and the configure guide's table names), each tagged
   `tier: essential` in its field's JSON schema; every other setting is advanced. A test keeps the tags equal to those
