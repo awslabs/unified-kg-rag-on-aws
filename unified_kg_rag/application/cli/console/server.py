@@ -426,21 +426,9 @@ class ConsoleState:
 
 # The HTTP status of an error of each class (docs/reference/exit-codes-and-json.md):
 # a request to change is a 4xx, as the CLIs exit 2 for it, a store or model
-# server out of reach a 503 and a passed deadline a 504.
-HTTP_STATUS: dict[ErrorClass, int] = {
-    ErrorClass.INVALID_FILTER: 400,
-    ErrorClass.INVALID_ARGUMENT: 400,
-    ErrorClass.NOT_INDEXED: 404,
-    ErrorClass.INDEX_NOT_FOUND: 404,
-    ErrorClass.CONFIGURATION: 400,
-    ErrorClass.TIMEOUT: 504,
-    # A query that needs more model calls or input tokens than its limits
-    # allow: the request (or the limit) to change.
-    ErrorClass.LIMIT_EXCEEDED: 422,
-    ErrorClass.STORE_UNREACHABLE: 503,
-    ErrorClass.MODEL_UNREACHABLE: 503,
-    ErrorClass.FAILURE: 500,
-}
+# server out of reach a 503 and a passed deadline a 504: ErrorClass.http_status,
+# a view of the one class table (shared.exceptions).
+HTTP_STATUS: dict[ErrorClass, int] = {c: c.http_status for c in ErrorClass}
 
 
 def _error(

@@ -110,6 +110,55 @@ def test_every_class_has_an_exit_code() -> None:
     assert x.error_class_of("unknown") is x.ErrorClass.FAILURE
 
 
+# What each class meant before the one class table (imp A2-5): the
+# derived views keep every value.
+_SURFACES = {
+    # class: (exit code, console HTTP status, caller's fault, caller sees text)
+    "invalid_filter": (2, 400, True, True),
+    "invalid_argument": (2, 400, True, True),
+    "not_indexed": (2, 404, True, True),
+    "index_not_found": (2, 404, True, True),
+    "configuration": (2, 400, False, False),
+    "timeout": (1, 504, False, True),
+    "limit_exceeded": (1, 422, True, True),
+    "store_unreachable": (1, 503, False, False),
+    "model_unreachable": (1, 503, False, False),
+    "failure": (1, 500, False, False),
+}
+
+
+def test_every_surface_reads_the_one_class_table() -> None:
+    from unified_kg_rag.application.cli.console.server import HTTP_STATUS
+
+    assert {c.value for c in x.ErrorClass} == set(_SURFACES)
+    for error_class in x.ErrorClass:
+        exit_code, status, caller, caller_text = _SURFACES[error_class.value]
+        assert EXIT_CODES[error_class] == error_class.exit_code == exit_code
+        assert HTTP_STATUS[error_class] == error_class.http_status == status
+        assert error_class.is_caller_error is caller
+        assert x.shows_error_text(error_class, "caller") is caller_text
+        assert x.shows_error_text(error_class, "operator") is (
+            error_class is not x.ErrorClass.FAILURE
+        )
+
+
+def test_the_docs_class_table_matches_the_one_class_table() -> None:
+    # docs/reference/exit-codes-and-json.md: | `class` | Raised as | exit | HTTP |
+    import re
+    from pathlib import Path
+
+    page = Path(__file__).parents[2] / "docs" / "reference" / "exit-codes-and-json.md"
+    rows = {}
+    for line in page.read_text().splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 4 and re.fullmatch(r"`[a-z_]+`", cells[0]):
+            exit_code = re.match(r"`(\d+)`", cells[2])
+            status = re.match(r"`(\d+)`", cells[3])
+            if exit_code and status:
+                rows[cells[0].strip("`")] = (int(exit_code[1]), int(status[1]))
+    assert rows == {c.value: (c.exit_code, c.http_status) for c in x.ErrorClass}
+
+
 def _openai_errors() -> tuple[BaseException, BaseException]:
     openai = pytest.importorskip("openai")
     request = httpx.Request("POST", "http://localhost:8000/v1/chat/completions")

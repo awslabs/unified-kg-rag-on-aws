@@ -78,19 +78,9 @@ EXIT_TERMINATED = 128 + signal.SIGTERM  # 143
 # The exit code of a query failure of each ErrorClass (run-rag, run-eval;
 # docs/reference/exit-codes-and-json.md): a request or a setting to change
 # (a filter key, an argument, a methodology or a suffix the namespace does
-# not hold, a setting) exits 2, the rest 1.
-EXIT_CODES: dict[ErrorClass, int] = {
-    ErrorClass.INVALID_FILTER: EXIT_USAGE,
-    ErrorClass.INVALID_ARGUMENT: EXIT_USAGE,
-    ErrorClass.NOT_INDEXED: EXIT_USAGE,
-    ErrorClass.INDEX_NOT_FOUND: EXIT_USAGE,
-    ErrorClass.CONFIGURATION: EXIT_USAGE,
-    ErrorClass.TIMEOUT: EXIT_FAILURE,
-    ErrorClass.LIMIT_EXCEEDED: EXIT_FAILURE,
-    ErrorClass.STORE_UNREACHABLE: EXIT_FAILURE,
-    ErrorClass.MODEL_UNREACHABLE: EXIT_FAILURE,
-    ErrorClass.FAILURE: EXIT_FAILURE,
-}
+# not hold, a setting) exits 2, the rest 1: ErrorClass.exit_code, a view of
+# the one class table (shared.exceptions).
+EXIT_CODES: dict[ErrorClass, int] = {c: c.exit_code for c in ErrorClass}
 
 # Whether this process prints JSON, and whether it printed its document.
 _json = {"enabled": False, "printed": False}
