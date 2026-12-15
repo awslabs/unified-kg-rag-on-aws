@@ -710,21 +710,29 @@ class OpenSearchClient:
     def _create_client(self) -> OpenSearch:
         params = self._get_base_connection_params(async_mode=False)
         params["connection_class"] = _FencedConnection
-
+        where = f"{self.opensearch_config.endpoint}:{self.opensearch_config.port}"
+        # The cluster-info request is the connection check, translated as
+        # every other request is: a ping answered False for a refused port
+        # and a denied credential alike, so an IAM or SigV4 mistake read
+        # as "Failed to connect" with no endpoint.
         try:
             client = OpenSearch(**params)
-            if not client.ping(request_timeout=_PING_TIMEOUT_SECONDS):
-                raise ConnectionError("OpenSearch cluster is not reachable.")
-
             info = client.info(request_timeout=_PING_TIMEOUT_SECONDS)
-            cluster_name = info.get("cluster_name", "unknown")
-            logger.info("Connected to OpenSearch cluster: %s", cluster_name)
-            return client
+        except TransportError as e:
+            raise _wrap_transport_error(
+                e, f"Failed to connect to OpenSearch at {where}"
+            ) from e
         except Exception as e:
             log_error(
                 logger, logging.ERROR, "Failed to create OpenSearch client: %s", error=e
             )
-            raise StoreConnectionError("Failed to connect to OpenSearch.") from e
+            raise StoreConnectionError(
+                f"Failed to connect to OpenSearch at {where}: {error_name(e)}"
+            ) from e
+        logger.info(
+            "Connected to OpenSearch cluster: %s", info.get("cluster_name", "unknown")
+        )
+        return client
 
     def _create_async_client(self) -> AsyncOpenSearch:
         params = self._get_base_connection_params(async_mode=True)

@@ -1051,6 +1051,12 @@ Each name below warns and still works, and is removed in 0.5.0
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- A denied OpenSearch credential at the indexing client's connection check (`run-ingestion`'s store check and every
+  write) is reported as denied: `StoreAccessDeniedError` "Failed to connect to OpenSearch at <host>:<port>:
+  status=403, ..." naming the grants, error class `configuration` (exit 2), as the query path reports it. It read
+  "Failed to connect to OpenSearch." with no endpoint, class `store_unreachable` (exit 1), the same text as a refused
+  port or a cluster that did not answer, which now name `<host>:<port>` too (`StoreConnectionError`, and
+  `StoreTimeoutError` for no answer; class `store_unreachable` as before).
 
 ### Security
 
