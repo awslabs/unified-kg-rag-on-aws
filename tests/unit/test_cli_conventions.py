@@ -1593,6 +1593,7 @@ def test_visualization_json_output_names_the_written_files(
         "status": "failed",
         "exit_code": 1,
         "error_class": "failure",
+        "retryable": False,
         "error_type": "RunFailed",
     }
 
@@ -2006,6 +2007,7 @@ def test_a_failed_json_run_prints_a_failed_status(
             "exit_code": 1,
             # The exception it failed with, else a run that failed.
             "error_class": "failure",
+            "retryable": False,
             "error_type": kind,
         }, argv[0]
 
@@ -2070,6 +2072,7 @@ def test_a_json_run_failing_while_running_names_the_error(
             # An unexpected failure's text masked (conventions.shown_text).
             "error": conventions.shown_text(error, code),
             "error_class": classify(error).value,
+            "retryable": classify(error).retryable,
             "error_type": type(error).__name__,
         },
     )
@@ -2112,6 +2115,7 @@ def test_run_rag_refusing_its_configuration_at_startup_exits_2_naming_it(
         "status": "failed",
         "exit_code": 2,
         "error_class": "configuration",
+        "retryable": False,
         "error_type": "ConfigurationError",
     }
     assert "Traceback" not in done.stderr
@@ -2158,6 +2162,7 @@ def test_run_rag_classifies_an_error_building_its_chain(
         "exit_code": code,
         "error": conventions.shown_text(error, code),
         "error_class": classify(error).value,
+        "retryable": classify(error).retryable,
         "error_type": type(error).__name__,
     }
 
@@ -2184,6 +2189,7 @@ def test_a_json_run_with_an_unknown_flag_names_it(
         "status": "failed",
         "exit_code": 2,
         "error_class": "invalid_argument",
+        "retryable": False,
         "error_type": "UsageError",
     }
 
@@ -2210,6 +2216,7 @@ def test_an_invalid_visualization_data_file_names_the_error_in_json(
         "status": "failed",
         "exit_code": 2,
         "error_class": "invalid_argument",
+        "retryable": False,
         "error_type": "InvalidVisualizationDataError",
     }
 
@@ -2364,6 +2371,7 @@ def test_an_early_usage_error_still_prints_a_json_status(
         "status": "failed",
         "exit_code": 2,
         "error_class": "invalid_argument",
+        "retryable": False,
         "error_type": "UsageError",
     }
 
@@ -2420,6 +2428,7 @@ def test_a_failed_ingestion_status_names_the_error_and_pipeline_id(
         "exit_code": code,
         "error": conventions.shown_text(raised, code),
         "error_class": classify(raised).value,
+        "retryable": classify(raised).retryable,
         "error_type": type(raised).__name__,
         "pipeline_id": "run-7",
     }
@@ -2479,6 +2488,7 @@ def test_a_json_run_that_exits_with_an_error_prints_a_failed_status(
         "status": "failed",
         "exit_code": code,
         "error_class": "invalid_argument" if code == 2 else "failure",
+        "retryable": False,
         "error_type": "UsageError" if code == 2 else "RunFailed",
     }
 
@@ -2554,6 +2564,7 @@ def test_an_explicit_argv_decides_json_output(
         "status": "failed",
         "exit_code": 2,
         "error_class": "invalid_argument",
+        "retryable": False,
         "error_type": "UsageError",
     }
 
@@ -2918,6 +2929,7 @@ async def test_a_failed_run_rag_query_has_the_failure_keys(mocker) -> None:
         "exit_code": 1,
         "error": "search.query_timeout_seconds (90 s) passed",
         "error_class": "timeout",
+        "retryable": True,
         "error_type": "QueryTimeoutError",
         "conversation_id": "c-1",
     }
@@ -2990,6 +3002,7 @@ def test_a_failing_run_eval_result_has_the_failure_keys() -> None:
         "exit_code": 1,
         "error": "local: 3 of 10 queries failed; f1 < 0.5",
         "error_class": "failure",
+        "retryable": False,
         "error_type": "FailureBudgetExceeded",
     }
     assert failure(1, [], ["f1 < 0.5"], None)["error_type"] == "RegressionGateFailed"
@@ -3010,6 +3023,7 @@ def test_a_refused_config_names_its_error_type(capsys, monkeypatch) -> None:
         "exit_code": 2,
         "error": "models.default is required",
         "error_class": "configuration",
+        "retryable": False,
         "error_type": "ConfigurationError",
     }
 
@@ -3527,3 +3541,50 @@ def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
 
     asyncio.run(run())
     assert len(abandoned) == 1
+
+
+async def test_an_answer_document_always_names_whether_it_declined(mocker) -> None:
+    # imp A10-12: metadata.abstained and abstention_reason were absent on an
+    # answer (the MCP result always has them), so a script read
+    # `.metadata.abstained // false` here and `.abstained` there.
+    from unified_kg_rag.application.retrieval.rag_chain import (
+        ProcessedQuery,
+        RAGInput,
+        RAGOutput,
+    )
+    from unified_kg_rag.domain.models import SearchQuery, SearchResult
+
+    def output(**metadata: Any) -> RAGOutput:
+        return RAGOutput(
+            answer="Vendor ships parts.",
+            sources=[],
+            search_results=SearchResult(
+                query=SearchQuery(query="q"),
+                results=[],
+                total_results=0,
+                search_strategy="local",
+                processing_time=0.0,
+            ),
+            conversation_id=None,
+            processed_query=ProcessedQuery(original_query="q", final_query="q"),
+            metadata={"search_strategy": "local", "outcome": "answered", **metadata},
+        )
+
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        ["-q", "hi"]
+    )
+    runner.metrics_sink = MagicMock()
+    runner.rag_chain = MagicMock()
+    runner.rag_chain.ainvoke = mocker.AsyncMock(return_value=output())
+    answered = await runner._run_query(RAGInput(query="hi"))
+    assert answered["success"] is True
+    assert answered["metadata"]["abstained"] is False
+    assert answered["metadata"]["abstention_reason"] is None
+    assert answered["metadata"]["outcome"] == "answered"
+    runner.rag_chain.ainvoke = mocker.AsyncMock(
+        return_value=output(abstained=True, abstention_reason="no_context")
+    )
+    declined = await runner._run_query(RAGInput(query="hi"))
+    assert declined["metadata"]["abstained"] is True
+    assert declined["metadata"]["abstention_reason"] == "no_context"

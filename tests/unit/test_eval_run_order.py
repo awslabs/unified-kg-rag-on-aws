@@ -590,3 +590,27 @@ async def test_the_closed_book_arm_answers_at_the_items_effort_and_checks_it(
         (True, "high"),
         (False, None),
     ]
+
+
+@pytest.mark.parametrize(
+    ("planned", "said"),
+    [
+        ([("local", 1), ("mix", 1)], "3 Queries x 2 strategies, interleaved"),
+        (
+            [("local", 1), ("mix", 1), ("local", 2), ("mix", 2)],
+            "3 Queries x 2 strategies x 2 repeats, interleaved",
+        ),
+        (
+            [("local", 1), ("local", 2)],
+            "3 Queries x 1 strategy x 2 repeats, interleaved",
+        ),
+    ],
+)
+def test_the_interleaved_progress_rule_names_strategies_not_runs(
+    planned: list[tuple[str, int]], said: str
+) -> None:
+    # imp A10-17: "2 Queries x 2 runs, interleaved" read as two strategies
+    # also when they were one strategy's two repeats.
+    from unified_kg_rag.application.cli.run_evaluation import _interleaved_plan
+
+    assert _interleaved_plan(3, planned) == said

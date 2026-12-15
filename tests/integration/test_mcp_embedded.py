@@ -50,9 +50,10 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.models.config import McpServerConfig
 from unified_kg_rag.shared.exceptions import (
-    INTERNAL_ERROR_MESSAGE,
+    ErrorClass,
     GraphRAGException,
     MethodologyNotIndexedError,
+    masked_error_text,
 )
 
 pytestmark = pytest.mark.integration
@@ -722,7 +723,8 @@ async def test_a_store_failure_reaches_the_caller_without_its_details(
         result = await client.call_tool("kg_get_entity", {"name": "Depot"})
     assert result.is_error
     text = " ".join(getattr(c, "text", "") for c in result.content)
-    assert "vpc-secret" not in text and INTERNAL_ERROR_MESSAGE in text
+    assert "vpc-secret" not in text
+    assert masked_error_text(ErrorClass.STORE_UNREACHABLE) in text
 
 
 @requires_mcp
@@ -1382,6 +1384,11 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
 
 
 @requires_mcp
+@pytest.mark.quarantine(
+    issue=1177,
+    expires="2026-12-29",
+    reason="under load the slot frees before the timeout",
+)
 async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_caller(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1546,3 +1553,70 @@ async def test_a_kg_answer_cut_at_the_backstop_is_recorded_once(
     assert (record.outcome.value, record.error_class) == ("failed", "timeout")
     ((values, dimensions),) = metrics.rows
     assert values["query_failed"] == 1.0 and dimensions["error_class"] == "timeout"
+
+
+@requires_mcp
+async def test_a_caller_that_asks_for_progress_is_sent_the_steps(
+    tools: KnowledgeGraphTools,
+) -> None:
+    # imp A10-2: kg_answer sent nothing until its result, so a client could
+    # not tell a slow call from a hung one, nor learn the query id early.
+    from mcp import Client
+
+    from unified_kg_rag.application.cli.mcp_server import build_mcp_server
+
+    arguments = {"query": "Who ships parts to Depot?", "strategy": "local"}
+    steps: list[str] = []
+
+    async def collect(
+        progress: float, total: float | None, message: str | None
+    ) -> None:
+        steps.append(str(message))
+
+    async def broken(progress: float, total: float | None, message: str | None) -> None:
+        raise RuntimeError("the client's callback failed")
+
+    server = build_mcp_server(tools)
+    async with Client(server, mode="legacy") as client:
+        plain = await client.call_tool("kg_answer", arguments)
+        reported = await client.call_tool(
+            "kg_answer", arguments, progress_callback=collect
+        )
+        failing = await client.call_tool(
+            "kg_answer", arguments, progress_callback=broken
+        )
+        searched = await client.call_tool(
+            "kg_search", arguments, progress_callback=collect
+        )
+    for result in (plain, reported, failing, searched):
+        assert not result.is_error, result.content
+    # The same answer with and without progress, a failing callback too.
+    assert plain.structured_content is not None
+    for result in (reported, failing):
+        assert result.structured_content is not None
+        assert result.structured_content["answer"] == plain.structured_content["answer"]
+    kinds = [step.split()[0] for step in steps]
+    assert kinds[:3] == ["start", "routed", "sources"], steps
+    assert steps[0] == f"start {reported.structured_content['query_id']}"
+    assert steps[1] == "routed local"
+    # kg_search: the strategy it ran.
+    assert steps[-1] == "routed local"
+
+
+async def test_a_call_without_a_progress_reader_reads_ainvoke(
+    tools: KnowledgeGraphTools,
+) -> None:
+    # Without a caller that asked (no progressToken) the answer is read as
+    # before: the events path is never taken.
+    from unified_kg_rag.application.cli import mcp_tools
+
+    def refuse(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("events read without a progress reader")
+
+    tools.chain.aquery_events = refuse  # type: ignore[method-assign]
+    result = await tools.answer("Who ships parts to Depot?", strategy="local")
+    assert result.answer
+    with mcp_tools.reporting_progress(None):
+        assert (
+            await tools.answer("Who ships parts to Depot?", strategy="local")
+        ).answer

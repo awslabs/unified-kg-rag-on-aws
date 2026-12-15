@@ -11,7 +11,7 @@ be exercised against a boto3 surface.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,7 @@ import pytest
 from hypothesis import HealthCheck, settings
 from langsmith.utils import get_env_var
 
+from tests.fixtures import quarantine
 from unified_kg_rag.adapters.aws.bedrock import BedrockCrossRegionModelHelper
 from unified_kg_rag.domain.models import Config
 
@@ -118,6 +119,18 @@ def pytest_configure(config: pytest.Config) -> None:
     (and collection): the ini filters are read per test, and a line added
     last outranks the earlier ini lines."""
     config.addinivalue_line("filterwarnings", PACKAGE_DEPRECATIONS_ARE_ERRORS)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(
+    collector: pytest.Collector,
+) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+    """A test whose ``quarantine`` marker lacks its issue or is past its
+    expiry is a collection error, whether or not ``-m`` selects it
+    (tests/fixtures/quarantine.py)."""
+    report = yield
+    quarantine.fail_collection(report)
+    return report
 
 
 @pytest.hookimpl(tryfirst=True)

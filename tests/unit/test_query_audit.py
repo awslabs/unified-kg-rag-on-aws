@@ -14,6 +14,8 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from tests.unit.test_observability import (
     _PASSAGE,
@@ -33,6 +35,7 @@ from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.audit import AuditOutcome, QueryAuditRecord
 from unified_kg_rag.domain.models.config import ModelPrice
 from unified_kg_rag.shared.exceptions import (
+    ErrorClass,
     InvalidArgumentError,
     QueryTimeoutError,
 )
@@ -594,3 +597,92 @@ def test_a_channel_logger_is_the_package_s() -> None:
 
     with pytest.raises(ValueError, match="a channel is under"):
         get_channel_logger("audit")
+
+
+# --- one outcome, stamped once (imp A2-7) --------------------------------
+
+
+async def test_every_query_end_stamps_its_audit_outcome(audit: _Captured) -> None:
+    # The console re-derived its history row's outcome and the CLI JSON,
+    # MCP and Python result named none: each now reads the chain's stamp,
+    # its audit record's.
+    from unified_kg_rag.application.cli.conventions import failure_fields
+    from unified_kg_rag.shared.exceptions import query_outcome
+
+    chain = _simple_chain()
+    down = _simple_chain(model_factory=_counted(_DownFactory()))
+    try:
+        answered = await chain.ainvoke(_SIMPLE_QUERY)
+        searched = await chain.asearch(_SIMPLE_QUERY)
+        with pytest.raises(InvalidArgumentError) as refused:
+            await chain.ainvoke({"query": "q", "search_strategy": "no-such"})
+        with pytest.raises(RuntimeError) as failed:
+            await down.ainvoke(_SIMPLE_QUERY)
+    finally:
+        await chain.aclose()
+        await down.aclose()
+    records = [QueryAuditRecord.model_validate(f) for f in audit.fields()]
+    stamped = [
+        answered.metadata["outcome"],
+        searched.metadata["outcome"],
+        query_outcome(refused.value),
+        query_outcome(failed.value),
+    ]
+    assert stamped == [r.outcome.value for r in records]
+    assert stamped == ["answered", "answered", "refused", "failed"]
+    # The CLIs' failure document names it.
+    assert failure_fields(1, failed.value)["outcome"] == "failed"
+    assert failure_fields(2, refused.value)["outcome"] == "refused"
+    # An error the chain never saw carries none.
+    assert "outcome" not in failure_fields(1, RuntimeError("elsewhere"))
+
+
+async def test_the_outcome_is_stamped_with_the_audit_logger_off() -> None:
+    logger = logging.getLogger(query_audit.AUDIT_LOGGER_NAME)
+    saved = logger.level
+    logger.setLevel(logging.WARNING)
+    chain = _simple_chain()
+    try:
+        output = await chain.ainvoke(_SIMPLE_QUERY)
+    finally:
+        await chain.aclose()
+        logger.setLevel(saved)
+    assert output.metadata["outcome"] == "answered"
+
+
+@given(
+    error_class=st.sampled_from([None, *ErrorClass]),
+    raised=st.booleans(),
+    stopped=st.booleans(),
+    blocked=st.booleans(),
+    abstained=st.booleans(),
+)
+def test_one_outcome_rule_for_every_input(
+    error_class: ErrorClass | None,
+    raised: bool,
+    stopped: bool,
+    blocked: bool,
+    abstained: bool,
+) -> None:
+    # Property: the one rule every surface's outcome comes from. A stopped
+    # reader wins; a class decides by whose fault it is and whether it was
+    # raised; else blocked, then abstained, then answered.
+    outcome = query_audit.outcome_of(
+        error_class,
+        raised=raised,
+        stopped=stopped,
+        blocked=blocked,
+        abstained=abstained,
+    )
+    if stopped:
+        assert outcome is AuditOutcome.STOPPED
+    elif error_class is not None and error_class.is_caller_error:
+        assert outcome is AuditOutcome.REFUSED
+    elif error_class is not None:
+        assert outcome is (AuditOutcome.FAILED if raised else AuditOutcome.ERROR)
+    elif blocked:
+        assert outcome is AuditOutcome.BLOCKED
+    else:
+        assert outcome is (
+            AuditOutcome.ABSTAINED if abstained else AuditOutcome.ANSWERED
+        )

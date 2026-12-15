@@ -64,7 +64,7 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 | 도구 | 하는 일 | 모델 호출 |
 |---|---|---|
 | `kg_search` | 검색만 합니다. 질의(어느 언어든)에 대한 근거 콘텐츠를 최대 `top_k`개 돌려주며(항목 종류마다 전략 결과에서 차지하는 비율을 유지하고 그 종류의 상위 항목을 남깁니다. `tree`의 요약과 구절처럼 재순위화 모델이 함께 점수를 매긴 종류는 점수로 겨룹니다), `strategy`, `search_type`, `top_k`, `filters`는 `run-rag --mode search`와 같습니다 | 전략의 질의 처리, 질의 임베딩, 재순위화 |
-| `kg_answer` | RAG 답변 전체와 답변 거절 필드(`abstained`, `abstention_reason`)를 먼저, 그다음 답변의 근거 레코드, `usage`, `cost_usd`. `records`: `cited`(기본값: 답변이 인용한 출처와 모델 작성 섹션. `global`이나 `drift` 답변처럼 하나도 인용하지 않으면 앞의 `mcp.uncited_records`개, `records_kept: top`), `all`(답변 모델이 본 모든 출처. 답변이 인용할 수 있는 모델 작성 섹션인 global 검색의 핵심 요점과 DRIFT의 중간 답변이 먼저), `none`. 실제 적용된 값은 `records_kept`. `degraded`는 답변이 빠뜨린 단계(부분 답변: 각 `step`, `reason`, `error_type`), `citations_unresolved`는 실패한 계보(lineage) 읽기입니다. 후속 질문이면 지금까지의 대화를 `history`로 넘깁니다(아래 참고) | 위의 호출, `history`가 있으면 후속 질문 재작성, 답변 생성 |
+| `kg_answer` | RAG 답변 전체와 답변 거절 필드(`abstained`, `abstention_reason`)를 먼저, 그다음 답변의 근거 레코드, `usage`, `cost_usd`. `records`: `cited`(기본값: 답변이 인용한 출처와 모델 작성 섹션. `global`이나 `drift` 답변처럼 하나도 인용하지 않으면 앞의 `mcp.uncited_records`개, `records_kept: top`), `all`(답변 모델이 본 모든 출처. 답변이 인용할 수 있는 모델 작성 섹션인 global 검색의 핵심 요점과 DRIFT의 중간 답변이 먼저), `none`. 실제 적용된 값은 `records_kept`. `degraded`는 답변이 빠뜨린 단계(부분 답변: 각 `step`, `reason`, `error_type`, `error_class`), `citations_unresolved`는 실패한 계보(lineage) 읽기입니다. 후속 질문이면 지금까지의 대화를 `history`로 넘깁니다(아래 참고) | 위의 호출, `history`가 있으면 후속 질문 재작성, 답변 생성 |
 | `kg_get_entity` | `id`, `iri`, `name`으로 엔터티를 찾습니다(이름은 먼저 정확히 일치하는 것을 찾고(전략이 이름을 연결하는 방식대로 대소문자, 아랍어 알레프 형태, `ё`/`е` 차이는 무시), 없으면 가장 비슷한 이름을 찾고 `match: search`로 표시) | 없음 |
 | `kg_neighbors` | 한 엔터티에서 `max_hops` 안에 있는 엔터티와 그 사이의 관계 | 없음 |
 | `kg_get_chunks` | 다른 레코드가 가리키는 청크(텍스트 유닛) id(`chunk_id`, `text_unit_ids`)를 최대 `mcp.max_top_k`개 받아, 요청한 순서대로 각 청크의 텍스트, 문서, 계보를 돌려줍니다([아래](#레코드가-인용한-청크-읽기)) | 없음 |
@@ -91,12 +91,22 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 실패한 호출의 도구 오류는 SDK가 붙이는 `Error executing tool <name>: ` 뒤에 대괄호로 감싼
 [오류 클래스](../reference/exit-codes-and-json.md#exit-code-2)(영문)를 담으며, 이 값이 분기에 쓸
 안정된 키입니다. `[invalid_argument]`, `[invalid_filter]`, `[not_indexed]`,
-`[index_not_found]`, `[timeout]`은 호출자를 위한 메시지(바꿀 인자, 나중에 다시 할 호출)를,
-`[store_unreachable]`, `[model_unreachable]`, `[configuration]`, `[failure]`는 일반
-메시지(자세한 내용은 서버 로그: 장애는 텍스트, 예기치 않은 실패는 유형과 발생 위치이며 텍스트는 `DEBUG`)를 담습니다. 그래서 에이전트가 다시 시도할 장애와 보고할 오류를
+`[index_not_found]`, `[timeout]`, `[content_refused]`(모델 제공자의 콘텐츠 필터가 질문을 거부함),
+`[resource_exhausted]`(모델 처리 용량 부족: 나중에 다시 시도)는 호출자를 위한 메시지(바꿀 인자, 나중에 다시 할 호출)를,
+`[store_unreachable]`, `[model_unreachable]`, `[configuration]`, `[failure]`는 엔드포인트 없이
+오류 분류마다 정해진 메시지(연결할 수 없는 저장소나 모델 서버: 나중에 다시 시도, 서버 구성으로 처리할 수 없는
+호출, 예기치 않은 오류)를 담고, 자세한 내용은 서버 로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과
+발생 위치이며 텍스트는 `DEBUG`). 그래서 에이전트가 다시 시도할 장애와 보고할 오류를
 구분할 수 있습니다. 도구가 받지 않는 인자는 무시하지 않고 거부합니다
 (`[invalid_argument] depth: Extra inputs are not permitted`. 모든 입력 스키마에
 `additionalProperties: false`가 있습니다).
+
+진행 상황을 요청한 클라이언트(호출의 `_meta`에 `progressToken`이 있음. SDK의 `progress_callback`이
+보냅니다)에는 `kg_answer` 호출이 실행되는 동안 단계를 `notifications/progress`로 보냅니다. 질의가
+허용되면 `start <query_id>`, 이어서 `routed <strategy>`, 답변 모델에 출처를 주면 `sources`,
+첫 답변 청크에서 `answering`입니다. `kg_search` 호출은 검색을 마친 뒤 `routed <strategy>`를 보냅니다.
+최선 노력(best effort) 방식이라 알림이 실패해도 호출은 실패하지 않으며, 진행 상황을 요청하지 않은
+클라이언트는 알림 없이 같은 결과를 받습니다.
 
 ## 근거 콘텐츠
 
@@ -315,7 +325,9 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 - **텔레메트리.** [관측성](./observability.md)(영문)을 켜면 호출마다
   `kg_rag.mcp.tool` 스팬이 생깁니다. 인자는 `observability.capture_content`를 켰을 때만
   `redact_patterns`를 적용한 뒤 기록합니다. 로그에는 질의 텍스트가 아니라 요약값(digest)만
-  남습니다. 저장소나 모델 오류는 일반 메시지로 호출자에게 전달되고, 자세한 내용은 서버
+  남습니다. 저장소나 모델 오류는 엔드포인트 없이 오류 분류의 메시지로 호출자에게 전달되고(`[store_unreachable] A store
+  this server reads could not be reached; retry later ...`, `model_unreachable`도 같고, 거부된 설정은
+  `configuration`, 그 밖의 실패는 `The call failed with an unexpected error`), 자세한 내용은 서버
   로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과 발생 위치이며 텍스트와
   traceback은 `DEBUG`). `--metrics-sink cloudwatch`를 주면 `kg_answer` 호출마다 질의 지표
   (`query_latency_ms`, `query_failed` 등)를 CloudWatch EMF로 로그와 함께 stderr에
@@ -340,3 +352,5 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `Strategy '...' is not offered` / `does not hold` | `kg_describe_schema`를 호출해 목록에 있는 전략 선택 |
 | `holds no knowledge graph` | 네임스페이스를 `raptor`만으로 빌드함. 그래프 도구에는 graphrag, lightrag, hipporag 중 하나가 필요 |
 | `The call failed with an unexpected error` | 서버의 stderr 로그 확인 |
+| `could not be reached; retry later` | 저장소나 모델 서버가 내려가 있음. 다시 시도하고, 서버의 stderr 로그에서 대상 확인 |
+| `The server's configuration cannot serve this call` | 서버의 stderr 로그에서 거부한 저장소, 모델 또는 설정 확인 |

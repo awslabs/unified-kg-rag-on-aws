@@ -150,7 +150,16 @@ detect-secrets, checkov, cdk-nag, npm-audit) and fails on an unsuppressed findin
 job checks every locked runtime dependency (all extras, no dev group) for known vulnerabilities and fails on one
 that [`.github/pip-audit-accepted.txt`](./.github/pip-audit-accepted.txt) does not list with the reason it does not
 apply and the date it is accepted until (past it, the advisory gates again: re-read the reason before extending it);
-remove a line once a fixed release is locked. To run ASH locally
+remove a line once a fixed release is locked.
+
+An advisory is published without a commit, so these advisory scans (`pip-audit`, the `console-web` job's `npm audit`
+and the Trivy scans of the `docker` and `docker-unstructured` jobs) fail a pull request only when it changes a
+dependency input: `pyproject.toml`, `uv.lock`, `docker/`, the console's `package.json` or `package-lock.json`, an
+accepted-advisory list, `.trivyignore.yaml` or the workflows and scripts that run the scans
+(`.github/scripts/advisory_gate.py`). On any other pull request a finding is a warning in the job summary. Pushes to
+`main`, manual runs and the daily scheduled run of the `quality` and `security` workflows fail on any finding, so an
+advisory against a dependency `main` already has is reported there within a day: fix it in a pull request of its
+own (a bump, or an accepted entry with its reason). To run ASH locally
 (the same pinned version and dependency date, as CI does; reports land in the gitignored `.ash/ash_output/`):
 
 ```bash
@@ -235,8 +244,9 @@ its reason and an expiry.
 - Markers: `unit`, `integration`, `property`, `aws` (real AWS, excluded in CI), `slow` (over 5 s; CI still runs
   them), `perf` (timing assertions; deselected by default and run only by the weekly `hypothesis-explore` job) and
   `weekly` (heavy fidelity cases; deselected by default, pull requests run a sample and the weekly `fidelity` job all
-  of them). `tests/conftest.py` applies `unit`, `integration` or `property` by the directory a test lives in. Each test
-  times out after 120 s.
+  of them), and `quarantine` (known flaky; deselected by default, see [Flaky tests](#flaky-tests)).
+  `tests/conftest.py` applies `unit`, `integration` or `property` by the directory a test lives in. Each test times
+  out after 120 s.
 - `tests/integration/test_local_stores.py`, the `container` cases of the store conformance suites and of
   `test_embedded_e2e.py` run against the local containers in `docker/compose.local.yaml` when `LOCAL_STORES=1` is
   set (`LOCAL_STORES_GREMLIN_PORT` / `LOCAL_STORES_OPENSEARCH_PORT` point them at other ports).
@@ -250,10 +260,34 @@ its reason and an expiry.
   changing a write path of ingestion).
 - Every test file passes when run on its own: the `test-isolation` CI job runs each unit, integration and property
   test file in a process of its own (`python scripts/check_test_isolation.py tests/unit tests/integration
-  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there.
+  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there. It
+  runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`; a new directory under
+  `tests/` goes into one of them (`tests/unit/test_check_test_isolation.py` fails until it does).
 - Tests, fixtures and evaluation data use synthetic content only (generic entities such as "Vendor" and "Buyer",
   made-up amounts). Never add real corpus text, customer names, account ids, endpoints or hostnames to code, tests,
   docs or commit messages.
+
+### Flaky tests
+
+A test that fails without a change that explains it and passes when run again is flaky. A rerun only classifies a
+failure as flaky; it never counts as a pass, and nothing retries a test automatically.
+
+1. Open an issue (label `flaky`) with the failing run, the error and how often it failed.
+2. Fix it, or, when the fix takes longer, quarantine the test in its own pull request:
+
+   ```python
+   @pytest.mark.quarantine(issue=1234, expires="2026-12-28", reason="batch order differs under load")
+   def test_the_batches_keep_their_order(): ...
+   ```
+
+   `issue` is the issue's number, `expires` a date at most 14 days ahead and `reason` how it fails. The marker
+   deselects the test from every job but `quarantine`, a non-required CI job that runs the quarantined tests and
+   lists each outcome in its job summary without failing.
+3. Before the expiry, fix the test and drop the marker. Past it, collection fails in every job
+   (`tests/fixtures/quarantine.py`), as it does for a marker without an issue or an expiry further than 14 days
+   out: renewing a quarantine is a reviewed change with a new date, noted in the issue.
+
+A quarantined test guards nothing while it is set aside; the expiry bounds how long.
 
 ### Single-owner guards
 
@@ -443,8 +477,11 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 
    The tag push runs [.github/workflows/release.yml](./.github/workflows/release.yml). It fails unless the tagged commit
    is on `main`, the tag is `v` plus `__version__` and the changelog has a non-empty section for that version; it builds
-   the sdist and wheel, runs `twine check --strict`, checks the package description (below) and that both carry
-   LICENSE and NOTICE, installs the wheel in a clean environment, writes a CycloneDX SBOM of the locked dependencies
+   the console's web client into the package (`.github/scripts/stage_console_web.py`) and the sdist and wheel, builds
+   them a second time and fails unless both builds are byte-identical, runs `twine check --strict`, checks the package
+   description (below) and that both carry LICENSE, NOTICE and the console client with its licences, installs the
+   wheel in a clean environment (and checks its `run-console` serves the client), writes a CycloneDX SBOM of the
+   locked dependencies
    with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
    runs the parity tests against the original libraries on the tagged commit (`fidelity.yml`), attests the build
    provenance of the distributions and the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog

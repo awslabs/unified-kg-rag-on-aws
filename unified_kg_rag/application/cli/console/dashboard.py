@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from unified_kg_rag.application.cli.conventions import status_error_class
 from unified_kg_rag.domain.models import Config
+from unified_kg_rag.domain.models.audit import AuditOutcome
 from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
 from unified_kg_rag.domain.pricing import price_of, usage_cost_usd
 from unified_kg_rag.domain.retrieval.abstention import REASON_QUERY_LIMIT
@@ -50,14 +51,14 @@ def _add(target: dict[str, float], counts: Mapping[str, Any]) -> None:
 # Questions whose reader left before the answer (the page closed, or Stop):
 # ``stopped``, as their audit records say; ``cancelled`` in the rows written
 # before the console used that word.
-_STOPPED = ("stopped", "cancelled")
+_STOPPED = (AuditOutcome.STOPPED.value, "cancelled")
 # Questions that were not served: stopped before an answer, or refused as
 # asked (a namespace without an index, a filter to change). Neither has a
 # latency to report or could have declined.
-_UNSERVED = (*_STOPPED, "refused")
+_UNSERVED = (*_STOPPED, AuditOutcome.REFUSED.value)
 # Questions served that ended in no answer: raised (``failed``) or returned
 # an error (``error``). Neither could decline.
-_FAILED = ("failed", "error")
+_FAILED = (AuditOutcome.FAILED.value, AuditOutcome.ERROR.value)
 
 # The newest questions a view reads (the window's, newest first): the bound
 # the dashboard read before it aggregated in SQL.

@@ -325,3 +325,5 @@ Taken by `run-ingestion`, `run-rag`, `run-eval`, `run-visualization`, `run-descr
 | `--embedding-dimension` `N` | — | models.embedding.dimension. |
 | `--rerank-provider` `KIND` | — | providers.rerank.kind: bedrock, cross_encoder or none. |
 | `--model-base-url` `URL` | — | providers.llm.base_url and providers.embedding.base_url (the Ollama or OpenAI-compatible server). |
+| `--show-config` | off | Print the effective configuration (the defaults, the backend preset, the file, the UKR__ variables and these flags applied; secrets masked) and exit 0 without running. |
+| `--origin` | off | With --show-config: print each setting a layer sets or that is not at its default, with where its value comes from (flag, env <variable>, file <path>, preset backend=<backend>, derived). |

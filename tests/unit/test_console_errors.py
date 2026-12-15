@@ -94,7 +94,12 @@ def test_an_error_answers_with_its_class_and_the_class_s_status(
     assert body["error_class"] == (error_class or code)
     # An unexpected error's own text (a provider's, an endpoint, ARNs) stays
     # in the server log, as MCP keeps it.
-    shown = INTERNAL_ERROR_MESSAGE if code == "failure" else str(error)
+    # Named by its type, as the CLIs name it (imp A2-9).
+    shown = (
+        f"{type(error).__name__}: {INTERNAL_ERROR_MESSAGE}"
+        if code == "failure"
+        else str(error)
+    )
     assert body["error"] == shown
 
 
