@@ -51,6 +51,7 @@ from typing import Any, NamedTuple, Protocol
 from unified_kg_rag.domain.ingestion.attempts import (
     plan_attempts,
     release_quarantined,
+    still_excluded,
 )
 from unified_kg_rag.domain.ingestion.document_identity import (
     REGISTRY_NAMESPACE_KEY,
@@ -76,7 +77,6 @@ from unified_kg_rag.domain.models import (
     DocStatusRecord,
     Document,
     DocumentDelta,
-    settings_changed,
 )
 from unified_kg_rag.domain.retrieval.source_fields import (
     WALKED_DRIVE_FOLDER_KEY,
@@ -867,14 +867,8 @@ def _stop_retrying_exhausted(
     labels: list[str] = []
     for doc_id in delta.changed:
         record = stored.get(doc_id)
-        if (
-            record is not None
-            and record.status is DocStatus.FAILED
-            and record.content_hash == fingerprints[doc_id]
-            and record.failure_count >= max_failures
-            and not settings_changed(
-                record.extraction_fingerprint, extraction_fingerprint
-            )
+        if record is not None and still_excluded(
+            record, fingerprints[doc_id], extraction_fingerprint, max_failures
         ):
             exhausted.append(doc_id)
             labels.append(record.file_path or doc_id)

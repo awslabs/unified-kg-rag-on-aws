@@ -13,7 +13,10 @@ stale, each with what applies it:
 - ``communities`` (``RebuildRemedy.RESET``): the community counters crossed
   an ``indexing.community_compaction`` threshold, or the run that wrote the
   record measured a drift that recommends one
-  (``community_drift.reset_reasons``).
+  (``community_drift.reset_reasons``); or the last full build clustered
+  them under other ``graph.community_detection`` settings than the
+  configuration's (``cache_keys.community_settings_fingerprint``, the
+  settings ``CONFIG_KEYING`` assigns to the stage).
 - ``outdated_reports`` (``RebuildRemedy.NEXT_RUN``), whatever the
   thresholds: the record lists community reports kept after a run removed
   text they were written from and could not write them again from what
@@ -37,7 +40,11 @@ stale, each with what applies it:
   than the configuration's; incremental runs keep them.
 - ``extraction_settings`` (``RebuildRemedy.NEXT_RUN``): the extraction
   settings changed (``cache_keys.changed_settings``): the next run
-  re-extracts every document.
+  re-extracts every document. A second ``extraction_settings`` reason,
+  remedy reset: a built-in prompt the last full build extracted with
+  changed since (``IndexBuildRecord.extraction_prompts``, an upgrade): no
+  setting changed, so incremental runs re-extract none of the documents
+  it extracted.
 - ``methodologies`` (next run): the configuration builds a corpus-wide
   artifact the namespace does not hold (``methodologies.
   missing_artifacts``): the next run rebuilds the namespace to add it.
@@ -58,7 +65,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 from unified_kg_rag.domain.ingestion.cache_keys import (
     COMMUNITY_REPORT_ANSWERS,
+    COMMUNITY_SETTINGS,
     DESCRIPTION_SUMMARY_ANSWERS,
+    builtin_extraction_prompts,
     changed_settings,
     corpus_answer_fingerprints,
     extraction_settings,
@@ -161,6 +170,7 @@ def rebuild_reasons(
         *depths,
         *_answer_reasons(record, config),
         *_extraction_reasons(record, config),
+        *_prompt_reasons(record, config),
         *_methodology_reasons(record, config),
     ]
 
@@ -292,6 +302,9 @@ def _answer_reasons(record: Mapping[str, Any], config: Config) -> list[RebuildRe
             continue
         if recorded[name] == fingerprint:
             continue
+        if name == COMMUNITY_SETTINGS:
+            reasons.append(_clustering_reason(recorded[name] is None))
+            continue
         what = _ANSWERS[name]
         if recorded[name] is None:
             made = f"the last full build wrote no {what}, which the configuration makes"
@@ -316,6 +329,28 @@ def _answer_reasons(record: Mapping[str, Any], config: Config) -> list[RebuildRe
     return reasons
 
 
+def _clustering_reason(unclustered: bool) -> RebuildReason:
+    """The ``communities`` reason of communities the last full build
+    clustered under other settings than the configuration's (or did not
+    cluster)."""
+    made = (
+        "the last full build clustered no communities, which the configuration "
+        "builds"
+        if unclustered
+        else "the communities the last full build clustered were made under "
+        "other graph.community_detection settings (clustering, hierarchy, "
+        "report packing) than the configuration's"
+    )
+    return RebuildReason(
+        kind=RebuildReasonKind.COMMUNITIES,
+        remedy=RebuildRemedy.RESET,
+        detail=f"{made}: incremental runs cluster their delta under the "
+        "configuration's settings beside them; a run with indexing.reset: "
+        "true clusters the graph again, reusing the unchanged reports",
+        settings=["graph.community_detection"],
+    )
+
+
 def _extraction_reasons(
     record: Mapping[str, Any], config: Config
 ) -> list[RebuildReason]:
@@ -333,6 +368,32 @@ def _extraction_reasons(
             detail="the extraction settings changed since the last run "
             f"({', '.join(changed)}): the next run extracts every document "
             "again (with the doc-status registry, as changed documents)",
+            settings=changed,
+        )
+    ]
+
+
+def _prompt_reasons(record: Mapping[str, Any], config: Config) -> list[RebuildReason]:
+    recorded = record.get("extraction_prompts")
+    if not isinstance(recorded, Mapping):
+        return []
+    changed = sorted(
+        name
+        for name, digest in builtin_extraction_prompts(config).items()
+        if name in recorded and recorded[name] != digest
+    )
+    if not changed:
+        return []
+    return [
+        RebuildReason(
+            kind=RebuildReasonKind.EXTRACTION_SETTINGS,
+            remedy=RebuildRemedy.RESET,
+            detail="the built-in prompts the last full build extracted with "
+            f"changed since ({', '.join(changed)}: an upgrade edited them): "
+            "incremental runs extract only new and changed documents with "
+            "them and keep what the earlier prompts extracted of the others; "
+            "a run with indexing.reset: true extracts every document again, "
+            "a model call each",
             settings=changed,
         )
     ]
