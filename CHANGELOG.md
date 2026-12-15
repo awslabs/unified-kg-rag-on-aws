@@ -61,9 +61,23 @@ From 0.4.0.
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
+11. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+   store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
+   now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
+   exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
+   for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
+   means every read answered.
 
 ### Added
 
+- `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
+  file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
+- The MCP server sends a client that asks for progress (a `progressToken`, an SDK's `progress_callback`) the steps
+  of a `kg_answer` call as `notifications/progress`: `start <query_id>`, `routed <strategy>`, `sources` and
+  `answering` (on the fake models over stdio the first arrives at 0.02 s of a 0.64 s call); `kg_search` sends
+  `routed <strategy>`. A client that asks for none gets the same result, read as before; a failed notification
+  never fails the call.
 - Every query's outcome is computed once, by the chain, and every surface reports that one: a result's
   `metadata.outcome` (`RAGOutput`, `SearchOutput`, `run-rag --output-format json`), a failed query's `outcome` in the
   `run-rag` failure keys, and the console's history row, which re-derived it; the value is its audit record's
@@ -144,6 +158,12 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 11). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
 - CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
   that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
   themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
@@ -315,6 +335,13 @@ From 0.4.0.
 
 ### Fixed
 
+- The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
+  quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
+  every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
+  still says `metadata.rerank.status: unavailable`. A `cross_encoder` the config, the environment or a flag sets
+  still warns.
+- `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
+  strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
 - `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
   `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
   and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the

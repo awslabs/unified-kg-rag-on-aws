@@ -144,8 +144,8 @@ def load_saved_run(path: Path) -> SavedRun:
     match = _RESULTS_FILE.match(path.name)
     if match is None:
         raise EvaluationException(f"'{path}' is not an evaluation_results file")
-    reports_path = path.with_name(path.name.replace("_results_", "_reports_", 1))
-    summary_path = path.with_name(path.name.replace("_results_", "_summary_", 1))
+    files = run_files(path)
+    reports_path, summary_path = files["reports"], files["summary"]
     if not reports_path.is_file():
         raise EvaluationException(
             f"'{path}' has no reports file '{reports_path.name}' next to it"
@@ -169,6 +169,20 @@ def load_saved_run(path: Path) -> SavedRun:
         reports=reports,
         summary=summary,
     )
+
+
+def run_files(results_path: Path) -> dict[str, Path]:
+    """The files one run is saved as (``EvaluationManager.save_results``),
+    by the results file's name: ``results``, ``reports`` and ``summary``
+    (``evaluation_<kind>_<strategy>_<stamp>.json``). Not every one need
+    exist (``evaluation.save_detailed_results: false`` writes the summary
+    only)."""
+    return {
+        kind: results_path.with_name(
+            results_path.name.replace("_results_", f"_{kind}_", 1)
+        )
+        for kind in ("results", "reports", "summary")
+    }
 
 
 def _results_strategy(results: Sequence[EvaluationResult]) -> str:

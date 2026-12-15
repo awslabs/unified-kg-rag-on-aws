@@ -192,7 +192,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`)
   unless it declined: a declined
   answer is a success (exit `0`) with `metadata.abstained: true` and
-  `metadata.abstention_reason`: `no_context`, `no_reports`, `query_limit`,
+  `metadata.abstention_reason`: `no_context` (every store read answered and
+  none found a context; one that failed fails the query instead:
+  `RetrievalFailedError`, `failure`, exit `1`), `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
   ([Declined answers](../guides/query.md#declined-answers)) or
   `content_filtered`, when the model provider's content filter or
@@ -314,7 +316,12 @@ document, printed while it serves, has no `exit_code`. The document holds:
   (the graph-dependent stages, each with what it calls the model for) and
   `output_tokens_per_input_token`
   ([Ingest: Run budget and cost estimate](../guides/ingest.md#run-budget-and-cost-estimate)).
-- **`run-eval`**: the `output_directory`, `upload_error`, each run's summary
+- **`run-eval`**: the `output_directory`, `upload_error`, the `files` it
+  wrote there, relative to `output_directory` (`runs`: each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, the
+  ones written: `evaluation.save_detailed_results: false` writes the summary
+  only; `comparison`: its `json`, `csv` and `md` file, `null` for a single
+  run), each run's summary
   (`runs`), the `comparison`, the failure-budget breaches
   (`failure_budget_breaches`) and the failed gates (`gate_failures`); a
   breach, a failed gate or an upload error exits `1`.
