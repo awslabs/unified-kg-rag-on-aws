@@ -47,6 +47,7 @@ from unified_kg_rag.application.cli.console.store import ConsoleStore
 from unified_kg_rag.application.cli.trusted_identity import caller_user_id
 from unified_kg_rag.application.presentation.answer_view import AnswerView, SourceView
 from unified_kg_rag.application.retrieval.citations import citations_enabled
+from unified_kg_rag.application.retrieval.query_audit import outcome_of
 from unified_kg_rag.application.retrieval.rag_chain import (
     AnswerChunk,
     ConversationTurn,
@@ -67,6 +68,7 @@ from unified_kg_rag.domain.models import (
     SectionType,
     validate_safe_name,
 )
+from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.models.namespace import migrate_namespace_field
 from unified_kg_rag.domain.models.retrieval import MAX_SERVED_TOP_K
 from unified_kg_rag.domain.pricing import snapshot_cost_usd
@@ -81,6 +83,7 @@ from unified_kg_rag.shared.exceptions import (
     classify,
     error_class_of,
     query_failure_ids,
+    query_outcome,
     shown_error_text,
     shows_error_text,
 )
@@ -502,15 +505,8 @@ class AskService:
                 record.update(
                     strategy=result["strategy"],
                     latency_seconds=result["latency_seconds"],
-                    outcome=(
-                        _failed_outcome(error_class_of(result["error_kind"]), "error")
-                        if result["error"]
-                        else (
-                            "blocked"
-                            if result["blocked"]
-                            else ("abstained" if result["abstained"] else "answered")
-                        )
-                    ),
+                    # The chain's one outcome, its audit record's.
+                    outcome=output.metadata.get(OUTCOME_KEY),
                     abstained=result["abstained"],
                     # Why it declined: a query limit's (query_limit) is the
                     # caller's budget, not the corpus, and the dashboard
@@ -551,7 +547,10 @@ class AskService:
                     )
                 ids = {**query_failure_ids(e), "query_id": query_id}
                 record.update(
-                    outcome=_failed_outcome(error_class, "failed"),
+                    # The chain's (its audit record's); one it never ran
+                    # (the console's own config) by the same rule.
+                    outcome=query_outcome(e)
+                    or outcome_of(error_class, raised=True).value,
                     error=message,
                     latency_seconds=time.perf_counter() - started,
                     trace_id=ids.get("trace_id") or record.get("trace_id"),
@@ -773,14 +772,6 @@ def _priced_usage(
         return None, None, []
     usd, unpriced = snapshot_cost_usd(usage, config.models.prices)
     return usage, usd, unpriced
-
-
-def _failed_outcome(error_class: ErrorClass, failed: str) -> str:
-    """The recorded outcome of a question that failed with ``error_class``:
-    ``refused`` for a request to change (an empty namespace's question,
-    say), which the dashboard does not count as an error, else
-    ``failed``."""
-    return "refused" if error_class.is_caller_error else failed
 
 
 # What an Ask stopped by the server's shutdown before its result says, as the

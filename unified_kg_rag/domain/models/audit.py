@@ -26,8 +26,14 @@ from .usage import LLMUsage
 AUDIT_RECORD_VERSION: Final = 2
 
 
+# The result metadata key holding how the query ended (an AuditOutcome
+# value), stamped once by the chain for every surface to report.
+OUTCOME_KEY = "outcome"
+
+
 class AuditOutcome(StrEnum):
-    """How a query ended (``QueryAuditRecord.outcome``)."""
+    """How a query ended (``QueryAuditRecord.outcome``; a result's
+    ``metadata["outcome"]``, ``OUTCOME_KEY``)."""
 
     ANSWERED = "answered"
     ABSTAINED = "abstained"

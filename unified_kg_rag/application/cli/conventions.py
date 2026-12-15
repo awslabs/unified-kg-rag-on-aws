@@ -64,6 +64,7 @@ from unified_kg_rag.shared.exceptions import (
     error_text,
     operator_error_text,
     query_failure_ids,
+    query_outcome,
 )
 from unified_kg_rag.shared.query_stop import await_as_reader, mark_process_stopping
 
@@ -232,6 +233,10 @@ def failure_fields(
     fields["retryable"] = resolved.retryable
     fields["error_type"] = error_type or error_type_of(exit_code, error)
     fields.update(query_failure_ids(error))
+    # How the query it failed ended, as its audit record says (a query's
+    # failure only: the chain stamps it).
+    if outcome := query_outcome(error):
+        fields["outcome"] = outcome
     return fields
 
 
