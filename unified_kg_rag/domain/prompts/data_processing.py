@@ -263,10 +263,10 @@ class TextTranslationPrompt(BasePrompt):
 
     @classmethod
     def output_floor(cls, config: "Config", role: ModelRole | None = None) -> int:
-        # The output is the whole translated chunk: 8000 chars x 1.35 + 2048
-        # (the fast tier's low effort) = 12848 by default, under the default
-        # 16384 cap, which then applies.
-        return chunk_output_floor(config, role or cls.model_role)
+        # The output is the whole translated chunk: 8000 chars x 1.35 = 10800
+        # by default (plus a reasoning model's room, the factory's), under
+        # the default 16384 cap, which then applies.
+        return chunk_output_floor(config)
 
     system_prompt_template = """You are a professional translator of technical and specialized documents. You translate
 one passage of a larger document at a time, so a passage may begin or end in the middle of a sentence.

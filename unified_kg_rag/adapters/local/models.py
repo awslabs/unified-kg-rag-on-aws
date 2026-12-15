@@ -29,7 +29,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 
 from unified_kg_rag.adapters.llm.retry import looks_like_item_error, looks_transient
 from unified_kg_rag.domain.models import Config, ModelPurpose
-from unified_kg_rag.domain.models.config import RetryPolicy
+from unified_kg_rag.domain.models.config import EFFORT_THINKING_TOKENS, RetryPolicy
 from unified_kg_rag.domain.models.provider_config import (
     OLLAMA,
     EndpointConfig,
@@ -491,13 +491,14 @@ class _LocalLanguageModelFactory:
     def get_model(self, model_id: str, **kwargs: Any) -> BaseChatModel:
         model_id = str(model_id)
         info = self.get_model_info(model_id)
+        purpose = ModelPurpose(kwargs.get("model_purpose", ModelPurpose.QUERY))
         max_tokens = min(
             int(
                 kwargs.get("max_tokens")
                 or effective_max_output_tokens(
                     info,
                     self.config.models.default_max_output_tokens,
-                    kwargs.get("min_output_tokens") or 0,
+                    self._output_floor(model_id, purpose, kwargs),
                 )
             ),
             info.max_output_tokens,
@@ -513,7 +514,6 @@ class _LocalLanguageModelFactory:
         ):
             max_tokens = ceiled_output_tokens(max_tokens, int(ceiling), 0)
         temperature = kwargs.get("temperature", self.settings.temperature)
-        purpose = ModelPurpose(kwargs.get("model_purpose", ModelPurpose.QUERY))
         callbacks = _tracing_callbacks(
             kwargs.get("callbacks"),
             model_id,
@@ -536,6 +536,21 @@ class _LocalLanguageModelFactory:
         """Whether ``model_id`` may reason before it answers: an
         OpenAI-compatible server does not say, so it may."""
         return True
+
+    def _output_floor(
+        self, model_id: str, purpose: ModelPurpose, kwargs: dict[str, Any]
+    ) -> int:
+        """The prompt's output floor (``min_output_tokens``): an ingestion
+        prompt's is its answer, to which a model that may reason
+        (:meth:`may_reason`) adds the reasoning budget of its tier's
+        ingestion effort (``EFFORT_THINKING_TOKENS``): these servers take no
+        budget, so the room is what the model may spend."""
+        floor = int(kwargs.get("min_output_tokens") or 0)
+        if floor and purpose is ModelPurpose.INGESTION and self.may_reason(model_id):
+            tier = self.config.model_tier(model_id)
+            effort = self.config.aws.bedrock.tier_effort(tier, ModelPurpose.INGESTION)
+            floor += EFFORT_THINKING_TOKENS[effort]
+        return floor
 
     def _build(
         self,

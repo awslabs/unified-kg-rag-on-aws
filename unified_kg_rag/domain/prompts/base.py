@@ -29,7 +29,9 @@ if TYPE_CHECKING:
 # Output-floor arithmetic for the long-output ingestion prompts. Bedrock
 # reserves input + max_tokens against the tokens-per-minute quota when a request
 # starts, so a floor should cover the largest answer the prompt's own limits
-# allow plus the model's reasoning, and no more.
+# allow, and no more: the model factory adds the reasoning room of a request
+# that reasons (``LLMFactoryPort.get_model``'s ``min_output_tokens``), since
+# only it knows whether the request does.
 #
 # Worst-case output tokens per character of chunk text: dense scripts (CJK,
 # kana, Hangul) run at ~1 token per character (the bound estimate_token_count
@@ -76,40 +78,20 @@ def max_chunk_estimate(config: "Config") -> int:
     return math.ceil(longest * _MAX_TOKENS_PER_CHAR)
 
 
-def thinking_tokens(config: "Config", role: "ModelRole | None") -> int:
-    """The reasoning budget an ingestion call on ``role``'s model is sized
-    for: its tier's ingestion effort (``aws.bedrock.tier_effort``) in
-    ``EFFORT_THINKING_TOKENS``, the same budget an output ceiling leaves.
-    Adaptive-thinking models count their reasoning toward max_tokens, so
-    every floor adds it on top of the answer itself. The default tier's
-    without a role."""
-    from unified_kg_rag.domain.models.config import (
-        EFFORT_THINKING_TOKENS,
-        ModelPurpose,
-    )
-
-    tier = config.model_tier(config.model_id(role)) if role is not None else "default"
-    effort = config.aws.bedrock.tier_effort(tier, ModelPurpose.INGESTION)
-    return EFFORT_THINKING_TOKENS[effort]
-
-
-def chunk_output_floor(
-    config: "Config", role: "ModelRole | None", copies: int = 1
-) -> int:
-    """Floor for an answer up to ``copies`` x a chunk's text, plus reasoning:
-    the larger of the chunk's characters (dense text, ~1 token each) and its
-    token estimate (the scripts whose rate is costlier still), times
+def chunk_output_floor(config: "Config", copies: int = 1) -> int:
+    """Floor for an answer up to ``copies`` x a chunk's text: the larger of
+    the chunk's characters (dense text, ~1 token each) and its token
+    estimate (the scripts whose rate is costlier still), times
     :data:`WORST_CASE_TOKENS_PER_CHAR`'s tokenizer factor."""
     longest = max(max_chunk_chars(config), max_chunk_estimate(config))
-    answer = copies * longest * WORST_CASE_TOKENS_PER_CHAR
-    return int(answer) + thinking_tokens(config, role)
+    return int(copies * longest * WORST_CASE_TOKENS_PER_CHAR)
 
 
-def graph_output_floor(config: "Config", role: "ModelRole | None") -> int:
+def graph_output_floor(config: "Config") -> int:
     """Floor for a per-chunk graph answer at the configured record caps."""
     extraction = config.processing.graph_extraction
     records = extraction.max_entities_per_chunk + extraction.max_relationships_per_chunk
-    return records * TOKENS_PER_GRAPH_RECORD + thinking_tokens(config, role)
+    return records * TOKENS_PER_GRAPH_RECORD
 
 
 def fill_slots(template: str, values: Mapping[str, str]) -> str:
@@ -192,10 +174,10 @@ class BasePrompt:
 
     @classmethod
     def output_floor(cls, config: "Config", role: "ModelRole | None" = None) -> int:
-        """Output-token floor for this prompt under ``config``, on the model
-        of ``role`` (the prompt's ``model_role`` by default; the output
-        fixer's when it re-emits the answer), whose reasoning it leaves room
-        for (:func:`thinking_tokens`).
+        """Output-token floor of this prompt's answer under ``config``, on
+        the model of ``role`` (the prompt's ``model_role`` by default; the
+        output fixer's when it re-emits the answer). The answer alone: the
+        model factory adds the room of a request that reasons.
 
         Prompts whose longest answer depends on configured limits (chunk size,
         per-chunk entity caps, report length) override this to derive it; the

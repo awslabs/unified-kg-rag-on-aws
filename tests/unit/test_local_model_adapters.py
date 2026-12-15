@@ -1412,3 +1412,26 @@ def test_a_preset_reranker_without_the_extra_logs_at_info(
         assert factory.get_model("synthetic-ce") is None
     (record,) = [r for r in caplog.records if "Reranking is off" in r.getMessage()]
     assert record.levelno == level
+
+
+@pytest.mark.parametrize(
+    ("capabilities", "room"), [(["completion", "thinking"], 8192), (["completion"], 0)]
+)
+def test_an_ingestion_floor_leaves_reasoning_room_only_for_a_model_that_may_reason(
+    capabilities: list[str], room: int
+) -> None:
+    # imp A5-8: the floors reserved the tier effort's budget for every model;
+    # the factory now adds it where the model may reason (Ollama lists
+    # "thinking"; an OpenAI-compatible server does not say, so it may).
+    server = FakeServer(capabilities=capabilities)
+    config = _config("ollama", max_output_tokens=60000)
+    factory = OllamaLanguageModelFactory(config, transport=httpx.MockTransport(server))
+    factory.get_model(
+        "synthetic-chat", model_purpose=ModelPurpose.INGESTION, min_output_tokens=20000
+    ).invoke("hello")
+    _, body = server.requests[-1]
+    assert body["options"]["num_predict"] == 20000 + room
+    # A query's floor is the floor, as before.
+    factory.get_model("synthetic-chat", min_output_tokens=20000).invoke("hello")
+    _, body = server.requests[-1]
+    assert body["options"]["num_predict"] == 20000

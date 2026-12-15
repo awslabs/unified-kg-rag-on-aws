@@ -11,6 +11,7 @@ The cap is ``models.default_max_output_tokens``, raised to the prompt's
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -80,10 +81,26 @@ def test_prompt_floor_raises_the_cap_up_to_the_model_maximum() -> None:
     sonnet = factory.get_model_info(SONNET)
     haiku = factory.get_model_info(HAIKU)
     floor = GraphExtractionPrompt.output_floor(Config())
+    assert floor == 15000
+    # Sonnet 5.5 always reasons: an ingestion call's floor gets its tier's
+    # high-effort budget on top (imp A5-8); Haiku 4.5 does not reason there.
     cfg = factory._build_model_config(
-        sonnet, f"us.{SONNET.value}", True, min_output_tokens=floor
+        sonnet,
+        f"us.{SONNET.value}",
+        True,
+        min_output_tokens=floor,
+        model_purpose=ModelPurpose.INGESTION,
     )
-    assert _max_tokens(cfg) == floor == 23192
+    assert _max_tokens(cfg) == floor + 8192 == 23192
+    cfg = factory._build_model_config(
+        haiku,
+        f"us.{HAIKU.value}",
+        True,
+        min_output_tokens=floor,
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    # The answer floor under the default cap: the cap (16,384, not 23,192).
+    assert _max_tokens(cfg) == 16384
     cfg = factory._build_model_config(
         haiku, f"us.{HAIKU.value}", True, min_output_tokens=100000
     )
@@ -163,20 +180,21 @@ def test_output_fixer_gets_the_repaired_prompts_floor() -> None:
         model_purpose=ModelPurpose.INGESTION,
         min_output_tokens=GraphExtractionPrompt.output_floor(Config()),
     )
-    assert factory.calls[0]["min_output_tokens"] == 23192
+    assert factory.calls[0]["min_output_tokens"] == 15000
 
 
 def test_default_floors_follow_the_documented_arithmetic() -> None:
     config = Config()
-    # (50 + 50) records x 150 tokens + the default tier's high-effort budget.
-    assert GraphExtractionPrompt.output_floor(config) == 100 * 150 + 8192
-    assert GraphRefinementPrompt.output_floor(config) == 100 * 150 + 8192
+    # The answer alone (the factory adds a reasoning model's room):
+    # (50 + 50) records x 150 tokens.
+    assert GraphExtractionPrompt.output_floor(config) == 100 * 150
+    assert GraphRefinementPrompt.output_floor(config) == 100 * 150
     # A whole 2000-token chunk, at most 8003 characters, at 1.35 tokens/char
-    # (twice for claims); translation runs on the fast tier, at low effort.
-    assert TextTranslationPrompt.output_floor(config) == int(8003 * 1.35) + 2048
-    assert ClaimExtractionPrompt.output_floor(config) == int(2 * 8003 * 1.35) + 8192
+    # (twice for claims).
+    assert TextTranslationPrompt.output_floor(config) == int(8003 * 1.35)
+    assert ClaimExtractionPrompt.output_floor(config) == int(2 * 8003 * 1.35)
     # medium report: 10 findings x 300 + 200 header.
-    assert CommunityReportPrompt.output_floor(config) == 3200 + 8192
+    assert CommunityReportPrompt.output_floor(config) == 3200
 
 
 def test_floors_scale_with_the_configured_limits() -> None:
@@ -192,13 +210,13 @@ def test_floors_scale_with_the_configured_limits() -> None:
             "community_detection": {"report_generation": {"content_length": "long"}}
         },
     )
-    assert GraphExtractionPrompt.output_floor(config) == 400 * 150 + 8192
+    assert GraphExtractionPrompt.output_floor(config) == 400 * 150
     # 20000 characters of the costliest script of the table (Odia, 37/12
     # tokens a character) at 1.35 tokens per estimated token.
     assert TextTranslationPrompt.output_floor(config) == (
-        int(math.ceil(20000 * 37 / 12) * 1.35) + 2048
+        int(math.ceil(20000 * 37 / 12) * 1.35)
     )
-    assert CommunityReportPrompt.output_floor(config) == 4700 + 8192
+    assert CommunityReportPrompt.output_floor(config) == 4700
 
 
 _FLOOR_PROMPTS = (
@@ -230,29 +248,88 @@ def _thinking(config: Config, role: ModelRole) -> int:
 def test_every_floor_leaves_its_models_thinking_budget(
     prompt: Any, bedrock: dict[str, str]
 ) -> None:
-    # The floor adds the budget of the effort the call runs at: the role's
-    # tier's ingestion effort, not a fixed high-effort 8192.
+    # The factory adds the budget of the effort the call runs at (the
+    # role's tier's ingestion effort, not a fixed high-effort 8192) to the
+    # floor of a request that reasons (the default models always do).
     config = Config(aws={"bedrock": bedrock})
     assert prompt.model_role is not None
-    base = Config()
-    answer = prompt.output_floor(base) - _thinking(base, prompt.model_role)
-    assert answer > 0
-    assert prompt.output_floor(config) == answer + _thinking(config, prompt.model_role)
-    # The output fixer re-emits the answer on its own model.
-    assert prompt.output_floor(config, ModelRole.FIXING) == answer + _thinking(
-        config, ModelRole.FIXING
+    model_id = config.model_id(prompt.model_role)
+    factory = _factory(config)
+    info = factory.get_model_info(model_id)
+    assert info.always_reasons
+    floor = prompt.output_floor(config)
+    assert floor == prompt.output_floor(Config())  # the answer alone
+    cfg = factory._build_model_config(
+        info,
+        f"us.{model_id}",
+        True,
+        min_output_tokens=floor,
+        model_purpose=ModelPurpose.INGESTION,
+        model_tier=config.model_tier(model_id),
     )
+    expected = floor + _thinking(config, prompt.model_role)
+    assert _max_tokens(cfg) == min(
+        max(config.models.default_max_output_tokens, expected),
+        info.max_output_tokens,
+    )
+
+
+@pytest.mark.parametrize(
+    "model_id", list(LanguageModelId), ids=[m.value for m in LanguageModelId]
+)
+def test_only_a_model_that_reasons_gets_the_reasoning_room(model_id: Any) -> None:
+    # imp A5-8: every ingestion floor reserved the tier effort's thinking
+    # budget for every model; Haiku 4.5 extraction asked max_tokens 23,192
+    # where its answer floor is 15,000, and Bedrock reserves input +
+    # max_tokens against the tokens-per-minute quota. A model that always
+    # reasons keeps today's max_tokens; the others drop by the budget.
+    config = Config()
+    factory = _factory(config)
+    info = factory.get_model_info(model_id)
+    floor = GraphExtractionPrompt.output_floor(config)
+    cfg = factory._build_model_config(
+        info,
+        f"us.{model_id.value}",
+        True,
+        min_output_tokens=floor,
+        model_purpose=ModelPurpose.INGESTION,
+    )
+    cap = config.models.default_max_output_tokens
+    today = min(max(cap, floor + 8192), info.max_output_tokens)
+    expected = (
+        today if info.always_reasons else min(max(cap, floor), info.max_output_tokens)
+    )
+    assert _max_tokens(cfg) == expected
+
+
+def test_the_prompt_floors_read_no_provider_setting() -> None:
+    from unified_kg_rag.domain.prompts import base
+
+    assert "config.aws" not in Path(base.__file__).read_text(encoding="utf-8")
 
 
 def test_a_role_pinned_to_the_fast_model_gets_the_fast_effort() -> None:
     config = Config(
-        models={"roles": {"graph_extraction": "fast"}},
+        models={
+            "roles": {"graph_extraction": "fast"},
+            "default_max_output_tokens": 4096,
+        },
         aws={"bedrock": {"default_effort": "high", "fast_effort": "low"}},
     )
-    assert GraphExtractionPrompt.output_floor(config) == 100 * 150 + 2048
-    assert GraphExtractionPrompt.output_floor(config, ModelRole.FIXING) == (
-        100 * 150 + 8192
-    )
+    floor = GraphExtractionPrompt.output_floor(config)
+    assert floor == 100 * 150
+    factory = _factory(config)
+    for role, budget in ((ModelRole.GRAPH_EXTRACTION, 2048), (ModelRole.FIXING, 8192)):
+        model_id = config.model_id(role)
+        cfg = factory._build_model_config(
+            factory.get_model_info(model_id),
+            f"us.{model_id}",
+            True,
+            min_output_tokens=floor,
+            model_purpose=ModelPurpose.INGESTION,
+            model_tier=config.model_tier(model_id),
+        )
+        assert _max_tokens(cfg) == floor + budget, role
 
 
 def _build(module: str, config: Config, factory: _RecordingFactory) -> None:
