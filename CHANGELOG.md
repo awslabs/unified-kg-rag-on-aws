@@ -256,6 +256,8 @@ From 0.4.0.
 
 ### Fixed
 
+- Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
+  (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
   ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
   such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
@@ -323,8 +325,6 @@ From 0.4.0.
   now the profile's `numeral_multipliers`, not a second copy. Saved Korean scores can rise: rescore with
   `run-eval --from-results <results> --rescore`.
 
-- Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
-  (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
 - Docs: the [extension guide](docs/guides/extend.md) states four plugin contracts it left out: a `GraphQueryPort`
   backend raises `GraphQueryExecutionError` (`timed_out` for its time limit), and a store backend may raise the
   exported `ConfigurationError` where it named the internal `StoreConfigurationError`; `RenderContext.centrality`
