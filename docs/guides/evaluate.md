@@ -617,7 +617,15 @@ run-eval --data-path eval.json --search-strategy local \
   scores they hold, against the golds saved with each answer, or with
   `--rescore DATASET` that dataset's (by query id, the same questions).
   The re-scored runs are saved in this run's directory; their manifest
-  keeps what answered them and records the re-score (`rescored`).
+  keeps what answered them and records the re-score (`rescored`). Under
+  `answer_span: extracted`, a run whose spans were extracted with this
+  run's span model, effort and span prompt (`answer_scoring`) is scored on
+  its saved spans, with no span call: the span model's spans vary between
+  calls (re-extracting 560 answers with the same settings moved 19 exact
+  match and 42 token F1 values and turned a token F1 delta significant), so
+  exact match and token F1 on extracted spans carry that noise and
+  `answer_contains` does not. Another span setting extracts them again,
+  with a WARNING.
 - **A baseline run.** `--baseline-results` compares each strategy with the
   same strategy of an earlier run (`baseline:<strategy>`). Run it with the
   same `--repeats`; each run is saved in a run subdirectory of its own, and

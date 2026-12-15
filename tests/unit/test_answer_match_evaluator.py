@@ -1402,3 +1402,34 @@ class TestGoldInOtherLanguage:
         by_id = {r.query_id: _values(r) for r in reports}
         assert by_id["x1"]["answer_contains"] == 0.0
         assert by_id["x2"]["answer_contains"] == 1.0
+
+
+async def test_a_span_setting_change_refuses_the_comparison_but_not_old_runs() -> None:
+    # The span prompt's digest is part of answer_scoring: two runs that
+    # record different prompts are not compared, and a run saved before
+    # it was recorded is compared on the rest.
+    from unified_kg_rag.evaluation.answer_match_evaluator import (
+        SPAN_PROMPT_KEY,
+        answer_scoring,
+        same_span_setting,
+    )
+    from unified_kg_rag.evaluation.saved_results import check_answer_scoring
+
+    config = Config()
+    config.evaluation.answer_span = "extracted"
+    now = answer_scoring(config)
+    assert now[SPAN_PROMPT_KEY]
+    old = {k: v for k, v in now.items() if k != SPAN_PROMPT_KEY}
+    assert (
+        check_answer_scoring(
+            [("a", {"answer_scoring": now}), ("b", {"answer_scoring": old})]
+        )
+        == []
+    )
+    changed = {**now, SPAN_PROMPT_KEY: "0" * 16}
+    with pytest.raises(EvaluationException):
+        check_answer_scoring(
+            [("a", {"answer_scoring": now}), ("b", {"answer_scoring": changed})]
+        )
+    assert same_span_setting(now, now)
+    assert not same_span_setting(old, now) and not same_span_setting(changed, now)
