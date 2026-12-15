@@ -41,8 +41,10 @@ jobs:
 
       - name: Check dependency licenses
         # shell: bash adds pipefail, so a pip-licenses failure fails the step.
+        # pip-licenses and its own dependencies resolve as of the date, as in
+        # the release SBOM step; move it when bumping pip-licenses.
         shell: bash
         run: >-
-          uv run --no-sync --with pip-licenses==5.5.5
+          uv run --no-sync --exclude-newer 2026-11-01T00:00:00Z --with pip-licenses==5.5.5
           pip-licenses --format=json
           | uv run --no-sync python .github/scripts/check_licenses.py
