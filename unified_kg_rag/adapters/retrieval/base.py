@@ -148,6 +148,8 @@ _MEMO_PASSING = "passing"
 # The query's translated question and the text it was translated from
 # (``note_query_translation``).
 _MEMO_TRANSLATION = "translation"
+# The store reads the query answered without (``failed_store_reads``).
+_MEMO_FAILED_READS = "failed_store_reads"
 
 # What one query has learned about its stores (``query_scope``).
 _QUERY_SCOPE: ContextVar[dict[str, Any] | None] = ContextVar(
@@ -252,6 +254,51 @@ def record_degradation(
         ledger.record_unresolved(step, reason, error)
     else:
         ledger.record(step, reason, error)
+        if step == DegradationStep.RETRIEVAL and isinstance(error, BaseException):
+            memo = _QUERY_SCOPE.get()
+            if memo is not None:
+                memo.setdefault(_MEMO_FAILED_READS, []).append((reason, error))
+
+
+def failed_store_reads() -> list[tuple[str, BaseException]]:
+    """The store reads of the query in progress that failed and that it
+    answers without (a ``retrieval`` degraded step recorded with its
+    error), each ``(label, error)`` in the order they failed: a query that
+    found no context after one of them cannot say the corpus holds none."""
+    memo = _QUERY_SCOPE.get()
+    return list(memo.get(_MEMO_FAILED_READS, ())) if memo is not None else []
+
+
+# The step a store read is made for, and whether as a lineage read the
+# answer does not cite with (``_safe_aretrieve``'s ``step`` and
+# ``unresolved``): a retriever that absorbs a failed request records it
+# under the step its caller reads for (``record_absorbed_failure``).
+_READ_FOR: ContextVar[tuple[str, bool]] = ContextVar(
+    "kg_rag_read_for", default=(DegradationStep.RETRIEVAL, False)
+)
+# A call several queries share records into no one query's ledger.
+blank_in_shared_calls(_READ_FOR)
+
+
+@contextmanager
+def reading_for(step: str, *, unresolved: bool = False) -> Iterator[None]:
+    """Store reads within are made for ``step`` (``unresolved``: a lineage
+    read the answer does not cite with)."""
+    token = _READ_FOR.set((step, unresolved))
+    try:
+        yield
+    finally:
+        _READ_FOR.reset(token)
+
+
+def record_absorbed_failure(reason: str, error: BaseException) -> None:
+    """Record a store request a retriever failed and answered with nothing
+    (it logged ``error``): a degraded step of the query, under the step its
+    caller reads for (``reading_for``; a strategy's search by default), so
+    a store failing every search reads as a degraded answer, not as a
+    corpus without context."""
+    step, unresolved = _READ_FOR.get()
+    record_degradation(step, reason, error, unresolved=unresolved)
 
 
 def _reporting_degradation(asearch: Any) -> Any:
@@ -1208,7 +1255,8 @@ class BaseSearchStrategy(ABC):
             top_k=query.top_k,
         ) as span:
             try:
-                results = await retriever.aretrieve(query)
+                with reading_for(step, unresolved=unresolved):
+                    results = await retriever.aretrieve(query)
             except Exception as e:
                 if is_fatal_retrieval_error(e):
                     raise

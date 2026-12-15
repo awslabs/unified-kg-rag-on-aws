@@ -52,9 +52,67 @@ From 0.4.0.
    unchanged content must lower `processing.chunking.max_chunk_size` for the corpus, then edit the file or raise the
    limit (a changed file is retried at once). Library code that implements a custom embedding factory may define
    `is_item_error(exc)` to say which of its errors are the text's own; without it an HTTP 400/413/422 counts.
+9. A document given with filters (`InputDocument.filters`, a pre-parsed document's `filters` metadata, a seed graph's
+   `filters`) or with a cited name other than its id's last segment (`InputDocument.file_name`) is classified changed
+   once by the first incremental run after the upgrade (*Fixed*): its content hash now covers those attributes. It is
+   indexed again from its stored extractions (no model call; its texts are embedded again). Corpus files hash as
+   before.
+10. A namespace indexed with `aws.bedrock.ingestion_effort` set and `aws.bedrock.default_effort` at another value
+   than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
+   documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
+   other configuration keeps its keys.
+11. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+   store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
+   now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
+   exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
+   for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
+   means every read answered.
 
 ### Added
 
+- `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
+  file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
+- The MCP server sends a client that asks for progress (a `progressToken`, an SDK's `progress_callback`) the steps
+  of a `kg_answer` call as `notifications/progress`: `start <query_id>`, `routed <strategy>`, `sources` and
+  `answering` (on the fake models over stdio the first arrives at 0.02 s of a 0.64 s call); `kg_search` sends
+  `routed <strategy>`. A client that asks for none gets the same result, read as before; a failed notification
+  never fails the call.
+- Every query's outcome is computed once, by the chain, and every surface reports that one: a result's
+  `metadata.outcome` (`RAGOutput`, `SearchOutput`, `run-rag --output-format json`), a failed query's `outcome` in the
+  `run-rag` failure keys, and the console's history row, which re-derived it; the value is its audit record's
+  (`answered`, `abstained`, `blocked`, `error`, `failed`, `refused`). A `run-rag` answer document always holds
+  `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`) when it did not decline, as the MCP result
+  always did.
+- Two error classes name conditions that were `failure` (masked as an unexpected error on every surface), and every
+  failure says whether a retry can clear it. `resource_exhausted`: a model call the provider refused for capacity
+  after its retries (HTTP 429, 503 or 529, Bedrock `ThrottlingException`, `ServiceQuotaExceededException`,
+  `ServiceUnavailableException`, `ModelNotReadyException`), with a message naming the error and the remedy (retry
+  later, lower `processing.max_concurrency` / `search.max_concurrency`, raise the quota); `content_refused`: a model
+  call that read only the question stopped by the provider's content filter (a call that read the context still
+  declines, `content_filtered`). `retryable` (`true` for `timeout`, `store_unreachable`, `model_unreachable` and
+  `resource_exhausted`) is in the CLIs' JSON failure keys, the console's API errors and its Ask error event. Exit
+  codes are unchanged (both exit 1); the console answers `content_refused` with HTTP 422 and `resource_exhausted`
+  with 503 where both were 500 ([exit codes](docs/reference/exit-codes-and-json.md#exit-code-2)).
+- Each degraded step (`degraded`, `citations_unresolved` on every surface: `run-rag` JSON, the MCP `kg_answer` and
+  `kg_search` results, the console, `RAGOutput.metadata`) carries `error_class`, the failed step's error class
+  (`store_unreachable`, `timeout`, `failure`, ...; `null` for a step that failed without an error) beside its
+  `error_type`, so a throttled map call and a bug in one read apart.
+- The wheel carries the console's built web client (about 8 MB more, mostly the fonts, with the licences of the fonts
+  and npm packages it bundles), so `pip install 'unified-kg-rag-on-aws[console]'` and `run-console` open the console
+  with no Node.js and no clone: an installed `run-console` serves the copy in the package when neither
+  `UKR_CONSOLE_WEB_DIRECTORY` nor a source checkout's `console/web/dist` applies. A `console-wheel` CI job installs a
+  wheel built that way in a clean environment and checks that `run-console --backend local` serves the client's
+  `index.html`; the release build runs the same check on the wheel it publishes.
+- `--show-config` on every CLI that takes the provider flags prints the effective configuration (defaults, `backend`
+  preset, file, `UKR__` variables and flags applied; secrets masked) and exits 0 without running; with `--origin` it
+  prints each setting a layer sets or that is not at its default with where its value comes from (`flag`,
+  `env <variable>`, `file <path>`, `preset backend=<backend>`, `derived`), as text or, under `--output-format json`,
+  JSON ([Configuration](docs/guides/configure.md)).
+- [Configuration Essentials](docs/reference/configuration-essentials.md): a generated page of the settings most
+  deployments set (the keys `config-template.yaml` shows and the configure guide's table names), each tagged
+  `tier: essential` in its field's JSON schema; every other setting is advanced. A test keeps the tags equal to those
+  keys.
 - `run-describe --export-format nquads` (and `export_graph(format="nquads")`) writes the entities and relationships
   as RDF N-Quads, each statement in the named graph of every document whose text units state it, so the provenance
   stays queryable in an RDF store ([Inspect and export](docs/guides/inspect.md#exported-graph)). The file reads back
@@ -92,6 +150,43 @@ From 0.4.0.
 
 ### Changed
 
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 11). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
+- CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
+  that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
+  themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
+  `security` workflows fail on any finding. An advisory published against a dependency `main` already had stopped
+  every pull request until a fix landed (seven times in three weeks).
+- Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
+  for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
+  the job summary, and past the expiry (or without an issue) collection fails in every job
+  ([CONTRIBUTING.md: Flaky tests](CONTRIBUTING.md#flaky-tests)). Flaky tests had stopped pull requests one at a time
+  until each was fixed.
+- The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
+  (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
+  it unnoticed.
+- CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
+  the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
+  longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
+- `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
+  `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
+  at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
+  model calls in flight; set `processing.max_concurrency: 20` to keep the earlier value.
+- `get_config()` without a path loads a new config on every call, as it does with one: it kept one module-wide
+  config, so a `UKR__` variable set after the first call was never read and one caller's change to it was the next
+  caller's. Loading takes a fraction of a millisecond.
+- The load WARNING for provider settings no provider reads also names `aws.bedrock.query_prompt_cache_ttl` under a
+  local language model, `aws.bedrock.enable_global_profile` with no Bedrock model, and `models.rerank` with
+  `providers.rerank.kind: none`, and the one for settings without effect names those the setting that selects them
+  rules out (`processing.deduplicate_similarity_threshold` without `processing.deduplicate`, a role's model while its
+  stage is off). One table of provider gates (`PROVIDER_GATES`) decides the warning and the stage-cache keys.
+- A setting given another value than its default under a block switched off (`enabled: false`: gleaning, claim
+  extraction, entity grounding, observability) is named in a load WARNING, where it was silently ignored; a value a
+  `backend` preset fills in is not named. The stage-cache keys and the warning read one rule (`switched_off`).
 - The console gzips a read (GET) response of 4 KiB or more for a browser that accepts it: the Graph page's payload of
   a 19,668-entity namespace crosses the documented SSH forward as 1.8 MB instead of 4.2 MB. The Ask stream (a POST)
   stays uncompressed, so its events arrive as they are sent.
@@ -230,8 +325,98 @@ From 0.4.0.
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
 
+### Removed
+
+- The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
+  `GET /api/config/schema`, the namespace view from `GET /api/namespace/methodologies`), and no document listed it.
+
 ### Fixed
 
+- The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
+  quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
+  every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
+  still says `metadata.rerank.status: unavailable`. A `cross_encoder` the config, the environment or a flag sets
+  still warns.
+- `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
+  strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
+- `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
+  `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
+  and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the
+  `run-rag` line and of the MCP `abstention_reason` field description; a test keeps every reason in every console
+  locale.
+- A query whose deadline passed while the provider throttled its model requests says so: "The query did not finish
+  within 15 s (search.query_timeout_seconds); its calls in flight were cancelled, after 3 throttled model requests
+  (retry later, lower search.max_concurrency, or raise the model's quota)", where the timeout named no cause though
+  its usage counted the throttled requests (`throttled_requests`). The class stays `timeout`.
+- The console names a masked failure by its type as the CLIs do (`LanguageModelError from ResponseError, HTTP 500:
+  The call failed with an unexpected error ...`): its Ask error event, history row, strategy check and API errors
+  said only the generic sentence, so its operator could not tell a throttled model from a bug where `run-rag`
+  could. An MCP caller still reads the class's masked text.
+- An MCP caller reads what its error class means where it read "The call failed with an unexpected error (a store
+  or model error)" for every class whose text it may not see: `store_unreachable` and `model_unreachable` say the
+  store or model server could not be reached and to retry later, `configuration` that the server's configuration
+  cannot serve the call (the operator's log has the details). No endpoint reaches the caller; `failure` keeps the
+  old text.
+- An answer model response that holds no text (whitespace only) although it stopped as an answer (`stop`,
+  `end_turn`; a reasoning model whose reply is only the reasoning the answer drops) fails the query (`failure`, exit
+  1, its message naming the answer prompt) instead of being reported as an empty answer with exit 0 and audit
+  `answered` on every surface. A question retrieval found no context for still declines without a model call.
+- A store request a retriever answered with no hits after it failed (an OpenSearch search's HTTP 500, a transient
+  Neptune or SQLite graph traversal or neighbourhood-edge read) is a degraded step of the query (`degraded`: step
+  `retrieval`, the index or read it failed on), as one `_safe_aretrieve` absorbed was. With the vector store
+  failing every search, every surface reported `abstention_reason: no_context` with `degraded: []` (`run-rag` exit 0,
+  audit `abstained`): a store outage read as a corpus without an answer, and a `run-eval` of it would score a correct
+  decline. A read made for the citations' lineage is recorded as an unresolved lineage read, not a degraded step.
+  The exit code is unchanged.
+- A query whose model response was cut (at the output-token limit, before the provider's final message, or at a stop
+  value that is no answer) names the cut on the operator's surfaces (`run-rag` text and JSON `error`, the console's
+  Ask error and history) instead of "The call failed with an unexpected error (a store or model error)": the
+  prompt, the model id and the stop reason, and for the output-token limit the setting to raise
+  (`models.default_max_output_tokens`, and `providers.llm.max_output_tokens`, its cap for a non-Bedrock model). Its
+  message was always the package's own; an MCP caller still reads the masked text of its class (`failure`).
+- A model response whose stop value is not one that means an answer is no longer read as one: an OpenAI-compatible
+  `finish_reason` of `abort` (vLLM drops a request mid-generation) or `error`, a Converse `stopReason` of
+  `malformed_model_output` or `malformed_tool_use`, an Ollama `done_reason` of `load` or `unload`. Only the
+  non-answer values the guard knew (the output limit, the content filter) failed the call, so a partial answer
+  reached every surface as a success (`run-rag` exit 0, audit `answered`) and an extraction cut that way wrote its
+  build. Such a response now fails as a cut one does (`LLMOutputTruncatedError`, its raw value in the message and the
+  WARNING): the query fails (`failure`, exit 1), the ingestion item fails without a retry. The answer values are
+  `end_turn`, `stop_sequence`, `tool_use`, `stop`, `tool_calls`, `function_call` and `eos_token`, under any of the
+  four stop keys.
+- Docs: the [ontology guide](docs/guides/ontology.md) has a recipe for a versioned ontology an ontology tool exports
+  (the AWS Context Ontology Accelerator's shape): what maps, how its align and strict modes map onto `schema_mode`,
+  and how to narrow a version over the class cap. A test runs it as written on a synthetic file of that shape.
+- Docs: the [configuration reference](docs/reference/configuration.md) lists the six `models.prices.<key>` settings
+  (their types and bounds; a mapping of models was left out) and names its "Deprecated keys" section in its contents.
+- Changing `aws.bedrock.default_effort` while `aws.bedrock.ingestion_effort` is set (or `fast_effort` while no
+  ingestion role runs on the fast tier) no longer marks every document `settings_changed` and re-extracts the corpus:
+  such a knob reaches no ingestion call, and is keyed as its default (*Upgrading* 10).
+- A `UKR__` variable sets a list setting that defaults to null (`UKR__MCP__STRATEGIES='["local"]'`,
+  `UKR__PROCESSING__TRANSLATION__ADDITIONAL_TARGET_LANGUAGES='["ko"]'`) from its JSON value, as the configuration
+  guide says, where the run stopped with "Input should be a valid list" (exit 2): the value is parsed by the
+  setting's type, not by its current value.
+- The `kg_rag.ingestion.run` span's `kg_rag.mode` says what the build record says: a reset, or a first build with
+  the doc-status registry, is `full` (it said `incremental` for any run with a delta). The run summary no longer counts
+  the `cached` and `skipped` stage statuses, which no stage writes (a restored stage is counted from the stages the
+  run executed, as before).
+- An index namespace whose communities were clustered under other `graph.community_detection` settings than the
+  configuration's (`resolution`, `max_cluster_size`, `report_generation.max_entities_per_report`, ...) is due for a
+  rebuild: `rebuild_due` names a `communities` reason (remedy `reset`), where incremental runs silently clustered
+  their delta under the new settings beside the old communities. The full build records the fingerprint of the
+  settings `CONFIG_KEYING` assigns to the community stage (`answer_fingerprints.communities`); a record written
+  before names none until the next full build.
+- Code that shapes stored output now keys it: a release that edits a built-in extraction prompt (chunking,
+  translation, extraction, gleaning, claims) raises an `extraction_settings` rebuild reason with remedy `reset`,
+  naming the prompt (`run-describe`, the run's `rebuild_due`), where unchanged documents silently kept what the
+  earlier prompt extracted; the full build records the templates in its build record (`extraction_prompts`). A
+  change to the local token estimate's rate tables re-keys the grounded extraction records, the tree summaries and a
+  local embedding model's vectors (their lengths and input cut follow the tables), which were reused unchanged.
+  Keys written before stay as they were.
+- A document whose filters or cited name changed without its text (`insert_documents` of the same id with other
+  `filters` or `file_name`) was classified unchanged, so its stored items kept the old `attr_<key>` values and
+  filtered queries read them: the content hash now covers what the stored items carry beside the text and the path
+  (`stored_attributes`), and such a change re-indexes the document from its stored extractions, with no model call
+  (*Upgrading* 9).
 - A first build that died before its commit (killed, or a stage failed) and was run again under a new pipeline id
   (a scheduled job that does not pass `--pipeline-id`) is recorded as the full build it is: its build record said
   `mode: incremental`, without the answer fingerprints (so a later model or prompt change raised no rebuild reason)

@@ -17,6 +17,7 @@ probability for the usual single-label rerank models), recorded as
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Sequence
 from typing import Any
@@ -154,11 +155,16 @@ class CrossEncoderRerankFactory:
         try:
             encoder = self._encoder(name)
         except ConfigurationError as e:
+            # The local preset's reranker, on an install without the extra
+            # (the quickstart leaves its several-GB torch out): INFO, as the
+            # status every result reports (rerank: unavailable) says it. A
+            # reranker the config or a flag chose warns.
             warn_once(
                 logger,
                 f"cross_encoder:{name}",
                 "Reranking is off: %s Queries keep the fused order.",
                 e,
+                level=logging.INFO if _preset_kind(self.config) else logging.WARNING,
             )
             return None
         logger.debug("Loaded cross-encoder reranker '%s'", name)
@@ -169,6 +175,15 @@ class CrossEncoderRerankFactory:
             batch_size=self.settings.batch_size,
             max_tokens=self.settings.max_length,
         )
+
+
+def _preset_kind(config: Config) -> bool:
+    """Whether ``providers.rerank.kind`` is the ``backend`` preset's: the
+    config's input (its file, the environment, a flag's change:
+    ``Config.as_input``) sets none."""
+    providers = config.as_input().get("providers")
+    rerank = providers.get("rerank") if isinstance(providers, dict) else None
+    return not (isinstance(rerank, dict) and "kind" in rerank)
 
 
 class NoRerankFactory:

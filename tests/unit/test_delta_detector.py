@@ -9,6 +9,7 @@ import pytest
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.domain.ingestion.delta_detector import (
     DocumentChanges,
+    assign_document_identity,
     committed_record,
     compute_content_hash,
     compute_doc_id,
@@ -21,7 +22,9 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     registry_scope,
     scope_namespace,
     scope_source,
+    stored_attributes,
 )
+from unified_kg_rag.domain.ingestion.document_identity import compute_text_hash
 from unified_kg_rag.domain.models import (
     DocStatus,
     DocStatusRecord,
@@ -359,3 +362,50 @@ class TestRegistryHeld:
         assert records_hold_documents([a, written], delta)
         unread = DocStatusRecord(doc_id="ns#c", **attempt)
         assert records_hold_documents([a, b, unread], delta)
+
+
+class TestStoredAttributes:
+    """The content hash covers what stored items carry beside the text,
+    and is the text's alone for a corpus file (no re-extraction after an
+    upgrade)."""
+
+    @staticmethod
+    def _identified(file_name: str = "b.txt", **filters: object) -> Document:
+        document = Document(
+            page_content="Vendor supplies widgets.",
+            document_id="x",
+            file_name=file_name,
+            file_path="/corpus/a/b.txt",
+            metadata={"filters": filters} if filters else {},
+        )
+        assign_document_identity(document, "/corpus")
+        return document
+
+    def test_a_corpus_file_hashes_its_text(self) -> None:
+        document = self._identified()
+        assert document.metadata["filters"] == {"file": "a/b.txt", "folder": ["a"]}
+        assert stored_attributes(document) == {}
+        assert compute_content_hash(document) == compute_text_hash(
+            "Vendor supplies widgets."
+        )
+        # A path filter given as its path stamps it is no attribute either.
+        assert stored_attributes(self._identified(file="a/b.txt")) == {}
+
+    def test_given_filters_and_a_cited_name_change_the_hash(self) -> None:
+        plain = compute_content_hash(self._identified())
+        draft = self._identified(category="draft")
+        assert stored_attributes(draft) == {"filters": {"category": "draft"}}
+        final = self._identified(category="final")
+        named = self._identified(file_name="Supply contract")
+        assert stored_attributes(named) == {"file_name": "Supply contract"}
+        hashes = {
+            plain,
+            compute_content_hash(draft),
+            compute_content_hash(final),
+            compute_content_hash(named),
+            compute_content_hash(self._identified(file="elsewhere")),
+        }
+        assert len(hashes) == 5
+        assert compute_content_hash(draft) == compute_content_hash(
+            self._identified(category="draft")
+        )

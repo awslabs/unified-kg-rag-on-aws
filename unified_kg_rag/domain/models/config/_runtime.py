@@ -13,7 +13,7 @@ from pydantic import (
     field_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ._common import ConfigSection
 
@@ -107,6 +107,7 @@ class LoggingConfig(ConfigSection):
             "Log level: DEBUG, INFO, WARNING, ERROR or CRITICAL (any case). DEBUG logs "
             "contain user and corpus text."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     log_format: str = Field(
         default="structured",
@@ -201,6 +202,7 @@ class ObservabilityConfig(ConfigSection):
             "(needs the otel extra). OTEL_SDK_DISABLED=true turns it off "
             "regardless."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     backend: ObservabilityBackend = Field(
         default=ObservabilityBackend.NONE,

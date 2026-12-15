@@ -109,6 +109,8 @@
   "ask.error.model_unreachable": "모델 서버에 연결할 수 없습니다. 서버를 시작하거나 base_url을 확인하세요",
   "ask.error.invalid_argument": "요청이 거부되었습니다. 인수를 바꿔야 합니다",
   "ask.error.configuration": "현재 구성으로는 이 쿼리를 처리할 수 없습니다",
+  "ask.error.content_refused": "모델 제공자의 콘텐츠 필터가 질문을 거부했습니다",
+  "ask.error.resource_exhausted": "모델의 처리 용량이 부족합니다(스로틀링, 할당량 소진 또는 사용 불가). 나중에 다시 시도하세요",
   "ask.error.failure": "쿼리가 실패했습니다",
   "ask.error.failureHelp": "서버 안에서 호출이 실패했습니다(저장소나 모델 오류). 자세한 내용은 서버 로그의 쿼리 ID {{query_id}} 항목에 있습니다.",
   "ask.meta.strategy": "전략",

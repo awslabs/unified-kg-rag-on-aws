@@ -15,6 +15,7 @@ with a fresh build of the same corpus, in English, Korean and Japanese.
 from __future__ import annotations
 
 import argparse
+import copy
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -123,7 +124,30 @@ def _dangling(config: Config, providers: Providers) -> list[str]:
 _EXTRA = ("mill.txt", "Mill makes iron for Vendor.\n\nMill has an office in the east.")
 
 
+# The fresh builds a worker made, by corpus variant: every case of one
+# variant compares with the same build (the fake model and the stores are
+# deterministic), so it is built once per worker and copied out.
+_FRESH: dict[tuple[Any, ...], Any] = {}
+
+
 def _fresh(
+    tmp: Path,
+    lang: str,
+    cut: bool,
+    *,
+    without: str | None = None,
+    extra: bool = False,
+) -> Any:
+    """The state of a fresh build of the corpus (its zz.txt cut off or not,
+    ``without`` one file, with the ``_EXTRA`` change), built once per
+    worker for each variant (:func:`_fresh_build`)."""
+    key = (lang, cut, without, extra)
+    if key not in _FRESH:
+        _FRESH[key] = _fresh_build(tmp, lang, cut, without=without, extra=extra)
+    return copy.deepcopy(_FRESH[key])
+
+
+def _fresh_build(
     tmp: Path,
     lang: str,
     cut: bool,

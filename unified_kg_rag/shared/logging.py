@@ -563,8 +563,11 @@ def warn_once(
     *args: Any,
     then_debug: bool = False,
     seen: set[Any] | None = None,
+    level: int = logging.WARNING,
 ) -> bool:
-    """Log ``message`` at WARNING on ``logger`` the first time ``key`` is
+    """Log ``message`` at WARNING (or ``level``: a fallback the config's
+    preset chose, not the user, is INFO) on ``logger`` the first time
+    ``key`` is
     seen (a missing optional model or analyzer, a cap a hub entity hits on
     every query); a repeat is not logged, or with ``then_debug`` logged at
     DEBUG. ``seen`` holds the keys warned of (by default this process's):
@@ -575,7 +578,7 @@ def warn_once(
         first = key not in store
         store.add(key)
     if first:
-        logger.warning(message, *args)
+        logger.log(level, message, *args)
     elif then_debug:
         logger.debug(message, *args)
     return first

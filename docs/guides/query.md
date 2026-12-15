@@ -50,6 +50,9 @@ What the text output shows:
   chunk when the file has several) or name (an entity, a community report;
   a relationship's two ends), score and the start of the text, the first
   20 unless `--verbose`.
+- **A declined answer** (`metadata.abstained`) is followed by a line naming
+  why, one per reason of [Declined answers](#declined-answers)
+  (`Declined: retrieval found no context for this question, ...`).
 - **A partial answer** (one given without a step that failed, such as a
   throttled map call of global search) says so on a line after it:
   `Partial answer: given without steps that failed: global_map (1/3 reports
@@ -60,7 +63,11 @@ What the text output shows:
   `search.query_max_input_tokens` or their `UKR__` variables); a
   citation lineage read that failed adds `Some citations name no document`.
   `--verbose` also lists the model-written sections the answer may cite
-  (global search's key points, DRIFT's intermediate answers).
+  (global search's key points, DRIFT's intermediate answers). A store
+  request that failed for this query only (an HTTP 500 of one search) is
+  such a step too (`retrieval`, the index it searched); a query that then
+  found no context fails (`RetrievalFailedError`, exit 1) rather than
+  declining as if the corpus held no answer.
 - **`--output-format json`** prints the result as one document; an answer's
   `search_results` there leaves out `results`, which repeat its `sources`,
   unless `--verbose` (they also hold what the context budget cut). It also
@@ -483,8 +490,11 @@ was stopped (some batches stopped leave their reports unrated, a degraded
 step), DRIFT's primer when every fold was, and its report-shaped query
 expansion, and `iterative`'s controller. One that read only the question
 (query entity or keyword extraction, translation, a rewrite, routing)
-fails the query (`failure`, exit 1) with a message naming the prompt and the
-filter's stop reason.
+fails the query (`content_refused`, exit 1) with a message naming the prompt
+and the filter's stop reason.
+An answer model response with no text, though it stopped normally (a
+reasoning model whose reply was only its reasoning), fails the query
+(`failure`, exit 1): the model gave no answer.
 Tell a decline by `metadata.abstained`, not by the text. A model that declines in its own
 words is otherwise an ordinary answer. `search.abstention` (opt-in, off by
 default) makes declines explicit:

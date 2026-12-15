@@ -12,8 +12,9 @@ scope and its path relative to the corpus root (not the parser-assigned
 ``document_id``, which changes with the content) so the same file maps to the
 same registry entry on every run, wherever the corpus is staged, and two
 corpora written to one namespace never share an entry. ``content_hash`` is
-computed over the aggregated document text so a content edit is detected even
-when the path is unchanged.
+computed over the aggregated document text, and the filters and cited name a
+document given from memory carries (:func:`stored_attributes`), so a content
+or attribute edit is detected even when the path is unchanged.
 
 A document whose content is unchanged is still re-extracted when the settings
 that shaped its artifacts changed: the run passes its extraction fingerprint
@@ -41,14 +42,16 @@ local source directories of the run's namespace so the run can warn.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple, Protocol
+from typing import Any, NamedTuple, Protocol
 
 from unified_kg_rag.domain.ingestion.attempts import (
     plan_attempts,
     release_quarantined,
+    still_excluded,
 )
 from unified_kg_rag.domain.ingestion.document_identity import (
     REGISTRY_NAMESPACE_KEY,
@@ -62,6 +65,7 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     is_unparsed,
     normalize_source_path,
     normalize_source_scope,
+    path_filters,
     registry_namespace,
     relative_source_path,
     stamp_path_filters,
@@ -73,7 +77,6 @@ from unified_kg_rag.domain.models import (
     DocStatusRecord,
     Document,
     DocumentDelta,
-    settings_changed,
 )
 from unified_kg_rag.domain.retrieval.source_fields import (
     WALKED_DRIVE_FOLDER_KEY,
@@ -98,6 +101,7 @@ __all__ = [
     "document_doc_id",
     "filter_documents_to_process",
     "fingerprint_documents",
+    "stored_attributes",
     "keep_seed_settings_unchanged",
     "other_local_scopes",
     "registry_scope",
@@ -129,12 +133,42 @@ class DocStatusReader(Protocol):
 
 
 def compute_content_hash(document: Document) -> str:
-    """Compute a content hash for change detection over the document text:
-    for a document this run did not parse (``is_unparsed``), the one its
-    registry record holds."""
+    """Compute a content hash for change detection over the document text
+    and what its stored items carry of it beside the text
+    (:func:`stored_attributes`; a document without such attributes, as
+    every corpus file, hashes its text alone): for a document this run did
+    not parse (``is_unparsed``), the one its registry record holds."""
     if is_unparsed(document):
         return str(document.metadata[UNPARSED_CONTENT_HASH_KEY])
-    return compute_text_hash(document.page_content)
+    text = compute_text_hash(document.page_content)
+    attributes = stored_attributes(document)
+    if not attributes:
+        return text
+    return compute_text_hash(
+        json.dumps([text, attributes], sort_keys=True, default=str)
+    )
+
+
+def stored_attributes(document: Document) -> dict[str, Any]:
+    """What ``document``'s stored items carry of it that neither its text
+    nor its path gives (the text units' attributes, which every item derived
+    from them inherits): its ``filters`` but the path filters its relative
+    path stamps (``path_filters``), and a ``file_name`` other than the last
+    segment of its ``file_path`` (``InputDocument.file_name``). Empty for a
+    corpus file, so its content hash is its text's."""
+    attributes: dict[str, Any] = {}
+    filters = document.metadata.get(Constants.FILTERS.value)
+    if isinstance(filters, dict) and filters:
+        relative = document.metadata.get(RELATIVE_PATH_KEY)
+        stamped = path_filters(relative) if isinstance(relative, str) else {}
+        given = {
+            key: value for key, value in filters.items() if stamped.get(key) != value
+        }
+        if given:
+            attributes["filters"] = given
+    if document.file_name != document.file_path.replace("\\", "/").rsplit("/", 1)[-1]:
+        attributes["file_name"] = document.file_name
+    return attributes
 
 
 def _document_suffix(document: Document) -> str | None:
@@ -833,14 +867,8 @@ def _stop_retrying_exhausted(
     labels: list[str] = []
     for doc_id in delta.changed:
         record = stored.get(doc_id)
-        if (
-            record is not None
-            and record.status is DocStatus.FAILED
-            and record.content_hash == fingerprints[doc_id]
-            and record.failure_count >= max_failures
-            and not settings_changed(
-                record.extraction_fingerprint, extraction_fingerprint
-            )
+        if record is not None and still_excluded(
+            record, fingerprints[doc_id], extraction_fingerprint, max_failures
         ):
             exhausted.append(doc_id)
             labels.append(record.file_path or doc_id)
