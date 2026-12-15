@@ -580,12 +580,12 @@ async def test_the_chain_refuses_a_strategy_outside_its_allowlist(
     index: Index,
 ) -> None:
     from unified_kg_rag.application.retrieval.rag_chain import RAGInput
-    from unified_kg_rag.shared.exceptions import ToolArgumentError
+    from unified_kg_rag.shared.exceptions import InvalidArgumentError
 
     chain = index.chain(allowed_strategies=[SearchStrategy.LOCAL])
     try:
         calls = len(index.server.chat_models), len(index.server.embed_models)
-        with pytest.raises(ToolArgumentError, match="choose one of local"):
+        with pytest.raises(InvalidArgumentError, match="choose one of local"):
             await chain.asearch(RAGInput(query="Depot", search_strategy="mix"))
         assert (len(index.server.chat_models), len(index.server.embed_models)) == calls
         # The allowed one runs.
