@@ -655,6 +655,16 @@ run-eval --data-path eval.json --search-strategy local \
   exact match and token F1 on extracted spans carry that noise and
   `answer_contains` does not. Another span setting extracts them again,
   with a WARNING.
+- **Exporting to Amazon Bedrock Evaluations.** `--export bedrock-rag`
+  with `--from-results` also writes each saved (or re-scored) run as the
+  JSON Lines dataset of a retrieve-and-generate RAG evaluation job that
+  brings its own inference responses
+  (`bedrock_rag_<strategy>_<stamp>.jsonl`; the JSON result lists them in
+  `files.exports`): per answered question the question, the gold answer
+  when there is one, the answer, the answer model and the passages it
+  read, named by their source ids, under the knowledge base identifier
+  `unified-kg-rag:<strategy>`. A failed or empty answer is left out. One
+  job evaluates one file; the export calls no model and no AWS API.
 - **A baseline run.** `--baseline-results` compares each strategy with the
   same strategy of an earlier run (`baseline:<strategy>`). Run it with the
   same `--repeats`; each run is saved in a run subdirectory of its own, and
