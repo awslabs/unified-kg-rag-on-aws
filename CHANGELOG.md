@@ -70,6 +70,20 @@ From 0.4.0.
 12. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
    guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
    and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
+13. A parsed file's metadata no longer sets a key ingestion sets (*Fixed*, see Security): a PDF whose information
+   dictionary holds an `/Index` entry is written into the run's namespace (`--namespace`), with a WARNING that names
+   the files. `run-describe --namespace <ns> --documents processed` lists each document of a namespace with the
+   pipeline id that wrote it, a document that a run of another namespace wrote included; a reset of the namespace
+   (`--reset --confirm-reset`, whose question names the namespace and source of the run that wrote it) rebuilds it
+   from its own corpus without such documents. A record whose content hash a file's `/Unparsed_content_hash` entry set
+   is read again by the first run (one re-extraction). The first run of a namespace that held such a file can stop
+   with the reset advice of `The doc-status registry lists indexed documents ...`: that reset rebuilds the run's
+   namespace alone. A pipeline id whose parsing an earlier run completed parses again when resumed (the stage cache
+   format moved; `--confirm-integrity` answers the question). A pre-parsed `Document` JSON with
+   `unparsed_content_hash`, `source_kind` or `seed_graph` is loaded as an ordinary document (a WARNING names it), and
+   `DataIngestionPipeline.insert_documents` now refuses those three metadata keys, as it refused `index` (*Changed*).
+   A reset whose documents name another namespace in their `index` metadata (a pre-parsed `Document` JSON) asks first
+   (`--confirm-reset`).
 
 ### Added
 
@@ -349,6 +363,9 @@ Each name below warns and still works, and is removed in 0.5.0
   from model ... was cut at the output token limit (done_reason=length): raise models.default_max_output_tokens
   ..."), where it said "processed 5 inputs but produced 0 outputs. Check the stage configuration and input data
   quality", while a stage whose calls failed with HTTP 500 named its cause.
+- The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
+  HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
+  as `Acme`.
 - Docs: the runbook's [Upgrading Neptune](docs/operations.md#upgrading-neptune) step names the new cluster parameter
   group that a cluster with `neptune_audit_log` must pass (without it, Neptune refuses the step's command with
   `InvalidParameterCombination`), the reboot that applies it, and what the next `cdk deploy` needs
@@ -891,6 +908,16 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Security
 
+- A parsed file's metadata no longer sets the keys ingestion sets (`RESERVED_METADATA_KEYS`: the namespace `index`,
+  `filters`, a document's identity and the run-state keys `unparsed_content_hash`, `source_kind` and `seed_graph`). A
+  loader's metadata is the file's (the PDF loader keeps the information dictionary, for `PyPDFLoader` parity), and
+  nothing filtered it, so a file's entries could set those keys: the namespace a document was written into, its
+  content hash or its registry record. The document converter now moves each such key a loader returns under
+  `ignored_metadata` (values no stage reads; one WARNING names the files), for every loader, a registered one
+  included. A pre-parsed `Document` JSON keeps its own `index` and `filters` and no longer sets a run-state key, and
+  `InputDocument` refuses those keys too. A model's `<attributes>` no longer set an item attribute ingestion sets
+  (`index`, `filters`, the bookkeeping ones). A reset asks before it rebuilds a namespace other than the run's, and a
+  resumed pipeline id parses again.
 - `run-mcp-server --transport streamable-http` takes `--allowed-host` (repeatable: a host name or address, accepted
   on any port) and `--allowed-origin`, which it passes to `build_mcp_app(allowed_hosts=..., allowed_origins=...)`.
   With `--allowed-host` a server bound to a non-loopback address refuses a `Host` that names none of the given hosts

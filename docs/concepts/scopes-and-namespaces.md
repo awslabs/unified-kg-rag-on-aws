@@ -22,6 +22,13 @@ the same `indexing.additional_suffix` on both sides; incremental indexing
 and deletion are scoped to it ([Incremental indexing](../guides/incremental.md)).
 Lowercase letters, digits, `-` and `_`.
 
+The run sets the namespace of each parsed file. When a parsed file's
+metadata holds a key ingestion sets (a PDF's information dictionary can hold
+any key, `/Index` included), ingestion ignores it, keeps its value under the
+document's `ignored_metadata` metadata and names the file in a WARNING. Only a
+pre-parsed `Document` JSON (a run without `document_parsing`) names its own
+namespace, in its `index` metadata.
+
 The namespace had two older names, which still work as deprecated aliases
 with a warning: the *index suffix* (`--suffix`, `RAGInput.suffix`,
 `run-eval --arm ...,suffix=`) and the *index value*
@@ -61,7 +68,9 @@ namespace stay separate even for the same relative path. A reset
 (`indexing.reset`) is the exception: it rebuilds the whole namespace from its
 run's corpus, so it drops every other scope's documents too: it asks first
 (`--confirm-reset`; a run that cannot ask stops before it writes), then counts
-them in its `delta.deleted` and a WARNING names the scopes. To rebuild one corpus alone, give
+them in its `delta.deleted` and a WARNING names the scopes. A reset whose documents
+name another namespace in their `index` metadata (a pre-parsed `Document` JSON) rebuilds
+that namespace too, whose write lease the run does not hold: it asks first as well. To rebuild one corpus alone, give
 each corpus its own namespace. Document and text-unit
 ids derive from the scope too, so set `source_scope` for ids that are
 reproducible across paths and machines (the same corpus indexed from another
