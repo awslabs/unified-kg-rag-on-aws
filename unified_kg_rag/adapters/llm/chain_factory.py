@@ -402,6 +402,23 @@ _STOP_TEXT: dict[_StopKind, tuple[str, str]] = {
 }
 
 
+# What a call cut at the output-token limit changes: the output ceiling a
+# request asks for, and the cap of a non-Bedrock model's.
+_OUTPUT_LIMIT_REMEDY = (
+    ": raise models.default_max_output_tokens (and "
+    "providers.llm.max_output_tokens, its cap for a non-Bedrock model)"
+)
+
+
+def _remedy(kind: _StopKind, reason: str) -> str:
+    """The setting to change for a response that stopped so: the output
+    ceiling for one cut at the output-token limit (not one that filled the
+    context window, which a larger ceiling does not fix), else none."""
+    if kind == "limit" and not reason.endswith("model_context_window_exceeded"):
+        return _OUTPUT_LIMIT_REMEDY
+    return ""
+
+
 class StopReasonGuard(Runnable[Any, Any]):
     """Fail a model response that stopped short of an answer.
 
@@ -477,7 +494,7 @@ class StopReasonGuard(Runnable[Any, Any]):
         )
         raise error(
             f"'{self.prompt_name}' response from model '{self.model_id}' "
-            f"{_STOP_TEXT[kind][1]} ({reason})"
+            f"{_STOP_TEXT[kind][1]} ({reason}){_remedy(kind, reason)}"
         )
 
     def invoke(

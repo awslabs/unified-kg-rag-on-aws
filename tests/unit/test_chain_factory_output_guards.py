@@ -239,6 +239,36 @@ def test_every_documented_stop_value_is_an_answer_or_a_named_non_answer(
         assert "not an answer" in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("metadata", "remedy"),
+    [
+        ({"stopReason": "max_tokens"}, True),
+        ({"finish_reason": "length"}, True),
+        ({"done_reason": "length"}, True),
+        # A larger output ceiling does not fix a full context window.
+        ({"stopReason": "model_context_window_exceeded"}, False),
+        ({"finish_reason": "abort"}, False),
+    ],
+)
+def test_a_cut_response_names_the_setting_that_raises_its_limit(
+    metadata, remedy
+) -> None:
+    # imp A2-3: the cut was reported as an unexpected error; the fix (raise
+    # the output limit) appeared nowhere.
+    from unified_kg_rag.shared.exceptions import operator_error_text, shown_error_text
+
+    with pytest.raises(LLMOutputTruncatedError) as raised:
+        _chain(_COMPLETE, metadata).invoke(_INPUT)
+    text = operator_error_text(raised.value)
+    ((key, value),) = metadata.items()
+    assert "'GraphExtractionPrompt' response from model 'fake-model'" in text
+    assert f"({key}={value})" in text
+    assert ("models.default_max_output_tokens" in text) is remedy
+    assert ("providers.llm.max_output_tokens" in text) is remedy
+    # The caller (an MCP agent) still reads the class's masked text.
+    assert "unexpected error" in shown_error_text(raised.value, audience="caller")
+
+
 async def test_an_unknown_stop_value_fails_async() -> None:
     with pytest.raises(LLMOutputTruncatedError, match="finish_reason=abort"):
         await _chain(_COMPLETE, {"finish_reason": "abort"}).ainvoke(_INPUT)
