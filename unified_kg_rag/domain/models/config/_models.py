@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ._common import ConfigSection
 
@@ -455,6 +455,7 @@ class EmbeddingModelConfig(ConfigSection):
             "the index mapping), null = amazon.titan-embed-text-v2:0; with "
             "another provider any model name, required."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     dimension: int | None = Field(
         default=None,
@@ -465,6 +466,7 @@ class EmbeddingModelConfig(ConfigSection):
             "v4: 256, 512, 1024 or 1536), null = its largest. Another "
             "provider: the model's dimension, required."
         ),
+        json_schema_extra=ESSENTIAL,
     )
 
 
@@ -487,6 +489,7 @@ class ModelsConfig(ConfigSection):
             "provider than Bedrock, see roles.evaluation). null = "
             f"{DEFAULT_MODEL_ID} on Bedrock; required with another provider."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     fast: str | None = Field(
         default=None,
@@ -497,6 +500,7 @@ class ModelsConfig(ConfigSection):
             f"rewriting and routing). null = {FAST_MODEL_ID} on Bedrock, the "
             "default tier's model with another provider."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     roles: RoleModelsConfig = Field(
         default_factory=RoleModelsConfig,
@@ -513,6 +517,7 @@ class ModelsConfig(ConfigSection):
             "cohere.rerank-v3-5:0. cross_encoder: a sentence-transformers "
             "model name, required. Ignored with providers.rerank.kind none."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     prices: dict[str, ModelPrice] = Field(
         default_factory=dict,

@@ -64,3 +64,12 @@ def evidence(kind: EvidenceKind, ref: str | None = None) -> JsonDict:
     if kind == "measured" and not (ref or "").startswith("#"):
         raise ValueError(f"a measured ref is a #fragment of {EVIDENCE_PAGE}: {ref!r}")
     return {"evidence": kind, "ref": ref} if ref else {"evidence": kind}
+
+
+# The ``json_schema_extra`` tier of a setting most deployments set (the keys
+# config-template.yaml shows and the configure guide's "Settings most runs
+# change" table names): the configuration essentials page lists them
+# (``scripts/gen_config_reference.py``), and
+# ``tests/unit/test_config_reference.py`` keeps the tags equal to those
+# keys. An untagged setting is advanced.
+ESSENTIAL: JsonDict = {"tier": "essential"}
