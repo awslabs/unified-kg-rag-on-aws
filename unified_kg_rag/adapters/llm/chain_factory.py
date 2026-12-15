@@ -270,6 +270,27 @@ _FILTER_MARKERS: dict[str, frozenset[str]] = {
     "stop_reason": frozenset({"refusal"}),
     "finish_reason": frozenset({"content_filter"}),
 }
+# The stop values that mean the response ended as an answer: Converse and
+# Anthropic ``end_turn`` / ``stop_sequence`` / ``tool_use``, OpenAI-compatible
+# ``stop`` / ``tool_calls`` / ``function_call``, Ollama ``stop``, and
+# ``eos_token`` (text-generation-inference's OpenAI-compatible route). Any
+# other value under a stop key (vLLM's ``abort`` for a request it dropped
+# mid-generation, a server's ``error``, Converse's ``malformed_model_output``)
+# is no answer, whatever text came before it. One set for every key: an
+# integration may report one protocol's value under another key
+# (langchain-aws also sets ``finish_reason`` to Converse's ``end_turn``).
+_ANSWER_STOP_VALUES = frozenset(
+    {
+        "end_turn",
+        "stop_sequence",
+        "tool_use",
+        "stop",
+        "tool_calls",
+        "function_call",
+        "eos_token",
+    }
+)
+_STOP_KEYS = ("stopReason", "stop_reason", "finish_reason", "done_reason")
 
 
 # The response-metadata key each integration sets from its protocol's final
@@ -329,9 +350,21 @@ def _truncation_reason(message: Any) -> str | None:
     return _marked_reason(message, _TRUNCATION_MARKERS)
 
 
+def _unknown_stop(message: Any) -> str | None:
+    """``key=value`` of a stop value of ``message`` that is not one of the
+    answer values (``_ANSWER_STOP_VALUES``), else None."""
+    metadata = getattr(message, "response_metadata", None) or {}
+    for key in _STOP_KEYS:
+        value = metadata.get(key)
+        if isinstance(value, str) and value and value not in _ANSWER_STOP_VALUES:
+            return f"{key}={value}"
+    return None
+
+
 # Why a response stopped short of an answer: the provider's content filter,
-# the output-token limit, or an end before the protocol's final message.
-_StopKind = Literal["filtered", "limit", "unended"]
+# the output-token limit, an end before the protocol's final message, or a
+# stop value that is no answer (``other``).
+_StopKind = Literal["filtered", "limit", "unended", "other"]
 
 
 def _stop_reason(message: Any) -> tuple[_StopKind, str] | None:
@@ -342,6 +375,8 @@ def _stop_reason(message: Any) -> tuple[_StopKind, str] | None:
         return "filtered", reason
     if reason := _truncation_reason(message):
         return "limit", reason
+    if reason := _unknown_stop(message):
+        return "other", reason
     return None
 
 
@@ -360,7 +395,28 @@ _STOP_TEXT: dict[_StopKind, tuple[str, str]] = {
         "closed the response mid-generation)",
         "was cut off: it ended before the provider's final message",
     ),
+    "other": (
+        "stopped for a reason that is not an answer",
+        "stopped for a reason that is not an answer",
+    ),
 }
+
+
+# What a call cut at the output-token limit changes: the output ceiling a
+# request asks for, and the cap of a non-Bedrock model's.
+_OUTPUT_LIMIT_REMEDY = (
+    ": raise models.default_max_output_tokens (and "
+    "providers.llm.max_output_tokens, its cap for a non-Bedrock model)"
+)
+
+
+def _remedy(kind: _StopKind, reason: str) -> str:
+    """The setting to change for a response that stopped so: the output
+    ceiling for one cut at the output-token limit (not one that filled the
+    context window, which a larger ceiling does not fix), else none."""
+    if kind == "limit" and not reason.endswith("model_context_window_exceeded"):
+        return _OUTPUT_LIMIT_REMEDY
+    return ""
 
 
 class StopReasonGuard(Runnable[Any, Any]):
@@ -375,7 +431,10 @@ class StopReasonGuard(Runnable[Any, Any]):
     :class:`LLMContentFilteredError` (filtered) instead, which callers count
     as a failed item, and the answer as an abstention; neither is
     transient, so a retry does not re-pay a generation that would stop the
-    same way.
+    same way. A stop value that is not one of the answer values
+    (``_ANSWER_STOP_VALUES``: vLLM's ``abort``, a server's ``error``,
+    Converse's ``malformed_model_output``) fails as cut too, naming the raw
+    value: the text before it is no complete answer.
 
     A response of a model whose protocol always ends with a stop marker
     (``completion_key``: Ollama's ``done`` line, an OpenAI-compatible
@@ -435,7 +494,7 @@ class StopReasonGuard(Runnable[Any, Any]):
         )
         raise error(
             f"'{self.prompt_name}' response from model '{self.model_id}' "
-            f"{_STOP_TEXT[kind][1]} ({reason})"
+            f"{_STOP_TEXT[kind][1]} ({reason}){_remedy(kind, reason)}"
         )
 
     def invoke(

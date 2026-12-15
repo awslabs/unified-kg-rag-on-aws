@@ -56,6 +56,7 @@ from unified_kg_rag.shared.exceptions import (
     StoreConnectionError,
     ToolArgumentError,
     classify,
+    masked_error_text,
 )
 
 pytestmark = pytest.mark.unit
@@ -1037,7 +1038,7 @@ def test_caller_errors_keep_their_message_others_do_not() -> None:
     # stays generic.
     secret = StoreConnectionError("Failed to connect to https://vpc-x.internal:443")
     assert describe_error(secret) == (
-        f"[store_unreachable] {INTERNAL_ERROR_MESSAGE}",
+        f"[store_unreachable] {masked_error_text(ErrorClass.STORE_UNREACHABLE)}",
         False,
     )
     assert describe_error(RuntimeError("Traceback ...")) == (
@@ -1427,7 +1428,7 @@ async def test_a_refusal_the_error_answer_absorbed_keeps_its_message() -> None:
         with pytest.raises(mcp_tools._AbsorbedQueryError) as failed:
             await _tools(Absorbing(internal, "https://vpc-x")).search("q")
         assert describe_error(failed.value) == (
-            f"[{name}] {INTERNAL_ERROR_MESSAGE} "
+            f"[{name}] {masked_error_text(ErrorClass(name))} "
             f"(query_id: {failed.value.query_id})",  # type: ignore[attr-defined]
             False,
         )

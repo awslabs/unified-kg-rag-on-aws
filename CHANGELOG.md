@@ -64,6 +64,32 @@ From 0.4.0.
 
 ### Added
 
+- Every query's outcome is computed once, by the chain, and every surface reports that one: a result's
+  `metadata.outcome` (`RAGOutput`, `SearchOutput`, `run-rag --output-format json`), a failed query's `outcome` in the
+  `run-rag` failure keys, and the console's history row, which re-derived it; the value is its audit record's
+  (`answered`, `abstained`, `blocked`, `error`, `failed`, `refused`). A `run-rag` answer document always holds
+  `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`) when it did not decline, as the MCP result
+  always did.
+- Two error classes name conditions that were `failure` (masked as an unexpected error on every surface), and every
+  failure says whether a retry can clear it. `resource_exhausted`: a model call the provider refused for capacity
+  after its retries (HTTP 429, 503 or 529, Bedrock `ThrottlingException`, `ServiceQuotaExceededException`,
+  `ServiceUnavailableException`, `ModelNotReadyException`), with a message naming the error and the remedy (retry
+  later, lower `processing.max_concurrency` / `search.max_concurrency`, raise the quota); `content_refused`: a model
+  call that read only the question stopped by the provider's content filter (a call that read the context still
+  declines, `content_filtered`). `retryable` (`true` for `timeout`, `store_unreachable`, `model_unreachable` and
+  `resource_exhausted`) is in the CLIs' JSON failure keys, the console's API errors and its Ask error event. Exit
+  codes are unchanged (both exit 1); the console answers `content_refused` with HTTP 422 and `resource_exhausted`
+  with 503 where both were 500 ([exit codes](docs/reference/exit-codes-and-json.md#exit-code-2)).
+- Each degraded step (`degraded`, `citations_unresolved` on every surface: `run-rag` JSON, the MCP `kg_answer` and
+  `kg_search` results, the console, `RAGOutput.metadata`) carries `error_class`, the failed step's error class
+  (`store_unreachable`, `timeout`, `failure`, ...; `null` for a step that failed without an error) beside its
+  `error_type`, so a throttled map call and a bug in one read apart.
+- The wheel carries the console's built web client (about 8 MB more, mostly the fonts, with the licences of the fonts
+  and npm packages it bundles), so `pip install 'unified-kg-rag-on-aws[console]'` and `run-console` open the console
+  with no Node.js and no clone: an installed `run-console` serves the copy in the package when neither
+  `UKR_CONSOLE_WEB_DIRECTORY` nor a source checkout's `console/web/dist` applies. A `console-wheel` CI job installs a
+  wheel built that way in a clean environment and checks that `run-console --backend local` serves the client's
+  `index.html`; the release build runs the same check on the wheel it publishes.
 - `--show-config` on every CLI that takes the provider flags prints the effective configuration (defaults, `backend`
   preset, file, `UKR__` variables and flags applied; secrets masked) and exits 0 without running; with `--origin` it
   prints each setting a layer sets or that is not at its default with where its value comes from (`flag`,
@@ -110,6 +136,16 @@ From 0.4.0.
 
 ### Changed
 
+- CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
+  that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
+  themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
+  `security` workflows fail on any finding. An advisory published against a dependency `main` already had stopped
+  every pull request until a fix landed (seven times in three weeks).
+- Tests: a known flaky test can be quarantined with `@pytest.mark.quarantine(issue=..., expires=..., reason=...)`
+  for 14 days at most: every job deselects it but a non-required `quarantine` CI job, which reports its outcome in
+  the job summary, and past the expiry (or without an issue) collection fails in every job
+  ([CONTRIBUTING.md: Flaky tests](CONTRIBUTING.md#flaky-tests)). Flaky tests had stopped pull requests one at a time
+  until each was fixed.
 - The release workflow builds the sdist and wheel a second time and fails unless both builds are byte-identical
   (`cmp`): the build was reproducible, but nothing checked it, so a build hook writing a timestamp would have ended
   it unnoticed.
@@ -274,6 +310,50 @@ From 0.4.0.
 - The console's graph tooltip shows an entity's name and type as written. The graph library sets a string tooltip as
   HTML, so the tooltip read a name as markup: `vector<int>` showed as `vector`, `AT&amp;T` as `AT&T` and `<b>Acme</b>`
   as `Acme`.
+- `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
+  `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
+  and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the
+  `run-rag` line and of the MCP `abstention_reason` field description; a test keeps every reason in every console
+  locale.
+- A query whose deadline passed while the provider throttled its model requests says so: "The query did not finish
+  within 15 s (search.query_timeout_seconds); its calls in flight were cancelled, after 3 throttled model requests
+  (retry later, lower search.max_concurrency, or raise the model's quota)", where the timeout named no cause though
+  its usage counted the throttled requests (`throttled_requests`). The class stays `timeout`.
+- The console names a masked failure by its type as the CLIs do (`LanguageModelError from ResponseError, HTTP 500:
+  The call failed with an unexpected error ...`): its Ask error event, history row, strategy check and API errors
+  said only the generic sentence, so its operator could not tell a throttled model from a bug where `run-rag`
+  could. An MCP caller still reads the class's masked text.
+- An MCP caller reads what its error class means where it read "The call failed with an unexpected error (a store
+  or model error)" for every class whose text it may not see: `store_unreachable` and `model_unreachable` say the
+  store or model server could not be reached and to retry later, `configuration` that the server's configuration
+  cannot serve the call (the operator's log has the details). No endpoint reaches the caller; `failure` keeps the
+  old text.
+- An answer model response that holds no text (whitespace only) although it stopped as an answer (`stop`,
+  `end_turn`; a reasoning model whose reply is only the reasoning the answer drops) fails the query (`failure`, exit
+  1, its message naming the answer prompt) instead of being reported as an empty answer with exit 0 and audit
+  `answered` on every surface. A question retrieval found no context for still declines without a model call.
+- A store request a retriever answered with no hits after it failed (an OpenSearch search's HTTP 500, a transient
+  Neptune or SQLite graph traversal or neighbourhood-edge read) is a degraded step of the query (`degraded`: step
+  `retrieval`, the index or read it failed on), as one `_safe_aretrieve` absorbed was. With the vector store
+  failing every search, every surface reported `abstention_reason: no_context` with `degraded: []` (`run-rag` exit 0,
+  audit `abstained`): a store outage read as a corpus without an answer, and a `run-eval` of it would score a correct
+  decline. A read made for the citations' lineage is recorded as an unresolved lineage read, not a degraded step.
+  The exit code is unchanged.
+- A query whose model response was cut (at the output-token limit, before the provider's final message, or at a stop
+  value that is no answer) names the cut on the operator's surfaces (`run-rag` text and JSON `error`, the console's
+  Ask error and history) instead of "The call failed with an unexpected error (a store or model error)": the
+  prompt, the model id and the stop reason, and for the output-token limit the setting to raise
+  (`models.default_max_output_tokens`, and `providers.llm.max_output_tokens`, its cap for a non-Bedrock model). Its
+  message was always the package's own; an MCP caller still reads the masked text of its class (`failure`).
+- A model response whose stop value is not one that means an answer is no longer read as one: an OpenAI-compatible
+  `finish_reason` of `abort` (vLLM drops a request mid-generation) or `error`, a Converse `stopReason` of
+  `malformed_model_output` or `malformed_tool_use`, an Ollama `done_reason` of `load` or `unload`. Only the
+  non-answer values the guard knew (the output limit, the content filter) failed the call, so a partial answer
+  reached every surface as a success (`run-rag` exit 0, audit `answered`) and an extraction cut that way wrote its
+  build. Such a response now fails as a cut one does (`LLMOutputTruncatedError`, its raw value in the message and the
+  WARNING): the query fails (`failure`, exit 1), the ingestion item fails without a retry. The answer values are
+  `end_turn`, `stop_sequence`, `tool_use`, `stop`, `tool_calls`, `function_call` and `eos_token`, under any of the
+  four stop keys.
 - Docs: the [ontology guide](docs/guides/ontology.md) has a recipe for a versioned ontology an ontology tool exports
   (the AWS Context Ontology Accelerator's shape): what maps, how its align and strict modes map onto `schema_mode`,
   and how to narrow a version over the class cap. A test runs it as written on a synthetic file of that shape.

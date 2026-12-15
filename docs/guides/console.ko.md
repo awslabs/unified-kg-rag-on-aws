@@ -12,8 +12,16 @@ CLI와 같은 진입점 위에 올린 로컬 웹 앱입니다. 질문하고 답�
 
 ## 콘솔 시작
 
-콘솔은 `console` extra입니다. 웹 클라이언트는 Node.js 20.19 이상으로 한 번
-빌드합니다(빌드 결과물은 저장소에 없습니다).
+콘솔은 `console` extra입니다. PyPI의 릴리스 휠에는 빌드된 웹 클라이언트가
+들어 있어 Node.js나 저장소 없이 설치해 바로 씁니다.
+
+```bash
+pip install 'unified-kg-rag-on-aws[console]'
+run-console --config-path config.yaml --source-directory ./workspace
+```
+
+저장소에서는 웹 클라이언트를 Node.js 20.19 이상으로 한 번 빌드합니다(빌드
+결과물은 저장소에 없습니다).
 
 ```bash
 uv sync --inexact --extra console
@@ -57,10 +65,11 @@ uv run run-console --config-path config.yaml --source-directory ./workspace
   네임스페이스). 헤더의 선택기로 다른 네임스페이스로 바꿀 수 있습니다.
 
 빌드하지 않았다면 그 주소의 페이지가 클라이언트 빌드 방법을 알려 주고,
-API는 `/api/status`에서 그대로 응답합니다. 클라이언트는 패키지가 실행되는
-소스 체크아웃의 `console/web/dist`나 `UKR_CONSOLE_WEB_DIRECTORY`가 가리키는
-곳에서 찾습니다. 설치한 휠에는 빌드가 없으므로 체크아웃에서 빌드한 뒤 이
-변수로 그 `dist`를 가리키세요.
+API는 `/api/status`에서 그대로 응답합니다. 클라이언트는
+`UKR_CONSOLE_WEB_DIRECTORY`가 가리키는 곳, 없으면 패키지가 실행되는 소스
+체크아웃의 `console/web/dist`, 그것도 없으면 설치한 릴리스 휠에 든 사본에서
+찾습니다. 클라이언트 없이 소스에서 빌드한 패키지에는 사본이 없으므로
+체크아웃에서 빌드한 뒤 이 변수로 그 `dist`를 가리키세요.
 
 ## 데모 실행
 

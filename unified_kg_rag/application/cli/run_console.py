@@ -69,8 +69,13 @@ EXTRA_PACKAGES = {
     "uvicorn": "uvicorn",
     "multipart": "python-multipart",
 }
-# The built client: the environment variable, else the source checkout's.
+# The built client: the environment variable, else the source checkout's,
+# else the copy a release wheel carries (PACKAGED_WEB).
 WEB_DIRECTORY_ENV = "UKR_CONSOLE_WEB_DIRECTORY"
+# Where a release wheel carries the built client: the release build stages
+# console/web/dist here (.github/scripts/stage_console_web.py) and the
+# [tool.hatch.build] artifacts setting packages it.
+PACKAGED_WEB = Path(__file__).resolve().parent / "console" / "web"
 # The access token, when a launcher chooses it (the demo); else a new random
 # one each start.
 TOKEN_ENV = "UKR_CONSOLE_TOKEN"
@@ -208,10 +213,14 @@ def _checkout_web() -> Path:
 
 def web_directory() -> Path:
     """Where the built client is: ``UKR_CONSOLE_WEB_DIRECTORY``, else
-    ``console/web/dist`` of the source checkout this package runs from."""
+    ``console/web/dist`` of the source checkout this package runs from, else
+    (an installed package) the copy the wheel carries, :data:`PACKAGED_WEB`."""
     if configured := os.environ.get(WEB_DIRECTORY_ENV):
         return Path(configured).resolve()
-    return _checkout_web() / "dist"
+    checkout = _checkout_web()
+    if (checkout / "package.json").is_file():
+        return checkout / "dist"
+    return PACKAGED_WEB
 
 
 def web_build_hint(web: Path) -> str:
@@ -232,9 +241,10 @@ def web_build_hint(web: Path) -> str:
             f"npm run build, or set {WEB_DIRECTORY_ENV} to a built copy"
         )
     return (
-        "The web client is not built: an installed package carries none. Build "
-        "it in a source checkout (cd console/web && npm ci && npm run build) "
-        f"and set {WEB_DIRECTORY_ENV} to its console/web/dist"
+        "The web client is not built: this installed package carries none (a "
+        "release wheel does; one built from source without the client does "
+        "not). Build it in a source checkout (cd console/web && npm ci && npm "
+        f"run build) and set {WEB_DIRECTORY_ENV} to its console/web/dist"
     )
 
 

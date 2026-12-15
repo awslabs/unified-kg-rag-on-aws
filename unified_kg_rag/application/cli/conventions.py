@@ -64,6 +64,7 @@ from unified_kg_rag.shared.exceptions import (
     error_text,
     operator_error_text,
     query_failure_ids,
+    query_outcome,
 )
 from unified_kg_rag.shared.query_stop import await_as_reader, mark_process_stopping
 
@@ -78,19 +79,9 @@ EXIT_TERMINATED = 128 + signal.SIGTERM  # 143
 # The exit code of a query failure of each ErrorClass (run-rag, run-eval;
 # docs/reference/exit-codes-and-json.md): a request or a setting to change
 # (a filter key, an argument, a methodology or a suffix the namespace does
-# not hold, a setting) exits 2, the rest 1.
-EXIT_CODES: dict[ErrorClass, int] = {
-    ErrorClass.INVALID_FILTER: EXIT_USAGE,
-    ErrorClass.INVALID_ARGUMENT: EXIT_USAGE,
-    ErrorClass.NOT_INDEXED: EXIT_USAGE,
-    ErrorClass.INDEX_NOT_FOUND: EXIT_USAGE,
-    ErrorClass.CONFIGURATION: EXIT_USAGE,
-    ErrorClass.TIMEOUT: EXIT_FAILURE,
-    ErrorClass.LIMIT_EXCEEDED: EXIT_FAILURE,
-    ErrorClass.STORE_UNREACHABLE: EXIT_FAILURE,
-    ErrorClass.MODEL_UNREACHABLE: EXIT_FAILURE,
-    ErrorClass.FAILURE: EXIT_FAILURE,
-}
+# not hold, a setting) exits 2, the rest 1: ErrorClass.exit_code, a view of
+# the one class table (shared.exceptions).
+EXIT_CODES: dict[ErrorClass, int] = {c: c.exit_code for c in ErrorClass}
 
 # Whether this process prints JSON, and whether it printed its document.
 _json = {"enabled": False, "printed": False}
@@ -216,7 +207,8 @@ def failure_fields(
     """The keys every JSON failure document has: ``status`` ``failed``, the
     ``exit_code``, the ``error`` message (when there is one), its
     ``error_class`` (:class:`ErrorClass`, the stable key a caller branches
-    on: :func:`error_class_for` unless given) and ``error_type`` (the
+    on: :func:`error_class_for` unless given), whether it is ``retryable``
+    (``ErrorClass.retryable``) and ``error_type`` (the
     exception's class name, informational: :func:`error_type_of` unless
     given), and the ``query_id`` and ``trace_id`` of the query it failed,
     when it carries them (``query_failure_ids``). A CLI whose result
@@ -234,9 +226,17 @@ def failure_fields(
         fields["error"] = (
             error if isinstance(error, str) else shown_text(error, exit_code)
         )
-    fields["error_class"] = (error_class or error_class_for(exit_code, error)).value
+    resolved = error_class or error_class_for(exit_code, error)
+    fields["error_class"] = resolved.value
+    # Whether the same request can succeed later unchanged (a deadline, an
+    # unreachable store or model server, a model out of capacity).
+    fields["retryable"] = resolved.retryable
     fields["error_type"] = error_type or error_type_of(exit_code, error)
     fields.update(query_failure_ids(error))
+    # How the query it failed ended, as its audit record says (a query's
+    # failure only: the chain stamps it).
+    if outcome := query_outcome(error):
+        fields["outcome"] = outcome
     return fields
 
 

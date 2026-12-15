@@ -109,6 +109,8 @@
   "ask.error.model_unreachable": "无法连接模型服务器：请启动它，或检查其 base_url",
   "ask.error.invalid_argument": "请求被拒绝：需要修改参数",
   "ask.error.configuration": "当前配置无法处理此查询",
+  "ask.error.content_refused": "模型提供方的内容过滤器拒绝了该问题",
+  "ask.error.resource_exhausted": "模型容量不足（被限流、配额用尽或不可用）：请稍后重试",
   "ask.error.failure": "查询失败",
   "ask.error.failureHelp": "调用在服务器内部失败（存储或模型错误）。详情见服务器日志中查询 ID 为 {{query_id}} 的记录。",
   "ask.meta.strategy": "策略",

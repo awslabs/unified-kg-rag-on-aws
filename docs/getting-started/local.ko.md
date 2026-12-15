@@ -157,21 +157,24 @@ run-eval --backend local --data-path sample-eval.json --search-strategy local,mi
 
 ## 콘솔 열기
 
-웹 콘솔은 같은 로컬 저장소에서 질문, 수집, 평가, 그래프 보기를 합니다. `console` extra와
-웹 클라이언트 빌드(Node.js 20.19 이상)가 필요하며, 위 명령처럼 `--backend local`이면 설정
-파일 없이 동작합니다.
+웹 콘솔은 같은 로컬 저장소에서 질문, 수집, 평가, 그래프 보기를 합니다. `console` extra가
+필요하고, 릴리스 휠에는 빌드된 웹 클라이언트가 들어 있으며, 위 명령처럼 `--backend local`이면
+설정 파일 없이 동작합니다.
+
+```sh
+pip install 'unified-kg-rag-on-aws[local,console]'
+run-console --backend local --source-directory .
+```
+
+출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 저장소에서는
+웹 클라이언트를 Node.js 20.19 이상으로 한 번 빌드하고 클론의 `uv run --no-dev`를 그대로
+붙입니다.
 
 ```sh
 uv sync --no-dev --inexact --extra console
 (cd console/web && npm ci && npm run build)
 uv run --no-dev run-console --backend local --source-directory .
 ```
-
-출력된 주소를 여세요. 각 페이지는 [콘솔](../guides/console.ko.md)에 있습니다. 웹
-클라이언트는 패키지에 없으므로 이 명령은 클론에서 실행하며, 그래서 클론의 `uv run --no-dev`를
-그대로 붙입니다. PyPI에서 설치한 패키지(`pip install 'unified-kg-rag-on-aws[console]'`)로
-쓰려면 저장소에서 클라이언트를 빌드하고 `UKR_CONSOLE_WEB_DIRECTORY`가 그 `console/web/dist`를
-가리키게 하세요.
 
 ## 다음 단계
 
