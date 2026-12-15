@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1373,3 +1374,41 @@ def test_an_ingestion_model_sends_no_request_once_its_call_is_stopped(
     assert len(server.requests) == asked
     # The factory names its request timeout, the call timeout of a batch.
     assert factory.request_timeout_seconds(ModelPurpose.INGESTION) == 300
+
+
+@pytest.mark.parametrize(
+    ("data", "level"),
+    [
+        # The local preset's reranker (the quickstart leaves the extra out).
+        ({"backend": "local"}, logging.INFO),
+        # One the config chose, also the preset's own value.
+        (
+            {"backend": "local", "providers": {"rerank": {"kind": "cross_encoder"}}},
+            logging.WARNING,
+        ),
+        (
+            {
+                "providers": {"rerank": {"kind": "cross_encoder"}},
+                "models": {"rerank": "synthetic-ce"},
+            },
+            logging.WARNING,
+        ),
+    ],
+)
+def test_a_preset_reranker_without_the_extra_logs_at_info(
+    mocker, caplog, data: dict[str, Any], level: int
+) -> None:
+    # imp A10-18: every process of the documented quickstart warned with
+    # the full install text, even at UKR__LOGGING__LEVEL=WARNING.
+    from unified_kg_rag.shared import logging as shared_logging
+
+    mocker.patch.object(shared_logging, "_warned_once", set())
+    mocker.patch(
+        "unified_kg_rag.adapters.local.rerank.import_optional",
+        side_effect=ConfigurationError("needs the cross-encoder extra"),
+    )
+    factory = CrossEncoderRerankFactory(Config(**data))
+    with caplog.at_level(logging.DEBUG, logger="unified_kg_rag"):
+        assert factory.get_model("synthetic-ce") is None
+    (record,) = [r for r in caplog.records if "Reranking is off" in r.getMessage()]
+    assert record.levelno == level
