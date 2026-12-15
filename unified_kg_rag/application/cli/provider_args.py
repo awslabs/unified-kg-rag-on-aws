@@ -72,6 +72,43 @@ def add_provider_arguments(parser: argparse.ArgumentParser) -> None:
         help="providers.llm.base_url and providers.embedding.base_url (the "
         "Ollama or OpenAI-compatible server)",
     )
+    group.add_argument(
+        "--show-config",
+        action="store_true",
+        help="Print the effective configuration (the defaults, the backend "
+        "preset, the file, the UKR__ variables and these flags applied; "
+        "secrets masked) and exit 0 without running",
+    )
+    group.add_argument(
+        "--origin",
+        action="store_true",
+        help="With --show-config: print each setting a layer sets or that is "
+        "not at its default, with where its value comes from (flag, env "
+        "<variable>, file <path>, preset backend=<backend>, derived)",
+    )
+
+
+# The config keys each provider flag sets (with_provider_overrides).
+PROVIDER_FLAG_KEYS: dict[str, tuple[str, ...]] = {
+    "backend": ("backend",),
+    "llm_provider": ("providers.llm.kind",),
+    "llm_model": ("models.default",),
+    "embedding_provider": ("providers.embedding.kind",),
+    "embedding_model": ("models.embedding.model_id",),
+    "embedding_dimension": ("models.embedding.dimension",),
+    "rerank_provider": ("providers.rerank.kind",),
+    "model_base_url": ("providers.llm.base_url", "providers.embedding.base_url"),
+}
+
+
+def flag_keys(args: argparse.Namespace) -> set[str]:
+    """The config keys the provider flags ``args`` holds set."""
+    return {
+        key
+        for dest, keys in PROVIDER_FLAG_KEYS.items()
+        if getattr(args, dest, None) is not None
+        for key in keys
+    }
 
 
 def _provider_parser() -> argparse.ArgumentParser:
@@ -86,10 +123,17 @@ def provider_flags(args: argparse.Namespace) -> list[str]:
     applies them as it would its own."""
     flags: list[str] = []
     for action in _provider_parser()._actions:
+        if action.dest in _SHOW_DESTS:
+            continue
         value = getattr(args, action.dest, None) if action.option_strings else None
         if value is not None:
             flags += [action.option_strings[0], str(value)]
     return flags
+
+
+# --show-config and --origin: what the command prints, not a provider
+# selection to pass on.
+_SHOW_DESTS = frozenset({"show_config", "origin"})
 
 
 def parse_provider_flags(flags: list[str]) -> argparse.Namespace:

@@ -97,3 +97,51 @@ def test_the_contents_list_every_section() -> None:
     assert len(listed) == len(sections)
     for heading, entry in zip(sections, listed, strict=True):
         assert entry.startswith(f"- [{heading.removeprefix('## ')}]"), (heading, entry)
+
+
+def test_the_essentials_page_is_up_to_date() -> None:
+    generator = _generator()
+    committed = generator.ESSENTIALS_OUTPUT.read_text(encoding="utf-8")
+    assert committed == generator.render_essentials(), (
+        "docs/reference/configuration-essentials.md is out of date: run "
+        "`uv run python scripts/gen_config_reference.py`"
+    )
+
+
+def _template_and_table_keys() -> tuple[set[str], set[str]]:
+    """The leaf keys config-template.yaml shows (commented ones too) and
+    those the configure guide's "Settings most runs change" table names."""
+    import re
+
+    from tests.fixtures.config_template import nested_model, uncommented_template
+    from unified_kg_rag.domain.models.config import Config
+
+    def leaves(tree: dict, model: type | None, prefix: str = "") -> set[str]:
+        found: set[str] = set()
+        for key, value in tree.items():
+            field = model.model_fields.get(key) if model is not None else None
+            sub = nested_model(field.annotation) if field is not None else None
+            if isinstance(value, dict) and sub is not None:
+                found |= leaves(value, sub, f"{prefix}{key}.")
+            else:
+                found.add(f"{prefix}{key}")
+        return found
+
+    guide = (REPO_ROOT / "docs" / "guides" / "configure.md").read_text(encoding="utf-8")
+    table = guide.split("## Settings most runs change", 1)[1].split("\n## ", 1)[0]
+    named = {
+        key
+        for line in table.splitlines()
+        if line.startswith("| `")
+        for key in re.findall(r"`([a-z_.]+)`", line.split("|")[1])
+    }
+    return leaves(uncommented_template(), Config), named
+
+
+def test_the_essential_tier_is_the_template_and_the_guide_table() -> None:
+    # The tag cannot drift: a key the template shows or the table names is
+    # tagged, and a tagged key is one of them.
+    template, table = _template_and_table_keys()
+    tagged = {path for path, _ in _generator().essential_paths()}
+    assert template <= tagged, sorted(template - tagged)
+    assert tagged == template | table, sorted(tagged ^ (template | table))
