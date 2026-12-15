@@ -49,6 +49,14 @@ def test_reference_lists_every_config_leaf() -> None:
             sub = generator._model_in(info.annotation)
             if sub is None:
                 yield name
+                # The fields of a list's or a mapping's models
+                # (models.prices.<key>) are rows of their own section.
+                for nested in (
+                    generator._item_model(info.annotation),
+                    generator._value_model(info.annotation),
+                ):
+                    if nested is not None:
+                        yield from leaves(nested)
             else:
                 yield from leaves(sub)
 
@@ -79,3 +87,13 @@ def test_reference_lists_every_moved_and_removed_key() -> None:
         assert f"| `{old}` | {cell} |" in deprecated, old
     for old in REMOVED_KEYS:
         assert f"| `{old}` |" in removed, old
+
+
+def test_the_contents_list_every_section() -> None:
+    text = _generator().render()
+    contents, body = text.split("## Contents", 1)[1].split("\n## ", 1)
+    sections = [line.split("\n", 1)[0] for line in ("## " + body).split("\n## ")]
+    listed = [line for line in contents.splitlines() if line.startswith("- [")]
+    assert len(listed) == len(sections)
+    for heading, entry in zip(sections, listed, strict=True):
+        assert entry.startswith(f"- [{heading.removeprefix('## ')}]"), (heading, entry)
