@@ -9,6 +9,9 @@ from datetime import datetime
 from typing import Any, TypeVar
 
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
+from unified_kg_rag.domain.ingestion.relationship_weights import (
+    TEXT_UNIT_WEIGHTS_ATTRIBUTE,
+)
 from unified_kg_rag.domain.ingestion.schema_conformance import SchemaConformance
 from unified_kg_rag.domain.models import (
     Config,
@@ -114,6 +117,24 @@ def _union_filters(
 # never overwrites an attribute extraction stated. Merged per key, a later
 # map winning, where other attributes merge whole.
 SEED_PROPERTIES_ATTRIBUTE = "seed_properties"
+
+# The item attributes ingestion sets: where an item is written and which
+# filters match it (``index``, ``filters``: its text unit's), and what its
+# stages record on it (a seed statement's properties, the names an entity was
+# resolved from, an edge's per-unit weights, a description summary's marks).
+# A model's ``<attributes>`` never set one (model output is untrusted).
+# ``tests/unit/test_reserved_metadata.py`` pins every constant that names one.
+RESERVED_ITEM_ATTRIBUTES = frozenset(
+    {
+        Constants.INDEX.value,
+        Constants.FILTERS.value,
+        SEED_PROPERTIES_ATTRIBUTE,
+        "entity_keys",
+        "summarized_from",
+        "summarized_with",
+        TEXT_UNIT_WEIGHTS_ATTRIBUTE,
+    }
+)
 
 
 def _with_seed_properties(
@@ -362,6 +383,17 @@ class BaseProcessor:
                     for d in attributes
                     if isinstance(d, dict) and "key" in d and "value" in d
                 }
+            )
+        # The model writes only its own attributes: an item's ``index`` and
+        # ``filters`` come from its text unit (below), the others from stages.
+        ignored = [key for key in parsed if key in RESERVED_ITEM_ATTRIBUTES]
+        for key in ignored:
+            del parsed[key]
+        if ignored:
+            logger.debug(
+                "Ignored %d model-written attributes ingestion sets: %s",
+                len(ignored),
+                ", ".join(sorted(ignored)),
             )
 
         if text_unit and text_unit.attributes:

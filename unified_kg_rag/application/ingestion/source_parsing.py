@@ -24,7 +24,7 @@ import hashlib
 import logging
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
@@ -39,6 +39,7 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
 )
 from unified_kg_rag.domain.ingestion.document_identity import (
     REGISTRY_SOURCE_KEY,
+    RELATIVE_PATH_KEY,
     SOURCE_DIGEST_KEY,
     UNPARSED_CONTENT_HASH_KEY,
     compute_source_digest,
@@ -52,9 +53,13 @@ from unified_kg_rag.domain.models import (
     DocStatus,
     Document,
 )
+from unified_kg_rag.domain.models.document import (
+    IGNORED_METADATA_KEY,
+    RESERVED_METADATA_KEYS,
+)
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.logging import error_log_text, log_error
-from unified_kg_rag.shared.utils import default_max_workers
+from unified_kg_rag.shared.utils import default_max_workers, first_names
 from unified_kg_rag.shared.utils.concurrency import process_pool, shut_down_after
 
 logger = get_logger(__name__)
@@ -270,6 +275,7 @@ class SourceFileParser:
                     except OSError:
                         digest = None
             documents[path] = self._identify(result, digest)
+        _warn_of_ignored_metadata(documents.values())
         return documents, failed
 
     def _parse_all(self, paths: list[Path]) -> list[Document | str]:
@@ -394,6 +400,7 @@ class SourceFileParser:
         stubs = [documents[index] for index in sorted(wanted)]
         results = iter(self._parse_all([Path(stub.file_path) for stub in stubs]))
         out: list[Document] = []
+        parsed: list[Document] = []
         hashes: dict[str, str] = {}
         for index, document in enumerate(documents):
             if index not in wanted:
@@ -408,7 +415,41 @@ class SourceFileParser:
                 assign_registry_source(read, str(source))
             hashes[document_doc_id(read)] = compute_content_hash(read)
             out.append(read)
+            parsed.append(read)
+        _warn_of_ignored_metadata(parsed)
         return out, hashes
+
+
+def _warn_of_ignored_metadata(documents: Iterable[Document]) -> None:
+    """WARN once for the parsed files whose loader gave metadata keys that
+    ingestion sets (``document_converter`` keeps their values under
+    :data:`IGNORED_METADATA_KEY`): a PDF's information dictionary with an
+    ``/Index`` entry, as some document systems write. Logged here,
+    in the run's process: a file parsed in a worker logs nowhere. The keys
+    are ingestion's names and the files are paths; the values are the
+    file's text and are not logged."""
+    counts: Counter[str] = Counter()
+    files: list[str] = []
+    for document in documents:
+        ignored = document.metadata.get(IGNORED_METADATA_KEY)
+        if not isinstance(ignored, dict):
+            continue
+        keys = [key for key in ignored if key in RESERVED_METADATA_KEYS]
+        if keys:
+            counts.update(keys)
+            files.append(
+                str(document.metadata.get(RELATIVE_PATH_KEY) or document.file_path)
+            )
+    if files:
+        logger.warning(
+            "%d parsed files hold metadata keys that ingestion sets (%s): "
+            "ingestion ignores those values (kept under the documents' %r "
+            "metadata) and writes each file to the run's namespace: %s",
+            len(files),
+            ", ".join(f"{key}: {count}" for key, count in sorted(counts.items())),
+            IGNORED_METADATA_KEY,
+            first_names(sorted(files)),
+        )
 
 
 def reusable_records(
