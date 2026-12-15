@@ -56,7 +56,7 @@ keyword calls, `context_optimization`, also with reason `context_budget` when
 no retrieved section fits the context budget). Each search reports its own entries
 (`SearchResult.metadata["degraded"]`, set by `BaseSearchStrategy` for every
 strategy), the answer every entry of the query (`RAGOutput.metadata["degraded"]`,
-each `step`, `reason`, `error_type`), and `degraded_error` stays the error
+each `step`, `reason`, `error_type`, `error_class`), and `degraded_error` stays the error
 type of the first. A findings-lineage read of a strategy whose answers do not
 cite (`search.citations`; global and DRIFT by default) only makes its reported
 sources less precise: it is recorded apart (`metadata.citations_unresolved`,

@@ -109,6 +109,8 @@
   "ask.error.model_unreachable": "モデルサーバーに接続できませんでした。サーバーを起動するか、base_url を確認してください",
   "ask.error.invalid_argument": "リクエストが拒否されました。引数を変更してください",
   "ask.error.configuration": "現在の構成ではこのクエリを処理できません",
+  "ask.error.content_refused": "モデルプロバイダーのコンテンツフィルターが質問を拒否しました",
+  "ask.error.resource_exhausted": "モデルの処理能力が不足しています(スロットリング、クォータ超過、または利用不可)。後で再試行してください",
   "ask.error.failure": "クエリに失敗しました",
   "ask.error.failureHelp": "サーバー内で呼び出しが失敗しました（ストアまたはモデルのエラー）。詳細はサーバーログのクエリ ID {{query_id}} にあります。",
   "ask.meta.strategy": "戦略",

@@ -47,6 +47,8 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
 - **`--mode search`**는 검색 결과를 출력합니다. 유형, 파일(텍스트 유닛이며 파일에 청크가
   여럿이면 청크 번호도) 또는 이름(엔티티, 커뮤니티 리포트, 관계는 양 끝), 점수, 텍스트
   앞부분이며 `--verbose`가 없으면 처음 20개만 보여 줍니다.
+- **거절된 답변**(`metadata.abstained`)은 뒤에 이유를 알리는 줄이 붙습니다. 이유마다 한 줄이며
+  [답변 거절](#답변-거절)의 이유와 같습니다(`Declined: retrieval found no context for this question, ...`).
 - **부분 답변**(global 검색의 맵 호출이 스로틀링된 경우처럼 실패한 단계 없이 만든 답변)은
   답변 뒤 한 줄에 그렇다고 알립니다(`Partial answer: given without steps that failed:
   global_map (1/3 reports unrated)`). 질의 한도 때문에 건너뛴 단계는 따로 한 줄로
@@ -54,7 +56,9 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
   거절한 답변은 `Declined: the query's limits ...`로 알리며 올릴 설정(`search.query_max_model_calls`,
   `search.query_max_input_tokens` 또는 그 `UKR__` 변수)을 함께 알려 줍니다. 인용 계보(lineage) 읽기가
   실패하면 `Some citations name no document`가 붙습니다. `--verbose`는 답변이 인용할 수 있는 모델 작성 섹션(global 검색의
-  핵심 요점, DRIFT의 중간 답변)도 나열합니다.
+  핵심 요점, DRIFT의 중간 답변)도 나열합니다. 이 질의에서만 실패한 저장소 요청(검색 하나의
+  HTTP 500)도 그런 단계입니다(`retrieval`, 검색한 인덱스). 모든 검색이 실패하는 저장소는
+  컨텍스트가 없는 코퍼스가 아니라 실패한 단계가 있는 거절(`degraded`)로 보입니다.
 - **`--output-format json`**은 결과를 문서 하나로 출력합니다. 답변의 `search_results`에서는
   `sources`와 겹치는 `results`를 빼며, `--verbose`를 주면 남깁니다(컨텍스트 예산에서 잘린
   결과도 들어 있습니다). 콘솔과 MCP 서버가 보여 주는 `degraded`, `degraded_error`,
@@ -390,9 +394,10 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 맵 단계에서 보여 준 모든 배치가 중단된 경우(일부 배치만 중단되면 그 리포트는 평가하지 않은 채 남고 저하된
 단계로 기록됩니다), DRIFT의 프라이머에서 모든 폴드가 중단된 경우, DRIFT가 리포트 형태로 질의를 확장하는
 호출, `iterative`의 컨트롤러가 여기에 해당합니다. 질문만 읽은 호출(질의 엔터티·키워드 추출, 번역, 재작성,
-라우팅)이 중단되면 질의는 실패하며(`failure`, 종료 코드 1) 메시지에 프롬프트 이름과 필터의 중단 사유가
+라우팅)이 중단되면 질의는 실패하며(`content_refused`, 종료 코드 1) 메시지에 프롬프트 이름과 필터의 중단 사유가
 나옵니다. 언어는 질문의 문자 체계와
-기능어로 정하고, 이것으로 알 수 없으면 색인 언어(문자 체계가 맞지 않으면 영어)를 씁니다. 거절인지는
+기능어로 정하고, 이것으로 알 수 없으면 색인 언어(문자 체계가 맞지 않으면 영어)를 씁니다. 답변 모델이 정상적으로
+멈췄는데 응답에 텍스트가 없으면(답변이 추론뿐인 추론 모델) 답변이 없으므로 질의는 실패합니다(`failure`, 종료 코드 1). 거절인지는
 문장이 아니라 `metadata.abstained`로 판단합니다. 그 밖에 모델이 자기 말로 답변을 거절하면 일반 답변과 구별되지 않습니다.
 `search.abstention`(선택 기능, 기본값은 꺼짐)을 켜면 거절을 명시적으로 표시합니다.
 

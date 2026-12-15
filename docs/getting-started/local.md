@@ -177,21 +177,24 @@ before you trust a difference.
 ## Open the console
 
 The web console asks, ingests, evaluates and draws the graph on the same
-local stores. It needs the `console` extra and a build of its web client
-(Node.js 20.19 or later); `--backend local` works without a config file, as
-for the commands above:
+local stores. It needs the `console` extra; a release wheel carries its built
+web client, and `--backend local` works without a config file, as for the
+commands above:
+
+```sh
+pip install 'unified-kg-rag-on-aws[local,console]'
+run-console --backend local --source-directory .
+```
+
+Open the address it prints. [Console](../guides/console.md) describes
+each page. In a clone, build the web client once with Node.js 20.19 or later
+and keep the clone's `uv run --no-dev` prefix:
 
 ```sh
 uv sync --no-dev --inexact --extra console
 (cd console/web && npm ci && npm run build)
 uv run --no-dev run-console --backend local --source-directory .
 ```
-
-Open the address it prints. [Console](../guides/console.md) describes
-each page. These commands need a clone (the web client is not in the
-package), so they keep the clone's `uv run --no-dev` prefix. With the package from PyPI
-(`pip install 'unified-kg-rag-on-aws[console]'`), build the client in a clone
-and point `UKR_CONSOLE_WEB_DIRECTORY` at its `console/web/dist`.
 
 ## Next steps
 

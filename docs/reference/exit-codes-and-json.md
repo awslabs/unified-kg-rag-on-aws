@@ -70,29 +70,34 @@ A query's failure maps to its code by its class (`ErrorClass`, the same for
 `processing.ignore_errors` turned it into the error answer
 (`metadata.error_class`):
 
-| Class | Raised as | Exit code | Console HTTP status |
-|---|---|---|---|
-| `invalid_filter` | `InvalidFilterError` | `2` | `400` |
-| `invalid_argument` | `InvalidArgumentError`, `DocumentNotFoundError`, a refused command line | `2` | `400` (a refusal of its own: `403`, `409`, `413`, `415`, `422`) |
-| `not_indexed` | `MethodologyNotIndexedError` | `2` | `404` |
-| `index_not_found` | `IndexNotFoundError` | `2` | `404` |
-| `configuration` | `ConfigurationError` (also a bad `format` or `max_items` of the Python `export_graph`, the one bad argument that is not `invalid_argument`: [Python library](../guides/python-library.md#results-and-errors)) | `2` | `400` |
-| `timeout` | `QueryTimeoutError` | `1` | `504` |
-| `limit_exceeded` | `UsageLimitExceededError` (a model call past `search.query_max_model_calls`, `search.query_max_input_tokens` or `RAGInput.limits`), `RunBudgetExhausted` (an ingestion run stopped at `processing.max_run_model_calls` or `processing.max_run_usd`) | `1` | `422` |
-| `store_unreachable` | `StoreConnectionError` | `1` | `503` |
-| `model_unreachable` | `ModelUnreachableError` | `1` | `503` |
-| `failure` | any other | `1` | `500` |
+| Class | Raised as | Exit code | Console HTTP status | Retryable |
+|---|---|---|---|---|
+| `invalid_filter` | `InvalidFilterError` | `2` | `400` | no |
+| `invalid_argument` | `InvalidArgumentError`, `DocumentNotFoundError`, a refused command line | `2` | `400` (a refusal of its own: `403`, `409`, `413`, `415`, `422`) | no |
+| `not_indexed` | `MethodologyNotIndexedError` | `2` | `404` | no |
+| `index_not_found` | `IndexNotFoundError` | `2` | `404` | no |
+| `configuration` | `ConfigurationError` (also a bad `format` or `max_items` of the Python `export_graph`, the one bad argument that is not `invalid_argument`: [Python library](../guides/python-library.md#results-and-errors)) | `2` | `400` | no |
+| `timeout` | `QueryTimeoutError` | `1` | `504` | yes |
+| `limit_exceeded` | `UsageLimitExceededError` (a model call past `search.query_max_model_calls`, `search.query_max_input_tokens` or `RAGInput.limits`), `RunBudgetExhausted` (an ingestion run stopped at `processing.max_run_model_calls` or `processing.max_run_usd`) | `1` | `422` | no |
+| `store_unreachable` | `StoreConnectionError` | `1` | `503` | yes |
+| `model_unreachable` | `ModelUnreachableError` | `1` | `503` | yes |
+| `content_refused` | `LLMContentFilteredError` reaching the caller: the provider's content filter stopped a model call that read only the question (query entity or keyword extraction, translation, a rewrite, routing; one that read the context declines instead) | `1` | `422` | no |
+| `resource_exhausted` | `ModelCapacityError`: a model call the provider refused for capacity after its retries (HTTP 429, 503 or 529, Bedrock `ThrottlingException`, `ServiceQuotaExceededException`, `ServiceUnavailableException`, `ModelNotReadyException`) | `1` | `503` | yes |
+| `failure` | any other | `1` | `500` | no |
 
 The class is the stable key a caller branches on, on every surface: the
 CLIs' JSON `error_class` ([Failures and interruptions](#failures-and-interruptions)),
 the MCP server's tool error, which names it in brackets
 (`Error executing tool kg_search: [store_unreachable] ...`) and then carries the message of the first four,
-`timeout` and `limit_exceeded` (a generic one for the rest, whose message may name an
-endpoint), and the console's `error_class`: an API error's, with the
+`timeout`, `limit_exceeded`, `content_refused` and `resource_exhausted` (for the rest, whose message may name an
+endpoint, its class's own: an unreachable store or model server says to retry later), and the console's
+`error_class`: an API error's, with the
 status of its class above (`invalid_argument` for a request it refuses), and
 an Ask stream's error event (a `failure`'s message is the generic one, as on
 the MCP server; the ids find its logged error). A new class may
-be added; a value is never renamed. `run-rag`'s interactive session keeps
+be added; a value is never renamed. `retryable` (in the CLIs' JSON failure keys, the console's API errors and
+Ask error events) says whether the same request can succeed later unchanged: `true` for the classes marked yes
+above. `run-rag`'s interactive session keeps
 going after any of them.
 
 `run-mcp-server` uses the same codes: `0` once the client closes stdio (or
@@ -171,13 +176,21 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `search_results` leaves out `results`, which repeat its `sources`, unless
   `--verbose` (they also hold the results the context budget cut). From the
   one view of an answer every surface reads (`AnswerView`): `degraded` (the
-  steps it was given without: `step`, `reason`, `error_type`),
+  steps it was given without: `step`, `reason`, `error_type` and
+  `error_class`, the failed step's [class](#exit-code-2), `null` for a step
+  that failed without an error),
   `degraded_error`, `citations_unresolved` (the lineage reads that failed,
   in the same shape), `error_class` (of the error answer under
   `processing.ignore_errors`, else `null`) and an answer's `written` (the
   model-written sections it may cite). Its `metadata.query_id` and
   `metadata.trace_id` are the ids of the query's log lines and trace (no
-  trace id when tracing is off or the trace was not sampled). A declined
+  trace id when tracing is off or the trace was not sampled), and
+  `metadata.outcome` how the query ended, the value its
+  [audit record](./telemetry.md#audit-record) names (`answered`,
+  `abstained`, `blocked`, `error` for the error answer of
+  `processing.ignore_errors`, `refused`). An answer always holds
+  `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`)
+  unless it declined: a declined
   answer is a success (exit `0`) with `metadata.abstained: true` and
   `metadata.abstention_reason`: `no_context`, `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
@@ -365,7 +378,9 @@ shows the failure:
 | `exit_code` | The process's exit code |
 | `error` | The message, when there is one |
 | `error_class` | The class of the failure ([`ErrorClass`](#exit-code-2): `invalid_argument` for a refused command line, `configuration` for a config that does not load, `failure` for a run that failed without an exception); the stable key to branch on. A stopped run has none |
+| `retryable` | Whether the same request can succeed later unchanged: the class's ([table](#exit-code-2)) |
 | `error_type` | Informational, may change between releases: the exception's class name (`ConfigurationError`, `QueryTimeoutError`, `StoreConnectionError`, `ModelUnreachableError`, `PipelineExecutionError`, ...), `UsageError` for a refused command line, `FailureBudgetExceeded` or `RegressionGateFailed` for `run-eval`, `RunFailed` for a run that failed without an exception (nothing rendered), `Interrupted` for a stopped run |
+| `outcome` | A failed query's only (`run-rag`): how it ended, as its audit record names it (`failed`, or `refused` for a request to change) |
 | `query_id`, `trace_id` | A failed query's only (`run-rag`): the ids of its log lines and trace, when known (`trace_id` with a sampled trace). The MCP server ends a tool error's message with them (`(query_id: ..., trace_id: ...)`) and the console's error event carries them |
 
 A run that printed its result prints nothing more; the result shows the

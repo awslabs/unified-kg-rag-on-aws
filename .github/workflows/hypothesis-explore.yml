@@ -49,4 +49,4 @@ jobs:
         # The `perf` tests assert how run time grows with input size. Shared
         # PR runners are too noisy for them; one serial run a week still
         # catches a complexity regression the structural tests miss.
-        run: uv run --frozen pytest -m perf -p no:xdist
+        run: uv run --frozen pytest -m "perf and not quarantine" -p no:xdist
