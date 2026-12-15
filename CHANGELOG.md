@@ -95,6 +95,11 @@ From 0.4.0.
   (`aws.bedrock.query_prompt_cache_ttl: 1h`), and the usage records count them apart, `cache_write_1h_input_tokens`
   (part of `cache_write_input_tokens`, from Bedrock's per-TTL `cacheDetails`). Unset, they are priced at
   `cache_write_per_million_tokens` as before, a lower bound.
+- `run-eval` says in one WARNING which answers its evaluators will not score: the items that carry `assertions` while
+  the `assertion` evaluator is off, and those with no gold answer, reference sources, expected entities or assertions,
+  which only `--pairwise-judge` scores. A run on `prepare-benchmark assertions` output with the default evaluators
+  scored no answer and said nothing. `prepare-benchmark assertions` ends with the `run-eval` line that scores what it
+  wrote.
 - `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
   `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
   file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.

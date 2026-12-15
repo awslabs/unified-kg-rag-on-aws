@@ -442,7 +442,9 @@ run-eval --data-path bench/musique/eval_data.json --split test \
    (기본값 `processing.translation.source_language`)로 씁니다. 같은 시드와 같은 모델 응답이면
    같은 파일이 나옵니다. 실패한 호출은 그 항목만 버리고 보고서에 셉니다. 질문을 하나도 만들지
    못하면 아무것도 쓰지 않고 버린 항목을 밝히며 1로 종료하고, 모델 서버에 연결할 수 없으면 바로
-   멈춥니다.
+   멈춥니다. 마지막에 쓴 내용을 채점하는 `run-eval` 명령을 출력합니다(`Score: run-eval ... --evaluators ...,assertion`,
+   활동 질문에 채점할 다른 것이 없으면 두 전략에 대한 `--pairwise-judge`도). 평가기가 채점하지
+   않는 항목이 있으면 `run-eval`이 WARNING 하나로 알립니다(`Unscored answers: 12 of 20 items carry assertions and the assertion evaluator is off ...`).
 2. 답변을 단언문으로 채점하고 길이 편향 없이 맞비교합니다.
 
    ```bash
