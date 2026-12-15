@@ -32,6 +32,7 @@ from unified_kg_rag.adapters.storage.filter_schema import (
     IndexLimits,
 )
 from unified_kg_rag.adapters.storage.search_engine import (
+    OPENSEARCH_ENGINE_NAME,
     ROOT_DEPTH_REPORT_SEARCH,
     SearchEngineClient,
     engine_name,
@@ -245,7 +246,7 @@ def opensearch_filter_clauses(clauses: Iterable[Clause]) -> list[dict[str, Any]]
             continue
         if clause.kind in (FieldKind.TEXT, FieldKind.UNINDEXED):
             raise InvalidFilterError(
-                f"Filter '{clause.field}' cannot be applied on OpenSearch."
+                f"Filter '{clause.field}' cannot be applied on the search index."
             )
         if isinstance(clause, KindsRule):
             compiled.append(_source_kinds_clause(clause))
@@ -1043,7 +1044,7 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             if is_index_not_found(e):
                 return False
             if isinstance(e, StoreTimeoutError):
-                raise self._unanswered_error(alias) from e
+                raise self._unanswered_error(alias, e) from e
             if is_fatal_retrieval_error(e):
                 raise
             log_error(
@@ -1098,7 +1099,7 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             live = await self._opensearch_client.aget_index_settings(alias)
         except Exception as e:  # noqa: BLE001 - the search reports real failures
             if isinstance(e, StoreTimeoutError):
-                raise self._unanswered_error(alias) from e
+                raise self._unanswered_error(alias, e) from e
             if isinstance(e, StoreAccessDeniedError):
                 if not self._settings_denied_logged:
                     self._settings_denied_logged = True
@@ -1145,15 +1146,22 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                     )
                 return None
             if isinstance(e, StoreTimeoutError):
-                raise self._unanswered_error(alias) from e
+                raise self._unanswered_error(alias, e) from e
             if is_fatal_retrieval_error(e):
                 raise
             logger.debug("Could not read the mappings of %s: %s", alias, e)
             return None
         return mappings
 
-    def _unanswered_error(self, target: str) -> StoreTimeoutError:
-        """The error a request OpenSearch never answered fails the query with."""
+    def _unanswered_error(self, target: str, cause: Exception) -> StoreTimeoutError:
+        """The error a request the engine never answered (``cause``) fails
+        the query with. OpenSearch's says what was waited for (the client's
+        own names only the transport); another engine's timeout is its own
+        and complete (the embedded engine's lock wait, made once, names the
+        database, the lock and the setting), so it is kept and names the
+        index."""
+        if self._engine != OPENSEARCH_ENGINE_NAME:
+            return StoreTimeoutError(f"{cause} (searching {target})")
         timeout = self._config.search.store_timeout_seconds
         attempts = self._config.retry.query_store.max_attempts
         return StoreTimeoutError(
@@ -1476,8 +1484,8 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
         for key, value in (filters or {}).items():
             if isinstance(value, list) and len(value) > limit:
                 raise InvalidFilterError(
-                    f"Filter '{key}' lists {len(value)} values; an OpenSearch "
-                    f"terms query takes at most {limit} (index.max_terms_count). "
+                    f"Filter '{key}' lists {len(value)} values; a terms query "
+                    f"takes at most {limit} (index.max_terms_count). "
                     "Narrow the filter."
                 )
 
@@ -1641,12 +1649,12 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                     "check its credentials."
                 ) from e
             if isinstance(e, StoreTimeoutError):
-                raise self._unanswered_error(alias) from e
+                raise self._unanswered_error(alias, e) from e
             if reason := _invalid_dimension_reason(
                 e.reason if isinstance(e, StoreRequestRejectedError) else None
             ):
                 raise ConfigurationError(
-                    f"OpenSearch rejected the query vector on {alias}: "
+                    f"{self._engine} rejected the query vector on {alias}: "
                     f"{reason}. The index was built with another embedding model "
                     f"or dimension than queries embed with ('{self._embedding_model_id}', "
                     f"dimension {self._embedding_dimension}). Query with the "
@@ -1659,12 +1667,16 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                 # naming something the cluster lacks, a query over the cluster's
                 # clause limit. Degrading it answered from no (or unfiltered)
                 # context.
+                settings = (
+                    " and the OpenSearch settings the search uses, such as "
+                    "indices.query.bool.max_clause_count"
+                    if self._engine == OPENSEARCH_ENGINE_NAME
+                    else ""
+                )
                 raise ConfigurationError(
-                    f"OpenSearch rejected the search on {alias}: "
-                    f"{e.reason}. Check the query "
-                    "filters (a value of another type than the field's) and the "
-                    "OpenSearch settings the search uses, such as "
-                    "indices.query.bool.max_clause_count."
+                    f"{self._engine} rejected the search on {alias}: "
+                    f"{e.reason}. Check the query filters (a value of another "
+                    f"type than the field's){settings}."
                 ) from e
             # Any other fatal error (an unreachable or overloaded cluster)
             # propagates (aretrieve logs it); a failure of this one search

@@ -60,11 +60,15 @@ ROOT_DEPTH_REPORT_SEARCH: dict[str, Any] = {
 }
 
 
+# How messages name an engine without an ``engine_name``: OpenSearch itself.
+OPENSEARCH_ENGINE_NAME = "OpenSearch"
+
+
 def engine_name(client: object) -> str:
     """How messages name ``client``'s engine: its ``engine_name``, else
-    ``OpenSearch``."""
+    ``OPENSEARCH_ENGINE_NAME``."""
     name = getattr(client, "engine_name", None)
-    return name if isinstance(name, str) and name else "OpenSearch"
+    return name if isinstance(name, str) and name else OPENSEARCH_ENGINE_NAME
 
 
 class SearchEngineClient(Protocol):

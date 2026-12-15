@@ -1876,6 +1876,114 @@ def test_retriever_parses_engine_hits(stack) -> None:
         )
 
 
+def test_a_locked_engine_fails_the_query_with_its_own_message(tmp_path: Path) -> None:
+    # The retriever replaced the engine's lock message with "OpenSearch did
+    # not answer a request on ... within 3.0 s in 3 attempt(s)": one attempt
+    # was made, there is no OpenSearch, and the database and lock went unsaid.
+    path = tmp_path / "vector.sqlite3"
+    config = Config()
+    indexer = OpenSearchIndexer(
+        config,
+        embedding_factory=_EMBEDDINGS,
+        opensearch_client=SQLiteSearchEngine(path),
+    )
+    _index_everything(indexer)
+    indexer.close()
+    engine_module._INDEX_CACHE.clear()
+    engine = SQLiteSearchEngine(path, timeout_seconds=0.05)
+    retriever = OpenSearchRetriever(config, engine, embedding_factory=_EMBEDDINGS)
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("PRAGMA locking_mode=EXCLUSIVE")
+    holder.execute("BEGIN EXCLUSIVE")
+    try:
+        with pytest.raises(StoreTimeoutError) as raised:
+            asyncio.run(
+                retriever.aretrieve(
+                    SearchQuery(query="Vendor", search_type=SearchType.LEXICAL)
+                )
+            )
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+        retriever.close()
+    message = str(raised.value)
+    assert message.startswith("Embedded search engine: could not")
+    assert str(path) in message and "stayed locked" in message
+    assert "search.store_timeout_seconds" in message
+    assert "(searching " in message
+    assert "OpenSearch" not in message
+    assert "attempt" not in message
+
+
+def test_a_search_the_engine_rejects_names_the_engine(stack, monkeypatch) -> None:
+    config, engine, retriever = stack
+
+    async def reject(**_: Any) -> dict:
+        raise StoreRequestRejectedError("rejected", reason="[nested] is not supported")
+
+    monkeypatch.setattr(engine, "asearch", reject)
+    with pytest.raises(ConfigurationError) as raised:
+        asyncio.run(
+            retriever.aretrieve(
+                SearchQuery(query="Vendor", search_type=SearchType.LEXICAL)
+            )
+        )
+    message = str(raised.value)
+    assert message.startswith("embedded SQLite search engine rejected the search on")
+    assert "[nested] is not supported" in message
+    # The cluster setting advice is OpenSearch's.
+    assert "OpenSearch" not in message
+    assert "max_clause_count" not in message
+
+
+# Messages of the retriever and indexer shared by both engines name the
+# engine through engine_name; a literal "OpenSearch" is for what only
+# OpenSearch does (its own retries and settings, a denial, a cluster version).
+_OPENSEARCH_ONLY_MESSAGES = {
+    "unified_kg_rag/adapters/retrievers/opensearch_retriever.py": (
+        "OpenSearch did not answer a request on ",
+        "OpenSearch denied the search on ",
+        " and the OpenSearch settings the search uses, such as ",
+    ),
+    "unified_kg_rag/adapters/storage/opensearch_indexer.py": (
+        "need OpenSearch 2.17 or later",
+        "The OpenSearch index '",  # indexing.opensearch.vector_mode's refusal
+        "every Amazon OpenSearch Service domain includes",
+        "The OpenSearch index '%s' maps the document filter field(s) %s",
+    ),
+}
+
+
+def test_shared_messages_name_no_engine_literally() -> None:
+    import ast
+
+    root = Path(__file__).resolve().parents[2]
+    for module, allowed in _OPENSEARCH_ONLY_MESSAGES.items():
+        tree = ast.parse((root / module).read_text(encoding="utf-8"))
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(
+                node,
+                ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+            )
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+        }
+        literal = [
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+            and "OpenSearch" in node.value
+        ]
+        unexpected = [s for s in literal if not any(a in s for a in allowed)]
+        assert not unexpected, (module, unexpected)
+        unused = [a for a in allowed if not any(a in s for s in literal)]
+        assert not unused, (module, unused)
+
+
 def test_alias_swap_reaps_stale_indices(tmp_path: Path) -> None:
     config = Config()
     engine = SQLiteSearchEngine(tmp_path / "vector.sqlite3")
