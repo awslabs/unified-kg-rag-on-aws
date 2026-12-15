@@ -510,6 +510,12 @@ run-eval --data-path eval.json --search-strategy local \
   --fail-if "usage/total_tokens:mean_delta>500"
 ```
 
+- **보관한 기록.** 기록은 실행할 때의 설정 없이 다시 만들어집니다. `models.prices`가 없으면 저장된
+  비교(실행 옆의 `evaluation_comparison_*.json`)가 `cost.prices`에 남긴 가격으로 계산하고(다른
+  `models.prices`를 주면 그 가격으로 계산하며 USD가 바뀐다고 경고합니다), 파일은 gzip으로 압축해
+  둘 수 있습니다(`evaluation_results_*.json.gz` 등 세 파일 모두. 두 형태로 둔 실행은 한 번만
+  읽습니다). 결과를 gzip으로 압축한 2026-12-04 기록은 비교의 숫자 1,941개가 모두 같게 다시
+  만들어집니다.
 - **합치기.** 한 전략의 저장된 실행들은 `run-eval` 한 번이 같은 설정으로 답했을 때만 그
   전략의 반복입니다. 여러 번 실행한 결과(`run_id`가 여러 개. `run_id`를 기록하기 전에 저장한
   실행은 `--repeats`보다 실행이 많을 때)나 설정(질의 플래그, 구성 해시, 코드, 인덱스, 답변

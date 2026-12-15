@@ -631,6 +631,14 @@ run-eval --data-path eval.json --search-strategy local \
   --fail-if "usage/total_tokens:mean_delta>500"
 ```
 
+- **A kept record.** A record rebuilds without the config it ran with:
+  with no `models.prices`, the comparison prices with those the saved
+  comparison (`evaluation_comparison_*.json` beside the runs) recorded in
+  `cost.prices` (other `models.prices` price it, with a warning that its
+  USD moves), and its files may be kept gzip-compressed
+  (`evaluation_results_*.json.gz`, any of the three; a run kept in both
+  forms is read once). The 2026-12-04 record, its results gzipped,
+  rebuilds its comparison with every one of its 1,941 numbers equal.
 - **Pooling.** The saved runs of one strategy are its repeats only when
   one `run-eval` answered them with the same settings. Runs of one strategy
   from several invocations (several `run_id`s; for runs saved before it was
