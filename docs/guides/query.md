@@ -487,8 +487,8 @@ was stopped (some batches stopped leave their reports unrated, a degraded
 step), DRIFT's primer when every fold was, and its report-shaped query
 expansion, and `iterative`'s controller. One that read only the question
 (query entity or keyword extraction, translation, a rewrite, routing)
-fails the query (`failure`, exit 1) with a message naming the prompt and the
-filter's stop reason.
+fails the query (`content_refused`, exit 1) with a message naming the prompt
+and the filter's stop reason.
 An answer model response with no text, though it stopped normally (a
 reasoning model whose reply was only its reasoning), fails the query
 (`failure`, exit 1): the model gave no answer.

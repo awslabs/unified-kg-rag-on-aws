@@ -452,7 +452,13 @@ def _error(
                 ErrorClass.INVALID_ARGUMENT if status < 500 else ErrorClass.FAILURE
             )
     return JSONResponse(
-        {"error": message, "code": code, "error_class": error_class.value, **extra},
+        {
+            "error": message,
+            "code": code,
+            "error_class": error_class.value,
+            "retryable": error_class.retryable,
+            **extra,
+        },
         status_code=status,
     )
 

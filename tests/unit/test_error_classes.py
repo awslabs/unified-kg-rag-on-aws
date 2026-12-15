@@ -61,6 +61,9 @@ _CASES: list[tuple[BaseException, x.ErrorClass, int, bool]] = [
     (x.StoreConnectionError("down"), x.ErrorClass.STORE_UNREACHABLE, 1, False),
     (x.StoreTimeoutError("slow"), x.ErrorClass.STORE_UNREACHABLE, 1, False),
     (x.ModelUnreachableError("m"), x.ErrorClass.MODEL_UNREACHABLE, 1, False),
+    # imp A2-6: two conditions of what was failure, named (X2, additive).
+    (x.ModelCapacityError("throttled"), x.ErrorClass.RESOURCE_EXHAUSTED, 1, True),
+    (x.LLMContentFilteredError("filtered"), x.ErrorClass.CONTENT_REFUSED, 1, True),
     (x.GuardrailError("g"), x.ErrorClass.FAILURE, 1, False),
     (RuntimeError("r"), x.ErrorClass.FAILURE, 1, False),
 ]
@@ -127,6 +130,9 @@ _SURFACES = {
     "store_unreachable": (1, 503, False, False),
     "model_unreachable": (1, 503, False, False),
     "failure": (1, 500, False, False),
+    # imp A2-6 (X2, additive): two named conditions of what was failure.
+    "content_refused": (1, 422, False, True),
+    "resource_exhausted": (1, 503, False, True),
 }
 
 
@@ -167,7 +173,8 @@ def test_every_class_s_masked_text_says_what_the_class_means() -> None:
 
 
 def test_the_docs_class_table_matches_the_one_class_table() -> None:
-    # docs/reference/exit-codes-and-json.md: | `class` | Raised as | exit | HTTP |
+    # docs/reference/exit-codes-and-json.md:
+    # | `class` | Raised as | exit | HTTP | retryable |
     import re
     from pathlib import Path
 
@@ -175,12 +182,18 @@ def test_the_docs_class_table_matches_the_one_class_table() -> None:
     rows = {}
     for line in page.read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 4 and re.fullmatch(r"`[a-z_]+`", cells[0]):
+        if len(cells) == 5 and re.fullmatch(r"`[a-z_]+`", cells[0]):
             exit_code = re.match(r"`(\d+)`", cells[2])
             status = re.match(r"`(\d+)`", cells[3])
             if exit_code and status:
-                rows[cells[0].strip("`")] = (int(exit_code[1]), int(status[1]))
-    assert rows == {c.value: (c.exit_code, c.http_status) for c in x.ErrorClass}
+                rows[cells[0].strip("`")] = (
+                    int(exit_code[1]),
+                    int(status[1]),
+                    cells[4] == "yes",
+                )
+    assert rows == {
+        c.value: (c.exit_code, c.http_status, c.retryable) for c in x.ErrorClass
+    }
 
 
 def _openai_errors() -> tuple[BaseException, BaseException]:
@@ -696,6 +709,77 @@ def test_a_bedrock_streams_own_errors_are_named_after_its_retries() -> None:
     # A store's error stays the store's.
     kept = x.StoreConnectionError("down")
     assert named_model_error(kept, config, is_transient=lambda e: True) is kept
+
+
+def _client_error(code: str, status: int) -> BaseException:
+    from botocore.exceptions import ClientError
+
+    return ClientError(
+        {
+            "Error": {"Code": code, "Message": "Rate exceeded for arn:aws:x"},
+            "ResponseMetadata": {"HTTPStatusCode": status},
+        },
+        "ConverseStream",
+    )
+
+
+def test_a_model_out_of_capacity_is_named_resource_exhausted() -> None:
+    # imp A2-6: throttling, a spent quota and an unavailable model were
+    # failure (masked as an unexpected error), so a caller could neither
+    # tell them from a bug nor retry only them.
+    from botocore.exceptions import EventStreamError
+
+    from unified_kg_rag.adapters.llm.reachability import named_model_error
+
+    class ResponseError(Exception):  # ollama's / openai's, with its status
+        def __init__(self, status: int) -> None:
+            super().__init__("busy")
+            self.status_code = status
+
+    stream = EventStreamError(
+        {"Error": {"Code": "throttlingException", "Message": "slow down"}},
+        "ConverseStream",
+    )
+    config = Config()
+    for raw in (
+        ResponseError(429),
+        ResponseError(503),
+        ResponseError(529),
+        _client_error("ThrottlingException", 429),
+        _client_error("ServiceUnavailableException", 503),
+        # A spent quota is a 400 by its status: named by its code.
+        _client_error("ServiceQuotaExceededException", 400),
+        _client_error("ModelNotReadyException", 429),
+        stream,
+    ):
+        named = named_model_error(raw, config)
+        assert isinstance(named, x.ModelCapacityError), raw
+        assert named.__cause__ is raw
+        assert x.classify(named) is x.ErrorClass.RESOURCE_EXHAUSTED
+        assert x.ErrorClass.RESOURCE_EXHAUSTED.retryable
+        # Its own text, also an MCP caller's: the error's name and the
+        # remedy, never the provider's message (an ARN).
+        shown = x.shown_error_text(named, audience="caller")
+        assert "refused for capacity" in shown
+        assert "processing.max_concurrency" in shown
+        assert "arn:aws" not in shown and "Rate exceeded" not in shown
+    # Not capacity: a 500, a 400 of the request's own, a refused model.
+    for raw in (
+        ResponseError(500),
+        _client_error("ValidationException", 400),
+    ):
+        named = named_model_error(raw, config)
+        assert not isinstance(named, x.ModelCapacityError), raw
+        assert x.classify(named) is x.ErrorClass.FAILURE
+
+
+def test_retryable_names_the_classes_a_later_retry_can_clear() -> None:
+    assert {c for c in x.ErrorClass if c.retryable} == {
+        x.ErrorClass.TIMEOUT,
+        x.ErrorClass.STORE_UNREACHABLE,
+        x.ErrorClass.MODEL_UNREACHABLE,
+        x.ErrorClass.RESOURCE_EXHAUSTED,
+    }
 
 
 def test_a_pool_timeout_is_named_a_wait_for_a_connection_not_a_read() -> None:

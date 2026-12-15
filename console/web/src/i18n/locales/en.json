@@ -110,6 +110,8 @@
   "ask.error.model_unreachable": "A model server could not be reached: start it, or check its base_url",
   "ask.error.invalid_argument": "The request was refused: an argument to change",
   "ask.error.configuration": "The configuration cannot serve this query",
+  "ask.error.content_refused": "The model provider's content filter refused the question",
+  "ask.error.resource_exhausted": "The model is out of capacity (throttled, quota spent or unavailable): retry later",
   "ask.error.failure": "The query failed",
   "ask.error.failureHelp": "The call failed inside the server (a store or model error). The server log has the details under query id {{query_id}}.",
   "ask.meta.strategy": "Strategy",

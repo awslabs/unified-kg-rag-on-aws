@@ -561,6 +561,7 @@ class AskService:
                         "kind": "error",
                         "error_kind": kind,
                         "error_class": kind,
+                        "retryable": error_class.retryable,
                         "message": message,
                         # The ids of its log lines and trace.
                         **ids,

@@ -206,7 +206,8 @@ def failure_fields(
     """The keys every JSON failure document has: ``status`` ``failed``, the
     ``exit_code``, the ``error`` message (when there is one), its
     ``error_class`` (:class:`ErrorClass`, the stable key a caller branches
-    on: :func:`error_class_for` unless given) and ``error_type`` (the
+    on: :func:`error_class_for` unless given), whether it is ``retryable``
+    (``ErrorClass.retryable``) and ``error_type`` (the
     exception's class name, informational: :func:`error_type_of` unless
     given), and the ``query_id`` and ``trace_id`` of the query it failed,
     when it carries them (``query_failure_ids``). A CLI whose result
@@ -224,7 +225,11 @@ def failure_fields(
         fields["error"] = (
             error if isinstance(error, str) else shown_text(error, exit_code)
         )
-    fields["error_class"] = (error_class or error_class_for(exit_code, error)).value
+    resolved = error_class or error_class_for(exit_code, error)
+    fields["error_class"] = resolved.value
+    # Whether the same request can succeed later unchanged (a deadline, an
+    # unreachable store or model server, a model out of capacity).
+    fields["retryable"] = resolved.retryable
     fields["error_type"] = error_type or error_type_of(exit_code, error)
     fields.update(query_failure_ids(error))
     return fields
