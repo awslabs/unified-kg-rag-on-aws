@@ -64,6 +64,14 @@ From 0.4.0.
 
 ### Added
 
+- `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
+  `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
+  file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
+- The MCP server sends a client that asks for progress (a `progressToken`, an SDK's `progress_callback`) the steps
+  of a `kg_answer` call as `notifications/progress`: `start <query_id>`, `routed <strategy>`, `sources` and
+  `answering` (on the fake models over stdio the first arrives at 0.02 s of a 0.64 s call); `kg_search` sends
+  `routed <strategy>`. A client that asks for none gets the same result, read as before; a failed notification
+  never fails the call.
 - Every query's outcome is computed once, by the chain, and every surface reports that one: a result's
   `metadata.outcome` (`RAGOutput`, `SearchOutput`, `run-rag --output-format json`), a failed query's `outcome` in the
   `run-rag` failure keys, and the console's history row, which re-derived it; the value is its audit record's
@@ -317,6 +325,8 @@ From 0.4.0.
   that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
   [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
   `publish-pypi`.
+- `run-eval`'s progress rule for an interleaved comparison names its strategies and repeats ("3 Queries x 2
+  strategies x 2 repeats, interleaved"), where "3 Queries x 4 runs" read as four strategies.
 - `run-rag`'s text output explains every reason an answer declined (`Declined: ...` for `no_context`, `no_reports`,
   `marker`, `insufficient_context`, `query_limit` and `content_filtered`), where it explained only the last two
   and the console all six. One English table of the reasons (`domain/retrieval/abstention.py`) is the text of the

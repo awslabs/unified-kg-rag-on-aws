@@ -42,9 +42,11 @@ from unified_kg_rag.application.cli.mcp_tools import (
     EntityToolResult,
     KnowledgeGraphTools,
     NeighborsToolResult,
+    ProgressReport,
     SchemaToolResult,
     SearchToolResult,
     describe_error,
+    reporting_progress,
 )
 from unified_kg_rag.application.cli.trusted_identity import (
     TrustedIdentity,
@@ -355,6 +357,12 @@ def _tool_function(
     checker = _arguments_metadata(name, parameters)
 
     async def tool(**arguments: Any) -> BaseModel:
+        # The SDK's request context (``ctx``): a caller that asked for
+        # progress (a progressToken) is sent the call's steps.
+        with reporting_progress(_progress_reporter(arguments.pop("ctx", None))):
+            return await checked_run(arguments)
+
+    async def checked_run(arguments: dict[str, Any]) -> BaseModel:
         try:
             checked = checker.validate_arguments(arguments)
         except ValidationError as e:
@@ -373,12 +381,40 @@ def _tool_function(
                     )
             raise tool_error(message) from None
 
+    from mcp.server.mcpserver.context import Context
+
     tool.__name__ = name
     tool.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
-        parameters, return_annotation=returns
+        [*parameters, _parameter("ctx", Context, None)], return_annotation=returns
     )
+    # The SDK finds the parameter it injects its Context into by the type
+    # hints, not the signature; the published schema leaves it out
+    # (_check_arguments_in_tool publishes arguments_model's).
+    tool.__annotations__ = {"ctx": Context}
     tool.arguments_model = checker.arg_model  # type: ignore[attr-defined]
     return tool
+
+
+def _progress_reporter(ctx: Any) -> ProgressReport | None:
+    """How to send the caller of the request ``ctx`` is the context of a
+    step of its call (an MCP progress notification, ``report_progress``),
+    when it asked for them (its ``_meta.progressToken``); else None."""
+    from mcp.shared.jsonrpc_dispatcher import progress_token_from_params
+
+    try:
+        params = ctx.request_context.params if ctx is not None else None
+    except ValueError:  # a Context outside a request
+        return None
+    if progress_token_from_params(params) is None:
+        return None
+    step = 0
+
+    async def report(message: str) -> None:
+        nonlocal step
+        step += 1
+        await ctx.report_progress(step, None, message)
+
+    return report
 
 
 def _arguments_metadata(name: str, parameters: list[inspect.Parameter]) -> Any:
