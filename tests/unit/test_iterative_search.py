@@ -561,9 +561,21 @@ async def test_a_verdict_written_as_a_string_is_read(
     assert meta["stop_reason"] == "sufficient" and meta["degraded"] is None
 
 
-async def test_a_failed_controller_call_degrades_after_a_round() -> None:
+async def test_a_failed_controller_call_fails_without_ignore_errors() -> None:
+    # imp A1-2 / E2: the controller's failure was absorbed with
+    # processing.ignore_errors off, unlike every other step's.
     script = _Script(controller=[INSUFFICIENT, RuntimeError("throttled")])
     strategy, *_ = _strategy(script)
+
+    with pytest.raises(RuntimeError, match="throttled"):
+        await strategy.asearch(_query())
+
+
+async def test_a_failed_controller_call_degrades_after_a_round() -> None:
+    script = _Script(controller=[INSUFFICIENT, RuntimeError("throttled")])
+    config = Config()
+    config.processing.ignore_errors = True
+    strategy, *_ = _strategy(script, config=config)
 
     result = await strategy.asearch(_query())
 

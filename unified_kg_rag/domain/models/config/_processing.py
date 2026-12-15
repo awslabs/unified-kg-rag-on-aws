@@ -877,8 +877,8 @@ class ProcessingConfig(ConfigSection):
         default=False,
         description=(
             "When a whole step fails (a batch call, a translation language, an"
-            " evaluator, global map/reduce, the DRIFT primer, the auto "
-            "router), log it and continue with an empty or degraded result "
+            " evaluator, global map/reduce, the DRIFT primer, iterative's "
+            "controller, the auto router), log it and continue with an empty or degraded result "
             "instead of raising. Items whose own LLM call fails are always "
             "skipped and reported, whatever this says. A query step's fatal "
             "error (no model access, a model id the provider refuses, an "
