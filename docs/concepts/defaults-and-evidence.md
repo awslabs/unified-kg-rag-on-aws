@@ -141,6 +141,7 @@ ships no price table, because one would go stale.
 | `search.iterative_search.max_rounds` | 2 | 3 against 2: `answer_contains` +1.5 [-0.5, +3.75] adjusted, n.s., +2.7 s and +$0.0024 a query; 44% of questions still stop at the cap ([Iterative settings](#iterative-settings)) |
 | `search.token_manager.max_context_tokens` | 30000 | 12000 against 30000: `mix` -40% cost a query, `answer_contains` -2.25 [-5.75, +0.75] adjusted, n.s., citation precision -3.4 [-6.0, -1.1] adjusted; `local` -13% cost, n.s. ([Iterative settings](#iterative-settings)) |
 | `aws.bedrock.default_effort` | `high` | `medium` against `high`: about 2 s faster and -4% cost a query, `answer_contains` n.s., token F1 -3.6 and -4.4 (their 95% intervals exclude zero; Holm p 0.50 and 0.41, n.s.) ([Iterative settings](#iterative-settings)) |
+| `search.hybrid.lexical_weight`, `vector_weight` | 0.5, 0.5 | With the default reranker 0.3 and 0.7 moved no strategy's recall@5 by more than 2.7 points; without one, a lexical weight of 0.1-0.3 raised `naive` +4 to +5 and `ppr` +7 to +8 recall@5 and lowered `local` -3.1 ([Hybrid weights](#hybrid-weights)) |
 | `providers.rerank.kind` | `bedrock` | Off against on: recall@5 -7.9 (`local`), -25.4 (`mix`), -9.7 (`ppr`), all significant; answers n.s. (`mix` `answer_contains` -2.75 [-6.5, +0.5] adjusted); saves about $0.002 and 0.5 s a query ([Reranking](#reranking)) |
 | `evaluation.judge_effort` | `low` | `high` against `low` on the same answers: spans identical in 84-86% (93-95% between two `low` runs), EM -1.0 to -1.75 n.s.; pairwise position consistency 0.82 to 0.86, but 10 of 100 overlap splits failed at their output limit ([Judge effort](#judge-effort)) |
 
@@ -1171,6 +1172,80 @@ not because the rounds run out. Every default stays. 12000 is a cost lever
 for `mix` with a possible small loss, and `medium` a latency lever with a
 possible small token-F1 cost.
 
+## Hybrid weights
+
+`search.hybrid.lexical_weight` and `vector_weight` (0.5 each) weigh the two
+sides of every hybrid search. A run in December 2026 (package at commit
+`87529835`) measured them retrieval only (`chain.asearch`, `top_k` 10) on
+the 70 answerable questions of the MuSiQue index of 1,895 paragraphs built
+with all four methodologies (32 tune, 38 test), recall@5 by file with
+passages first, each arm against the 0.5 split (the lexical weight shown;
+the two sum to 1), bootstrap 95% intervals:
+
+| Strategy | Rerank on: 0.3 | Rerank on: 0.7 | A/A (0.5 again) | Rerank off: 0.1 | Rerank off: 0.2 | Rerank off: 0.3 | Rerank off: 0.7 |
+|---|---|---|---|---|---|---|---|
+| `naive` | +1.7 [0.0, +3.8] | -1.2 [-3.5, +0.6] | 0.0 | +5.1 [+0.2, +10.1] | +4.2 | +4.3 [+0.7, +8.1] | -6.8 [-10.8, -3.3] |
+| `ppr` | +1.0 [-1.4, +3.3] | 0.0 | +0.5 | +7.7 [+3.0, +12.6] | +7.5 | +7.0 [+3.3, +11.2] | -5.7 [-9.3, -2.7] |
+| `local` | -2.7 [-6.5, +0.8] | -1.5 | -0.5 | | | -3.1 [-6.2, -0.5] | |
+| `mix` | +1.2 [-3.0, +5.6] | +0.4 | +0.5 | | | +1.5 [-3.9, +7.3] | |
+| `tree` | +0.5 | -2.5 [-5.4, -0.4] | 0.0 | | | | |
+
+With the default reranker the weights do not matter: every difference is
+within 2.7 points and only `tree` at 0.7 leaves zero out. Without one the
+fused order decides, and one pair is wrong in both directions: text-unit
+search gains from a larger vector share (on the tune half alone the best
+lexical weight is 0.1 for both `naive`, +3.9, and `ppr`, +7.3; on the test
+half those give +6.1 [-0.7, +13.4] and +8.1 [+1.5, +15.4]), while `local`,
+whose entity lookups are name searches, loses at 0.3 on both halves (-3.9
+and -2.4). That fused order is the ranking with
+`providers.rerank.kind: none`, the order kept when a rerank call fails,
+and the order of every intermediate search that is never reranked (`ppr`'s
+seeds, `local`'s entity lookups, `iterative`'s follow-up text searches). So
+the defaults stay 0.5 each; a per-index weight (text units leaning to the
+vector side) is the measured option, not built.
+
+## Dynamic community selection
+
+`search.global_search.use_dynamic_selection` (off) rates reports for the
+query before mapping, as MS GraphRAG's dynamic selection does. A run in
+December 2026 (package at commit `87529835`) answered the 50 sensemaking
+questions with `global` and with dynamic selection on the MuSiQue index of
+the [Hybrid weights](#hybrid-weights) run, one repeat, the default models
+and the differential pairwise judge (Opus 5.5, both orders):
+
+| | `global` (fixed cut) | `global`, dynamic selection |
+|---|---|---|
+| Model calls a query | 11.9 | 268.6 (about 260 report ratings at depth 0) |
+| Input tokens a query | 131k | 520k (+298%) |
+| Cost a query | $0.0631 | $0.1044 (+65%) |
+| Latency (mean) | 78 s | 160 s; 24 of 50 failed at `search.query_timeout_seconds` (180) |
+| Win rate of dynamic selection, the 26 answered | — | comprehensiveness 0.32 [0.20, 0.44], diversity 0.30, empowerment 0.19, directness 0.24 (Holm p <= 0.007); the two orders agreed on 82% |
+
+MS GraphRAG reports a lower cost for dynamic selection because rating is
+cheaper than mapping a large cut. Here the fixed cut is already capped at
+99 reports (`max_reports_per_level`), while depth 0 holds about 260 reports
+to rate, so dynamic selection rated 2.6 times the reports the fixed cut
+mapped. Nothing bounds the number of ratings, so it stays off; raise
+`search.query_timeout_seconds` with it.
+
+## Synonymy edges
+
+HippoRAG 2 links similar phrases with synonymy edges (kNN over the phrase
+embeddings, score at least a threshold, at most 100 per node). A run in
+December 2026 built them over the stored name embeddings of the 19,668
+entities of the MuSiQue index of the [Hybrid weights](#hybrid-weights) run,
+following upstream's rule (with `\w` in place of its `[A-Za-z0-9]` name
+filter, which skips every CJK name): thresholds 0.95, 0.90, 0.85 and 0.80
+gave 96, 293, 583 and 1,030 pairs (1.0-9.1% of the entities). Weighted by
+similarity in the PageRank (2 to 24 synonym edges a query at 0.80), they
+left `ppr` recall@5 at +0.0 at every threshold (0.85: -0.5 [-1.4, 0.0]) and
+`local` at -0.7 to 0.0 (70 questions, intervals within 4 points). A hand
+check of the pairs found 13 of 14 right at 0.95-1.0, 8 of 14 at 0.90-0.95
+and 11 of 14 at 0.85-0.90; the false joins are numbers and ranges ("300,000
+elevators" with "610,000 elevators", "$19 million" with "$19 billion"), and
+on a multilingual index almost every cross-script pair at 0.8 or more joined
+years and dates of two languages. So the edges are not built.
+
 ## Reranking
 
 The run of 2026-11-07, the rerank off (`providers.rerank.kind: none`)
@@ -1316,12 +1391,10 @@ constants, by where they act:
   (150) terms of a query, and makes a query fuzzy only up to
   `_MAX_FUZZY_QUERY_TERMS` (10) terms, each expanded into at most
   `_FUZZY_MAX_EXPANSIONS` (10) (`opensearch_retriever.py`; the vector side
-  embeds the whole query). The `structured` strategy's pools
-  (`structured_search.py`): an entity link reads `link_candidates` x
-  `_LINK_POOL_FACTOR` (3) hits, at least `_LINK_POOL_MIN` (10), and the
-  supporting passages are ranked among `supporting_chunks` x
+  embeds the whole query). The `structured` strategy's supporting passages
+  (`structured_search.py`) are ranked among `supporting_chunks` x
   `_CITED_POOL_FACTOR` (2) cited and x `_SEARCHED_POOL_FACTOR` (10)
-  searched ones. A cut context text breaks at a space only within its last
+  searched ones (no graph-shaped question set to measure them on). A cut context text breaks at a space only within its last
   `_TRUNCATION_BACKOFF_RATIO` (0.2) (`token_manager.py`), and a follow-up
   rewrite reads each earlier answer's first `HISTORY_ANSWER_CHARS` (1000)
   characters (`memory_manager.py`).
@@ -1384,6 +1457,14 @@ Class attributes:
 - `BedrockLanguageModelFactory.DEFAULT_TEMPERATURE` (0): MS GraphRAG's
   answer temperatures (`reduce_temperature` and
   `local_search_temperature` in its defaults) are 0 as well.
+- The `structured` strategy's entity-link pool (`structured_search.py`):
+  `link_candidates` x `_LINK_POOL_FACTOR` (3) hits, at least
+  `_LINK_POOL_MIN` (10). Measured in December 2026 with 300 stored entity
+  names of the MuSiQue index of the [Hybrid weights](#hybrid-weights) run
+  searched as mentions (150 that a longer stored name contains, 150 at
+  random): the exact name was the first hit in 78% and 85%, within 3 hits
+  in 97% and 97%, and within the 10 the pool reads in 100% and 99.3% (one
+  random name needed 20).
 - `linking.SEED_RATIO_VECTOR_WEIGHT` (0.5): the equal hybrid
   weights that `search.local_search.seed_score_ratio` is read at.
 - `BedrockRerankModelFactory.DEFAULT_TOP_K` (100): the default of
@@ -1541,8 +1622,6 @@ when an unadjusted 95% interval excludes zero.
   - `search.drift_search.k_followups` 10 and `n_depth` 2, against MS
     GraphRAG's 20 and 3 (at most 27 model calls a query, against upstream's
     67);
-  - `search.hybrid.lexical_weight` and `vector_weight`, 0.5 each, an equal
-    split no run compared with another;
   - `search.global_search.max_reports_per_level` 100, capped at
     `indexing.opensearch.max_query_size` - 1 (99 by default): `global` maps
     at most that many reports of a cut (or, under dynamic selection, of a

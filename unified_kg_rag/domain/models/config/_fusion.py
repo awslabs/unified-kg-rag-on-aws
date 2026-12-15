@@ -54,9 +54,15 @@ class HybridConfig(ConfigSection):
             "vector_weight) and keeps the "
             "requested number, so the ranking "
             "does not depend on how many hits a "
-            "query asks for."
+            "query asks for. With the default "
+            "reranker the weights changed no "
+            "strategy's recall; without one, "
+            "text-unit search gained from a "
+            "larger vector share and local's "
+            "entity lookups lost (Defaults and "
+            "evidence: Hybrid weights)."
         ),
-        json_schema_extra=evidence("unmeasured", "an equal split"),
+        json_schema_extra=evidence("measured", "#hybrid-weights"),
     )
     vector_weight: float = Field(
         default=0.5,
@@ -67,7 +73,7 @@ class HybridConfig(ConfigSection):
             "weights are relative (each side counts its weight over their "
             "sum), and their sum must be above 0."
         ),
-        json_schema_extra=evidence("unmeasured", "an equal split"),
+        json_schema_extra=evidence("measured", "#hybrid-weights"),
     )
     normalization_window: int = Field(
         default=50,
