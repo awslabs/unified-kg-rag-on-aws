@@ -450,9 +450,12 @@ run-eval --data-path bench/musique/eval_data.json --split test \
    ```bash
    run-eval --data-path bench/assertions/eval_data.json \
      --search-strategy global,mix --pairwise-judge --pairwise-mode differential \
-     --closed-book --config-path config.yaml   # enabled_evaluators: [assertion, ...]
+     --closed-book --config-path config.yaml
    ```
 
+   - 단언문이 있고 정답이 없는 항목은 판정으로만 채점할 수 있습니다. 평가기를 기본값으로 두면
+     (`--evaluators`도 `evaluation.enabled_evaluators`도 주지 않으면) 실행이 그 항목들을 위해
+     `assertion` 평가기를 더하고 WARNING으로 알립니다. 평가기를 직접 고르려면 지정하세요.
    - `assertion_recall`은 항목의 긍정 단언문 가운데 답변이 뒷받침하는 비율(시도의 절반 넘게
      그렇다고 판정한 단언문만 셈), `assertion_contradiction_rate`는 답변이 반박하는 비율,
      `negative_assertion_violation_rate`는 부정 단언문을 답변이 말한 비율입니다. 판정 모델이

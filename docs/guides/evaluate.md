@@ -559,9 +559,14 @@ changes a default until a measured experiment decides
    ```bash
    run-eval --data-path bench/assertions/eval_data.json \
      --search-strategy global,mix --pairwise-judge --pairwise-mode differential \
-     --closed-book --config-path config.yaml   # enabled_evaluators: [assertion, ...]
+     --closed-book --config-path config.yaml
    ```
 
+   - Items with assertions and no gold answer can only be judged: when
+     the evaluators are left at their defaults (no `--evaluators`, no
+     `evaluation.enabled_evaluators`), the run adds the `assertion`
+     evaluator for them and says so in a WARNING; set the evaluators to
+     choose them yourself.
    - `assertion_recall` is the share of an item's positive assertions the
      answer supports (an assertion counts when more than half of its trials
      say so), `assertion_contradiction_rate` the share it contradicts and
