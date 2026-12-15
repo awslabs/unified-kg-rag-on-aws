@@ -61,6 +61,15 @@ From 0.4.0.
    than its default (or `fast_effort` at another value while no ingestion role runs on the fast tier) re-extracts its
    documents once on the first incremental run after the upgrade (*Fixed*): that knob no longer keys ingestion. Every
    other configuration keeps its keys.
+11. Scripts that read `run-rag`'s exit code or `metadata.abstention_reason`: a query that found no context after a
+   store read it needed had failed (an OpenSearch search answering HTTP 500, a transient graph traversal failure)
+   now fails, exit 1, error class `failure`, `error_type` `RetrievalFailedError` (*Changed*), where it declined with
+   exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
+   for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
+   means every read answered.
+12. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
+   guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
+   and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
 
 ### Added
 
@@ -144,6 +153,12 @@ From 0.4.0.
 
 ### Changed
 
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 11). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
 - CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
   that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
   themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
@@ -313,6 +328,19 @@ From 0.4.0.
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
 
+### Deprecated
+Each name below warns and still works, and is removed in 0.5.0
+([deprecation policy](CONTRIBUTING.md#deprecating-a-public-name)).
+
+- `ToolArgumentError` (`unified_kg_rag.shared.exceptions`), the name before 0.3.0 of `InvalidArgumentError`: each
+  read of it warns (a `DeprecationWarning` naming `InvalidArgumentError`, the same class, which the package root
+  exports). Catch `InvalidArgumentError`.
+
+### Removed
+
+- The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
+  `GET /api/config/schema`, the namespace view from `GET /api/namespace/methodologies`), and no document listed it.
+
 ### Fixed
 
 - With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
@@ -320,6 +348,12 @@ From 0.4.0.
   the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
   model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
   under the kept id with no AWS call.
+- An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
+  by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
+  'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
+  from model ... was cut at the output token limit (done_reason=length): raise models.default_max_output_tokens
+  ..."), where it said "processed 5 inputs but produced 0 outputs. Check the stage configuration and input data
+  quality", while a stage whose calls failed with HTTP 500 named its cause.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
@@ -847,6 +881,17 @@ From 0.4.0.
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+
+### Security
+
+- `run-mcp-server --transport streamable-http` takes `--allowed-host` (repeatable: a host name or address, accepted
+  on any port) and `--allowed-origin`, which it passes to `build_mcp_app(allowed_hosts=..., allowed_origins=...)`.
+  With `--allowed-host` a server bound to a non-loopback address refuses a `Host` that names none of the given hosts
+  (421) and an `Origin` that names none of them or of `--allowed-origin` (403), as one on loopback does. Without
+  `--allowed-host` such a server checks neither header, as before, for a proxy in front that owns them. The guide's
+  private-network deployment has no proxy: there no component validated `Host` or `Origin`, and the MCP
+  specification says that a server MUST validate `Origin`, so the guide now requires `--allowed-host` for it
+  ([MCP server](docs/guides/mcp.md#http-and-remote-deployment)).
 
 ## [0.4.0] - 2026-12-02
 

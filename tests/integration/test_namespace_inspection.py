@@ -24,8 +24,8 @@ from unified_kg_rag.application.cli import run_describe
 from unified_kg_rag.application.storage import inspection
 from unified_kg_rag.shared.exceptions import (
     ConfigurationError,
+    InvalidArgumentError,
     StoreConnectionError,
-    ToolArgumentError,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
@@ -721,7 +721,7 @@ def test_an_export_replaces_an_existing_file_only_when_asked(
     config, providers = ingested
     path = tmp_path / "graph.jsonl"
     path.write_text("precious", encoding="utf-8")
-    with pytest.raises(ToolArgumentError, match="exists"):
+    with pytest.raises(InvalidArgumentError, match="exists"):
         export_graph(config, path, providers=providers)
     assert path.read_text(encoding="utf-8") == "precious"
     export_graph(config, path, providers=providers, overwrite=True)

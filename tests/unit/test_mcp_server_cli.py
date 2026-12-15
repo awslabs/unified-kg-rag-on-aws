@@ -198,12 +198,117 @@ def test_a_remote_bind_needs_allow_remote(capsys: pytest.CaptureFixture[str]) ->
 
 
 @pytest.mark.parametrize(
-    "flags", [["--host", "127.0.0.2"], ["--port", "9000"], ["--allow-remote"]]
+    "flags",
+    [
+        ["--host", "127.0.0.2"],
+        ["--port", "9000"],
+        ["--allow-remote"],
+        ["--allowed-host", "mcp.example.com"],
+        ["--allowed-origin", "http://localhost:6274"],
+    ],
 )
 def test_http_flags_are_refused_with_stdio(flags: list[str]) -> None:
     with pytest.raises(SystemExit) as exited:
         run_mcp_server.parse_args(flags)
     assert exited.value.code == 2
+
+
+_REMOTE = ["--transport", "streamable-http", "--host", "10.0.0.5", "--allow-remote"]
+
+
+def test_a_remote_bind_takes_the_hosts_and_origins_it_accepts() -> None:
+    # A server on a private network with no proxy in front had no way to
+    # name its hosts: every Host and Origin was served.
+    args = run_mcp_server.parse_args(
+        [
+            *_REMOTE,
+            "--allowed-host",
+            "MCP.example.com",
+            "--allowed-host",
+            "fd00::1",
+            "--allowed-origin",
+            "http://localhost:6274",
+        ]
+    )
+    assert args.allowed_host == ["mcp.example.com", "fd00::1"]
+    assert args.allowed_origin == ["http://localhost:6274"]
+    assert run_mcp_server.parse_args(_REMOTE).allowed_host is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "mcp.example.com:8000",
+        "[fd00::1]:8000",
+        "http://mcp.example.com",
+        "*",
+        "a b",
+    ],
+)
+def test_an_allowed_host_is_a_name_without_a_port(
+    value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        run_mcp_server.parse_args([*_REMOTE, "--allowed-host", value])
+    assert exited.value.code == 2
+    assert "without a port" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "value", ["localhost:6274", "http://localhost:6274/", "ftp://x", "http://"]
+)
+def test_an_allowed_origin_is_an_origin(
+    value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    flags = ["--allowed-host", "mcp.example.com", "--allowed-origin", value]
+    with pytest.raises(SystemExit) as exited:
+        run_mcp_server.parse_args([*_REMOTE, *flags])
+    assert exited.value.code == 2
+    assert "is not an origin" in capsys.readouterr().err
+
+
+def test_an_allowed_origin_on_a_remote_bind_needs_an_allowed_host(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Without an allowed host the server checks no header: the origin would
+    # be ignored without a word.
+    with pytest.raises(SystemExit) as exited:
+        run_mcp_server.parse_args(
+            [*_REMOTE, "--allowed-origin", "http://localhost:6274"]
+        )
+    assert exited.value.code == 2
+    assert "--allowed-origin needs --allowed-host" in capsys.readouterr().err
+    loopback = ["--transport", "streamable-http", "--allowed-origin", "http://x:1"]
+    assert run_mcp_server.parse_args(loopback).allowed_origin == ["http://x:1"]
+
+
+def test_the_headers_each_bind_accepts() -> None:
+    accepted = run_mcp_server.accepted_headers
+    loopback = ["127.0.0.2:*", "127.0.0.1:*", "localhost:*", "[::1]:*"]
+    # Without a named host: the loopback lists as they were, and no check
+    # on another address (a proxy in front owns the headers).
+    assert accepted("127.0.0.2") == (
+        loopback,
+        [f"{scheme}://{host}" for host in loopback for scheme in ("http", "https")],
+    )
+    assert accepted("10.0.0.5") == (None, None)
+    assert accepted("0.0.0.0", []) == (None, None)  # nosec B104
+    hosts, origins = accepted("10.0.0.5", ["mcp.example.com", "fd00::1"])
+    assert hosts == [
+        "mcp.example.com",
+        "mcp.example.com:*",
+        "[fd00::1]",
+        "[fd00::1]:*",
+    ]
+    assert origins == mcp_server.host_origins(hosts)
+    # A named origin adds to the hosts' own; on loopback a named host adds
+    # to the loopback names.
+    hosts, origins = accepted(
+        "127.0.0.2", ["mcp.example.com"], ["http://localhost:6274"]
+    )
+    assert hosts == [*loopback, "mcp.example.com", "mcp.example.com:*"]
+    assert origins == [*mcp_server.host_origins(hosts), "http://localhost:6274"]
 
 
 def test_the_port_and_namespace_are_validated() -> None:
