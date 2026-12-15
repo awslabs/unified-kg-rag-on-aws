@@ -195,6 +195,11 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
+- A `run-eval` comparison tests the diagnostics `answer_length` and `attributable_fraction` in no Holm family: they
+  describe the answers and decide nothing (`attributable_fraction` never varied on 1,243 kept pairs), and each added
+  one test per strategy to the secondary family. Their deltas keep `p_value` and the interval; the other secondary
+  metrics' `adjusted_p_value` and adjusted intervals move slightly (one more rejection over 27 kept comparisons). The
+  evaluation guide names the metrics that decide which strategy is better on each kind of dataset.
 - A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
   error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
   `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0

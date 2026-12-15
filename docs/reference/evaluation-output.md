@@ -289,7 +289,9 @@ strategies, or `--repeats`) saves every run's files and adds
   Holm-adjusted over its tests: `primary` (`primary_metric`:
   `evaluation.primary_metric` / `--primary-metric`, default
   `answer_match/answer_contains` when scored; its tests are the compared
-  strategies), `secondary` (every other metric with per-query deltas),
+  strategies), `secondary` (every other metric with per-query deltas but
+  the diagnostics `answer_length` and `attributable_fraction`, which
+  describe the answers and are in no family),
   `cost` (`cost.deltas_vs_baseline`) and `pairwise` (each pairwise-judge
   criterion of `pairwise_vs_baseline`, its per-query scores tested against
   a 0.5 win rate; its adjusted interval is of the win rate). The `--arm`
