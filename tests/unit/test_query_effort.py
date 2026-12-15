@@ -218,7 +218,7 @@ def test_an_older_claude_thinks_on_the_effort_s_budget(
     [
         LanguageModelId.CLAUDE_V4_6_SONNET,  # adaptive thinking, opt-in
         LanguageModelId.CLAUDE_V5_5_SONNET,  # adaptive, always on
-        LanguageModelId.GPT_V5_5,  # reasoning.effort, always on
+        LanguageModelId.GPT_V5_6_SOL,  # reasoning.effort, always on
         LanguageModelId.CLAUDE_V4_5_SONNET,  # a manual budget
     ],
 )

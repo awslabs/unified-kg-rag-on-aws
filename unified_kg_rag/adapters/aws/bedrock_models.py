@@ -40,6 +40,9 @@ _ANTHROPIC_EFFORTS_NO_XHIGH: frozenset[str] = EFFORT_LEVELS - {"xhigh"}
 # GPT also accepts 'none' (reasoning off); it is not exposed because the
 # BedrockConfig effort fields (EffortLevel) only carry the shared levels.
 _OPENAI_EFFORTS: frozenset[str] = EFFORT_LEVELS
+# GPT-5.5 and GPT-5.4 reject 'max' ("The provided request is not valid", live
+# Converse); low..xhigh pass. GPT-5.6 and 6.x accept 'max'.
+_OPENAI_EFFORTS_NO_MAX: frozenset[str] = EFFORT_LEVELS - {"max"}
 
 # Claude models with the tokenizer introduced in Opus 4.7 (Opus 4.7/4.8/5/5.5,
 # Sonnet 5/5.5, Haiku 5.5) count more tokens for the same text than older
@@ -349,9 +352,10 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # Served on bedrock-runtime through Converse with us./global. inference
     # profiles only. Reasoning depth is the Responses-style
     # ``reasoning.effort`` (the flat ``reasoning_effort`` is rejected as an
-    # unknown parameter); every model accepts low..max (and 'none'). Converse gets implicit
-    # prompt caching only (the native cachePoint field is rejected), so no
-    # explicit cache markers are sent, and CountTokens rejects these models.
+    # unknown parameter); GPT-5.6 and later accept low..max, GPT-5.5 and 5.4
+    # low..xhigh. Converse gets implicit prompt caching only (the native
+    # cachePoint field is rejected), so no explicit cache markers are sent, and
+    # CountTokens rejects these models.
     # Sampling params are omitted: these are reasoning models and the cards do
     # not document temperature/top_p.
     LanguageModelId.GPT_V6_1_SOL: LanguageModelInfo(
@@ -442,7 +446,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # bedrock-runtime serves both through their us./global. profiles.
     LanguageModelId.GPT_V5_5: LanguageModelInfo(
         provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
+        supported_efforts=_OPENAI_EFFORTS_NO_MAX,
         context_window_size=1050000,
         max_output_tokens=128000,
         supports_thinking=True,
@@ -454,7 +458,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     ),
     LanguageModelId.GPT_V5_4: LanguageModelInfo(
         provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
+        supported_efforts=_OPENAI_EFFORTS_NO_MAX,
         context_window_size=1050000,
         max_output_tokens=128000,
         supports_thinking=True,
