@@ -1074,6 +1074,9 @@ Each name below warns and still works, and is removed in 0.5.0
   measured output rates (it named one benchmark ratio), and a run whose stage's model calls passed their call timeout
   ends with the next step to raise `providers.llm.timeout_seconds` or lower `processing.max_concurrency`, as
   [exit codes and JSON](docs/reference/exit-codes-and-json.md) now says too.
+- Docs: the [MCP deployment note](docs/design/surfaces.md) builds the query image with the `mcp` extra
+  (`--build-arg UV_EXTRAS="--extra mcp"`): it offered the default image, on which `run-mcp-server` stops with exit 2
+  naming the missing extra.
 
 ### Security
 

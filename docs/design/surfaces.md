@@ -282,8 +282,11 @@ from `kg_search`'s records with its own model) and `mcp.strategies` can
 leave out the costlier strategies (`drift`, `global` with dynamic
 selection, `iterative`).
 
-**Deployment (follow-up).** This round adds no infrastructure. The query
-image can run `run-mcp-server --transport streamable-http --host 0.0.0.0
+**Deployment (follow-up).** This round adds no infrastructure. A query
+image built with the `mcp` extra (`docker build --build-arg
+UV_EXTRAS="--extra mcp" -f docker/Dockerfile .`; the default image has no
+extra, and `run-mcp-server` on it stops with exit 2 naming the extra) can
+run `run-mcp-server --transport streamable-http --host 0.0.0.0
 --allow-remote` as an AgentCore Runtime MCP server (the container listens
 on port 8000 at `/mcp`, stateless) with Runtime inbound authorization, or
 behind AgentCore Gateway; the IAM policy is the query task role's (read

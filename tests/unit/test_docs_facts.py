@@ -543,3 +543,20 @@ def test_the_price_guide_names_the_geographic_profile_premium() -> None:
     guide = _pages()["docs/guides/evaluate.md"]
     assert "Price each profile you run" in guide
     assert "about 10% above `global.`" in guide
+
+
+def test_the_mcp_image_deployment_names_the_mcp_extra() -> None:
+    # Regression: the page offered "the query image" as an AgentCore
+    # Runtime MCP server, while the image builds with no extra by default
+    # (docker/Dockerfile, UV_EXTRAS="") and run-mcp-server needs `mcp`.
+    dockerfile = (REPO_ROOT / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    assert 'ARG UV_EXTRAS=""' in dockerfile
+    text = (REPO_ROOT / "docs/design/surfaces.md").read_text(encoding="utf-8")
+    paragraphs = [
+        " ".join(p.split())
+        for p in text.split("\n\n")
+        if "run-mcp-server --transport streamable-http" in " ".join(p.split())
+    ]
+    assert paragraphs
+    for paragraph in paragraphs:
+        assert 'UV_EXTRAS="--extra mcp"' in paragraph, paragraph
