@@ -175,6 +175,39 @@ def test_count_tokens_client_times_out_like_the_query_model_client() -> None:
     assert boto_config.connect_timeout == 10
 
 
+def test_count_tokens_client_sends_no_count_once_the_query_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A query counts on worker threads it leaves at its deadline (its
+    # schema, its context sections): no count is sent once it stopped, as no
+    # model request is (shared.query_stop). Regression: the counts of a local
+    # query's context went on after its deadline.
+    import boto3
+    from botocore.httpsession import URLLib3Session
+
+    from unified_kg_rag.shared.query_stop import QueryStop, StopCause, query_stop_scope
+
+    sent: list[str] = []
+
+    def send(self: URLLib3Session, request: Any) -> Any:
+        sent.append(request.url)
+        raise RuntimeError("no network in unit tests")
+
+    monkeypatch.setattr(URLLib3Session, "send", send)
+    providers = Providers(Config(), boto_session=boto3.Session(region_name="us-east-1"))
+    counter = providers.token_counter("anthropic.claude-sonnet-4-6")
+    stop = QueryStop()
+    with query_stop_scope(stop):
+        stop.set(StopCause.DEADLINE)
+        with pytest.raises(asyncio.CancelledError):
+            counter.count_tokens("Vendor ships parts to Buyer.")
+    assert sent == []
+    # Outside a stopped query the count is sent (the fake send refuses it,
+    # so the count is the estimate).
+    assert counter.count_tokens("Vendor ships parts to Buyer.") > 0
+    assert len(sent) == 1
+
+
 def test_resolve_prefers_the_given_bundle() -> None:
     config = Config()
     bundle = Providers(config, boto_session=MagicMock())

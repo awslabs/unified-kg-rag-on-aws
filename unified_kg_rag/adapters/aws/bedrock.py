@@ -1679,6 +1679,10 @@ def bedrock_token_counter_factory(
                         ),
                     ),
                 )
+                # A query can leave a count running in a worker thread: like
+                # the model clients, this client sends no request once the
+                # query stopped (its reader's stop, its deadline).
+                stop_at_query_stop(client, "bedrock-runtime")
             return client
 
     def build(
