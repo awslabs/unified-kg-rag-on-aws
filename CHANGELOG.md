@@ -385,6 +385,13 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A span model that fails every answer for a reason no answer causes (out of reach, no access or valid credentials, a
+  model the provider refuses, capacity refused after its retries, a timeout) fails `exact_match` and `token_f1` for
+  each item (`failed_metrics`, under `--max-failure-rate`); `answer_contains` is still scored. Every span fell back to
+  the answer's first line instead, and the run said `answer_span: extracted` and exited 0: a `--rescore` of 560
+  answers against an unreachable server finished in 5 s with all 560 on the first line. A span not found in the
+  answer, an empty reply or a yes/no span for another gold still falls back. A `--rescore` now applies the failure
+  budget to the metrics it scored (exit 1 past it), as a run that answers does.
 - `run-eval --from-results ... --rescore` under `evaluation.answer_span: extracted` scores a saved run on its saved
   spans when it extracted them with this run's span model, effort and span prompt, with no span call; it asked the
   span model again for every answer, and the model's spans vary between calls: re-scoring a 560-answer record with

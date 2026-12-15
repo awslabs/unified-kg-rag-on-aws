@@ -2148,3 +2148,54 @@ def test_rescore_reuses_the_saved_spans_of_the_same_span_setting(
     # The new model's span where the answer holds it; the others fall back.
     assert reports["s3"]["metadata"]["scored_span"] == "Vendor"
     assert "answer_span_fallback" not in reports["s3"]["metadata"]
+
+
+def test_a_rescore_with_an_unreachable_span_model_fails_the_run(
+    tmp_path: Path, mocker
+) -> None:
+    # imp A8-6: 560/560 spans fell back to the first line in 5 s, status
+    # completed, exit 0. Every exact_match and token_f1 now fails, so the
+    # default failure budget fails the run; answer_contains is scored.
+    import httpx
+
+    from unified_kg_rag.evaluation import answer_match_evaluator
+
+    class _Unreachable:
+        calls = 0
+
+        async def ainvoke(self, inputs: dict[str, Any]) -> str:
+            self.calls += 1
+            raise httpx.ConnectError(
+                "refused", request=httpx.Request("POST", "http://127.0.0.1:9/v1")
+            )
+
+    config = _span_config()
+    run, scoring = _span_scored(config)
+    saved = tmp_path / "runs"
+    # Saved before the span prompt was recorded: its spans are extracted again.
+    _save(
+        saved,
+        "local",
+        run,
+        stamp="20260101_090000_aaaaaaaa",
+        order=["local"],
+        started=_T0,
+        scoring={k: v for k, v in scoring.items() if k != "span_prompt"},
+        manifest={"run_id": "r1", "repeat": 1},
+    )
+    chain = _Unreachable()
+    mocker.patch.object(answer_match_evaluator, "setup_chain", return_value=chain)
+    mocker.patch.object(answer_match_evaluator.Providers, "resolve")
+    target = tmp_path / "out"
+    code, out = _cli(
+        ["--from-results", str(saved), "--rescore", "--output-directory", str(target)],
+        config,
+    )
+    assert code == 1 and chain.calls == 3
+    reports = _rescored_reports(target)
+    for report in reports.values():
+        assert set(report["metadata"]["failed_metrics"]) == {
+            "exact_match",
+            "token_f1",
+        }
+        assert [m["metric_type"] for m in report["metrics"]] == ["answer_contains"]
