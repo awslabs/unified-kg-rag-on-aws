@@ -970,7 +970,9 @@ async def test_an_unexpected_failure_shows_no_text_and_keeps_its_ids(
     events = await _drain(service, "q")
     event = events[-1]
     assert (event["kind"], event["error_kind"]) == ("error", "failure")
-    assert event["message"] == INTERNAL_ERROR_MESSAGE
+    # Named by its type, as run-rag prints it (imp A2-9): the operator
+    # reads both, and the type tells a throttle from a bug.
+    assert event["message"] == f"RuntimeError: {INTERNAL_ERROR_MESSAGE}"
     # The console's own id (the chain reuses it), and the trace's.
     assert event["query_id"] != "q-chain" and event["trace_id"] == "trace-1"
     (row,) = service.store.queries()
@@ -1061,7 +1063,9 @@ async def test_an_absorbed_failure_shows_text_by_the_raised_ones_rule(
     events = await _drain(service, "q")
     (result,) = [e for e in events if e["kind"] == "result"]
     assert result["error_kind"] == error_class
-    assert result["error_message"] == (text if shown else INTERNAL_ERROR_MESSAGE)
+    assert result["error_message"] == (
+        text if shown else f"ResponseError: {INTERNAL_ERROR_MESSAGE}"
+    )
     # The ids the page shows with it.
     (start,) = [e for e in events if e["kind"] == "start"]
     assert result["query_id"] == start["query_id"]
@@ -1087,7 +1091,8 @@ async def test_a_strategy_s_reason_shows_no_unexpected_failure_s_text(
     with caplog.at_level("INFO"):
         views = await service.strategies()
     assert views and all(
-        v["reason"] == INTERNAL_ERROR_MESSAGE and not v["available"] for v in views
+        v["reason"] == f"RuntimeError: {INTERNAL_ERROR_MESSAGE}" and not v["available"]
+        for v in views
     )
     # "The server log has the details": once per request, not per strategy,
     # without the text.

@@ -307,6 +307,10 @@ From 0.4.0.
 
 ### Fixed
 
+- The console names a masked failure by its type as the CLIs do (`LanguageModelError from ResponseError, HTTP 500:
+  The call failed with an unexpected error ...`): its Ask error event, history row, strategy check and API errors
+  said only the generic sentence, so its operator could not tell a throttled model from a bug where `run-rag`
+  could. An MCP caller still reads the class's masked text.
 - An MCP caller reads what its error class means where it read "The call failed with an unexpected error (a store
   or model error)" for every class whose text it may not see: `store_unreachable` and `model_unreachable` say the
   store or model server could not be reached and to retry later, `configuration` that the server's configuration

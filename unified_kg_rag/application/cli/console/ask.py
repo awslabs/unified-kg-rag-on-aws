@@ -16,7 +16,8 @@ the steps it was given without (``degraded``: a partial answer), how
 ``auto`` routed, rerank status, usage, cost and latency) or ``error``.
 ``result`` and ``error`` carry the ``query_id`` and ``trace_id`` too; an
 error's text, a raised or an absorbed one's, is shown by the console's one
-rule (``shown_error_text``, the ``operator`` audience).
+rule (``shown_error_text``, the ``operator`` audience), a masked failure
+named by its type as the CLIs name it (``operator_error_text``).
 
 A follow-up carries the conversation itself (``RAGInput.history``): the
 page keeps its turns, so a chain rebuilt after a settings save or an
@@ -77,11 +78,13 @@ from unified_kg_rag.domain.retrieval.filters import filter_pairs
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger, observability
 from unified_kg_rag.shared.exceptions import (
+    INTERNAL_ERROR_MESSAGE,
     ErrorClass,
     IndexNotFoundError,
     MethodologyNotIndexedError,
     classify,
     error_class_of,
+    operator_error_text,
     query_failure_ids,
     query_outcome,
     shown_error_text,
@@ -380,7 +383,7 @@ class AskService:
                 # unexpected one's never (it may quote a provider's): it
                 # is logged, once per request, for the page's "see the log".
                 available = False
-                reason = shown_error_text(e, audience="operator")
+                reason = operator_error_text(e)
                 if not logged and classify(e) is ErrorClass.FAILURE:
                     logged = True
                     log_failure(
@@ -536,7 +539,9 @@ class AskService:
                 # logs a tool's error: all but a refusal and the deadline,
                 # which the page says in full (log_error: an outage with
                 # its text, an unexpected failure by its type and place).
-                message = shown_error_text(e, audience="operator")
+                # Named by its type as the CLIs print it: the same
+                # operator reads both (a masked failure's text is generic).
+                message = operator_error_text(e)
                 if not shows_error_text(error_class, "caller"):
                     log_error(
                         logger,
@@ -721,13 +726,7 @@ class AskService:
             # By the rule of a raised one's (an absorbed provider error's
             # text stays in the server log).
             "error_message": (
-                shown_error_text(
-                    error_class_of(view.error_class),
-                    view.error_message,
-                    audience="operator",
-                )
-                if view.error_message
-                else view.error_message
+                _absorbed_error_text(view) if view.error_message else view.error_message
             ),
             # What the answer was given without: a partial answer.
             **view.outcome_fields(),
@@ -786,6 +785,18 @@ def shutdown_event() -> dict[str, Any]:
     """The error event an Ask's stream ends with when the server's shutdown
     cancels it (``error_kind`` ``shutdown``: no error of the question's)."""
     return {"kind": "error", "error_kind": "shutdown", "message": SHUTDOWN_MESSAGE}
+
+
+def _absorbed_error_text(view: AnswerView) -> str:
+    """The text of the failure the chain absorbed (``ignore_errors``) by
+    the rule of a raised one's (``operator_error_text``): a masked failure
+    named by its type, as ``run-rag`` names it."""
+    text = shown_error_text(
+        error_class_of(view.error_class), view.error_message, audience="operator"
+    )
+    if text == INTERNAL_ERROR_MESSAGE and view.error_type:
+        return f"{view.error_type}: {text}"
+    return text
 
 
 def _error_kind(error: Exception) -> str:
