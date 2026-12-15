@@ -37,8 +37,9 @@ logger = get_logger(__name__)
 _ANTHROPIC_EFFORTS_ALL: frozenset[str] = EFFORT_LEVELS
 # Claude 4.6 rejects 'xhigh' ("Input should be 'low', 'medium', 'high' or 'max'").
 _ANTHROPIC_EFFORTS_NO_XHIGH: frozenset[str] = EFFORT_LEVELS - {"xhigh"}
-# GPT also accepts 'none' (reasoning off); it is not exposed because the
-# BedrockConfig effort fields (EffortLevel) only carry the shared levels.
+# Most GPT models also accept 'none' (reasoning off; GPT-6.1 Sol and GPT-6
+# Astra refuse it); it is not exposed because the BedrockConfig effort fields
+# (EffortLevel) only carry the shared levels.
 _OPENAI_EFFORTS: frozenset[str] = EFFORT_LEVELS
 # GPT-5.5 and GPT-5.4 reject 'max' ("The provided request is not valid", live
 # Converse); low..xhigh pass. GPT-5.6 and 6.x accept 'max'.
@@ -171,7 +172,8 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     ),
     # --- Claude 5 -------------------------------------------------------
     # 1M context is the default (and the maximum), so no beta opt-in header.
-    # Both take adaptive thinking only and reject sampling parameters.
+    # Both take adaptive thinking only (effort low..max, live) and reject
+    # sampling parameters; Sonnet 5 also accepts thinking disabled.
     LanguageModelId.CLAUDE_V5_SONNET: LanguageModelInfo(
         context_window_size=1000000,
         max_output_tokens=128000,
@@ -182,6 +184,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         adaptive_thinking_only=True,
         token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
         tokenizer=CLAUDE_TOKENIZER,
+        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
         supports_sampling_params=False,
         requires_inference_profile=True,
         supports_count_tokens=False,
@@ -197,6 +200,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         adaptive_thinking_only=True,
         token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
         tokenizer=CLAUDE_TOKENIZER,
+        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
         # Opus 5 also accepts {'type': 'disabled'}, but only at effort <= high.
         # We always send adaptive, so that cap never applies.
         supports_sampling_params=False,

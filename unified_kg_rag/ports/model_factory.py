@@ -113,7 +113,7 @@ class LanguageModelInfo(BaseModel):
             "Whether the model accepts only adaptive thinking. Claude 4.7+ rejects "
             "the manual {'type': 'enabled', 'budget_tokens': N} shape with a 400; "
             "thinking depth is steered by 'effort' instead of a token budget. "
-            "These models also think by default — Sonnet 5 / 5.5 and Opus 5.5 "
+            "These models also think by default — Sonnet 5.5 and Opus 5.5 "
             "cannot be turned off at all — so their requests always carry the "
             "adaptive config, which is what lets 'effort' through."
         ),
@@ -214,7 +214,7 @@ class LanguageModelInfo(BaseModel):
     def always_reasons(self) -> bool:
         """Whether every request carries the reasoning config.
 
-        Adaptive-only Claude models think by default (and Sonnet 5 / 5.5 and
+        Adaptive-only Claude models think by default (and Sonnet 5.5 and
         Opus 5.5 cannot turn it off); OpenAI GPT models are reasoning models
         whose depth is set per request. In both cases the reasoning block is what carries
         the configured effort, so it is sent regardless of the caller's flag.

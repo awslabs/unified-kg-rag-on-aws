@@ -341,7 +341,9 @@ current [Amazon Bedrock prices](https://aws.amazon.com/bedrock/pricing/) of
 your region, per million tokens, keyed by the model id the usage records
 name (`usage.by_model`; an inference profile id such as `global.<model>` when
 the factory resolved one; a bare id, or one profile's entry, prices every
-profile of the model). The same `models.prices` prices the console's answers
+profile of the model). Price each profile you run: Amazon Bedrock bills a
+geographic profile (`us.`, `eu.`, `jp.`) about 10% above `global.`, so a
+`global.` price alone under-prices a run on a geographic profile. The same `models.prices` prices the console's answers
 and dashboard, and an ingestion run's estimate and budget
 ([Ingest: Run budget](./ingest.md#run-budget-and-cost-estimate)). Answers that used a model without a price get no
 estimate, and the comparison warns. `input_tokens` includes the prompt-cache
