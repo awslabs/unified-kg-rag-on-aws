@@ -101,6 +101,10 @@ From 0.4.0.
 
 ### Changed
 
+- `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
+  `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
+  at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
+  model calls in flight; set `processing.max_concurrency: 20` to keep the earlier value.
 - `get_config()` without a path loads a new config on every call, as it does with one: it kept one module-wide
   config, so a `UKR__` variable set after the first call was never read and one caller's change to it was the next
   caller's. Loading takes a fraction of a millisecond.
