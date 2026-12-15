@@ -361,6 +361,7 @@ def detect_delta(
     extraction_fingerprint: str | None = None,
     max_attempts: int | None = None,
     changes: DocumentChanges | None = None,
+    report_settings_fingerprint: str | None = None,
 ) -> tuple[DocumentDelta, dict[str, str]]:
     """Classify ``documents`` against the persisted registry.
 
@@ -396,6 +397,9 @@ def detect_delta(
             of the scope it does not hold are ``kept`` (and ``unchanged``),
             and only those ``changes.delete`` names, and the dropped
             copies (``changes.copies``) it holds, are ``deleted``.
+        report_settings_fingerprint: The run's report settings
+            fingerprint (``cache_keys.report_settings_fingerprint``),
+            compared as ``attempts.still_excluded`` does.
 
     Returns:
         The :class:`DocumentDelta` plus the ``{doc_id: content_hash}``
@@ -466,7 +470,12 @@ def detect_delta(
             plan_attempts(delta, stored, fingerprints, max_attempts)
         if max_failures is not None:
             _stop_retrying_exhausted(
-                delta, stored, fingerprints, max_failures, extraction_fingerprint
+                delta,
+                stored,
+                fingerprints,
+                max_failures,
+                extraction_fingerprint,
+                report_settings_fingerprint,
             )
     if not held and changed:
         records = (
@@ -856,19 +865,25 @@ def _stop_retrying_exhausted(
     fingerprints: dict[str, str],
     max_failures: int,
     extraction_fingerprint: str | None = None,
+    report_settings_fingerprint: str | None = None,
 ) -> None:
     """Move changed documents that used up their retries to ``unchanged``.
 
     A document whose extraction settings changed since it failed is retried
-    (its earlier failures were with other settings). ``stored`` holds the
-    changed documents' records, read in one batch.
+    (its earlier failures were with other settings), and so is one whose
+    record holds report settings that changed since.
+    ``stored`` holds the changed documents' records, read in one batch.
     """
     exhausted: list[str] = []
     labels: list[str] = []
     for doc_id in delta.changed:
         record = stored.get(doc_id)
         if record is not None and still_excluded(
-            record, fingerprints[doc_id], extraction_fingerprint, max_failures
+            record,
+            fingerprints[doc_id],
+            extraction_fingerprint,
+            max_failures,
+            report_settings_fingerprint,
         ):
             exhausted.append(doc_id)
             labels.append(record.file_path or doc_id)

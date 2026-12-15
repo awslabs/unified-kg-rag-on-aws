@@ -277,8 +277,8 @@ unless noted.
    `failure_count` counts
    consecutive failures of the same content; after
    `indexing.max_document_failures` the document reads unchanged. A run that
-   stops before this step at a stage that failed on all of its units still
-   records FAILED the documents whose units failed for an error of their own,
+   a failed stage stops before this step still records FAILED the documents
+   whose units failed for an error of their own,
    so a document that always fails cannot block every later run. Only such
    errors count, here and at this commit: unparseable or cut-off output, and
    a request the model rejects for its content (the factory's
@@ -297,7 +297,9 @@ unless noted.
    and a short request cannot tell, but a batch that always fails must not
    stop every run with its deletions (the trade-off: a cap that persists
    `indexing.max_document_failures` runs excludes them, until their content
-   or the extraction settings change). Otherwise the stage sends one
+   or the extraction settings change or, if only their community reports
+   counted a failure in the last run that counted one, the report settings).
+   Otherwise the stage sends one
    known-good request through the same chain, bypassing the LLM response
    cache: failed too (for output errors, unparseable counts as failed), the
    cause is the model or a setting and none counts; answered, the errors are

@@ -20,6 +20,7 @@ from unified_kg_rag.application.ingestion.pipeline_stages import _with_record_ke
 from unified_kg_rag.domain.ingestion.cache_keys import (
     changed_settings,
     extraction_settings,
+    report_settings_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.contributions import record_keys
 from unified_kg_rag.domain.models import (
@@ -559,6 +560,7 @@ def delta_is_stale(
         context.pipeline_id,
         pipeline.config.indexing.max_document_failures,
         context.incremental_retired_scopes or (),
+        report_settings_fingerprint(pipeline.config),
     ):
         return False
     loading = PipelineStageType.DOCUMENT_LOADING.value

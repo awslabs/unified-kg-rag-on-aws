@@ -957,3 +957,43 @@ def test_a_resume_checks_its_delta_under_the_runs_extraction_settings() -> None:
     assert pipe._delta_is_stale(context, "graph_extraction")
     context.incremental_extraction_fingerprint = "other"
     assert not pipe._delta_is_stale(context, "graph_extraction")
+
+
+def test_a_resume_checks_its_delta_under_the_report_settings_of_its_config() -> None:
+    # A document of the delta that its community reports alone excluded: a
+    # new diff retries it under other report settings, so the resumed run
+    # indexes the delta as it was computed; under the same ones it does not.
+    from unified_kg_rag.domain.ingestion.cache_keys import (
+        report_settings_fingerprint,
+    )
+
+    doc = document("/c/a.txt", [[("Vendor", "Depot", 1)]])
+    doc_id, content = document_doc_id(doc), compute_content_hash(doc)
+    store = FakeDocStatusStore()
+    pipe = _resumed_pipeline(store)
+    context = SimpleNamespace(
+        incremental_delta=DocumentDelta(changed=[doc_id]),
+        incremental_fingerprints={doc_id: content},
+        incremental_extraction_fingerprint="fp",
+        incremental_scope=None,
+        incremental_retired_scopes=None,
+        pipeline_id="P1",
+    )
+
+    def stale(report_settings: str) -> bool:
+        store.put(
+            DocStatusRecord(
+                doc_id=doc_id,
+                content_hash=content,
+                status=DocStatus.FAILED,
+                failure_count=3,
+                attempted_hash=content,
+                extraction_fingerprint="fp",
+                report_settings_fingerprint=report_settings,
+                written_by="P1",
+            )
+        )
+        return bool(pipe._delta_is_stale(context, "graph_extraction"))
+
+    assert not stale("other")
+    assert stale(report_settings_fingerprint(pipe.config))

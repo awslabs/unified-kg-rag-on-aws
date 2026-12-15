@@ -36,6 +36,7 @@ deployment) quarantines the delta's documents one at a time.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import NamedTuple
 
 from unified_kg_rag.domain.models import (
     DocStatus,
@@ -46,6 +47,7 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.shared import get_logger
 
 __all__ = [
+    "FailureCounts",
     "closed_attempt",
     "earlier_retries",
     "failed_record",
@@ -131,15 +133,22 @@ def same_failure(
     record: DocStatusRecord | None,
     content_hash: str,
     extraction_fingerprint: str | None,
+    report_settings_fingerprint: str | None,
 ) -> bool:
     """Whether ``record`` recorded this content FAILED at the extraction
-    settings of ``extraction_fingerprint`` (a record or a run without one
-    compares by content): the failures it counts continue."""
+    settings of ``extraction_fingerprint`` and, when it holds report
+    settings (its last counted failure was of its community reports alone), at
+    the run's ``report_settings_fingerprint``: the failures it counts continue.
+    A fingerprint the record or the run lacks is not compared. Every count
+    and both exclusion tests pass the run's settings."""
     return (
         record is not None
         and record.status is DocStatus.FAILED
         and record.content_hash == content_hash
         and not settings_changed(record.extraction_fingerprint, extraction_fingerprint)
+        and not settings_changed(
+            record.report_settings_fingerprint, report_settings_fingerprint
+        )
     )
 
 
@@ -154,31 +163,58 @@ def earlier_retries(record: DocStatusRecord | None, content_hash: str) -> int:
     return record.retry_count
 
 
+class FailureCounts(NamedTuple):
+    """What a document recorded FAILED for this content counts
+    (:func:`failure_counts`)."""
+
+    failure_count: int
+    retry_count: int
+    # The report settings of its last counted failure, if only its
+    # community reports counted one then; None: the extraction settings
+    # alone key the failures.
+    report_settings_fingerprint: str | None
+
+
 def failure_counts(
     record: DocStatusRecord | None,
     content_hash: str,
     extraction_fingerprint: str | None,
+    report_settings_fingerprint: str | None,
     *,
     counted: bool,
-) -> tuple[int, int]:
-    """``(failure_count, retry_count)`` of a document recorded FAILED for
-    this content over its stored ``record``.
+    reports_only: bool = False,
+) -> FailureCounts:
+    """The :class:`FailureCounts` of a document recorded FAILED for this
+    content over its stored ``record``, in a run of the extraction and
+    report settings ``extraction_fingerprint`` and
+    ``report_settings_fingerprint``.
 
     A failure of its own (``counted``) is one more consecutive failure of
     the content at these settings (:func:`same_failure`; new content or
-    other settings start over) and ends a run of retries. One not its own
-    (an outage, credentials, a setting, a failed write) neither counts nor
-    resets the failures: it is one more consecutive retry
+    other settings start over), and ends a run of retries. It records the
+    run's report settings if only its community reports counted a failure
+    (``reports_only``). One not its own (an outage, credentials, a setting,
+    a failed write) neither counts nor resets the failures, nor the report
+    settings they were counted at: it is one more consecutive retry
     (:func:`earlier_retries`)."""
-    earlier = (
-        record.failure_count
+    stored = (
+        record
         if record is not None
-        and same_failure(record, content_hash, extraction_fingerprint)
-        else 0
+        and same_failure(
+            record, content_hash, extraction_fingerprint, report_settings_fingerprint
+        )
+        else None
     )
+    earlier = stored.failure_count if stored is not None else 0
     if counted:
-        return earlier + 1, 0
-    return earlier, earlier_retries(record, content_hash) + 1
+        return FailureCounts(
+            earlier + 1, 0, report_settings_fingerprint if reports_only else None
+        )
+    return FailureCounts(
+        earlier,
+        earlier_retries(record, content_hash) + 1,
+        stored.report_settings_fingerprint if stored is not None else None,
+    )
 
 
 def failed_record(
@@ -186,24 +222,33 @@ def failed_record(
     content_hash: str,
     extraction_fingerprint: str | None,
     error_info: str,
+    report_settings_fingerprint: str | None,
     *,
     counted_over: DocStatusRecord | None = None,
+    reports_only: bool = False,
 ) -> DocStatusRecord:
     """``record`` FAILED for this content, for an error of its own: counted
-    (:func:`failure_counts`) at the run's ``extraction_fingerprint``, over
-    ``counted_over`` when given (the record stored before a PENDING
-    ``record``; ``None``: ``record`` itself), its attempt closed and settled
-    (a run that records the failure did not die)."""
-    failure_count, retry_count = failure_counts(
-        counted_over or record, content_hash, extraction_fingerprint, counted=True
+    (:func:`failure_counts`) at the run's ``extraction_fingerprint`` and
+    ``report_settings_fingerprint``, over ``counted_over`` when given (the
+    record stored before a PENDING ``record``; ``None``: ``record``
+    itself), its attempt closed and settled (a run that records the failure
+    did not die)."""
+    counts = failure_counts(
+        counted_over or record,
+        content_hash,
+        extraction_fingerprint,
+        report_settings_fingerprint,
+        counted=True,
+        reports_only=reports_only,
     )
     return record.model_copy(
         update={
             "status": DocStatus.FAILED,
             "content_hash": content_hash,
             "error_info": error_info,
-            "failure_count": failure_count,
-            "retry_count": retry_count,
+            "failure_count": counts.failure_count,
+            "retry_count": counts.retry_count,
+            "report_settings_fingerprint": counts.report_settings_fingerprint,
             "extraction_fingerprint": extraction_fingerprint,
             "attempt_count": 0,
             "attempted_hash": None,
@@ -218,13 +263,17 @@ def still_excluded(
     content_hash: str,
     extraction_fingerprint: str | None,
     max_failures: int,
+    report_settings_fingerprint: str | None,
 ) -> bool:
     """Whether ``record``'s failures of this content at these settings
     reached ``max_failures`` (``indexing.max_document_failures``): the
-    document is not retried until its content or the settings change."""
+    document is not retried until its content or the settings change
+    (``report_settings_fingerprint``: the run's)."""
     return (
         record is not None
-        and same_failure(record, content_hash, extraction_fingerprint)
+        and same_failure(
+            record, content_hash, extraction_fingerprint, report_settings_fingerprint
+        )
         and record.failure_count >= max_failures
     )
 

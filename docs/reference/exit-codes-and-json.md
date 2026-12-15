@@ -251,7 +251,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
     Not counted as failed; also in the summary.
   - `documents_excluded`: the documents left out because they failed
     `indexing.max_document_failures` consecutive runs unchanged, at the same
-    extraction settings (a settings change starts the count over); also in
+    extraction settings and, if only their community reports counted a
+    failure in the last run that counted one, the same report settings (a
+    change of either starts the count over); also in
     the summary.
   - `documents_quarantined`: the documents this run quarantined, not
     processed because processing their content killed

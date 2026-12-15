@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from unified_kg_rag.application.storage.pending_writes import failed_writes
 from unified_kg_rag.domain.ingestion.attempts import (
+    FailureCounts,
     closed_attempt,
     earlier_retries,
     failed_record,
@@ -50,6 +51,7 @@ from unified_kg_rag.domain.ingestion.attempts import (
 from unified_kg_rag.domain.ingestion.cache_keys import (
     changed_settings,
     extraction_settings,
+    report_settings_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.claim_resolver import resolved_claim_id
 from unified_kg_rag.domain.ingestion.community_drift import (
@@ -362,6 +364,7 @@ class IncrementalIndexer:
         extraction_fingerprint: str | None = None,
         extraction_settings: ExtractionSettings | None = None,
         written_by: str | None = None,
+        report_settings_fingerprint: str | None = None,
     ) -> None:
         self.doc_status = doc_status
         self.indexing_manager = indexing_manager
@@ -374,6 +377,9 @@ class IncrementalIndexer:
         # for, recorded once for the scope; None records none.
         self.extraction_fingerprint = extraction_fingerprint
         self.extraction_settings = extraction_settings
+        # The run's report settings (cache_keys.report_settings_fingerprint),
+        # which every count compares.
+        self.report_settings_fingerprint = report_settings_fingerprint
         # The pipeline id of the run, stamped on every record it writes
         # (DocStatusRecord.written_by; see delta_still_applies).
         self.written_by = written_by
@@ -671,6 +677,7 @@ class IncrementalIndexer:
         counted_failed_doc_ids: Collection[str] = (),
         claims_missing_doc_ids: Collection[str] = (),
         gleaning_missing_doc_ids: Collection[str] = (),
+        reports_only_doc_ids: Collection[str] = (),
         text_units: list[TextUnit] | None = None,
         entities: list[Entity] | None = None,
         relationships: list[Relationship] | None = None,
@@ -863,6 +870,7 @@ class IncrementalIndexer:
             counted_failed_doc_ids=counted_failed_doc_ids,
             claims_missing_doc_ids=claims_missing_doc_ids,
             gleaning_missing_doc_ids=gleaning_missing_doc_ids,
+            reports_only_doc_ids=reports_only_doc_ids,
             settings_changed=settings_changed,
             before_registry=before_registry,
         ):
@@ -1060,6 +1068,7 @@ class IncrementalIndexer:
         counted_failed_doc_ids: Collection[str] = (),
         claims_missing_doc_ids: Collection[str] = (),
         gleaning_missing_doc_ids: Collection[str] = (),
+        reports_only_doc_ids: Collection[str] = (),
         settings_changed: bool = False,
         before_registry: Callable[[Mapping[str, IndexingStats]], None] | None = None,
     ) -> bool:
@@ -1133,6 +1142,8 @@ class IncrementalIndexer:
                 {*counted_failed_doc_ids, *refused},
                 claims_missing_doc_ids,
                 gleaning_missing_doc_ids,
+                # A refused text unit is a failure of the document's content.
+                set(reports_only_doc_ids) - refused,
             )
             self._record_extraction_settings(bool(lineages), settings_changed)
             return True
@@ -1194,6 +1205,7 @@ class IncrementalIndexer:
                     self.extraction_fingerprint,
                     _WRITE_FAILED,
                     counted_over=existing,
+                    report_settings_fingerprint=self.report_settings_fingerprint,
                 )
             )
         self._put(records)
@@ -1530,6 +1542,7 @@ class IncrementalIndexer:
         counted_failed_doc_ids: Collection[str] = (),
         claims_missing_doc_ids: Collection[str] = (),
         gleaning_missing_doc_ids: Collection[str] = (),
+        reports_only_doc_ids: Collection[str] = (),
     ) -> None:
         """Replace the run's PENDING records with PROCESSED or FAILED ones.
 
@@ -1611,19 +1624,23 @@ class IncrementalIndexer:
                         error_info = info
                     break
             failed = error_info is not None and error_info not in _PARTLY_INDEXED
-            # Consecutive failures of this content at these extraction
-            # settings; new content or other settings start over. A failure
-            # that is not the document's own (an outage, credentials, a
-            # setting, a failed write) neither counts nor resets it.
-            failure_count, retry_count = (
+            # Consecutive failures of this content at these extraction and
+            # report settings; new content or other settings start over, and
+            # a counted failure records the report settings if only its
+            # community reports counted it. A failure that is not the document's
+            # own (an outage, credentials, a setting, a failed write) neither
+            # counts nor resets it.
+            counts = (
                 failure_counts(
                     existing,
                     content_hash,
                     self.extraction_fingerprint,
                     counted=lineage.doc_id in counted_failed_doc_ids,
+                    report_settings_fingerprint=self.report_settings_fingerprint,
+                    reports_only=lineage.doc_id in reports_only_doc_ids,
                 )
                 if failed
-                else (0, 0)
+                else FailureCounts(0, 0, None)
             )
             record = DocStatusRecord(
                 doc_id=lineage.doc_id,
@@ -1632,8 +1649,9 @@ class IncrementalIndexer:
                     DocStatus.PROCESSED if error_info is None else DocStatus.FAILED
                 ),
                 error_info=error_info,
-                failure_count=failure_count,
-                retry_count=retry_count,
+                failure_count=counts.failure_count,
+                retry_count=counts.retry_count,
+                report_settings_fingerprint=counts.report_settings_fingerprint,
                 extraction_fingerprint=self.extraction_fingerprint,
                 suffix=lineage.suffix,
                 scope=(
@@ -1956,7 +1974,8 @@ def _same_failure(
     (``attempts.same_failure``)."""
     return (
         existing is not None
-        and same_failure(existing, content_hash, extraction_fingerprint)
+        # A partly indexed record holds no report settings.
+        and same_failure(existing, content_hash, extraction_fingerprint, None)
         and (
             error_info is None
             or existing.error_info in _STORED_INFOS.get(error_info, {error_info})
@@ -2667,6 +2686,7 @@ def filter_to_delta(
             retired_scopes=retired,
             extraction_fingerprint=extraction,
             changes=changes,
+            report_settings_fingerprint=report_settings_fingerprint(config),
         )
     except (DocStatusRegistryError, ConfigurationError, DocumentNotFoundError):
         raise
@@ -3053,6 +3073,7 @@ def delta_still_applies(
     pipeline_id: str | None = None,
     max_failures: int | None = None,
     retired: Iterable[str] = (),
+    report_settings_fingerprint: str | None = None,
 ) -> bool:
     """Whether a resumed run may index ``delta`` as it was computed.
 
@@ -3066,8 +3087,8 @@ def delta_still_applies(
     died, with the deaths now at ``max_attempts``, needs the plan of a new
     diff (``attempts.plan_attempts``), or the resumed runs would keep dying
     on the same delta. Likewise a document recorded FAILED at its content
-    ``max_failures`` times since: a new diff skips it, the resumed runs
-    would retry it for ever.
+    ``max_failures`` times since (``attempts.still_excluded``, at the run's
+    settings): a new diff skips it, the resumed runs would retry it for ever.
 
     A finished pipeline id run again restores its delta too, so three
     more checks catch another pipeline id's runs since: a record of the
@@ -3135,7 +3156,11 @@ def delta_still_applies(
         if record.attempt_batch is not None and deaths >= max_attempts:
             return False
         if max_failures is not None and still_excluded(
-            record, content_hash, extraction_fingerprint, max_failures
+            record,
+            content_hash,
+            extraction_fingerprint,
+            max_failures,
+            report_settings_fingerprint,
         ):
             return False
     if scope is not None and delta.deleted:
@@ -3439,6 +3464,9 @@ class RunFailures(NamedTuple):
     # own: indexed with those units' extraction and its claims, counted for
     # none.
     gleaning_missing: set[str]
+    # Of the counted ones, those whose counted failures are all their
+    # community reports': their records hold the run's report settings.
+    reports_only: set[str]
 
 
 # The stages whose output a document is indexed without when they fail on
@@ -3489,21 +3517,27 @@ def run_failures(context: PipelineContext, text_units: list[TextUnit]) -> RunFai
         - failing
         - gleaning_missing
     )
+    counted_units = {
+        name: ids
+        for name, ids in context.item_failed_text_unit_ids.items()
+        if name not in own
+    }
+    report_stage = PipelineStageType.COMMUNITY_DETECTION.value
     return RunFailures(
         failed=documents_with_failed_units(context, text_units)
         - claims_missing
         - gleaning_missing,
-        counted=documents_with_failed_units(
-            context,
-            text_units,
-            {
-                name: ids
-                for name, ids in context.item_failed_text_unit_ids.items()
-                if name not in own
-            },
-        ),
+        counted=documents_with_failed_units(context, text_units, counted_units),
         claims_missing=claims_missing,
         gleaning_missing=gleaning_missing,
+        reports_only=documents_with_failed_units(
+            context, text_units, {report_stage: counted_units.get(report_stage, [])}
+        )
+        - documents_with_failed_units(
+            context,
+            text_units,
+            {name: ids for name, ids in counted_units.items() if name != report_stage},
+        ),
     )
 
 
@@ -3585,6 +3619,8 @@ def record_item_failures(
     unit_ids: Collection[str],
     max_failures: int,
     retried_unit_ids: Collection[str] = (),
+    report_settings_fingerprint: str | None = None,
+    stage_name: str | None = None,
 ) -> list[DocStatusRecord]:
     """Record FAILED the run's documents ``unit_ids`` belong to, after a
     stage failed on those units for an error of their own and stopped the
@@ -3596,7 +3632,11 @@ def record_item_failures(
     consecutive failure of the content, its attempt closed, so a document
     that always fails reaches ``max_failures`` and the next diff skips it
     (``detect_delta``) instead of stopping every run, and the deletions of
-    the delta go through. Nothing was written to the stores for the run,
+    the delta go through. It counts at the run's
+    ``report_settings_fingerprint``, as a commit does; only a stop at
+    community detection (``stage_name``) records the value, for
+    ``RunFailures.reports_only`` (a resumed run can hold that stage's
+    restored failures). Nothing was written to the stores for the run,
     so the stored text units (of the indexed version) are kept for a later
     removal. Returns the records written.
     """
@@ -3609,6 +3649,13 @@ def record_item_failures(
     check_write_fence()
     fingerprints = context.incremental_fingerprints
     error_info = f"{_EXTRACTION_FAILED} (an error a retry does not fix)"
+    reports_only = (
+        run_failures(
+            context, context.translated_units or context.text_units or []
+        ).reports_only
+        if stage_name == PipelineStageType.COMMUNITY_DETECTION.value
+        else set()
+    )
     records = []
     stored = store.get_many(sorted(doc_ids | retried))
     retrying = [
@@ -3633,6 +3680,8 @@ def record_item_failures(
                 context.incremental_extraction_fingerprint
                 or record.extraction_fingerprint,
                 error_info,
+                report_settings_fingerprint=report_settings_fingerprint,
+                reports_only=doc_id in reports_only,
             )
         )
     retrying = _written_by(retrying, context.pipeline_id)
@@ -3642,13 +3691,21 @@ def record_item_failures(
     if not records:
         return records
     context.record_failed_documents(record.doc_id for record in records)
+    names_reports = any(r.report_settings_fingerprint is not None for r in records)
     logger.warning(
-        "Recorded %d documents FAILED for extraction errors a retry does not "
-        "fix (a document is skipped once it failed indexing."
-        "max_document_failures=%d consecutive runs, until its content or the "
-        "extraction settings change): %s",
+        "Recorded %d documents FAILED for %s a retry does not fix (a document "
+        "is skipped once it failed indexing.max_document_failures=%d "
+        "consecutive runs, until its content or %s change): %s",
         len(records),
+        "errors of their own" if names_reports else "extraction errors",
         max_failures,
+        (
+            "the settings of the stage that failed it (the extraction settings "
+            "or, if only its community reports failed, the report settings: "
+            "graph.community_detection, the community report prompts and model)"
+            if names_reports
+            else "the extraction settings"
+        ),
         first_names(
             f"{record.file_path or record.doc_id} "
             f"({record.failure_count}/{max_failures})"
@@ -3682,6 +3739,9 @@ def run_incremental_indexer(
         extraction_fingerprint=context.incremental_extraction_fingerprint,
         extraction_settings=context.incremental_extraction_settings,
         written_by=context.pipeline_id,
+        report_settings_fingerprint=report_settings_fingerprint(
+            indexing_manager.config
+        ),
     )
 
 
@@ -3978,6 +4038,7 @@ def index_delta(
             counted_failed_doc_ids=failures.counted,
             claims_missing_doc_ids=failures.claims_missing,
             gleaning_missing_doc_ids=failures.gleaning_missing,
+            reports_only_doc_ids=failures.reports_only,
             text_units=text_units,
             entities=entities,
             relationships=relationships,

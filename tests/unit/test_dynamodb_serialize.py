@@ -118,3 +118,21 @@ def test_writer_round_trips_and_a_record_without_one_reads_as_unknown() -> None:
     assert DynamoDBDocStatusStore._deserialize(item).written_by is None
     stored_json = _full_record().model_dump(exclude={"written_by"})
     assert DocStatusRecord.model_validate(stored_json).written_by is None
+
+
+def test_report_settings_round_trip_and_a_record_without_them_reads_as_none() -> None:
+    record = _full_record().model_copy(
+        update={"status": DocStatus.FAILED, "report_settings_fingerprint": "r1"}
+    )
+    item = DynamoDBDocStatusStore._serialize(record)
+    assert item["report_settings_fingerprint"] == {"S": "r1"}
+    assert DynamoDBDocStatusStore._deserialize(item) == record
+
+    # Written before the attribute (DynamoDB) or the field (the SQLite
+    # registry's JSON) existed: the extraction settings alone key it.
+    del item["report_settings_fingerprint"]
+    assert DynamoDBDocStatusStore._deserialize(item).report_settings_fingerprint is None
+    stored_json = record.model_dump(exclude={"report_settings_fingerprint"})
+    assert (
+        DocStatusRecord.model_validate(stored_json).report_settings_fingerprint is None
+    )
