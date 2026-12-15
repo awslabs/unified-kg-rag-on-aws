@@ -100,6 +100,7 @@
   "ask.step.findings_lineage": "보고서 발견 사항 계보",
   "ask.step.citation_lineage": "인용 문서",
   "ask.step.structured_query": "구조화 그래프 질의",
+  "ask.step.graph_store_empty": "그래프 저장소(비어 있음)",
   "ask.error.invalid_filter": "필터가 거부되었습니다",
   "ask.error.not_indexed": "이 인덱스에는 전략이 읽는 데이터가 없습니다",
   "ask.error.index_not_found": "이 네임스페이스에는 아직 인덱스가 없습니다. 먼저 코퍼스를 수집하세요",

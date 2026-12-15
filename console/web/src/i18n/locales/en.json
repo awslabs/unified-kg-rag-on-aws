@@ -101,6 +101,7 @@
   "ask.step.findings_lineage": "report findings lineage",
   "ask.step.citation_lineage": "citation documents",
   "ask.step.structured_query": "structured graph query",
+  "ask.step.graph_store_empty": "graph store (empty)",
   "ask.error.invalid_filter": "A filter was refused",
   "ask.error.not_indexed": "This index does not hold what the strategy reads",
   "ask.error.index_not_found": "This namespace has no index yet: ingest a corpus into it first",

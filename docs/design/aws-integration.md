@@ -58,7 +58,12 @@ rating and map, DRIFT's expansion, primer and actions, iterative's
 controller) and the chain its `ignore_errors` fallbacks (`routing`,
 `follow_up_rewrite`, `query_processing` and its translation, entity and
 keyword calls, `context_optimization`, also with reason `context_budget` when
-no retrieved section fits the context budget). Each search reports its own entries
+no retrieved section fits the context budget, and `graph_store_empty`, error
+class `configuration`, for a graph-reading strategy on a namespace whose
+build record names an extracted graph that the graph store holds nothing of:
+`methodology_check.graph_store_empty`, a one-vertex sample through the graph
+retriever's `adescribe`, kept per namespace for `HELD_TTL_SECONDS`, its first
+finding a WARNING naming both stores). Each search reports its own entries
 (`SearchResult.metadata["degraded"]`, set by `BaseSearchStrategy` for every
 strategy), the answer every entry of the query (`RAGOutput.metadata["degraded"]`,
 each `step`, `reason`, `error_type`, `error_class`), and `degraded_error` stays the error
