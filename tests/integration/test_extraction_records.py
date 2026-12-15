@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.fakes.model_servers import FakeOllama
+from tests.fixtures.tally import Tally
 from tests.integration import test_ingestion_stages as stages
 from tests.integration.test_embedded_e2e import (
     FakeCrossEncoder,
@@ -55,12 +56,13 @@ class _Model:
     retypes it to SUPPLIES."""
 
     def __init__(self) -> None:
-        self.calls: Counter[str] = Counter()
+        # The model calls come from worker threads at once.
+        self.calls: Tally[str] = Tally()
 
     def __call__(self, system: str, human: str) -> str:
         if "knowledge graph extraction expert" in system:
             text = stages._source_text(human).strip()
-            self.calls["extract"] += 1
+            self.calls.add("extract")
             names = _names(text)
             kind = "SUPPLIES" if "supplies" in text else "TRADES_WITH"
             entities = "".join(
@@ -82,7 +84,7 @@ class _Model:
             )
         if "graph refinement specialist" in system:
             text = stages._source_text(human).strip()
-            self.calls["glean"] += 1
+            self.calls.add("glean")
             names = _names(text)
             issue = ""
             if len(names) >= 2 and ("parts" in text or "tools" in text):
@@ -355,7 +357,7 @@ class _Translating(_Model):
 
     def __call__(self, system: str, human: str) -> str:
         if "professional translator" in system:
-            self.calls["translate"] += 1
+            self.calls.add("translate")
             self.asked += 1
             text = human.split("<text>\n", 1)[1].split("\n</text>", 1)[0]
             return f"{text} (v{self.asked})"

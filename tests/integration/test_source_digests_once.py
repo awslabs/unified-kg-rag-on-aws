@@ -11,12 +11,12 @@ from __future__ import annotations
 import os
 import pathlib
 import time
-from collections import Counter
 from pathlib import Path
 
 import pytest
 
 from tests.fixtures.fakes.model_servers import FakeOllama
+from tests.fixtures.tally import Tally
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration.test_embedded_e2e import no_aws  # noqa: F401 - a fixture
 from unified_kg_rag.application.ingestion import source_parsing
@@ -41,14 +41,14 @@ def test_a_run_reads_each_source_file_once_for_its_digests(
     (source / "contract.txt").write_text("Vendor supplies widgets to Buyer.")
     (source / "logistics.txt").write_text("Depot stores widgets for Vendor.")
     source_parsing._SOURCE_DIGESTS.clear()
-    opened: Counter[str] = Counter()
+    opened: Tally[str] = Tally()
     open_ = pathlib.Path.open
 
     def counted(
         self, mode="r", *args, **kwargs
     ):  # noqa: ANN001, ANN002, ANN003, ANN202
         if mode == "rb" and self.parent == source:
-            opened[self.name] += 1
+            opened.add(self.name)
         return open_(self, mode, *args, **kwargs)
 
     mocker.patch.object(pathlib.Path, "open", counted)
@@ -98,14 +98,14 @@ def test_a_run_with_an_encoding_reads_each_source_file_once(
         "Vendor’s café supplies Depot.".encode("cp1252")
     )
     source_parsing._SOURCE_DIGESTS.clear()
-    opened: Counter[str] = Counter()
+    opened: Tally[str] = Tally()
     open_ = pathlib.Path.open
 
     def counted(
         self, mode="r", *args, **kwargs
     ):  # noqa: ANN001, ANN002, ANN003, ANN202
         if mode == "rb" and self.parent == source:
-            opened[self.name] += 1
+            opened.add(self.name)
         return open_(self, mode, *args, **kwargs)
 
     mocker.patch.object(pathlib.Path, "open", counted)
