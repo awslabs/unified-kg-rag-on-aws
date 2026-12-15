@@ -48,7 +48,9 @@ environment. Two alternatives:
 the `cross-encoder` extra: `pip install
 'unified-kg-rag-on-aws[local,cross-encoder]'` (`uv add` the same spec in a
 uv project, `uv sync --no-dev --extra local --extra cross-encoder` in a
-clone). Without it queries keep the fused order (logged once). On Linux
+clone). Without it queries keep the fused order (logged once, at INFO:
+each result's `metadata.rerank.status` is `unavailable`; a reranker you
+set in the config or a flag warns instead). On Linux
 that extra installs the CUDA build of PyTorch (several GB). For the CPU
 build, with `pip` install it first, `pip install torch --index-url
 https://download.pytorch.org/whl/cpu`, then the extras; in a clone run
