@@ -9,7 +9,12 @@ from dataclasses import dataclass, field
 
 from unified_kg_rag.domain.languages.codes import LanguageCode
 
-__all__ = ["CLAUDE_TOKENIZER", "LanguageProfile"]
+__all__ = [
+    "CLAUDE_TOKENIZER",
+    "CLAUDE_TOKENIZER_FACTOR",
+    "CLAUDE_TOKENIZER_MAX_FACTOR",
+    "LanguageProfile",
+]
 
 # The tokenizer of Claude Opus 4.7 and later (Opus 4.8/5/5.5, Sonnet 5/5.5,
 # Haiku 5.5), which CountTokens does not count on bedrock-runtime: its
@@ -17,6 +22,13 @@ __all__ = ["CLAUDE_TOKENIZER", "LanguageProfile"]
 # were measured on Bedrock on 2026-11-08 (Sonnet and Haiku 5.5 count alike;
 # docs/concepts/defaults-and-evidence.md#token-estimate).
 CLAUDE_TOKENIZER = "claude-opus-4.7"
+# How many more tokens that tokenizer counts for the same text than older
+# Claude tokenizers: "roughly 1x-1.35x as many tokens" (Opus 4.7 migration
+# notes), "~30% more tokens" (Sonnet 5 vs 4.6; Haiku 5.5 vs 4.5). The typical
+# factor scales the local estimate of a model CountTokens does not count; the
+# documented upper bound sizes an output floor, which must not cut an answer.
+CLAUDE_TOKENIZER_FACTOR = 1.3
+CLAUDE_TOKENIZER_MAX_FACTOR = 1.35
 
 
 @dataclass(frozen=True)
