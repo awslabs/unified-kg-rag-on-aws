@@ -272,7 +272,12 @@ strategies, or `--repeats`) saves every run's files and adds
   per-query deltas, `unpaired` and `p_value` (a two-sided sign-flip
   randomization test of the mean delta: exact over every sign pattern up to
   10 non-zero deltas, else 2,000 random patterns, seed 0; zero deltas carry
-  no sign). When the results' rows carry `metadata.question_group` and a
+  no sign), `standard_error` of the mean delta and `mde`, the smallest
+  difference the run detects with 80% power at the interval's level
+  (`(z(0.975) + z(0.8)) x standard_error`), and with repeats `variance`:
+  the shares of the per-query mean delta's variance between `questions`
+  and between `repeats` (doubling the questions halves the whole, doubling
+  the repeats only its repeat share). When the results' rows carry `metadata.question_group` and a
   group holds two of the queries (`prepare-benchmark musique`: questions
   sharing a sub-question), the interval resamples the groups instead of the
   queries (each resample's mean over its queries, so each query weighs the
@@ -301,7 +306,8 @@ strategies, or `--repeats`) saves every run's files and adds
   `adjusted_ci_low` / `adjusted_ci_high`, the bootstrap interval at
   confidence 1 - 0.05 / m for a family of m tests (simultaneous over it, so
   a little wider than Holm's decision: a delta can have `adjusted_p_value`
-  under 0.05 with an adjusted interval touching 0). `abstention/precision`
+  under 0.05 with an adjusted interval touching 0), and `adjusted_mde` at
+  the family's 0.05 / m. `abstention/precision`
   (a ratio), `deltas_by_category` and `deltas_by_closed_book` have no
   adjusted values. A query whose answer generation failed
   scores 0 on every metric the other run scored (`answer_length` and the

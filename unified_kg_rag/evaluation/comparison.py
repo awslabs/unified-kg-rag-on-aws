@@ -62,6 +62,15 @@ p95 over every answer, a failed one with what it spent before it failed)
 and, against the baseline, their paired per-query deltas with the same
 bootstrap interval; with ``models.prices`` a USD estimate. The comparison is a function of the saved results and reports
 alone, so ``run-eval --from-results`` rebuilds it without a model call.
+
+Each delta also says what the run could detect: ``mde``, the minimum
+detectable difference at 80% power and the interval's two-sided level
+(``(z(1 - alpha / 2) + z(0.8)) * standard_error``, the cluster standard
+error with groups; ``adjusted_mde`` at the family's ``alpha / m``), and, with
+repeats, ``variance``: the shares of the per-query delta's variance between
+questions and between repeats, so "not significant" reads with the size a
+difference needed and whether more questions or more repeats would narrow
+it.
 """
 
 from __future__ import annotations
@@ -69,6 +78,7 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -470,6 +480,76 @@ def holm_adjusted(p_values: Sequence[float]) -> list[float]:
     return adjusted
 
 
+# The power a minimum detectable difference (``mde``) is stated at: the
+# conventional 80% of the power analysis literature (Cohen 1988).
+MDE_POWER = 0.8
+
+
+def standard_error(
+    per_query: Mapping[str, float], groups: Mapping[str, str] | None = None
+) -> float | None:
+    """The standard error of ``per_query``'s mean: the sample standard
+    deviation over the root of the queries, or with ``groups``
+    (``question_groups``) the cluster-robust one over the groups' totals
+    (CR1); ``None`` under two queries (or two groups)."""
+    values = np.asarray(list(per_query.values()), dtype=float)
+    n = len(values)
+    if n < 2:
+        return None
+    if not groups:
+        return float(np.std(values, ddof=1) / math.sqrt(n))
+    sums, sizes = _group_totals(per_query, groups)
+    clusters = len(sums)
+    if clusters < 2:
+        return None
+    residuals = sums - sizes * float(values.mean())
+    return float(
+        math.sqrt(clusters / (clusters - 1) * float(residuals @ residuals)) / n
+    )
+
+
+def minimum_detectable_difference(
+    standard_error: float | None, alpha: float, power: float = MDE_POWER
+) -> float | None:
+    """The smallest true difference a two-sided test at ``alpha`` detects
+    with ``power`` given ``standard_error``: ``(z(1 - alpha/2) + z(power))
+    * se``; ``None`` without a standard error."""
+    if standard_error is None:
+        return None
+    normal = NormalDist()
+    return (normal.inv_cdf(1 - alpha / 2) + normal.inv_cdf(power)) * standard_error
+
+
+def variance_split(
+    base: Sequence[Mapping[str, float]], other: Sequence[Mapping[str, float]]
+) -> dict[str, float] | None:
+    """The shares of the variance of the per-query mean delta that lie
+    between questions and between repeats, from each side's per-repeat
+    per-query scores (``base``, ``other``: one mapping per repeat): the
+    repeat variance is the mean over the queries of both sides' variance
+    across their repeats, over the repeats; ``None`` without two repeats on
+    each side or without spread."""
+    paired = [
+        q
+        for q in set().union(*base, *other)
+        if sum(q in r for r in base) >= 2 and sum(q in r for r in other) >= 2
+    ]
+    if len(paired) < 2:
+        return None
+    within, deltas, repeats = [], [], []
+    for q in paired:
+        a = [r[q] for r in base if q in r]
+        b = [r[q] for r in other if q in r]
+        within.append(float(np.var(a, ddof=1) / len(a) + np.var(b, ddof=1) / len(b)))
+        deltas.append(float(np.mean(b) - np.mean(a)))
+        repeats.append(min(len(a), len(b)))
+    total = float(np.var(deltas, ddof=1))
+    if total <= 0:
+        return None
+    share = min(1.0, float(np.mean(within)) / total)
+    return {"questions": 1.0 - share, "repeats": share}
+
+
 def _delta_stats(
     base: Mapping[str, float],
     other: Mapping[str, float],
@@ -494,6 +574,7 @@ def _delta_stats(
     )
     (p_value,) = paired_p_values([by_query], grouped, resamples=resamples, seed=seed)
     extra = {"groups": len({grouped.get(q, q) for q in paired})} if grouped else {}
+    se = standard_error(by_query, grouped)
     return {
         "pairs": len(paired),
         # Scored by one side only: a metric skipped there (no expectation,
@@ -505,6 +586,9 @@ def _delta_stats(
         # Unadjusted; adjust_for_multiplicity adds the family's Holm value.
         "p_value": p_value,
         **extra,
+        "standard_error": se,
+        # What this run detects with 80% power at the interval's level.
+        "mde": minimum_detectable_difference(se, 1.0 - confidence),
         "wins": sum(d > 0 for d in diff),
         "ties": sum(d == 0 for d in diff),
         "losses": sum(d < 0 for d in diff),
@@ -823,6 +907,10 @@ def _paired_comparison(
         "seed": seed,
     }
     deltas: dict[str, Any] = {}
+    repeat_means = {
+        s: [per_query_means([run], failed_scores[s]) for run in runs[s]]
+        for s in strategies
+    }
     for strategy in strategies[1:]:
         by_metric: dict[str, Any] = {}
         for key, base in means[baseline].items():
@@ -830,6 +918,12 @@ def _paired_comparison(
                 base, means[strategy].get(key, {}), **stats, groups=groups
             )
             if delta is not None:
+                split = variance_split(
+                    [m.get(key, {}) for m in repeat_means[baseline]],
+                    [m.get(key, {}) for m in repeat_means[strategy]],
+                )
+                if split is not None:
+                    delta["variance"] = split
                 by_metric[key] = delta
         if declines[baseline][1] or declines[strategy][1]:
             precision_delta = _precision_delta(
@@ -1637,6 +1731,10 @@ def adjust_for_multiplicity(
                 adjusted_ci_low=low,
                 adjusted_ci_high=high,
             )
+            if "standard_error" in delta:
+                delta["adjusted_mde"] = minimum_detectable_difference(
+                    delta["standard_error"], alpha / len(members)
+                )
         summary[name] = {
             "tests": len(members),
             "interval_confidence": level,

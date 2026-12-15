@@ -162,6 +162,7 @@ if TYPE_CHECKING:
         comparison_csv,
         comparison_markdown,
         delta_cell,
+        detection_lines,
     )
     from unified_kg_rag.evaluation.saved_results import (
         SavedRun,
@@ -271,6 +272,7 @@ __getattr__, _load_evaluation = lazy_names(
         "PairwiseJudge": _pairwise_module,
         "baseline_metric_keys": _report_module,
         "compared_pairs": _report_module,
+        "detection_lines": _report_module,
         "comparison_csv": _report_module,
         "comparison_markdown": _report_module,
         "delta_cell": _report_module,
@@ -1320,6 +1322,8 @@ class EvaluationRunner:
                 )
             table.add_row(*row)
         console.print(table)
+        for line in detection_lines(comparison):
+            console.print(f"[dim]{markup_safe(line.replace('`', ''))}[/dim]")
         dataset = (comparison.get("run_manifest") or {}).get("dataset") or {}
         if labels := dataset.get("benchmarks"):
             console.print(

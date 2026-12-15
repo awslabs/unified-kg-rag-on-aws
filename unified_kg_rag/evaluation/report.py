@@ -180,6 +180,8 @@ def comparison_markdown(comparison: Mapping[str, Any]) -> str:
     ]
     lines += _table(header, rows)
     lines += _multiplicity_lines(comparison)
+    if detected := detection_lines(comparison):
+        lines += ["", *detected]
 
     cost = comparison.get("cost") or {}
     if cost.get("strategies"):
@@ -281,6 +283,40 @@ def comparison_markdown(comparison: Mapping[str, Any]) -> str:
         lines += ["", "## Warnings", ""]
         lines += [f"- {_cell(w)}" for w in comparison["warnings"]]
     return "\n".join(lines) + "\n"
+
+
+def detection_lines(comparison: Mapping[str, Any]) -> list[str]:
+    """One line per compared strategy on the primary metric: the smallest
+    difference the run could detect (``adjusted_mde``, else ``mde``) and,
+    with repeats, what doubling the questions or the repeats would make of
+    it (``variance``): doubling the questions halves the whole variance,
+    doubling the repeats only its share between repeats."""
+    primary = (comparison.get("multiplicity") or {}).get("primary_metric")
+    if not primary:
+        return []
+    pairs = compared_pairs(comparison)
+    lines = []
+    for strategy, baseline in pairs.items():
+        delta = (comparison.get("deltas_vs_baseline") or {}).get(strategy, {})
+        delta = delta.get(primary) or {}
+        mde = delta.get("adjusted_mde", delta.get("mde"))
+        if mde is None:
+            continue
+        line = (
+            f"`{strategy}` vs `{baseline}` on `{primary}`: this run detects "
+            f"differences of about {mde:.3f} or more (80% power)"
+        )
+        if split := delta.get("variance"):
+            repeats = float(split["repeats"])
+            more_repeats = mde * (1 - repeats / 2) ** 0.5
+            more_questions = mde * 0.5**0.5
+            line += (
+                f"; repeats carry {repeats:.0%} of its variance, so twice the "
+                f"repeats would detect about {more_repeats:.3f} and twice the "
+                f"questions about {more_questions:.3f}"
+            )
+        lines.append(line + ".")
+    return lines
 
 
 def _multiplicity_lines(comparison: Mapping[str, Any]) -> list[str]:
