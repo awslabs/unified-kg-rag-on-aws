@@ -344,6 +344,106 @@ def test_get_model_allows_on_demand_model_without_profile(mocker) -> None:
     assert factory.get_model(LanguageModelId.CLAUDE_V3_HAIKU) is sentinel
 
 
+class _Resolutions:
+    """``get_cross_region_model_id``: ``answers`` in turn (the last one
+    repeats), counting its calls."""
+
+    def __init__(self, *answers: str) -> None:
+        self.answers = list(answers)
+        self.calls = 0
+
+    def __call__(self, *_: Any, **__: Any) -> str:
+        self.calls += 1
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
+def _resolving(monkeypatch: pytest.MonkeyPatch, *answers: str) -> _Resolutions:
+    resolutions = _Resolutions(*answers)
+    monkeypatch.setattr(
+        BedrockCrossRegionModelHelper,
+        "get_cross_region_model_id",
+        staticmethod(resolutions),
+    )
+    return resolutions
+
+
+_ON_DEMAND = LanguageModelId.CLAUDE_V3_HAIKU.value
+
+
+@pytest.mark.parametrize(
+    "resolved", [f"global.{_ON_DEMAND}", _ON_DEMAND], ids=["profile", "bare-id"]
+)
+def test_the_id_a_model_was_built_with_is_not_resolved_again(
+    monkeypatch: pytest.MonkeyPatch, recorded_chat: list, resolved: str
+) -> None:
+    # Regression: each query extraction cache hit resolved its model's id
+    # again (usage_model_id); with aws.bedrock.assumed_role_arn that was an
+    # sts:GetCallerIdentity call on the event loop. A bare id is kept too
+    # (no profile for an on-demand model, or ListInferenceProfiles denied).
+    resolutions = _resolving(monkeypatch, resolved)
+    factory = _lang_factory()
+    factory.get_model(_ON_DEMAND)
+    assert [factory.resolved_model_id(_ON_DEMAND) for _ in range(3)] == [resolved] * 3
+    assert resolutions.calls == 1
+    # Another model id is resolved on its own.
+    factory.resolved_model_id(LanguageModelId.CLAUDE_V4_SONNET)
+    assert resolutions.calls == 2
+
+
+def test_a_resolved_profile_is_kept_by_its_factory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A run-eval arm reads the extractions of the arm it shares them with:
+    # its own factory built no model for the hit's model id. The profile is
+    # one of the region's list, as a resolved one is.
+    profile = f"global.{_ON_DEMAND}"
+    resolutions = _resolving(monkeypatch, profile)
+    factory = _lang_factory()
+    assert [factory.resolved_model_id(_ON_DEMAND) for _ in range(3)] == [profile] * 3
+    assert resolutions.calls == 1
+    # A factory of another configuration (region, profile settings) resolves
+    # its own.
+    other = _lang_factory(Config(aws={"bedrock": {"region_name": "us-west-2"}}))
+    assert other.resolved_model_id(_ON_DEMAND) == profile
+    assert resolutions.calls == 2
+
+
+def test_an_id_the_profile_list_has_no_profile_for_is_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As in the test above, the arm's factory built no model for the hit's
+    # id: an id with no profile in the region's list (read once per
+    # process) was resolved again on each hit.
+    model_id = "vendor.model-without-a-profile-v1:0"
+    resolutions = _resolving(monkeypatch, model_id)
+    factory = _lang_factory()
+    assert [factory.resolved_model_id(model_id) for _ in range(3)] == [model_id] * 3
+    assert resolutions.calls == 1
+    # With the region's list unread (its read failed), the id is resolved
+    # again.
+    monkeypatch.setattr(BedrockCrossRegionModelHelper, "_profiles_by_region", {})
+    other = _lang_factory()
+    other.resolved_model_id(model_id)
+    other.resolved_model_id(model_id)
+    assert resolutions.calls == 3
+
+
+def test_a_failed_resolution_is_not_kept(
+    monkeypatch: pytest.MonkeyPatch, recorded_chat: list
+) -> None:
+    # A failed resolution returns the bare id, which a later one can turn
+    # into a profile: it is resolved again, and each model built resolves
+    # afresh.
+    resolutions = _resolving(monkeypatch, _ON_DEMAND, _ON_DEMAND, f"us.{_ON_DEMAND}")
+    factory = _lang_factory()
+    assert factory.resolved_model_id(_ON_DEMAND) == _ON_DEMAND
+    factory.get_model(_ON_DEMAND)
+    factory.get_model(_ON_DEMAND)
+    assert resolutions.calls == 3
+    assert recorded_chat[-1][1]["model_id"] == f"us.{_ON_DEMAND}"
+    assert factory.resolved_model_id(_ON_DEMAND) == f"us.{_ON_DEMAND}"
+
+
 @pytest.mark.parametrize(
     "model_id",
     [

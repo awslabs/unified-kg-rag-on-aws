@@ -469,6 +469,61 @@ def test_an_extraction_cache_hit_is_recorded_under_the_resolved_model_id() -> No
     assert list(meter.snapshot()["by_model"]) == ["global.model-x"]
 
 
+def test_an_extraction_cache_hit_sends_no_aws_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Regression: with aws.bedrock.assumed_role_arn each hit resolved the
+    # inference profile again, which re-checked the role with
+    # sts:GetCallerIdentity: a blocking round trip on the query's event loop.
+    import boto3
+    from botocore.client import BaseClient
+
+    from unified_kg_rag.adapters.aws import bedrock as bedrock_mod
+    from unified_kg_rag.application.retrieval.rag_chain import (
+        GraphRAGChain,
+        _ExtractionCache,
+    )
+
+    calls: list[str] = []
+
+    def recorded(client: Any, operation: str, params: dict[str, Any]) -> Any:
+        calls.append(f"{client.meta.service_model.service_name}:{operation}")
+        assert operation == "GetCallerIdentity", operation
+        arn = "arn:aws:sts::123456789012:assumed-role/kg-rag/session"
+        return {"Arn": arn, "Account": "123456789012", "UserId": "AROA:session"}
+
+    built: dict[str, Any] = {}
+
+    class _FakeChat:
+        def __new__(cls, **kwargs: Any) -> Any:
+            built.update(kwargs)
+            return "model"
+
+    monkeypatch.setattr(BaseClient, "_make_api_call", recorded)
+    monkeypatch.setattr(bedrock_mod, "ChatBedrockConverse", _FakeChat)
+    config = Config()
+    config.aws.bedrock.assumed_role_arn = "arn:aws:iam::123456789012:role/kg-rag"
+    factory = bedrock_mod.BedrockLanguageModelFactory(
+        config, boto_session=boto3.Session(region_name="us-east-1")
+    )
+    model_id = str(config.model_id(_answer_role()))
+    # The chain's model: its inference profile is resolved as it is built.
+    factory.get_model(model_id)
+    assert calls == ["sts:GetCallerIdentity"]
+    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain._extractions = _ExtractionCache(4)
+    chain.factory = factory  # type: ignore[assignment]
+    key = ("EntityExtractionPrompt", model_id, "templates", "who?", "en")
+    chain._cache_extraction(key, ("Depot",))
+    calls.clear()
+    with usage.usage_scope() as meter:
+        for _ in range(3):
+            assert chain._cached_extraction(key) == ("Depot",)
+    assert calls == []
+    # The hits count under the id of the model's calls.
+    assert meter.snapshot()["by_model"][built["model_id"]]["cache_hits"] == 3
+
+
 def test_calls_that_never_settle_are_let_go(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(UsageCallbackHandler, "MAX_UNSETTLED", 2)
     handler = UsageCallbackHandler("m", role="query")
