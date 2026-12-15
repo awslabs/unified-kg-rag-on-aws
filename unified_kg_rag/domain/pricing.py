@@ -75,19 +75,27 @@ def tokens_cost_usd(price: ModelPrice, input_tokens: int, output_tokens: int) ->
 
 def counts_cost_usd(counts: LLMUsageCounts, price: ModelPrice) -> float:
     """The USD of one model's counts: ``input_tokens`` includes the cache
-    reads and writes, each priced at its own rate when ``price`` has one;
-    a rerank model's search units and an embedding model's input tokens
-    at their own prices."""
+    reads and writes, each priced at its own rate when ``price`` has one
+    (a 1-hour write at the 1-hour rate, else at the write rate); a rerank
+    model's search units and an embedding model's input tokens at their
+    own prices."""
     cached = counts.cache_read_input_tokens + counts.cache_write_input_tokens
     rate, output = token_rates(price) or (0.0, 0.0)
     read = price.cache_read_per_million_tokens
-    write = price.cache_write_per_million_tokens
+    write = (
+        rate
+        if price.cache_write_per_million_tokens is None
+        else (price.cache_write_per_million_tokens)
+    )
+    write_1h = price.cache_write_1h_per_million_tokens
+    hour = min(counts.cache_write_1h_input_tokens, counts.cache_write_input_tokens)
     units = price.per_thousand_rerank_search_units or 0.0
     embedding = price.embedding_per_million_tokens or 0.0
     return (
         max(0, counts.input_tokens - cached) * rate
         + counts.cache_read_input_tokens * (rate if read is None else read)
-        + counts.cache_write_input_tokens * (rate if write is None else write)
+        + (counts.cache_write_input_tokens - hour) * write
+        + hour * (write if write_1h is None else write_1h)
         + counts.output_tokens * output
         + counts.embedding_input_tokens * embedding
     ) / 1e6 + counts.rerank_search_units * units / 1e3

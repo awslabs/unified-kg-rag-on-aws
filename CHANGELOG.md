@@ -87,6 +87,10 @@ From 0.4.0.
 
 ### Added
 
+- `models.prices.<model>.cache_write_1h_per_million_tokens` prices the writes to the 1-hour prompt cache
+  (`aws.bedrock.query_prompt_cache_ttl: 1h`), and the usage records count them apart, `cache_write_1h_input_tokens`
+  (part of `cache_write_input_tokens`, from Bedrock's per-TTL `cacheDetails`). Unset, they are priced at
+  `cache_write_per_million_tokens` as before, a lower bound.
 - `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
   `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
   file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
@@ -392,6 +396,9 @@ Each name below warns and still works, and is removed in 0.5.0
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.
+- A write to the 1-hour prompt cache is priced at its own rate when `models.prices` gives one: Bedrock bills it at
+  2 x the input price on Claude (Haiku 4.5 on a `us.` profile: 2.20 USD per million tokens), and the 5-minute write
+  rate the USD figures used was 37.5% under it.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response

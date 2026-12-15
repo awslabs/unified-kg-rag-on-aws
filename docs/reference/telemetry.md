@@ -166,8 +166,8 @@ build records each call (the tokens its response reports) for the query or
 ingestion stage that made it. `RAGOutput.metadata["usage"]` (and
 `SearchOutput.metadata["usage"]`) holds the query's `llm_calls`,
 `input_tokens`, `output_tokens`, `cache_hits`, `estimated_calls`,
-`cache_read_input_tokens`, `cache_write_input_tokens`, `request_retries`,
-`sent_requests`, `throttled_requests`, `failed_calls`, `rerank_calls` and `rerank_search_units` (the reranker's
+`cache_read_input_tokens`, `cache_write_input_tokens`,
+`cache_write_1h_input_tokens`, `request_retries`, `sent_requests`, `throttled_requests`, `failed_calls`, `rerank_calls` and `rerank_search_units` (the reranker's
 requests and their billed search units, one per 100 documents a request
 ranks, a document of more than 500 estimated tokens with the query counting
 as several, as Amazon Bedrock bills them; not model calls), `embedding_calls`,
@@ -198,8 +198,9 @@ run's budget (`processing.max_run_model_calls`, `processing.max_run_usd`)
 bounds what was sent and counts every attempt.
 `input_tokens` includes the prompt-cache reads and writes, which are also
 counted apart (`cache_read_input_tokens`, `cache_write_input_tokens`, from
-Bedrock's `cacheReadInputTokens` / `cacheWriteInputTokens`) since they are
-billed at other rates. `request_retries` counts the requests botocore resent
+Bedrock's `cacheReadInputTokens` / `cacheWriteInputTokens`, and of the writes
+those to the 1-hour cache, `cache_write_1h_input_tokens`, from its per-TTL
+`cacheDetails`) since they are billed at other rates. `request_retries` counts the requests botocore resent
 inside one call (its `RetryAttempts`): the call counts once in `llm_calls`,
 but a request resent after a read timeout or a server error is a Bedrock
 invocation of its own (a resent throttled one is not). `sent_requests`

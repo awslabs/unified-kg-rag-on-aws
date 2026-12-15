@@ -45,8 +45,9 @@ and rerank models', not CountTokens' or the guardrail's) counts each
 request as it comes back, in
 ``sent_requests``, and those Bedrock throttled in ``throttled_requests``.
 ``input_tokens`` includes the prompt cache reads and writes, also counted apart
-(``cache_read_input_tokens`` / ``cache_write_input_tokens``) since they are
-billed at other rates.
+(``cache_read_input_tokens`` / ``cache_write_input_tokens``, and of the
+writes those to the 1-hour cache, ``cache_write_1h_input_tokens``) since they
+are billed at other rates.
 
 A scope may carry limits (:class:`UsageLimits`: model calls, input tokens,
 a cost): a call that would take what the scope counted past one is refused
@@ -126,6 +127,7 @@ COUNT_FIELDS: tuple[str, ...] = (
     "estimated_calls",
     "cache_read_input_tokens",
     "cache_write_input_tokens",
+    "cache_write_1h_input_tokens",
     "request_retries",
     "sent_requests",
     "throttled_requests",
@@ -160,6 +162,7 @@ class _Counts:
     estimated_calls: int = 0
     cache_read_input_tokens: int = 0
     cache_write_input_tokens: int = 0
+    cache_write_1h_input_tokens: int = 0
     request_retries: int = 0
     sent_requests: int = 0
     throttled_requests: int = 0
@@ -758,11 +761,13 @@ class LLMCall:
         output_tokens: int,
         cache_read_input_tokens: int = 0,
         cache_write_input_tokens: int = 0,
+        cache_write_1h_input_tokens: int = 0,
         request_retries: int = 0,
     ) -> None:
         """The call returned, reporting these tokens (``input_tokens``
-        includes the cache reads and writes) after ``request_retries``
-        resent requests."""
+        includes the cache reads and writes, ``cache_write_input_tokens``
+        its 1-hour writes, ``cache_write_1h_input_tokens``) after
+        ``request_retries`` resent requests."""
         self._settle(
             _Counts(
                 llm_calls=1,
@@ -770,6 +775,7 @@ class LLMCall:
                 output_tokens=output_tokens,
                 cache_read_input_tokens=cache_read_input_tokens,
                 cache_write_input_tokens=cache_write_input_tokens,
+                cache_write_1h_input_tokens=cache_write_1h_input_tokens,
                 request_retries=request_retries,
             )
         )
@@ -854,6 +860,7 @@ def record_llm_call(
     output_tokens: int,
     cache_read_input_tokens: int = 0,
     cache_write_input_tokens: int = 0,
+    cache_write_1h_input_tokens: int = 0,
     request_retries: int = 0,
     estimated: bool = False,
 ) -> None:
@@ -868,6 +875,7 @@ def record_llm_call(
             output_tokens=output_tokens,
             cache_read_input_tokens=cache_read_input_tokens,
             cache_write_input_tokens=cache_write_input_tokens,
+            cache_write_1h_input_tokens=cache_write_1h_input_tokens,
             request_retries=request_retries,
             estimated_calls=int(estimated),
         ),
