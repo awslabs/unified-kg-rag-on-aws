@@ -5,8 +5,8 @@ questions to it, no default selects it).
 
 A multi-hop question often fails on its last hop: round 0 finds the passage
 that names the bridge entity, but not the passage about it. This strategy
-wraps a base strategy (``search.iterative_search.base``: ``local`` or
-``mix``) by composition:
+wraps a base strategy (``search.iterative_search.base``: ``local``,
+``mix`` or ``ppr``) by composition:
 
 1. ROUND 0 — the base strategy's own search, unchanged.
 2. CONTROL — a fast-model controller (``models.roles.query_controller``)
@@ -14,7 +14,8 @@ wraps a base strategy (``search.iterative_search.base``: ``local`` or
    whether it answers the question; if not, it names the bridge entities and
    at most ``max_next_queries`` follow-up queries (IRCoT-style).
 3. FOLLOW-UP ROUND — the base search again, seeded with the bridge entities
-   (local's query entities, mix's low-level keywords), and a text-unit
+   (local's query entities, mix's low-level keywords, ppr's entity seeds),
+   and a text-unit
    search for each follow-up query, both under the request's ``search_type``
    and the caller's filters. The new candidates are fused with every earlier
    round's (RRF, one bucket per round), the text reranked against the
@@ -65,15 +66,11 @@ from unified_kg_rag.adapters.retrieval.base import (
 )
 from unified_kg_rag.adapters.retrieval.hybrid_scorer import RerankTrace
 from unified_kg_rag.adapters.retrieval.strategy_registry import (
+    QueryInput,
     RunRecord,
     get_strategy_spec,
+    query_inputs,
     register_strategy,
-)
-from unified_kg_rag.adapters.search_strategies.lightrag_search import (
-    LightRAGSearchStrategy,
-)
-from unified_kg_rag.adapters.search_strategies.local_search import (
-    LocalSearchStrategy,
 )
 from unified_kg_rag.domain.models import (
     Config,
@@ -206,8 +203,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
         for strategy in (self.base, self.follow_up):
             strategy.hybrid_scorer = self.hybrid_scorer
             strategy.token_manager = self.token_manager
-        if isinstance(self.follow_up, LocalSearchStrategy | LightRAGSearchStrategy):
-            self.follow_up.rerank_types = frozenset()
+        self.follow_up.rerank_types = frozenset()
         factory = self.providers.llm_factory
         model_id = config.model_id(ModelRole.QUERY_CONTROLLER)
         self.controller: Runnable[Any, Any] = setup_chain(
@@ -594,18 +590,14 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             retrieval_multiplier=query.retrieval_multiplier,
             query="\n".join(run.searched),
             per_type_quota=per_type,
-            rerank_only_types=set(self._rerank_types()),
+            rerank_only_types=set(self.base.rerank_types),
         )
 
     def _keyword_seeded(self) -> bool:
         """Whether the base reads its graph seeds from the query's keywords
-        (mix) rather than looking entities up by the search text (local)."""
-        return isinstance(self.follow_up, LightRAGSearchStrategy)
-
-    def _rerank_types(self) -> frozenset[str]:
-        if isinstance(self.base, LocalSearchStrategy | LightRAGSearchStrategy):
-            return self.base.rerank_types
-        return frozenset()
+        (mix: ``QueryInput.DUAL_KEYWORDS``) rather than looking entities up
+        by the search text (local, ppr)."""
+        return QueryInput.DUAL_KEYWORDS in query_inputs(self.base_strategy, self.config)
 
     async def _pack(
         self, results: list[RetrievalResult], text: str, query: SearchQuery

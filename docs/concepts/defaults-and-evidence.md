@@ -608,6 +608,37 @@ search:
   auto_routable_strategies: [local, mix, global]
 ```
 
+### A ppr base
+
+`search.iterative_search.base: ppr` (opt-in; the default stays `mix`) runs
+HippoRAG 2's PageRank as round 0 and reruns it in each follow-up round with
+the controller's bridge entities added to its entity seeds. A run in
+December 2026 (a prototype of this base at commit `87529835`) measured it on
+the MuSiQue index of 1,895 paragraphs built with all four methodologies,
+on its 70 answerable questions (32 tune, 38 test), two independent repeats
+pooled per question, Claude Sonnet 5.5 answers and Cohere Rerank 3.5,
+bootstrap 95% intervals:
+
+| Metric | `iterative` over `mix` | `iterative` over `ppr` | Difference [95%] |
+|---|---|---|---|
+| `answer_contains` | 0.786 | 0.829 | +4.3 [-1.4, +10.0] (tune +0.0, test +7.9) |
+| Exact match | 0.457 | 0.536 | +7.9 [+2.1, +15.0] |
+| Token F1 | 0.599 | 0.635 | +3.7 [-2.0, +9.5] |
+| Cost a query | $0.0694 | $0.0210 | -70% |
+| Input tokens a query | 87-89k | 19-20k | -67k |
+| Latency p50 | 18.8-19.2 s | 16.3-19.6 s | -2.7 to +1.5 s, run to run |
+
+The noise floor: a repeat against itself moved `answer_contains` -2.9
+[-11.4, +5.7] over `mix` and +0.0 [-7.1, +7.1] over `ppr`. Against plain
+`ppr` the loop added +11.4 [+2.1, +21.4] `answer_contains` for $0.005 a
+query. Without the bridge entities in the follow-up seeds (one repeat),
+`answer_contains` moved -4.3 [-12.9, +4.3], n.s.; the seeds stay, as the
+loop's contract is to follow its bridge entities. So a `ppr` base answered
+at least as well as a `mix` one at 30% of its cost on this index; it needs a
+namespace that holds `hipporag` (a query on one that does not is refused
+before any model call). Whether it should become the default where
+`hipporag` is held is a maintainer decision this run informs, not makes.
+
 ## RAPTOR summary tree
 
 `tree` searches the text units and every level of a summary tree (§6.5 of
@@ -1353,7 +1384,7 @@ Class attributes:
 - `BedrockLanguageModelFactory.DEFAULT_TEMPERATURE` (0): MS GraphRAG's
   answer temperatures (`reduce_temperature` and
   `local_search_temperature` in its defaults) are 0 as well.
-- `LocalSearchStrategy._SEED_RATIO_VECTOR_WEIGHT` (0.5): the equal hybrid
+- `linking.SEED_RATIO_VECTOR_WEIGHT` (0.5): the equal hybrid
   weights that `search.local_search.seed_score_ratio` is read at.
 - `BedrockRerankModelFactory.DEFAULT_TOP_K` (100): the default of
   `search.reranking.top_k`, which the one caller passes.

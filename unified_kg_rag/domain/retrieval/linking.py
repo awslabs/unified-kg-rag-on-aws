@@ -44,7 +44,7 @@ from typing import Literal
 
 from unified_kg_rag.domain.ingestion.names import compact_name_key
 from unified_kg_rag.domain.languages.legal_forms import latin_legal_form
-from unified_kg_rag.domain.models import RetrievalResult
+from unified_kg_rag.domain.models import RetrievalResult, SearchType
 from unified_kg_rag.shared.utils import entity_key
 from unified_kg_rag.shared.utils.scripts import (
     count_graphemes,
@@ -56,14 +56,17 @@ from unified_kg_rag.shared.utils.scripts import (
 )
 
 __all__ = [
+    "SEED_RATIO_VECTOR_WEIGHT",
     "LinkPolicy",
     "choose_links",
     "covers",
     "exact_links",
     "focus_names_anything",
+    "focus_seeds",
     "hit_name",
     "link_key",
     "name_terms",
+    "seed_floor",
 ]
 
 
@@ -278,3 +281,50 @@ def choose_links(
         ):
             chosen.append(hit)
     return chosen
+
+
+# The vector weight the seed_score_ratio scale is set at (the default equal
+# weights), where a hit only the vector search found scores at most this
+# fraction of one found by both.
+SEED_RATIO_VECTOR_WEIGHT = 0.5
+
+
+def seed_floor(ratio: float, search_type: SearchType, vector_weight: float) -> float:
+    """The fraction of the best hit a focus entity's top hit must score to
+    seed: ``ratio`` (``search.local_search.seed_score_ratio``) read on the
+    scale of equal hybrid weights.
+
+    A hybrid search's fused score of a hit only the kNN search found is at
+    most ``vector_weight`` (the weights sum to 1, each side min-max
+    normalized to at most 1), against up to 1 for a hit both found. At equal
+    weights that cap is 0.5, so a ratio above 0.5 drops such a hit when
+    another focus entity matched both ways. The floor maps ``[0, 0.5]``
+    linearly onto ``[0, vector_weight]`` and ``[0.5, 1]`` onto
+    ``[vector_weight, 1]``: equal weights keep ``ratio`` as is, and any ratio
+    above 0.5 stays above the cap at any weights (0.6 is 0.84 at a 0.8
+    vector weight, where 0.6 let every vector-only hit seed). A vector or
+    lexical search compares raw scores, so the floor is ``ratio`` there.
+    """
+    if search_type is not SearchType.HYBRID:
+        return ratio
+    half = SEED_RATIO_VECTOR_WEIGHT
+    if ratio <= half:
+        return ratio / half * vector_weight
+    return vector_weight + (ratio - half) / half * (1.0 - vector_weight)
+
+
+def focus_seeds(
+    focus: Sequence[str], per_focus: Sequence[Sequence[RetrievalResult]], ratio: float
+) -> list[RetrievalResult]:
+    """The seeds of the focus entities ``focus`` from their own hits
+    ``per_focus`` (best first), by ``choose_links``'s ``rank`` policy: a
+    focus entity's exact name matches (every entity of that
+    ``compact_name_key``), else its top hit if it scores at least ``ratio``
+    times the best hit of all and is no one-word lookalike ("Acme Supplies"
+    for "Zorblax Supplies"); each seed once, in focus order."""
+    best = max((hit.score or 0.0 for hits in per_focus for hit in hits), default=0.0)
+    seeds: dict[str, RetrievalResult] = {}
+    for name, hits in zip(focus, per_focus, strict=True):
+        for hit in choose_links(name, hits, policy="rank", floor=ratio * best):
+            seeds.setdefault(str(hit.source), hit)
+    return list(seeds.values())

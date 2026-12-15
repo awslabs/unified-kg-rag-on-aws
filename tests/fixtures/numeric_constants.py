@@ -352,7 +352,7 @@ ALLOWED: dict[str, str] = {
         "ports/model_factory.py:CEILING_ANSWER_TOKENS",
         "adapters/aws/bedrock.py:_MAX_BUFFER_DIVISOR",
         # The equal hybrid weights the seed_score_ratio scale is read at.
-        "adapters/search_strategies/local_search.py:LocalSearchStrategy._SEED_RATIO_VECTOR_WEIGHT",
+        "domain/retrieval/linking.py:SEED_RATIO_VECTOR_WEIGHT",
         # search.reranking.top_k's default, the value its one caller passes.
         "adapters/aws/bedrock.py:BedrockRerankModelFactory.DEFAULT_TOP_K",
     ),

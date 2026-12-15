@@ -7,15 +7,13 @@ from __future__ import annotations
 
 import pytest
 
-from unified_kg_rag.adapters.search_strategies.local_search import (
-    LocalSearchStrategy,
-)
 from unified_kg_rag.domain.ingestion.names import compact_name_key
 from unified_kg_rag.domain.models import RetrievalResult
 from unified_kg_rag.domain.retrieval.linking import (
     choose_links,
     covers,
     focus_names_anything,
+    focus_seeds,
     hit_name,
     link_key,
     name_terms,
@@ -187,7 +185,7 @@ def test_local_seeds_semantic_and_alias_hits_as_before(
 ) -> None:
     per_focus = [[_hit(name, score), _hit("Other", score / 2)], [_hit("Buyer", 0.5)]]
     focus_names = [focus, "Buyer"]
-    new = LocalSearchStrategy.focus_seeds(focus_names, per_focus, 0.6)
+    new = focus_seeds(focus_names, per_focus, 0.6)
     assert [h.source for h in new] == [
         h.source for h in _old_focus_seeds(focus_names, per_focus, 0.6)
     ]
@@ -203,7 +201,7 @@ def test_local_never_seeds_a_one_word_lookalike(focus: str, name: str) -> None:
     entity seeded it when it was the only focus (0.3 is its own best)."""
     per_focus = [[_hit(name, 0.3)]]
     assert [h.source for h in _old_focus_seeds([focus], per_focus, 0.6)]
-    assert LocalSearchStrategy.focus_seeds([focus], per_focus, 0.6) == []
+    assert focus_seeds([focus], per_focus, 0.6) == []
 
 
 def test_the_rank_policy_breaks_a_top_tie_by_coverage() -> None:

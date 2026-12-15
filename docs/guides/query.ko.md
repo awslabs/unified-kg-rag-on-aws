@@ -437,7 +437,7 @@ search:
 
 ## 다중 홉 질문의 후속 라운드
 
-`--search-strategy iterative`는 `search.iterative_search.base`(기본 `mix`, 또는 `local`)를
+`--search-strategy iterative`는 `search.iterative_search.base`(기본 `mix`, `local`, 또는 `hipporag`를 가진 네임스페이스의 `ppr`)를
 실행한 뒤 답변 전에 fast 모델(`models.roles.query_controller`)이 컨텍스트를 판단하게 합니다.
 컨텍스트로 질문에 답할 수 없으면 컨트롤러가 지목한 연결(bridge) 엔티티(빠진 홉이 다루는
 엔티티. 예를 들어 "공급사가 맡긴 운송사의 창고는 어디에 있나?"의 창고)에서 기본 검색을 다시
@@ -446,14 +446,15 @@ search:
 않는 엔티티를 거쳐 사실을 이어야 하는 질문은 `auto`가 이 전략으로 보낼 수 있습니다
 (`search.auto_routable_strategies`). `mix` 기반으로 실행하면 다중 홉 질문에서 `mix`만 쓸 때보다
 유의하게 잘 답했고, 질의 시간 중앙값은 눈에 띄게 늘었습니다
-([근거](../concepts/defaults-and-evidence.md#iterative-follow-up-rounds), 영문). `auto`가 이
+([근거](../concepts/defaults-and-evidence.md#iterative-follow-up-rounds), 영문). `ppr` 기반은 `mix` 기반과
+비슷하게 답하면서 비용은 약 30%였습니다([근거](../concepts/defaults-and-evidence.md#a-ppr-base), 영문). `auto`가 이
 전략을 고르지 않게 하려면 이 전략을 뺀 목록을 지정합니다:
 `search.auto_routable_strategies: [local, mix, global]`.
 
 ```yaml
 search:
   iterative_search:
-    base: local          # 또는 mix(기본값)
+    base: local          # 또는 mix(기본값), ppr
     max_rounds: 2        # 첫 검색 뒤의 후속 라운드 수
     max_next_queries: 2  # 라운드마다 후속 질의 수
     round_top_k: 5       # 후속 질의마다 가져오는 구절 수

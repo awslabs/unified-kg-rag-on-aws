@@ -589,14 +589,19 @@ class IterativeSearchConfig(ConfigSection):
     token budget. The answer model answers once, from the final context.
     """
 
-    base: Literal["local", "mix"] = Field(
+    base: Literal["local", "mix", "ppr"] = Field(
         default="mix",
         description=(
             "The strategy round 0 runs and each follow-up round reruns, seeded "
-            "with the bridge entities: local (its query entities) or mix (its "
-            "low-level keywords). iterative reads the query extraction, the "
-            "indexes and the context packing of this strategy."
+            "with the bridge entities: local (its query entities), mix (its "
+            "low-level keywords) or ppr (opt-in; its entity seeds, picked as "
+            "local picks its query entities; the namespace must hold "
+            "hipporag). iterative reads the query extraction, the indexes and "
+            "the context packing of this strategy. Over ppr it answered as "
+            "well as over mix at 30% of its cost on one multi-hop index "
+            "(docs/concepts/defaults-and-evidence.md#a-ppr-base)."
         ),
+        json_schema_extra=evidence("measured", "#a-ppr-base"),
     )
     max_rounds: int = Field(
         default=2,

@@ -80,7 +80,7 @@ class SearchStrategy(str, Enum):
     MIX = "mix"
     HYBRID = "hybrid"
     NAIVE = "naive"
-    # Wraps local or mix (search.iterative_search.base): bounded follow-up
+    # Wraps local, mix or ppr (search.iterative_search.base): bounded follow-up
     # rounds on the bridge entities a fast-model controller names.
     ITERATIVE = "iterative"
     # HippoRAG 2 Personalized PageRank over entities and passages (opt-in;
