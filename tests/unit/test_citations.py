@@ -1157,6 +1157,7 @@ async def test_a_failed_lineage_read_leaves_the_answer_and_passages(
             "step": "citation_lineage",
             "reason": "graph citations name no document",
             "error_type": "RuntimeError",
+            "error_class": "failure",
         }
     ]
     assert "degraded" not in out.metadata

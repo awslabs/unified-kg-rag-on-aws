@@ -64,6 +64,10 @@ From 0.4.0.
 
 ### Added
 
+- Each degraded step (`degraded`, `citations_unresolved` on every surface: `run-rag` JSON, the MCP `kg_answer` and
+  `kg_search` results, the console, `RAGOutput.metadata`) carries `error_class`, the failed step's error class
+  (`store_unreachable`, `timeout`, `failure`, ...; `null` for a step that failed without an error) beside its
+  `error_type`, so a throttled map call and a bug in one read apart.
 - The wheel carries the console's built web client (about 8 MB more, mostly the fonts, with the licences of the fonts
   and npm packages it bundles), so `pip install 'unified-kg-rag-on-aws[console]'` and `run-console` open the console
   with no Node.js and no clone: an installed `run-console` serves the copy in the package when neither
