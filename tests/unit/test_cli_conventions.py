@@ -3525,6 +3525,8 @@ def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
             host="127.0.0.1",
             port=0,
             trusted_identity_header=None,
+            allowed_host=None,
+            allowed_origin=None,
         )
 
         async def main() -> None:

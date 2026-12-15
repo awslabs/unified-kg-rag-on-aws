@@ -67,7 +67,10 @@ From 0.4.0.
    exit 0 and `abstention_reason: no_context`. Read it as the store's outage it is: retry the query, or read the log
    for the failed reads; a `run-eval` counts it as a failed query, not a correct decline. A `no_context` decline now
    means every read answered.
-12. A parsed file's metadata no longer sets a key ingestion sets (*Fixed*, see Security): a PDF whose information
+12. A `run-mcp-server --transport streamable-http --allow-remote` that clients reach with no proxy in front (the MCP
+   guide's private network whose every client may read the namespace) needs `--allowed-host`, once for each host name
+   and address its clients use (*Security*). A server behind a proxy or gateway that owns the headers needs no change.
+13. A parsed file's metadata no longer sets a key ingestion sets (*Fixed*, see Security): a PDF whose information
    dictionary holds an `/Index` entry is written into the run's namespace (`--namespace`), with a WARNING that names
    the files. `run-describe --namespace <ns> --documents processed` lists each document of a namespace with the
    pipeline id that wrote it, a document that a run of another namespace wrote included; a reset of the namespace
@@ -338,6 +341,11 @@ From 0.4.0.
   alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
+
+### Removed
+
+- The console's `GET /api/methodologies` route: no page called it (the Settings page reads the methodologies from
+  `GET /api/config/schema`, the namespace view from `GET /api/namespace/methodologies`), and no document listed it.
 
 ### Fixed
 
@@ -881,6 +889,14 @@ From 0.4.0.
   `InputDocument` refuses those keys too. A model's `<attributes>` no longer set an item attribute ingestion sets
   (`index`, `filters`, the bookkeeping ones). A reset asks before it rebuilds a namespace other than the run's, and a
   resumed pipeline id parses again.
+- `run-mcp-server --transport streamable-http` takes `--allowed-host` (repeatable: a host name or address, accepted
+  on any port) and `--allowed-origin`, which it passes to `build_mcp_app(allowed_hosts=..., allowed_origins=...)`.
+  With `--allowed-host` a server bound to a non-loopback address refuses a `Host` that names none of the given hosts
+  (421) and an `Origin` that names none of them or of `--allowed-origin` (403), as one on loopback does. Without
+  `--allowed-host` such a server checks neither header, as before, for a proxy in front that owns them. The guide's
+  private-network deployment has no proxy: there no component validated `Host` or `Origin`, and the MCP
+  specification says that a server MUST validate `Origin`, so the guide now requires `--allowed-host` for it
+  ([MCP server](docs/guides/mcp.md#http-and-remote-deployment)).
 
 ## [0.4.0] - 2026-12-02
 

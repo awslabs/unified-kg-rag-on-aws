@@ -320,3 +320,14 @@ def test_a_job_s_record_carries_its_usd_for_the_job_card(tmp_path: Path) -> None
     job = _client(tmp_path, config).get("/api/jobs/j1", headers=HEADERS)
     assert job.status_code == 200, job.text
     assert job.json()["cost_usd"] == pytest.approx((2000 * 3 + 200 * 15) / 1e6)
+
+
+@requires_console
+def test_the_unused_methodologies_route_is_gone(tmp_path: Path) -> None:
+    # Decision D14: GET /api/methodologies had no client call (Settings reads
+    # config/schema, the namespace view namespace/methodologies).
+    client = _client(tmp_path)
+    assert client.get("/api/methodologies").status_code == 404
+    routes = {getattr(r, "path", None) for r in client.app.routes}
+    assert "/api/methodologies" not in routes
+    assert "/api/namespace/methodologies" in routes
