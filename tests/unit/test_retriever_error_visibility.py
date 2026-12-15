@@ -2072,3 +2072,154 @@ async def test_a_failed_index_read_cancels_the_reads_beside_it(
         await asyncio.wait_for(check(prefixes, None), timeout=30)
     assert len(started) == 2
     assert cancelled == started[1:]
+
+
+# --- an absorbed store failure is a degraded step (imp A2-2) ---------------
+#
+# A store failing every search answered "no context" with nothing in
+# ``degraded``: the retrievers logged the failed request and returned no hits
+# below ``_safe_aretrieve``, the one place that recorded a degradation.
+
+
+def _degraded(ledger) -> list[tuple[str, str]]:
+    return [(e.step, e.reason) for e in ledger.entries]
+
+
+async def test_a_server_error_of_one_search_is_a_degraded_step(config: Config) -> None:
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    body = {"error": {"type": "some_exception", "reason": "busy"}, "status": 500}
+    error = _through_handler(_server_error(AsyncHttpConnection, 500, body))
+    retriever = _retriever_over(config, {}, search_error=error)
+    retriever._opensearch_client.mappings = {}
+    query = _text_units_query(config)
+    with degradation_scope() as ledger:
+        assert await retriever.aretrieve(query) == []
+    ((step, reason),) = _degraded(ledger)
+    assert step == "retrieval"
+    assert reason.startswith("search on ")
+    assert ledger.entries[0].error_type == type(error).__name__
+
+
+async def test_a_transient_retrieval_failure_is_a_degraded_step(config: Config) -> None:
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    retriever = _opensearch_retriever(config)
+    _set_query_vector_raising(retriever, _client_error("ThrottlingException"))
+    with degradation_scope() as ledger:
+        assert await retriever.aretrieve(SearchQuery(query="hello")) == []
+    assert [step for step, _ in _degraded(ledger)] == ["retrieval"]
+
+
+async def test_a_transient_traversal_failure_is_a_degraded_step(config: Config) -> None:
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    retriever = _neptune_retriever(config, _ClientWithLocalGraph())
+    with degradation_scope() as ledger:
+        assert (
+            await retriever._execute_traversal(
+                lambda g: _RaisingTraversal(  # type: ignore[arg-type,return-value]
+                    AWSServiceError("Read timed out")
+                )
+            )
+            == []
+        )
+    assert _degraded(ledger) == [("retrieval", "Gremlin traversal")]
+
+
+async def test_a_transient_graph_expansion_failure_is_a_degraded_step(
+    config: Config,
+) -> None:
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    client = _ClientRaisingOnG(AWSServiceError("Read timed out"))
+    retriever = _neptune_retriever(config, client)
+    with degradation_scope() as ledger:
+        assert await retriever.aretrieve(_SEEDED) == []
+    assert [step for step, _ in _degraded(ledger)] == ["retrieval"]
+
+
+async def test_failed_neighbourhood_edges_are_a_degraded_step(config: Config) -> None:
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    retriever = _neptune_retriever(config, _ClientWithLocalGraph())
+
+    async def _fail(*_args, **_kwargs):
+        raise AWSServiceError("Read timed out")
+
+    object.__setattr__(retriever, "_edges_within", _fail)
+    with degradation_scope() as ledger:
+        edges = await retriever.aneighbourhood_edges(
+            ["e1", "e2"], SearchQuery(query="hello"), per_vertex=2
+        )
+    assert edges == []
+    ((step, reason),) = _degraded(ledger)
+    assert step == "retrieval" and reason.endswith("neighbourhood edges")
+
+
+async def test_an_absorbed_lineage_read_is_unresolved_not_degraded(
+    config: Config,
+) -> None:
+    # A read made for a lineage the answer does not cite with (the
+    # citations' text units) marks the citations, not the answer.
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope, reading_for
+    from unified_kg_rag.domain.retrieval.degradation import DegradationStep
+
+    retriever = _opensearch_retriever(config)
+    _set_query_vector_raising(retriever, _client_error("ThrottlingException"))
+    with (
+        degradation_scope() as ledger,
+        reading_for(DegradationStep.CITATION_LINEAGE, unresolved=True),
+    ):
+        assert await retriever.aretrieve(SearchQuery(query="hello")) == []
+    assert ledger.entries == []
+    assert [e.step for e in ledger.unresolved] == ["citation_lineage"]
+
+
+def test_no_retriever_answers_a_logged_failure_with_nothing_unrecorded() -> None:
+    # Static: in the retrievers, a block that logs an ERROR and returns no
+    # hits records the absorbed failure first (record_absorbed_failure).
+    import ast
+    from pathlib import Path
+
+    import unified_kg_rag.adapters.retrievers as package
+
+    def calls(node: ast.AST, name: str) -> bool:
+        return any(
+            isinstance(n, ast.Call)
+            and getattr(n.func, "id", getattr(n.func, "attr", None)) == name
+            for n in ast.walk(node)
+        )
+
+    def logs_error(node: ast.stmt) -> bool:
+        return any(
+            isinstance(n, ast.Call)
+            and getattr(n.func, "id", None) == "log_error"
+            and any(getattr(a, "attr", None) == "ERROR" for a in n.args)
+            for n in ast.walk(node)
+        )
+
+    unrecorded = []
+    checked = 0
+    for path in sorted(Path(package.__file__).parent.glob("*.py")):
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                block = getattr(node, field, None)
+                if not isinstance(block, list):
+                    continue
+                for i, stmt in enumerate(block):
+                    if not (
+                        isinstance(stmt, ast.Return)
+                        and isinstance(stmt.value, ast.List)
+                        and not stmt.value.elts
+                    ):
+                        continue
+                    before = block[:i]
+                    if not any(logs_error(s) for s in before):
+                        continue
+                    checked += 1
+                    if not any(calls(s, "record_absorbed_failure") for s in before):
+                        unrecorded.append(f"{path.name}:{stmt.lineno}")
+    assert checked >= 5
+    assert unrecorded == []

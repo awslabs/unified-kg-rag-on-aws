@@ -287,6 +287,13 @@ From 0.4.0.
 
 ### Fixed
 
+- A store request a retriever answered with no hits after it failed (an OpenSearch search's HTTP 500, a transient
+  Neptune or SQLite graph traversal or neighbourhood-edge read) is a degraded step of the query (`degraded`: step
+  `retrieval`, the index or read it failed on), as one `_safe_aretrieve` absorbed was. With the vector store
+  failing every search, every surface reported `abstention_reason: no_context` with `degraded: []` (`run-rag` exit 0,
+  audit `abstained`): a store outage read as a corpus without an answer, and a `run-eval` of it would score a correct
+  decline. A read made for the citations' lineage is recorded as an unresolved lineage read, not a degraded step.
+  The exit code is unchanged.
 - A query whose model response was cut (at the output-token limit, before the provider's final message, or at a stop
   value that is no answer) names the cut on the operator's surfaces (`run-rag` text and JSON `error`, the console's
   Ask error and history) instead of "The call failed with an unexpected error (a store or model error)": the
