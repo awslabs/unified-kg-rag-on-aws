@@ -54,7 +54,6 @@ from unified_kg_rag.shared.exceptions import (
     MethodologyNotIndexedError,
     QueryTimeoutError,
     StoreConnectionError,
-    ToolArgumentError,
     classify,
     masked_error_text,
 )
@@ -263,9 +262,9 @@ async def test_the_namespace_is_the_one_served_whatever_the_query_says() -> None
 )
 async def test_a_namespace_outside_the_allowlist_is_refused(namespace: str) -> None:
     chain = FakeChain()
-    with pytest.raises(ToolArgumentError):
+    with pytest.raises(InvalidArgumentError):
         await _tools(chain).search("q", namespace=namespace)
-    with pytest.raises(ToolArgumentError):
+    with pytest.raises(InvalidArgumentError):
         await _tools(chain).get_entity(name="Depot", namespace=namespace)
     assert chain.inputs == []
 
@@ -277,7 +276,7 @@ async def test_an_allowlisted_namespace_is_served() -> None:
     await tools.search("q", namespace="tenant_b")
     await tools.search("q")
     assert [i.namespace for i in chain.inputs] == ["tenant_b", "default"]
-    with pytest.raises(ToolArgumentError, match="default, tenant_b"):
+    with pytest.raises(InvalidArgumentError, match="default, tenant_b"):
         await tools.search("q", namespace="tenant_c")
 
 
@@ -356,7 +355,7 @@ async def test_a_history_out_of_bounds_is_refused(
     history: list[dict[str, Any]], error: str
 ) -> None:
     chain = FakeChain()
-    with pytest.raises(ToolArgumentError, match=error):
+    with pytest.raises(InvalidArgumentError, match=error):
         await _tools(chain).answer("q", history=history)
     assert chain.inputs == []
 
@@ -378,7 +377,7 @@ async def test_only_offered_strategies_run() -> None:
         SearchStrategy.MIX,
     ]
     for refused in ("drift", "auto", "nope"):
-        with pytest.raises(ToolArgumentError, match="local, mix"):
+        with pytest.raises(InvalidArgumentError, match="local, mix"):
             await tools.search("q", strategy=refused)
 
 
@@ -416,7 +415,7 @@ def test_the_offered_strategies_need_a_chain_built_for_them() -> None:
 )
 async def test_arguments_out_of_bounds_are_refused(call: Any, error: str) -> None:
     chain = FakeChain()
-    with pytest.raises(ToolArgumentError, match=error):
+    with pytest.raises(InvalidArgumentError, match=error):
         await call(_tools(chain))
     assert chain.inputs == []
 
@@ -472,7 +471,7 @@ async def test_filters_are_typed_and_checked_before_the_query() -> None:
     for bad in ({"in_schema": "maybe"}, {"rank": []}, {"rank": {"between": 1}}):
         with pytest.raises(InvalidFilterError):
             await tools.search("q", filters=bad)
-    with pytest.raises(ToolArgumentError, match="filter keys"):
+    with pytest.raises(InvalidArgumentError, match="filter keys"):
         await tools.search("q", filters={f"attr_k{i}": "v" for i in range(21)})
     assert len(chain.inputs) == 1
 
@@ -937,7 +936,7 @@ async def test_the_answer_comes_before_its_records() -> None:
     dumped = (await _tools(chain).answer("q", records="all")).model_dump_json()
     assert dumped.startswith('{"answer":')
     assert dumped.index('"answer"') < dumped.index('"records"')
-    with pytest.raises(ToolArgumentError, match="records must be one of"):
+    with pytest.raises(InvalidArgumentError, match="records must be one of"):
         await _tools(chain).answer("q", records="some")  # type: ignore[arg-type]
 
 
@@ -1028,7 +1027,7 @@ async def test_synthesized_results_are_flagged() -> None:
 
 def test_caller_errors_keep_their_message_others_do_not() -> None:
     for expected, name in (
-        (ToolArgumentError("bad top_k"), "invalid_argument"),
+        (InvalidArgumentError("bad top_k"), "invalid_argument"),
         (InvalidFilterError("bad filter"), "invalid_filter"),
         (MethodologyNotIndexedError("holds graphrag only"), "not_indexed"),
         (QueryTimeoutError("late", timeout_seconds=1.0), "timeout"),
@@ -1677,7 +1676,7 @@ async def test_an_invisible_query_is_refused_as_empty(query: str) -> None:
     # Regression (rv9 query L8): a zero-width space passed str.strip and reached the
     # chain, which refused it with a validation error, not this message.
     chain = FakeChain()
-    with pytest.raises(ToolArgumentError, match="query is empty"):
+    with pytest.raises(InvalidArgumentError, match="query is empty"):
         await _tools(chain).search(query)
     assert chain.inputs == []
 
@@ -1810,7 +1809,7 @@ async def test_get_chunks_reads_under_the_namespace_and_filters(
     assert stored_units == [
         {"suffix": "other", "ids": ["unit-1"], "filters": {"n_tokens": 4}}
     ]
-    with pytest.raises(ToolArgumentError, match="not served"):
+    with pytest.raises(InvalidArgumentError, match="not served"):
         await tools.get_chunks(["unit-1"], namespace="secret")
     with pytest.raises(InvalidFilterError):
         await tools.get_chunks(["unit-1"], filters={"in_schema": "maybe"})
@@ -1824,7 +1823,7 @@ async def test_get_chunks_reads_under_the_namespace_and_filters(
 async def test_get_chunks_refuses_bad_ids(
     stored_units: list[dict[str, Any]], ids: list[str], error: str
 ) -> None:
-    with pytest.raises(ToolArgumentError, match=error):
+    with pytest.raises(InvalidArgumentError, match=error):
         await _tools().get_chunks(ids)
     assert stored_units == []
 
@@ -1833,7 +1832,7 @@ async def test_get_chunks_bounds_the_ids_by_max_top_k(
     stored_units: list[dict[str, Any]],
 ) -> None:
     tools = _tools(max_top_k=3)
-    with pytest.raises(ToolArgumentError, match="at most 3 ids"):
+    with pytest.raises(InvalidArgumentError, match="at most 3 ids"):
         await tools.get_chunks([f"u{i}" for i in range(4)])
     # Repeats count once.
     await tools.get_chunks(["u1", "u1", "u2", "u3"])

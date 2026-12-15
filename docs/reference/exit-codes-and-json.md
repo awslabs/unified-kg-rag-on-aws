@@ -102,7 +102,8 @@ going after any of them.
 
 `run-mcp-server` uses the same codes: `0` once the client closes stdio (or
 the HTTP server stops), `2` for a usage or configuration error (the `mcp`
-extra missing, a non-loopback `--host` without `--allow-remote`), `1`
+extra missing, a non-loopback `--host` without `--allow-remote`,
+`--allowed-origin` without `--allowed-host` on such a host), `1`
 for a failure (over streamable HTTP also an address it cannot listen on,
 such as a port in use, before it builds anything: `Cannot listen on
 <host>:<port>: <reason>` on stderr, as `run-console` prints it), `130` and
@@ -192,7 +193,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `metadata.abstained` (`false`) and `metadata.abstention_reason` (`null`)
   unless it declined: a declined
   answer is a success (exit `0`) with `metadata.abstained: true` and
-  `metadata.abstention_reason`: `no_context`, `no_reports`, `query_limit`,
+  `metadata.abstention_reason`: `no_context` (every store read answered and
+  none found a context; one that failed fails the query instead:
+  `RetrievalFailedError`, `failure`, exit `1`), `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
   ([Declined answers](../guides/query.md#declined-answers)) or
   `content_filtered`, when the model provider's content filter or

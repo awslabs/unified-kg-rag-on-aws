@@ -799,3 +799,143 @@ async def test_no_context_still_declines_without_a_model_call(config: Config) ->
     out = await chain.ainvoke(_query())
     assert systems == []
     assert out.metadata["abstention_reason"] == "no_context"
+
+
+# --- a failed store read is no "no context" (decision D1) -----------------
+
+
+class _FailingRetriever(_Retriever):
+    """A store that fails its search, absorbed as the retrievers absorb one
+    request the store failed (logged, a degraded step, no hits)."""
+
+    async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
+        from unified_kg_rag.adapters.retrieval.base import record_absorbed_failure
+
+        record_absorbed_failure(
+            f"search on {self.tag}-index", RuntimeError("HTTP 500 from the store")
+        )
+        return []
+
+
+class _HalfFailingRetriever(_Retriever):
+    """Fails its first search (absorbed), answers the others."""
+
+    calls = 0
+
+    async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
+        from unified_kg_rag.adapters.retrieval.base import record_absorbed_failure
+
+        type(self).calls += 1
+        if type(self).calls == 1:
+            record_absorbed_failure("search on one-index", RuntimeError("HTTP 500"))
+            return []
+        return await super().aretrieve(query)
+
+
+def _failing_chain(config: Config, *, document_ok: bool = False) -> GraphRAGChain:
+    config.providers.rerank.kind = "none"
+    chain = GraphRAGChain(
+        config=config,
+        model_factory=ScriptedLLMFactory(lambda system, human: _declining(system)),
+        retriever_builders={
+            RetrieverRole.DOCUMENT: lambda: (
+                _HalfFailingRetriever("document")
+                if document_ok
+                else _FailingRetriever("document")
+            ),
+            RetrieverRole.GRAPH: lambda: _FailingRetriever("graph"),
+        },
+    )
+    chain.token_manager.count_tokens = lambda text: len((text or "").split())
+    return chain
+
+
+async def test_no_context_after_a_failed_store_read_fails_the_query(
+    config: Config,
+) -> None:
+    # A store failing every search declined no_context (exit 0): a store
+    # outage read as a corpus without an answer.
+    from unified_kg_rag.shared.exceptions import (
+        ErrorClass,
+        RetrievalFailedError,
+        classify,
+        operator_error_text,
+    )
+
+    config.processing.ignore_errors = False
+    chain = _failing_chain(config)
+    with pytest.raises(RetrievalFailedError) as raised:
+        await chain.ainvoke(_query())
+    assert classify(raised.value) is ErrorClass.FAILURE
+    text = operator_error_text(raised.value)
+    assert "search on document-index: RuntimeError" in text
+    assert "HTTP 500 from the store" not in text  # a store's own text
+    assert isinstance(raised.value.__cause__, RuntimeError)
+
+
+async def test_a_failed_read_beside_found_context_answers_degraded(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = False
+    _HalfFailingRetriever.calls = 0
+    out = await _failing_chain(config, document_ok=True).ainvoke(_query())
+    assert out.answer == "Vendor supplies Buyer."
+    assert not out.metadata.get("abstained")
+    assert [d["step"] for d in out.metadata["degraded"]] == ["retrieval"]
+
+
+async def test_no_context_after_a_failed_read_is_the_error_answer_under_ignore_errors(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = True
+    out = await _failing_chain(config).ainvoke(_query())
+    assert out.metadata["error_class"] == "failure"
+    assert out.metadata["error_type"] == "RetrievalFailedError"
+    assert not out.metadata.get("abstained")
+
+
+async def test_a_failed_lineage_read_leaves_a_no_context_decline(
+    config: Config,
+) -> None:
+    # Only a read the answer needed counts: a lineage read's failure (the
+    # citations') marks the citations, not the context.
+    from unified_kg_rag.adapters.retrieval.base import (
+        failed_store_reads,
+        query_scope,
+        record_degradation,
+    )
+    from unified_kg_rag.domain.retrieval.degradation import DegradationStep
+
+    with query_scope():
+        record_degradation(
+            DegradationStep.CITATION_LINEAGE,
+            "lineage",
+            RuntimeError("x"),
+            unresolved=True,
+        )
+        record_degradation(DegradationStep.GLOBAL_MAP, "map", RuntimeError("x"))
+        record_degradation(DegradationStep.RETRIEVAL, "a read", "TypeNameOnly")
+        assert failed_store_reads() == []
+        error = RuntimeError("500")
+        record_degradation(DegradationStep.RETRIEVAL, "search on x", error)
+        assert failed_store_reads() == [("search on x", error)]
+    assert failed_store_reads() == []
+    config.processing.ignore_errors = False
+    chain, _ = _chain(config, _declining, empty=True)
+    out = await chain.ainvoke(_query())
+    assert out.metadata["abstention_reason"] == "no_context"
+
+
+def test_the_failure_names_its_reads_by_count_and_the_first_by_label() -> None:
+    from unified_kg_rag.application.retrieval.rag_chain import _retrieval_failed
+
+    first, second = RuntimeError("a"), KeyError("b")
+    one = _retrieval_failed([("search on a", first), ("search on a", first)])
+    assert "(search on a: RuntimeError)" in str(one) and "other" not in str(one)
+    two = _retrieval_failed([("search on a", first), ("search on b", second)])
+    assert "; 1 other read failed too" in str(two)
+    three = _retrieval_failed(
+        [("search on a", first), ("search on b", second), ("search on c", second)]
+    )
+    assert "; 2 other reads failed too" in str(three)
+    assert three.__cause__ is first

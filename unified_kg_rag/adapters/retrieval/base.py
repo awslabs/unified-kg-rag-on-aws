@@ -148,6 +148,8 @@ _MEMO_PASSING = "passing"
 # The query's translated question and the text it was translated from
 # (``note_query_translation``).
 _MEMO_TRANSLATION = "translation"
+# The store reads the query answered without (``failed_store_reads``).
+_MEMO_FAILED_READS = "failed_store_reads"
 
 # What one query has learned about its stores (``query_scope``).
 _QUERY_SCOPE: ContextVar[dict[str, Any] | None] = ContextVar(
@@ -252,6 +254,19 @@ def record_degradation(
         ledger.record_unresolved(step, reason, error)
     else:
         ledger.record(step, reason, error)
+        if step == DegradationStep.RETRIEVAL and isinstance(error, BaseException):
+            memo = _QUERY_SCOPE.get()
+            if memo is not None:
+                memo.setdefault(_MEMO_FAILED_READS, []).append((reason, error))
+
+
+def failed_store_reads() -> list[tuple[str, BaseException]]:
+    """The store reads of the query in progress that failed and that it
+    answers without (a ``retrieval`` degraded step recorded with its
+    error), each ``(label, error)`` in the order they failed: a query that
+    found no context after one of them cannot say the corpus holds none."""
+    memo = _QUERY_SCOPE.get()
+    return list(memo.get(_MEMO_FAILED_READS, ())) if memo is not None else []
 
 
 # The step a store read is made for, and whether as a lineage read the
