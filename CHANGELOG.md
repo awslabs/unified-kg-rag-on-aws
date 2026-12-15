@@ -110,6 +110,9 @@ From 0.4.0.
 
 ### Changed
 
+- CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
+  the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
+  longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
 - `backend: local` with a Bedrock language model (local stores with Bedrock models) keeps the default
   `processing.max_concurrency` (40): the preset's 20 is sized for a local model server that queues what it cannot run
   at once, and now applies only to a local LLM, as its search budgets already did. Such a config ingests with up to 40
@@ -165,9 +168,6 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
-- CI: the `test-isolation` job runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`,
-  the names the `main` ruleset now requires instead of `test-isolation`; in one job it took about 20 minutes (median),
-  longer than the `quality` job, and so set every pull request's wall time. `gitleaks` is a required check too.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
