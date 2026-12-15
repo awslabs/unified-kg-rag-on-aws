@@ -343,17 +343,17 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
-- With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
-  `sts:GetCallerIdentity` call. Each hit resolved its model's inference profile again for its usage record, and with
-  the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
-  model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
-  under the kept id with no AWS call.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
   from model ... was cut at the output token limit (done_reason=length): raise models.default_max_output_tokens
   ..."), where it said "processed 5 inputs but produced 0 outputs. Check the stage configuration and input data
   quality", while a stage whose calls failed with HTTP 500 named its cause.
+- With `aws.bedrock.assumed_role_arn` set, a query extraction cache hit no longer blocks the query's event loop on an
+  `sts:GetCallerIdentity` call. Each hit resolved its model's inference profile again for its usage record, and with
+  the role each resolution checked the caller's identity through a new STS client and a new connection. The Bedrock
+  model factory now keeps the id it invokes each model by and each inference profile it resolved, and records a hit
+  under the kept id with no AWS call.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result
