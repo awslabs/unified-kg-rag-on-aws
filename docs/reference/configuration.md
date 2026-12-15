@@ -54,6 +54,7 @@ the keys most deployments set.
 - [Long defaults](#long-defaults)
 - [Defaults no run compared](#defaults-no-run-compared)
 - [Moved keys](#moved-keys)
+- [Deprecated keys](#deprecated-keys)
 - [Removed keys](#removed-keys)
 
 ## Top-level keys
@@ -183,6 +184,19 @@ The embedding model and its dimension.
 |---|---|---|---|---|
 | `model_id` | `"cohere.embed-multilingual-v3"` \| `"cohere.embed-v4:0"` \| `"cohere.embed-english-v3"` \| `"amazon.titan-embed-text-v1"` \| `"amazon.titan-embed-text-v2:0"` \| string \| null | `null` |  | Embedding model. With the bedrock embedding provider one of the EmbeddingModelId values (the vector dimension must be known for the index mapping), null = amazon.titan-embed-text-v2:0; with another provider any model name, required. |
 | `dimension` | integer \| null (≥ 1) | `null` |  | Vector dimension, fixed into the index mappings. Bedrock: one the model supports (Titan Embed V2: 256, 512 or 1024; Cohere Embed v4: 256, 512, 1024 or 1536), null = its largest. Another provider: the model's dimension, required. |
+
+#### `models.prices.<key>`
+
+A model's on-demand price (``models.prices``): a language model's token prices, a rerank model's search-unit price, or an embedding model's input-token price.
+
+| Key | Type | Default | Evidence | Description |
+|---|---|---|---|---|
+| `input_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens (a language model's; set with output_per_million_tokens). |
+| `output_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million output tokens (a language model's; set with input_per_million_tokens). |
+| `per_thousand_rerank_search_units` | number \| null (≥ 0) | `null` |  | A rerank model's USD per thousand search units (usage rerank_search_units: one per rerank request of up to 100 documents, a document of more than 500 estimated tokens with the query counting as several; Amazon Bedrock's price per 1,000 queries). An entry sets this, the two token prices, or both. |
+| `embedding_per_million_tokens` | number \| null (≥ 0) | `null` |  | An embedding model's USD per million input tokens (usage embedding_input_tokens: the provider's count, else an estimate; Amazon Bedrock prices Titan Text Embeddings V2 per 1,000 input tokens). Unset, the embedding requests are left out of the USD figures, with a warning in a run-eval comparison. |
+| `cache_read_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens read from the prompt cache (usage cache_read_input_tokens; Claude on Bedrock: a tenth of the input price). null = the input price, an upper bound. |
+| `cache_write_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens written to the prompt cache (usage cache_write_input_tokens; Claude on Bedrock: 1.25 x the input price for the 5-minute cache). null = the input price. |
 
 ## `aws`
 

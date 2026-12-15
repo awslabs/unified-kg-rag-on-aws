@@ -250,7 +250,9 @@ its reason and an expiry.
   changing a write path of ingestion).
 - Every test file passes when run on its own: the `test-isolation` CI job runs each unit, integration and property
   test file in a process of its own (`python scripts/check_test_isolation.py tests/unit tests/integration
-  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there.
+  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there. It
+  runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`; a new directory under
+  `tests/` goes into one of them (`tests/unit/test_check_test_isolation.py` fails until it does).
 - Tests, fixtures and evaluation data use synthetic content only (generic entities such as "Vendor" and "Buyer",
   made-up amounts). Never add real corpus text, customer names, account ids, endpoints or hostnames to code, tests,
   docs or commit messages.

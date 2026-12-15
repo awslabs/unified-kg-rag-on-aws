@@ -42,6 +42,7 @@ the project? Read the [Overview](./concepts/overview.md) first.
 | Reference | [Python API Reference](./reference/python-api.md) | Every name `unified_kg_rag` exports: kind, defining module, summary (generated from the code) |
 | Reference | [CLI exit codes and JSON output](./reference/exit-codes-and-json.md) | What each exit code means, what a signal does, the `--output-format json` document |
 | Reference | [Configuration Reference](./reference/configuration.md) | Every configuration key: type, default, description (generated from the code) |
+| Reference | [Configuration Essentials](./reference/configuration-essentials.md) | The keys most deployments set, from the same code (the rest are advanced) |
 | Reference | [Model Catalog](./reference/models.md) | Supported Bedrock models, per-provider request differences, model selection notes (tiers, roles, the judge, output caps) |
 | Reference | [Filters reference](./reference/filters.md) | Every filterable field per store, value typing and dates, per-strategy applicability, OpenSearch strictness, filtered graph expansion |
 | Reference | [Ontology mapping reference](./reference/ontology-mapping.md), [Seed graph formats](./reference/seed-graph-formats.md) | The `owl` source's options, what it reads and its mapping rules, with a worked example; the JSONL, CSV and RDF seed formats and their options |

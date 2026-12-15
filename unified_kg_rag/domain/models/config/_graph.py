@@ -9,7 +9,7 @@ from pydantic import (
     model_validator,
 )
 
-from unified_kg_rag.domain.models.evidence import evidence
+from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
 
 from ._common import ConfigSection
 
@@ -139,6 +139,7 @@ class CommunityDetectionConfig(ConfigSection):
             "what ingestion builds, as indexing.methodologies: [lightrag] "
             "does: no Leiden pass and no report calls."
         ),
+        json_schema_extra=ESSENTIAL,
     )
     resolution: float = Field(
         default=1.0,
