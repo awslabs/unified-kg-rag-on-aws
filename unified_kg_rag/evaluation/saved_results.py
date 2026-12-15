@@ -881,20 +881,30 @@ _COMPARISON_FILE = re.compile(
 )
 
 
-def saved_prices(paths: Iterable[Path]) -> list[dict[str, Any]]:
-    """The model prices the comparisons saved with ``paths``' runs priced
-    their USD with (each ``evaluation_comparison_*.json``'s
-    ``cost.prices``, next to the runs or in their run subdirectories), one
-    entry per distinct price list; empty when none recorded one."""
-    found: list[dict[str, Any]] = []
+def saved_comparison_files(paths: Iterable[Path]) -> list[Path]:
+    """The ``evaluation_comparison_*.json`` files saved with ``paths``'
+    runs: next to them or in their run subdirectories."""
+    found: list[Path] = []
     for path in paths:
         root = path if path.is_dir() else path.parent
         directories = [root, *sorted(d for d in root.iterdir() if d.is_dir())]
         for directory in directories:
-            for file in sorted(directory.iterdir()):
-                if not _COMPARISON_FILE.match(file.name):
-                    continue
-                prices = ((_read(file) or {}).get("cost") or {}).get("prices")
-                if prices and prices not in found:
-                    found.append(prices)
+            found.extend(
+                file
+                for file in sorted(directory.iterdir())
+                if _COMPARISON_FILE.match(file.name) and file not in found
+            )
+    return found
+
+
+def saved_prices(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    """The model prices the comparisons saved with ``paths``' runs priced
+    their USD with (each ``evaluation_comparison_*.json``'s
+    ``cost.prices``), one entry per distinct price list; empty when none
+    recorded one."""
+    found: list[dict[str, Any]] = []
+    for file in saved_comparison_files(paths):
+        prices = ((_read(file) or {}).get("cost") or {}).get("prices")
+        if prices and prices not in found:
+            found.append(prices)
     return found

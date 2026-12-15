@@ -1075,6 +1075,10 @@ GUARDS = [
                 1,
                 "a job's append-only log, which the console tails while it runs",
             ),
+            "evaluation/evidence_record.py::pack_record": (
+                1,
+                "a tar archive streamed into atomic_open's handle",
+            ),
         },
     ),
     SourceGuard(
