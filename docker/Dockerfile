@@ -75,12 +75,13 @@ FROM ${BASE_IMAGE} AS runtime
 
 # libgomp1 is the system OpenMP runtime that numba's `omp` threading layer
 # links (numba comes with the `unstructured` extra); the core and eval wheels
-# bundle their own libgomp (scikit-network) or none, so a default image does
-# not load it. The corpus is synced from S3 by docker/s3_sync.py (boto3, in
-# the venv), so there is no AWS CLI. Versions are pinned (reproducible builds
-# + satisfies SAST). Bump the pin when the python:3.12-slim base advances and
-# it is dropped from the apt repo (check with `apt-cache policy libgomp1` in
-# the base image). libzstd1 is upgraded to the Debian security release that
+# bundle their own libgomp (scikit-network) or none, so only an image built
+# with `unstructured` installs it (the case below). The corpus is synced from
+# S3 by docker/s3_sync.py (boto3, in the venv), so there is no AWS CLI.
+# Versions are pinned (reproducible builds + satisfies SAST). Bump a pin when
+# the python:3.12-slim base advances and it is dropped from the apt repo
+# (check with `apt-cache policy libgomp1` in the base image;
+# scripts/check_pins.py checks every pin). libzstd1 is upgraded to the Debian security release that
 # fixes CVE-2026-124851 (HIGH), and libssl3t64, openssl and
 # openssl-provider-legacy to the one that fixes CVE-2026-107494 and
 # CVE-2026-124709 (HIGH), and libc6 and libc-bin to the one that fixes
@@ -88,9 +89,11 @@ FROM ${BASE_IMAGE} AS runtime
 # CVE-2026-150246 (HIGH): the base image still carries the vulnerable builds,
 # so the image scan would fail; drop a pin once the base digest ships the
 # fixed version (as zlib1g's was, once the base shipped its fix).
+# The base's own pip is removed last: nothing runs it (the venv's python is
+# first on PATH and holds no pip), and it is one more package to patch.
+ARG UV_EXTRAS=""
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        libgomp1=14.2.0-19 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl=3.5.10-1~deb13u1 \
@@ -99,7 +102,12 @@ RUN apt-get update \
         libc-bin=2.41-12+deb13u6 \
         login.defs=1:4.17.5-0+deb13u1 \
         passwd=1:4.17.5-0+deb13u1 \
-    && rm -rf /var/lib/apt/lists/*
+    && case "${UV_EXTRAS}" in *unstructured*) \
+      apt-get install -y --no-install-recommends \
+        libgomp1=14.2.0-19 \
+      ;; esac \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m pip uninstall --yes --no-input --quiet pip
 
 # GIT_PYTHON_REFRESH=quiet: GitPython (pulled in transitively by ragas, in an
 # image built with the eval extra) probes for a git binary at import time;
@@ -119,7 +127,6 @@ COPY --from=build /app/.venv /app/.venv
 # above by default, CI's cached wheel with
 # `--build-context spacy-wheels=<dir>`. The checks fail the build if
 # unstructured cannot tokenize with it.
-ARG UV_EXTRAS=""
 RUN --mount=type=bind,from=spacy-wheels,target=/var/cache/spacy-wheels,rw \
     --mount=type=bind,source=scripts/install_spacy_model.py,target=/tmp/install_spacy_model.py \
     case "${UV_EXTRAS}" in \

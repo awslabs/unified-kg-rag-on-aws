@@ -423,6 +423,9 @@ From 0.4.0.
   alone. On 150 Korean, Japanese and Chinese documents each, lexical hit@5 on questions in the documents' language rises
   from 0.20-0.32 to 1.00 ([Multilingual corpora](docs/guides/multilingual.md#translation)); a question searched as
   written, and the vector search, are unchanged.
+- The data-plane image installs `libgomp1` (numba's OpenMP runtime) only when built with the `unstructured` extra, which
+  is the only one that loads it, and drops the base image's own pip, which nothing in the image runs: a default image
+  has one apt pin fewer to keep current and one package fewer to patch. The CI docker jobs check both.
 
 ### Deprecated
 Each name below warns and still works, and is removed in 0.5.0
