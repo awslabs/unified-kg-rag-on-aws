@@ -264,6 +264,14 @@ replacement = '\g<1>https://github.com/awslabs/unified-kg-rag-on-aws/blob/v$HFPR
 [tool.hatch.version]
 path = "unified_kg_rag/__init__.py"
 
+[tool.hatch.build]
+# The console's built web client, which the release build stages into the
+# package (.github/scripts/stage_console_web.py, with its licences): git
+# ignores the copy, so it is packaged as an artifact, in the sdist and in the
+# wheel built from it. A build without it (no staged copy) leaves it out, and
+# an installed run-console then says how to build one.
+artifacts = ["/unified_kg_rag/application/cli/console/web/"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["unified_kg_rag"]
 

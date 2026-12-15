@@ -520,6 +520,36 @@ jobs:
         if: failure()
         run: cat "$RUNNER_TEMP/demo.log"
 
+  console-wheel:
+    # The wheel carries the console's built client: stage it and build the
+    # sdist and wheel as the release workflow does, then install the wheel
+    # with the console extra in a clean environment and check run-console
+    # --backend local serves the client's index.html (no checkout, no Node
+    # at run time). The release build runs the same script on the wheel it
+    # publishes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Build the web client into the package
+        working-directory: console/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python3 ../../.github/scripts/stage_console_web.py
+      - name: Build the sdist and wheel
+        run: uv build --out-dir dist --exclude-newer 2026-11-01T00:00:00Z
+      - name: Serve the client from the installed wheel
+        run: .github/scripts/smoke_console_wheel.sh dist/*.whl console/web/dist/index.html
+
   iac:
     # Synthesize the CDK app with cdk-nag enabled so the Well-Architected
     # posture (and the curated nag_suppressions) is enforced in CI — an
