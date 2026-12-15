@@ -150,6 +150,12 @@ From 0.4.0.
 
 ### Changed
 
+- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
+  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
+  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
+  (*Upgrading* 9). With the vector store answering HTTP 500 to every search the query read as a corpus without an
+  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
+  lineage read's failure still marks only the citations.
 - CI: a new advisory (`pip-audit`, the `console-web` job's `npm audit`, the image scans) fails only a pull request
   that changes a dependency input (the locks, `pyproject.toml`, `docker/`, an accepted-advisory list, the scans
   themselves) and is a warning on any other; pushes to `main` and a new daily scheduled run of the `quality` and
@@ -221,12 +227,6 @@ From 0.4.0.
   0.51 to 0.95 for Khmer. Such a query now costs one translator call. Latin-script names and keywords ("Acme Corp",
   "GPT-4o") are still searched as written, and so is every query on an index whose language has no profile.
 
-- A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
-  error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
-  `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
-  (*Upgrading* 9). With the vector store answering HTTP 500 to every search the query read as a corpus without an
-  answer. A failed read beside context that was found still answers, the read listed in `degraded`; a citation
-  lineage read's failure still marks only the citations.
 - A model call before the answer that the provider's content filter stops is treated by what it read. One that read
   the retrieved context and that the query cannot do without (`global`'s map when every batch was stopped, DRIFT's
   primer when every fold was and its report-shaped expansion, `iterative`'s controller) declines the query as a
