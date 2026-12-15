@@ -415,3 +415,31 @@ def test_collapsed_tree_reference_takes_top_k_until_the_budget_breaks() -> None:
     assert collapsed_tree_reference([1.0, 0.0], candidates, top_k=10) == ["a", "b"]
     assert collapsed_tree_reference([1.0, 0.0], candidates, top_k=1) == ["a"]
     assert collapsed_tree_reference([0.0, 1.0], candidates, max_tokens=5) == []
+
+
+def test_packing_by_tokens_starts_each_group_from_nothing() -> None:
+    # A group that closes leaves no tokens to the next one: four entries of
+    # 5 under a budget of 10 pack two by two (a group's count carried over
+    # would close the second group after one entry).
+    from unified_kg_rag.domain.ingestion.summary_tree import Entry, _pack_by_tokens
+
+    entries = [
+        Entry(
+            id=f"e{i}",
+            level=0,
+            text=f"entry {i}",
+            vector=np.zeros(2),
+            n_tokens=5,
+            leaves=frozenset({f"e{i}"}),
+            filters={},
+        )
+        for i in range(4)
+    ]
+    groups = _pack_by_tokens(entries, 10)
+    assert [[e.id for e in group] for group in groups] == [["e0", "e1"], ["e2", "e3"]]
+    # An entry over the budget is a group of its own.
+    big = dataclasses.replace(entries[0], id="big", n_tokens=30)
+    assert [[e.id for e in g] for g in _pack_by_tokens([big, *entries[1:3]], 10)] == [
+        ["big"],
+        ["e1", "e2"],
+    ]
