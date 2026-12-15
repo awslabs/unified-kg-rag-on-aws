@@ -20,7 +20,7 @@ class HeldTimeouts:
     expire a long deadline at a moment it chooses (once the model call is in
     flight) instead of racing the setup before it on a slow runner. A query
     deadline's timer is expired through its scope, which sets the query's
-    stop with it (``rag_chain._DeadlineScope``)."""
+    stop with it (``deadline._DeadlineScope``)."""
 
     class _Recorded(asyncio.Timeout):
         exited = False
@@ -41,16 +41,16 @@ class HeldTimeouts:
 
         monkeypatch.setattr(asyncio, "timeout", opening)
 
-        from unified_kg_rag.application.retrieval import rag_chain
+        from unified_kg_rag.application.retrieval import deadline
 
         self._scopes: list[Any] = []
-        enter = rag_chain._DeadlineScope.__aenter__
+        enter = deadline._DeadlineScope.__aenter__
 
         async def entering(scope: Any) -> None:
             self._scopes.append(scope)
             await enter(scope)
 
-        monkeypatch.setattr(rag_chain._DeadlineScope, "__aenter__", entering)
+        monkeypatch.setattr(deadline._DeadlineScope, "__aenter__", entering)
 
     def _held(self, beyond: float) -> list[asyncio.Timeout]:
         now = asyncio.get_running_loop().time()

@@ -50,13 +50,12 @@ from unified_kg_rag.adapters.local.token_counter import local_token_counter_fact
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.application.cli.run_rag_chain import RAGChainRunner
+from unified_kg_rag.application.retrieval.deadline import caller_deadline, deadline_text
 from unified_kg_rag.application.retrieval.rag_chain import (
     DEFAULT_ERROR_MESSAGE,
     GraphRAGChain,
     RAGInput,
     RAGOutput,
-    caller_deadline,
-    deadline_text,
 )
 from unified_kg_rag.domain.models import (
     Config,
@@ -675,7 +674,7 @@ def test_a_window_bounds_retries_only_while_it_runs_even_in_copied_contexts() ->
 async def test_a_deadline_ends_a_worker_threads_backoff_at_once() -> None:
     # The deadline sets the query's stop: a retry backoff left on a worker
     # thread (a call the query abandoned) ends at it, not after its delay.
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
     from unified_kg_rag.shared.query_stop import backoff_wait
 
     ended = threading.Event()
@@ -696,7 +695,7 @@ async def test_a_lost_cancellation_ends_the_query_at_its_next_stop_point() -> No
     # A layer that loses the deadline's cancellation (anyio's connect_tcp,
     # 3.11's wait_for) returns as if nothing was cancelled: the next stop
     # point raises, and the query still ends with its QueryTimeoutError.
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
     from unified_kg_rag.shared.query_stop import raise_if_stopped
 
     async def losing() -> None:
@@ -721,7 +720,7 @@ async def test_the_query_stop_keeps_the_cause_that_set_it_first(first: str) -> N
     # A deadline ends the query as a timeout, a reader's stop as no failure
     # (reader_stopped), whichever comes second; the deadline sets the
     # window's stop only, never its reader's.
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
     from unified_kg_rag.shared.query_stop import (
         QueryStop,
         StopCause,
@@ -751,7 +750,7 @@ async def test_a_waiters_deadline_leaves_a_shared_call_running() -> None:
     # A waiter whose deadline passes leaves a shared call, as at its
     # reader's stop, but does not stop it: a later caller (or another
     # waiter) still gets its answer, from the same call.
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
     from unified_kg_rag.shared.query_stop import query_stopped
     from unified_kg_rag.shared.utils.concurrency import single_flight
 
@@ -1031,7 +1030,7 @@ def test_a_caller_deadline_bounds_a_query_without_its_own_timeout() -> None:
     """With ``search.query_timeout_seconds`` unset, a caller's deadline
     (``caller_deadline``, the MCP server's) is the query's, its seconds
     what is left of it; an earlier one of the query's own wins."""
-    from unified_kg_rag.application.retrieval.rag_chain import (
+    from unified_kg_rag.application.retrieval.deadline import (
         _QueryDeadline,
         caller_deadline,
     )
@@ -1051,7 +1050,7 @@ async def test_a_deadline_passed_during_throttling_says_so(throttled: int) -> No
     # imp A2-11: throttling retries that outlasted the deadline read as a
     # plain timeout ("did not finish within 15 s"), though the usage meter
     # counted the throttled requests.
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
     from unified_kg_rag.shared import usage
 
     with usage.usage_scope(), pytest.raises(QueryTimeoutError) as raised:

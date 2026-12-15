@@ -41,7 +41,7 @@ from tests.integration.test_query_events_disconnect import (
 )
 from tests.unit.test_rag_chain_streaming import _input
 from unified_kg_rag.adapters.llm import chain_factory
-from unified_kg_rag.application.retrieval import rag_chain
+from unified_kg_rag.application.retrieval import deadline
 from unified_kg_rag.shared.exceptions import QueryTimeoutError
 
 pytestmark = [pytest.mark.integration]
@@ -70,7 +70,7 @@ def _cue(window: bool) -> asyncio.Timeout | None:
     return it: the cut, cancelling the task next. ``None`` outside a scope
     still running, and under the window (``window``) outside the first
     chunk's wait (``first_chunk_within``)."""
-    scope = rag_chain._DEADLINE_SCOPE.get()
+    scope = deadline._DEADLINE_SCOPE.get()
     timer = None if scope is None else scope._timeout
     if scope is None or timer is None or timer.expired():
         return None
@@ -146,13 +146,13 @@ def _read_loses_the_cut(
 def _made(monkeypatch: pytest.MonkeyPatch) -> list[QueryTimeoutError]:
     """The timeouts the deadline scopes made (``_DeadlineScope._expired``)."""
     made: list[QueryTimeoutError] = []
-    expired = rag_chain._DeadlineScope._expired
+    expired = deadline._DeadlineScope._expired
 
     def recorded(scope: Any) -> QueryTimeoutError:
         made.append(expired(scope))
         return made[-1]
 
-    monkeypatch.setattr(rag_chain._DeadlineScope, "_expired", recorded)
+    monkeypatch.setattr(deadline._DeadlineScope, "_expired", recorded)
     return made
 
 

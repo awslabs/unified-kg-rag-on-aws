@@ -50,6 +50,7 @@ from unified_kg_rag.adapters.observability.langchain_callback import (
 )
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.observability import configure_observability
+from unified_kg_rag.application.retrieval import deadline
 from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain, RAGInput
 from unified_kg_rag.domain.models import (
     Config,
@@ -3684,7 +3685,6 @@ async def test_a_query_past_its_deadline_keeps_its_error_spans(
     # client (an MCP tool call) too: its query span and the in-flight span
     # are ERROR, none marked stopped.
     from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
-    from unified_kg_rag.application.retrieval import rag_chain
 
     class HeldUntilItsDeadline(_Held):
         # The deadline passes once the query is held, not a fixed time
@@ -3692,7 +3692,7 @@ async def test_a_query_past_its_deadline_keeps_its_error_spans(
         # reaching the hold took longer than any short timeout, and the
         # query timed out before its in-flight span began (r8base-3).
         async def hold(self) -> None:
-            scope = rag_chain._DEADLINE_SCOPE.get()
+            scope = deadline._DEADLINE_SCOPE.get()
             assert scope is not None and scope._timeout is not None
             scope._deadline.at = time.monotonic()
             scope._reschedule(asyncio.get_running_loop().time())

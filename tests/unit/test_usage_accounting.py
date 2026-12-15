@@ -315,10 +315,8 @@ def _answer_role() -> Any:
 
 
 def test_a_query_extraction_from_the_chains_cache_is_a_cache_hit() -> None:
-    from unified_kg_rag.application.retrieval.rag_chain import (
-        GraphRAGChain,
-        _ExtractionCache,
-    )
+    from unified_kg_rag.application.retrieval.extraction_cache import _ExtractionCache
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 
     chain = GraphRAGChain.__new__(GraphRAGChain)
     chain._extractions = _ExtractionCache(4)
@@ -456,10 +454,8 @@ def _callbacks(task: asyncio.Future[Any]) -> list[Any]:
 def test_an_extraction_cache_hit_is_recorded_under_the_resolved_model_id() -> None:
     from types import SimpleNamespace
 
-    from unified_kg_rag.application.retrieval.rag_chain import (
-        GraphRAGChain,
-        _ExtractionCache,
-    )
+    from unified_kg_rag.application.retrieval.extraction_cache import _ExtractionCache
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 
     chain = GraphRAGChain.__new__(GraphRAGChain)
     chain._extractions = _ExtractionCache(4)
@@ -485,10 +481,10 @@ def test_an_extraction_cache_hit_sends_no_aws_request(
     from botocore.client import BaseClient
 
     from unified_kg_rag.adapters.aws import bedrock as bedrock_mod
-    from unified_kg_rag.application.retrieval.rag_chain import (
-        GraphRAGChain,
+    from unified_kg_rag.application.retrieval.extraction_cache import (
         _ExtractionCache,
     )
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 
     calls: list[str] = []
 

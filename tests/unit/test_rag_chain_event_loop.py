@@ -32,7 +32,9 @@ from langchain_core.output_parsers import StrOutputParser
 
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.retrieval import rag_chain as rag_chain_module
-from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain, _LoopRunner
+from unified_kg_rag.application.retrieval import releases, sync_bridge
+from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
+from unified_kg_rag.application.retrieval.sync_bridge import _LoopRunner
 from unified_kg_rag.domain.models import Config, RetrieverRole
 from unified_kg_rag.domain.prompts import (
     AnswerGenerationPrompt,
@@ -336,7 +338,7 @@ def test_collecting_a_dropped_chain_never_waits_where_it_is_collected(
     # A finalizer that waits for the release would now wait past the
     # backstop instead of 30 s, so the test tells "returns" from "waits"
     # by cues alone, not by how long the collection took.
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
     chain, built = _chain(_ThreadClosingRetriever)
     chain.invoke({"query": "q"})  # type: ignore[arg-type]
     dropped = [chain]
@@ -469,7 +471,7 @@ def test_retrievers_whose_loop_ends_before_their_close_runs_are_closed(
     # resolved, so the retrievers stayed open and the closer waited out the
     # whole teardown timeout (now past the backstop). They are closed here
     # instead, once.
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
     _, built, closing = _closing_on(close)
     assert built[0].released.wait(BACKSTOP)
     closing.join(BACKSTOP)
@@ -482,10 +484,10 @@ def test_a_collected_chain_whose_loop_ended_holds_up_no_later_release(
 ) -> None:
     # The same on the release worker, which releases every dropped chain one
     # after another: it waited out the teardown timeout before the next one.
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
 
     def drop(chain: GraphRAGChain) -> None:
-        rag_chain_module._release_collected(
+        releases._release_collected(
             chain._retriever_cache,
             chain._strategy_cache,
             chain._cache_lock,
@@ -531,7 +533,7 @@ def _close_on_thread(
     answer: list[bool] = []
     closer = threading.Thread(
         target=lambda: answer.append(
-            rag_chain_module._aclose_on_their_loop([retriever], loop, wait=True)  # type: ignore[list-item]
+            releases._aclose_on_their_loop([retriever], loop, wait=True)  # type: ignore[list-item]
         ),
         daemon=True,
     )
@@ -545,7 +547,7 @@ def test_a_close_queued_on_a_loop_that_stops_is_cancelled_there(
     # A loop that stops (not closed) with the close still queued: the caller
     # closes the retrievers itself (False), and the queued close is
     # cancelled, so running that loop again closes nothing twice.
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
     submitted: list[concurrent.futures.Future[None]] = []
     submit = asyncio.run_coroutine_threadsafe
 
@@ -576,7 +578,7 @@ def test_a_close_that_started_on_a_loop_that_then_stops_is_left_to_it(
 ) -> None:
     # The loop took the close (it holds the claim) and stopped before the
     # close ended: the caller must not close the retrievers as well (True).
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
     loop = asyncio.new_event_loop()
     running = threading.Thread(target=loop.run_forever, daemon=True)
     running.start()
@@ -608,7 +610,7 @@ def test_a_close_still_running_past_the_teardown_timeout_stops_the_wait(
     # A close slower than the teardown timeout on a loop that keeps running:
     # the waiter returns then (True: it ends there), not when the close does.
     timeout = 0.2
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", timeout)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", timeout)
     loop = asyncio.new_event_loop()
     running = threading.Thread(target=loop.run_forever, daemon=True)
     running.start()
@@ -735,7 +737,7 @@ def test_stop_from_inside_the_loop_ends_its_tasks_and_closes_it() -> None:
 
 async def test_release_skips_retrievers_without_close() -> None:
     retriever = MagicMock(spec=[])  # no close/aclose attributes
-    GraphRAGChain._release_retrievers([retriever], None, wait=True)
+    releases._release_retrievers([retriever], None, wait=True)
     aclosing = MagicMock()
     aclosing.aclose = AsyncMock(side_effect=RuntimeError("boom"))
     chain = GraphRAGChain.__new__(GraphRAGChain)
@@ -926,7 +928,7 @@ def test_stream_stopped_by_close_does_not_restart_the_loop() -> None:
 
     def consume() -> None:
         try:
-            list(rag_chain_module._iterate_async_generator(agen(), runner))
+            list(sync_bridge._iterate_async_generator(agen(), runner))
         except BaseException as e:  # noqa: BLE001 - recorded for the assertion
             outcome.append(e)
 
@@ -1027,9 +1029,7 @@ def test_an_interrupted_stream_step_closes_the_stream_whenever_it_lands(
     # on Python 3.13, also one for a step the busy loop had not started).
     runner = _LoopRunner()
     closed, waiting = threading.Event(), threading.Event()
-    stream = rag_chain_module._iterate_async_generator(
-        _three_items(closed, waiting), runner
-    )
+    stream = sync_bridge._iterate_async_generator(_three_items(closed, waiting), runner)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
@@ -1039,7 +1039,7 @@ def test_an_interrupted_stream_step_closes_the_stream_whenever_it_lands(
             interrupted = _InterruptedWait(
                 when, cue=waiting, cancel_interrupted=cancel_interrupted
             )
-            monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+            monkeypatch.setattr(sync_bridge, "asyncio", interrupted)
             # Kept, as an interactive session keeps its last traceback: its
             # frames hold the stream, so collecting it cannot close it.
             with pytest.raises(KeyboardInterrupt) as raised:
@@ -1062,15 +1062,13 @@ def test_an_interrupted_stream_close_still_closes_the_stream(
     # ran and the stream left running ("aclose ... was never awaited").
     runner = _LoopRunner()
     closed, waiting = threading.Event(), threading.Event()
-    stream = rag_chain_module._iterate_async_generator(
-        _three_items(closed, waiting), runner
-    )
+    stream = sync_bridge._iterate_async_generator(_three_items(closed, waiting), runner)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
             assert next(stream) == 1
             interrupted = _InterruptedWait("queued")
-            monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+            monkeypatch.setattr(sync_bridge, "asyncio", interrupted)
             with pytest.raises(KeyboardInterrupt) as raised:
                 stream.close()
             interrupted.busy.set()
@@ -1103,7 +1101,7 @@ def test_a_sync_call_interrupted_before_it_started_is_closed_unrun(
     monkeypatch.setattr(chain, f"a{method}", record)
     interrupted = _InterruptedWait("queued")
     try:
-        monkeypatch.setattr(rag_chain_module, "asyncio", interrupted)
+        monkeypatch.setattr(sync_bridge, "asyncio", interrupted)
         with pytest.raises(KeyboardInterrupt):
             getattr(chain, method)({"query": "q"})
         interrupted.busy.set()
@@ -1129,7 +1127,7 @@ async def test_an_interrupted_call_that_never_started_is_closed_unrun() -> None:
     async def then() -> None:
         cleaned.append("then")
 
-    call = rag_chain_module._LoopCall(awaitable, then)
+    call = sync_bridge._LoopCall(awaitable, then)
     await call.after_interrupt()
     assert inspect.getcoroutinestate(awaitable) == inspect.CORO_CLOSED
     assert inspect.getcoroutinestate(call.run()) == inspect.CORO_CLOSED
@@ -1153,7 +1151,7 @@ async def test_an_interrupted_call_still_running_is_cancelled_and_awaited() -> N
     async def then() -> None:
         order.append("then")
 
-    call = rag_chain_module._LoopCall(query(), then)
+    call = sync_bridge._LoopCall(query(), then)
     task = asyncio.ensure_future(call.run())
     await started.wait()
     await call.after_interrupt()
@@ -1178,7 +1176,7 @@ async def test_an_interrupted_call_already_cancelled_keeps_its_own_cleanup() -> 
     async def then() -> None:
         order.append("then")
 
-    call = rag_chain_module._LoopCall(query(), then)
+    call = sync_bridge._LoopCall(query(), then)
     task = asyncio.ensure_future(call.run())
     await asyncio.sleep(0)
     task.cancel()  # the interrupted caller's cancel
@@ -1197,8 +1195,8 @@ async def test_an_interrupted_call_s_failing_cleanup_is_logged_not_raised(
     async def then() -> None:
         raise RuntimeError("boom")
 
-    call = rag_chain_module._LoopCall(asyncio.sleep(0), then)
-    with caplog.at_level("DEBUG", logger=rag_chain_module.logger.name):
+    call = sync_bridge._LoopCall(asyncio.sleep(0), then)
+    with caplog.at_level("DEBUG", logger=sync_bridge.logger.name):
         await call.after_interrupt()
     assert "Error cleaning up an interrupted call: boom" in caplog.text
 
@@ -1211,7 +1209,7 @@ async def test_closing_an_iterator_without_aclose_does_nothing() -> None:
         async def __anext__(self) -> int:  # pragma: no cover - not iterated
             raise StopAsyncIteration
 
-    await rag_chain_module._aclose_iterator(_Plain())
+    await sync_bridge._aclose_iterator(_Plain())
 
 
 def test_a_cleanup_submitted_after_stop_is_closed_unrun() -> None:
@@ -1233,7 +1231,7 @@ def test_join_waits_for_a_close_registered_but_not_yet_started(
     # started it; a join() in between (chain close racing an eviction on the
     # query path) raised "cannot join thread before it is started", so
     # close() raised and never stopped the loop.
-    background = rag_chain_module._BackgroundCloses()
+    background = releases._BackgroundCloses()
     entered, release = threading.Event(), threading.Event()
     start = threading.Thread.start
 
@@ -1272,7 +1270,7 @@ def test_close_and_aclose_stop_the_loop_even_if_waiting_for_closes_fails(
     def failing_join(self: Any, timeout: float = 0.0) -> None:
         raise RuntimeError("join failed")
 
-    monkeypatch.setattr(rag_chain_module._BackgroundCloses, "join", failing_join)
+    monkeypatch.setattr(releases._BackgroundCloses, "join", failing_join)
     for close in (chain.close, lambda: _run_on_fresh_loop(chain.aclose())):
         chain.invoke({"query": "q"})  # type: ignore[arg-type]
         thread = chain._loop_runner._thread
@@ -1285,7 +1283,7 @@ def test_stop_cancels_a_task_no_call_awaits(monkeypatch: pytest.MonkeyPatch) -> 
     # say) is cancelled and ended before the loop stops, not waited for.
     # Waiting for it would now outlast the backstop (not 30 s), so a stop
     # that waits is told from one that does not by its end alone.
-    monkeypatch.setattr(rag_chain_module, "_TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
+    monkeypatch.setattr(sync_bridge, "TEARDOWN_TIMEOUT_SECONDS", 10 * BACKSTOP)
     runner = _LoopRunner()
     spawned: list[asyncio.Task[None]] = []
 

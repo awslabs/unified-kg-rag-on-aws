@@ -66,10 +66,8 @@ from unified_kg_rag.shared.utils import text_digest
 from unified_kg_rag.shared.utils.concurrency import single_flight
 
 if TYPE_CHECKING:
-    from unified_kg_rag.application.retrieval.rag_chain import (
-        GraphRAGChain,
-        _ExtractionCache,
-    )
+    from unified_kg_rag.application.retrieval.extraction_cache import _ExtractionCache
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 
 logger = get_logger(__name__)
 

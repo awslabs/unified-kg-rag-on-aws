@@ -38,7 +38,7 @@ from unified_kg_rag.adapters.local.token_counter import local_token_counter_fact
 from unified_kg_rag.adapters.observability.usage_callback import UsageCallbackHandler
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
-from unified_kg_rag.application.retrieval import rag_chain
+from unified_kg_rag.application.retrieval import extraction_cache, rag_chain
 from unified_kg_rag.application.retrieval.rag_chain import (
     DEFAULT_ERROR_MESSAGE,
     GraphRAGChain,
@@ -367,13 +367,14 @@ async def test_a_kept_extraction_that_fails_logs_its_failure(
     chain = _chain(model, query_extraction_cache_size=8)
     await chain.ainvoke(_auto())
     assert chain._background_extractions._snapshot()
-    with caplog.at_level(logging.DEBUG, logger=rag_chain.__name__):
+    with caplog.at_level(logging.DEBUG, logger=extraction_cache.__name__):
         release.set()
         await _until(lambda: not chain._background_extractions._snapshot())
     ended = [
         record
         for record in caplog.records
-        if record.name == rag_chain.__name__ and "extraction" in record.getMessage()
+        if record.name == extraction_cache.__name__
+        and "extraction" in record.getMessage()
     ]
     (warning,) = [record for record in ended if record.levelno == logging.WARNING]
     assert "ValueError" in warning.getMessage()
