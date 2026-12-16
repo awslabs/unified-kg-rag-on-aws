@@ -51,7 +51,9 @@ def _fixed_name_resources(context: dict[str, Any]) -> list[dict[str, Any]]:
     for template in _templates(context):
         for kind in ("AWS::ECR::Repository", "AWS::Logs::LogGroup"):
             found += template.find_resources(kind).values()
-    assert len(found) == 3, "expected the ECR repo and two log groups"
+    # The task logs, the Container Insights performance logs and the
+    # pipeline logs.
+    assert len(found) == 4, "expected the ECR repo and three log groups"
     return found
 
 

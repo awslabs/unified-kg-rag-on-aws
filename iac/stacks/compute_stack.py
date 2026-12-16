@@ -235,6 +235,22 @@ class ComputeStack(Stack):
             # capacity provider strategy needs (ingestion_fargate_spot).
             enable_fargate_capacity_providers=config.ingestion_fargate_spot or None,
         )
+        # The group Container Insights writes the performance log events to,
+        # created here so it gets the CMK, the retention and the removal policy
+        # (Container Insights would create it unencrypted, kept forever and
+        # left behind by cdk destroy). The cluster waits for it, so no event
+        # reaches the cluster's group before the stack owns it.
+        performance_logs = logs.LogGroup(
+            self,
+            "ContainerInsightsLogs",
+            log_group_name=(
+                f"/aws/ecs/containerinsights/{config.prefix}-cluster/performance"
+            ),
+            encryption_key=self.kms_key,
+            removal_policy=removal_policy,
+        )
+        set_retention(performance_logs, config.log_retention_days)
+        self.cluster.node.add_dependency(performance_logs)
 
         self.log_group = logs.LogGroup(
             self,

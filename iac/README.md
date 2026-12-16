@@ -68,40 +68,47 @@ variable corrupts context parsing (`vpc_id` is silently dropped and
 ### Teardown
 
 `cdk destroy --all` leaves what AWS services create on their own, outside
-the stacks. None of it bills by the hour (log groups bill for stored data
-only), but delete it for a clean account. `<prefix>` is `graphrag` in `dev`
-and `<env_name>-graphrag` otherwise; `<stack prefix>` is `GraphRag` in
-`dev` and `GraphRag<Env>` otherwise (e.g. `GraphRagProd`).
-
-- The Container Insights performance log group of the cluster,
-  `/aws/ecs/containerinsights/<prefix>-cluster/performance`, which
-  Container Insights creates for the performance log events.
-- The log groups of three CDK-provided Lambda functions, which log to the
-  default `/aws/lambda/<function name>` group Lambda creates on their first
-  invocation, never expire and are not encrypted with the `use_cmk` key: in
-  the storage stack the S3 auto-delete handler (`dev` only) and the handler
-  that sets the OpenSearch access policy and log resource policy (names
-  starting with `/aws/lambda/<stack prefix>Storage-`), and in the network
-  stack the handler that removes the default security group's rules (a VPC
-  the stack creates; `/aws/lambda/<stack prefix>Network-`).
-- The task-definition revisions of the query and ingestion tasks
-  (families `<stack prefix>ComputeQueryTask...` and
-  `<stack prefix>OrchestrationIngestionTask...`): a stack deletion
-  deregisters them, which leaves each revision `INACTIVE`.
+the stacks: the task-definition revisions of the query and ingestion tasks
+(families `<stack prefix>ComputeQueryTask...` and
+`<stack prefix>OrchestrationIngestionTask...`), which a stack deletion
+deregisters, leaving each revision `INACTIVE`. They do not bill; delete them
+for a clean account. `<stack prefix>` is `GraphRag` in `dev` and
+`GraphRag<Env>` otherwise (e.g. `GraphRagProd`).
 
 ```bash
-aws logs delete-log-group \
-  --log-group-name /aws/ecs/containerinsights/<prefix>-cluster/performance
-aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<stack prefix>Storage- \
-  --query 'logGroups[].logGroupName' --output text   # delete each with delete-log-group
-aws logs describe-log-groups --log-group-name-prefix /aws/lambda/<stack prefix>Network- \
-  --query 'logGroups[].logGroupName' --output text
 aws ecs list-task-definitions --status INACTIVE --family-prefix <stack prefix>Compute \
   --query taskDefinitionArns --output text
 aws ecs list-task-definitions --status INACTIVE --family-prefix <stack prefix>Orchestration \
   --query taskDefinitionArns --output text
 aws ecs delete-task-definitions --task-definitions <arn> ...   # up to 10 per call
 ```
+
+Every log group the stacks' resources write to belongs to a stack, with
+`log_retention_days`, the `use_cmk` key and the `removal_destroy` policy: the
+groups of the three Lambda functions CDK adds as custom-resource handlers
+(the VPC default security group restriction, the S3 auto-delete in `dev`, the
+handler that sets the OpenSearch access policy and log resource policy) and
+the Container Insights performance group of the cluster,
+`/aws/ecs/containerinsights/<prefix>-cluster/performance` (`<prefix>` is
+`graphrag` in `dev` and `<env_name>-graphrag` otherwise). A stack deployed
+before they did keeps the `/aws/lambda/<function name>` groups Lambda created
+on its own (names starting with `/aws/lambda/<stack prefix>Storage-` and
+`/aws/lambda/<stack prefix>Network-`): delete those by hand
+(`aws logs describe-log-groups --log-group-name-prefix ...`, then
+`aws logs delete-log-group`). Such a stack's next deploy creates the
+Container Insights group, and fails on the one Container Insights created
+before: delete it first
+(`aws logs delete-log-group --log-group-name /aws/ecs/containerinsights/<prefix>-cluster/performance`;
+its performance events go, the Container Insights metrics stay).
+
+Lambda delivers a function's logs asynchronously, so the last lines a
+custom-resource handler writes during a stack deletion can arrive after
+CloudFormation deleted its group. The function's role is denied
+`logs:CreateLogGroup` on that group, so such lines are dropped rather than
+written to a group Lambda would create again outside the stack, with no
+retention, key or tags (a deployed teardown left one so). A handler whose
+delete fails keeps its logs: the stack deletion stops before it reaches the
+function and its group.
 
 S3 delivers server access logs minutes to hours after a request, so a
 log that lands in an emptied access-log bucket fails its deletion
@@ -240,7 +247,7 @@ did-you-mean hint.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `use_cmk` | `false` | Customer-managed KMS key for S3, Neptune, OpenSearch, DynamoDB, ECR and every log group the stacks create (not the groups Lambda and Container Insights create on their own, [Teardown](#teardown)). Choose it before the first deploy: ECR sets a repository's encryption only at creation, so switching it on a deployed environment fails until the compute stack is destroyed and redeployed |
+| `use_cmk` | `false` | Customer-managed KMS key for S3, Neptune, OpenSearch, DynamoDB, ECR and every log group the stacks create (the CDK-provided Lambda functions' and the Container Insights performance group included, [Teardown](#teardown)). Choose it before the first deploy: ECR sets a repository's encryption only at creation, so switching it on a deployed environment fails until the compute stack is destroyed and redeployed |
 | `deletion_protection` | `false` (dev) / `true` | Deletion protection on the Neptune cluster and the doc-status table (OpenSearch has none; outside dev the domain is kept on stack deletion by `removal_destroy=false`, which does not stop a direct `DeleteDomain` call) |
 | `removal_destroy` | `true` (dev) / `false` | `DESTROY` or `RETAIN` on stack deletion for the stores, keys, guardrail, ECR repository and fixed-name log groups. Retained fixed-name resources fail the next deploy on the duplicate name, so delete them by hand after a `cdk destroy`. Only a retained environment writes S3 server access logs for the cache bucket ([Teardown](#teardown)) |
 | `bedrock_model_arns` | — | Scope Bedrock `InvokeModel` to these ARNs (a list, or a comma-separated string). By default the roles may invoke every foundation model and the account's inference profiles, system-defined (`inference-profile/*`, `global.` ones included) and application ones (`application-inference-profile/*`, for a model id given as such an ARN). Foundation-model ARNs keep both profile grants (models offered only through a profile, Claude 4.5 and later, are called by profile id and still authorized against the listed models); list them with a `*` region, since profiles route across regions. Any inference-profile ARN in the list makes it exact. `Rerank` and `ListInferenceProfiles` stay on `*`, but the Rerank API also checks `bedrock:InvokeModel` on the reranking model, so list its foundation-model ARN too (`amazon.rerank-v1:0` or `cohere.rerank-v3-5:0`), or reranking is denied and queries fall back to fusion without it. The missing grant shows as a `ValidationException` (`not authorized to perform: bedrock:InvokeModel on resource: ...rerank...`); a region that does not offer the model shows as an `AccessDeniedException` (`not authorized to invoke the Rerank operation`) |
@@ -262,7 +269,7 @@ did-you-mean hint.
 | `enable_cloudwatch_tracing` | `false` | Send traces to CloudWatch through an ADOT collector sidecar ([CloudWatch tracing](#cloudwatch-tracing-optional)); `env_name` may then be at most 10 characters |
 | `enable_cdk_nag` | `false` | Run the cdk-nag AwsSolutions checks at synth |
 | `owner`, `cost_center` | —, `unified-kg-rag-on-aws` | Tags applied to every resource (no `owner` tag unless set) |
-| `log_retention_days` | `30` | Retention of the task (`/graphrag/tasks`), pipeline (`/graphrag/pipeline`), OpenSearch application, Neptune audit (`neptune_audit_log`) and Nori package provider log groups (not the CDK-provided Lambdas' groups, [Teardown](#teardown)); a CloudWatch Logs retention value |
+| `log_retention_days` | `30` | Retention of the task (`/graphrag/tasks`), pipeline (`/graphrag/pipeline`), Container Insights performance, OpenSearch application, Neptune audit (`neptune_audit_log`), Nori package provider and CDK-provided Lambda functions' log groups ([Teardown](#teardown)); a CloudWatch Logs retention value |
 
 **The OpenSearch engine version is pinned (2.19) and upgrades in place.**
 The domain carries the `EnableVersionUpgrade` update policy, so a changed
