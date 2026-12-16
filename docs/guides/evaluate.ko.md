@@ -234,6 +234,21 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
   more ...; twice the repeats would detect about 0.100 and twice the questions about 0.075").
   `mde`보다 작은 차이가 유의하지 않다는 것은 차이가 없다는 뜻이 아니며, 반복보다 질문을
   늘리는 쪽이 더 좁혀 줍니다. 같은 설정을 두 번 실행해 잡음 수준을 확인하세요.
+
+  "이 데이터에서 전략 X가 더 나은가"를 결정하는 지표는 다음과 같습니다(나머지는 기술 지표이며
+  보조 지표로 계속 Holm 보정합니다).
+
+  | 데이터셋에 있는 것 | 결정에 쓰는 지표 |
+  |---|---|
+  | 정답 | `answer_match/answer_contains`(주 지표: 스팬 모델의 잡음이 없음), `retrieval/recall_at_k`, `retrieval/citation_recall`, 비용(`usage/cost_usd`, 지연 시간) |
+  | 단언만 | `assertion/assertion_recall`과 쌍 비교 판정 |
+  | 답할 수 없는 항목 | `abstention/recall` |
+
+  추출한 스팬의 exact match와 token F1은 논문과 비교하는 용도이며 결정에는 쓰지 않습니다(스팬
+  모델의 잡음이 들어 있음). `graph_aware`는 기대 엔터티가 있을 때만 적용됩니다. 진단 지표
+  `answer_length`와 `attributable_fraction`은 답변을 설명할 뿐이며 어느 묶음에서도 검정하지
+  않습니다.
+
   `deltas_by_category`는 차이를 데이터셋 `category`별로 나누며, 범주와
   지표 수에 따른 다중 비교 보정을 하지 않으므로 여러 개 가운데 하나만 0을 벗어난 결과는
   탐색적으로 읽으세요. `--closed-book`을 쓰면 `deltas_by_closed_book`이 같은 방식으로 차이를

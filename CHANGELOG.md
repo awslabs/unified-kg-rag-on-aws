@@ -175,6 +175,11 @@ From 0.4.0.
 
 ### Changed
 
+- A `run-eval` comparison tests the diagnostics `answer_length` and `attributable_fraction` in no Holm family: they
+  describe the answers and decide nothing (`attributable_fraction` never varied on 1,243 kept pairs), and each added
+  one test per strategy to the secondary family. Their deltas keep `p_value` and the interval; the other secondary
+  metrics' `adjusted_p_value` and adjusted intervals move slightly (one more rejection over 27 kept comparisons). The
+  evaluation guide names the metrics that decide which strategy is better on each kind of dataset.
 - `run-ingestion --estimate` prices the community reports: a `community_detection` row (`about`) at the stage's
   measured calls, input and output tokens per text-unit token, which `not_estimated` no longer names. The reports were
   32% to 38% of three held-out runs' USD, and the estimate that left them out came 23% to 41% under the run; with the

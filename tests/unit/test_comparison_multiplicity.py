@@ -13,6 +13,7 @@ rate, on the comparison's own code path. Deterministic (seeded), LLM-free.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 import numpy as np
 import pytest
@@ -688,3 +689,60 @@ class TestGatesAndReport:
         markdown = comparison_markdown(comparison)
         assert f"`{DEFAULT_PRIMARY_METRIC}` (primary)" in markdown
         assert "Primary metric:" in markdown and "secondary 7" in markdown
+
+
+def test_the_diagnostics_are_tested_in_no_family() -> None:
+    # imp A8-8: attributable_fraction never varied on 1,243 kept pairs, yet
+    # every comparison tested it as secondary, adding 1 to m per strategy.
+    rng = np.random.default_rng(4)
+
+    def run(strategy: str, shift: float) -> Any:
+        reports = [
+            EvaluationReport(
+                query_id=f"q{q}",
+                evaluator_type=evaluator,
+                metrics=[EvaluationMetric(metric_type=metric, value=value)],
+                evaluation_time=datetime(2026, 1, 1),
+            )
+            for q in range(20)
+            for evaluator, metric, value in (
+                (
+                    EvaluatorType.ANSWER_MATCH,
+                    EvaluationMetricType.ANSWER_CONTAINS,
+                    float(rng.random() < 0.5 + shift),
+                ),
+                (
+                    EvaluatorType.RETRIEVAL,
+                    EvaluationMetricType.RECALL_AT_K,
+                    float(rng.random()),
+                ),
+                (
+                    EvaluatorType.RETRIEVAL,
+                    EvaluationMetricType.ATTRIBUTABLE_FRACTION,
+                    float(rng.random()),
+                ),
+            )
+        ]
+        results = [
+            EvaluationResult(
+                query_id=f"q{q}",
+                question="?",
+                generated_answer="a",
+                ground_truth="g",
+                search_strategy=strategy,
+            )
+            for q in range(20)
+        ]
+        return reports, results
+
+    comparison = adjust_for_multiplicity(
+        paired_comparison(
+            {"local": [run("local", 0.0)], "mix": [run("mix", 0.2)]}, resamples=200
+        )
+    )
+    deltas = comparison["deltas_vs_baseline"]["mix"]
+    diagnostic = deltas["retrieval/attributable_fraction"]
+    assert "p_value" in diagnostic and "family" not in diagnostic
+    assert "adjusted_p_value" not in diagnostic
+    assert deltas["retrieval/recall_at_k"]["family"] == "secondary"
+    assert comparison["multiplicity"]["families"]["secondary"]["tests"] == 1

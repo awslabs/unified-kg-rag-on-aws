@@ -287,7 +287,23 @@ How to read it:
   questions about 0.075", on 70 MuSiQue questions at 2 repeats). A
   difference under the `mde` that is not significant is not shown to be
   absent: more questions narrow it more than more repeats. Run the same
-  configuration twice to see your noise floor. `deltas_by_category` splits the deltas by dataset `category`;
+  configuration twice to see your noise floor.
+
+  Which metrics decide "is strategy X better here" (the rest are
+  descriptive, and still Holm-adjusted as secondary):
+
+  | Dataset carries | Decide on |
+  |---|---|
+  | Gold answers | `answer_match/answer_contains` (the primary metric: free of the span model's noise), `retrieval/recall_at_k`, `retrieval/citation_recall`, and the cost (`usage/cost_usd`, latency) |
+  | Assertions only | `assertion/assertion_recall` and the pairwise judge |
+  | Unanswerable items | `abstention/recall` |
+
+  Exact match and token F1 on extracted spans are for comparison with
+  papers, not decisions (they carry the span model's noise); `graph_aware`
+  applies only with expected entities. The diagnostics `answer_length` and
+  `attributable_fraction` describe the answers and are tested in no family.
+
+  `deltas_by_category` splits the deltas by dataset `category`;
   its intervals are not corrected for the many categories and metrics read,
   so treat a lone excluded 0 among many as exploratory. With
   `--closed-book`, `deltas_by_closed_book` splits them the same way into the

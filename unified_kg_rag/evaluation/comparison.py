@@ -1623,7 +1623,9 @@ def adjust_for_multiplicity(
       when a strategy scored it), the one metric declared in advance, so
       adjusted only over the compared strategies (with one, unadjusted);
     - ``secondary``: every other metric of ``deltas_vs_baseline`` with
-      per-query deltas (``abstention/precision``, a ratio, has none);
+      per-query deltas (``abstention/precision``, a ratio, has none), but
+      the diagnostics (``answer_length``, ``attributable_fraction``), which
+      describe the answers and are tested in no family;
     - ``cost``: the measures of ``cost.deltas_vs_baseline``;
     - ``pairwise``: the pairwise judge's criteria
       (``pairwise_vs_baseline.<s>.criteria.<c>``), each a test of its win
@@ -1680,6 +1682,10 @@ def adjust_for_multiplicity(
     for strategy in compared:
         prefix = ARM_FAMILY_PREFIX if strategy in arms else ""
         for key, delta in (deltas.get(strategy) or {}).items():
+            # A diagnostic (an answer's length, its share of attributable
+            # sources) describes the answers, it decides nothing: no test.
+            if key.rsplit("/", 1)[-1] in _DIAGNOSTICS:
+                continue
             if "p_value" in delta and "per_query" in delta:
                 kind = "primary" if key == primary else "secondary"
                 families[prefix + kind].append((delta, 0.0))
