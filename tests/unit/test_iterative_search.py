@@ -192,11 +192,11 @@ class _Script:
     def __init__(self, **replies: list[Any]) -> None:
         self.replies = replies
         self.calls: dict[str, list[tuple[str, str]]] = {k: [] for k in self.KINDS}
-        # The output fixer's prompts (one human message, no system).
+        # The output fixer's repair requests (OutputRepairPrompt).
         self.repairs: list[str] = []
 
     def __call__(self, system: str, human: str) -> str:
-        if not system and "did not satisfy the constraints" in human:
+        if "The answer the program could not read" in human:
             self.repairs.append(human)
             return self.replies.get("fixer", ["still no JSON"])[0]
         for kind, marker in self.KINDS.items():

@@ -35,5 +35,9 @@ def test_the_guide_lists_the_prompts_without_an_override(guide: str) -> None:
     text = (_DOCS / guide).read_text(encoding="utf-8")
     section = text[text.index("custom_prompts.*_system") - 600 :][:1500]
     missing = sorted(name for name in _not_overridable() if f"`{name}`" not in section)
-    assert _not_overridable() == {"TranslationPrompt", "CommunityRelevancePrompt"}
+    assert _not_overridable() == {
+        "TranslationPrompt",
+        "CommunityRelevancePrompt",
+        "OutputRepairPrompt",
+    }
     assert not missing, f"{guide} does not name {missing} as not overridable"

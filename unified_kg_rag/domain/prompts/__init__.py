@@ -11,6 +11,7 @@ from .benchmark import (
 )
 from .data_processing import (
     DescriptionSummarizationPrompt,
+    OutputRepairPrompt,
     TextChunkingPrompt,
     TextTranslationPrompt,
     TreeSummaryPrompt,
@@ -90,6 +91,7 @@ __all__ = [
     "ResolvedPrompt",
     "StrategySelectionPrompt",
     "TextChunkingPrompt",
+    "OutputRepairPrompt",
     "TextTranslationPrompt",
     "TranslationPrompt",
     "TreeSummaryPrompt",

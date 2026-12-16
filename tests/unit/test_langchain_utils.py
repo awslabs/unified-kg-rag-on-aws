@@ -1049,14 +1049,15 @@ class TestRobustXMLOutputParser:
             parser.parse("this is just prose with no structure at all")
 
     def test_exhausted_parse_triggers_output_fixing(self) -> None:
-        from langchain_classic.output_parsers import OutputFixingParser
         from langchain_core.language_models.fake_chat_models import (
             FakeListChatModel,
         )
 
-        fixer = OutputFixingParser.from_llm(
-            parser=RobustXMLOutputParser(),
-            llm=FakeListChatModel(responses=["<name>Vendor</name>"]),
+        from unified_kg_rag.adapters.llm.chain_factory import XMLOutputFixingParser
+
+        fixer = XMLOutputFixingParser.with_repair(
+            RobustXMLOutputParser(),
+            FakeListChatModel(responses=["<name>Vendor</name>"]),
         )
         assert fixer.parse("this is just prose with no structure at all") == {
             "name": "Vendor"
