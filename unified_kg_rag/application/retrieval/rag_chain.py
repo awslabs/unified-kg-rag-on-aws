@@ -25,7 +25,6 @@ from collections.abc import (
     MutableMapping,
 )
 from contextlib import AbstractContextManager, aclosing, contextmanager, nullcontext
-from dataclasses import dataclass
 from typing import (
     Annotated,
     Any,
@@ -123,8 +122,8 @@ from unified_kg_rag.application.retrieval import (
     citations,
     filter_validation,
     methodology_check,
-    query_audit,
     query_processing,
+    query_records,
 )
 
 # The extraction cache's scope lives with the extraction key; re-exported
@@ -134,6 +133,12 @@ from unified_kg_rag.application.retrieval.query_processing import (
 )
 from unified_kg_rag.application.retrieval.query_processing import (
     extraction_cache_scope as extraction_cache_scope,
+)
+from unified_kg_rag.application.retrieval.query_records import (
+    QueryRecorder,
+    QueryRun,
+    query_limits,
+    unspent,
 )
 from unified_kg_rag.application.retrieval.text_units import fetch_text_units
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
@@ -157,7 +162,6 @@ from unified_kg_rag.domain.models import (
     Source,
     validate_safe_name,
 )
-from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.models.config import EffortLevel
 from unified_kg_rag.domain.models.namespace import (
     deprecated_namespace_warning,
@@ -228,7 +232,6 @@ from unified_kg_rag.shared import (
 from unified_kg_rag.shared.exceptions import (
     ERROR_CLASS_KEY,
     ContextContentFilteredError,
-    ErrorClass,
     InvalidArgumentError,
     LLMContentFilteredError,
     LLMOutputTruncatedError,
@@ -237,25 +240,10 @@ from unified_kg_rag.shared.exceptions import (
     RetrievalFailedError,
     UsageLimitExceededError,
     classify,
-    error_class_of,
     operator_error_text,
-    tag_query_failure,
-    tag_query_outcome,
 )
-from unified_kg_rag.shared.genai import ERROR_TYPE, GEN_AI_CONVERSATION_ID
+from unified_kg_rag.shared.genai import ERROR_TYPE
 from unified_kg_rag.shared.logging import log_failure
-from unified_kg_rag.shared.metrics import (
-    QUERY_ABSTAINED_METRIC,
-    QUERY_COST_METRIC,
-    QUERY_DEGRADED_METRIC,
-    QUERY_FAILED_METRIC,
-    QUERY_INPUT_TOKENS_METRIC,
-    QUERY_LATENCY_METRIC,
-    QUERY_LIMITED_METRIC,
-    QUERY_METRICS_NAMESPACE,
-    QUERY_OUTPUT_TOKENS_METRIC,
-    QUERY_THROTTLED_METRIC,
-)
 from unified_kg_rag.shared.model_responses import closing_responses
 from unified_kg_rag.shared.query_stop import (
     QueryStop,
@@ -461,7 +449,7 @@ def _screened_record(
 # indexes held: no router call) or ``fallback`` (the router failed or named
 # none; ``_fallback_strategy``), and ``candidates`` the strategies it chose
 # among. Absent for a query that named its strategy.
-ROUTING_KEY = "routing"
+ROUTING_KEY = query_records.ROUTING_KEY
 
 DEFAULT_ERROR_MESSAGE: str = (
     "I apologize, but an error occurred while processing your request. Please try again in a moment."
@@ -826,19 +814,6 @@ class SearchOutput(BaseModel):
     )
 
 
-def _strategy_dimension(value: Any, default: str = "auto") -> str:
-    """The ``Strategy`` value of a query's metrics: ``value``'s
-    ``SearchStrategy`` (``default`` when it names none), or ``invalid`` for
-    a value that is no strategy (a refused input's), so a caller's string
-    never opens a new billed series."""
-    if value is None or value == "":
-        return default
-    try:
-        return SearchStrategy(getattr(value, "value", value)).value
-    except (TypeError, ValueError):
-        return "invalid"
-
-
 class QueryStart(BaseModel):
     """The first event of :meth:`GraphRAGChain.aquery_events`: the query
     was admitted (its input valid, its namespace ingested)."""
@@ -1011,6 +986,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         self.memory_manager: MemoryManager = memory_manager or MemoryManager(config)
         self.token_manager = TokenManager(self.config, providers=self.providers)
         self.factory: LLMFactoryPort = self.providers.llm_factory
+        # The one record of every query's end (metrics, outcome, audit).
+        self._recorder = QueryRecorder(self.config, self.providers)
         # Retrievers and strategy instances are built once per event loop and
         # reused across queries: retrievers hold loop-bound async clients, and a
         # strategy holds its retrievers. Entries are keyed by the loop object
@@ -2951,8 +2928,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # of the methodology check, a store round trip) counts too, in the
         # deadline and the latency.
         deadline = _QueryDeadline(self.config.search.query_timeout_seconds)
-        started = time.monotonic()
-        query_id = self._query_id()
+        run = self._recorder.start(input, search=search, query_id=self._query_id())
+        query_id = run.query_id
         # The admission's log lines carry the query's id too.
         admission_tokens = bind_contextvars(query_id=query_id)
         try:
@@ -2962,29 +2939,19 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 self._check_effort(rag_input)
             self._apply_limits(deadline, rag_input)
         except Exception as e:
-            tag_query_failure(e, query_id)
-            self._record_query(
-                started,
-                input,
-                search=search,
-                query_id=query_id,
-                error=e,
-                usage=_unspent(),
-            )
+            run.failed(e, usage=unspent())
             raise
         except asyncio.CancelledError:
             # Its caller left during the admission (or cut it off at its
             # deadline): recorded as below, then the cancellation goes on.
             # No query span is open yet: its audit record and metrics name
             # the strategy, the host's span (an MCP tool call's) the cancel.
-            self._record_cancelled(
-                started, input, deadline, search, query_id, usage=_unspent()
-            )
+            self._record_cancelled(run, deadline, usage=unspent())
             raise
         finally:
             reset_contextvars(**admission_tokens)
         # The build its audit record names (not a step's input).
-        build = input_dict.pop(_BUILD_RECORD, None)
+        run.query, run.build = rag_input, input_dict.pop(_BUILD_RECORD, None)
         log_context = self._log_context(rag_input, query_id)
         log_tokens = bind_contextvars(**log_context)
         ids: tuple[str, str] | None = None
@@ -3001,15 +2968,16 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 observability.bind_attributes(namespace=rag_input.namespace),
                 observability.span(
                     "kg_rag.query",
-                    self._query_span_attributes(rag_input, search, query_id),
+                    self._recorder.span_attributes(rag_input, search, query_id),
                 ) as span,
                 # Its calls past the query's limits are refused (shared.usage).
                 usage_scope(limits=self._usage_limits(rag_input, search)) as meter,
                 # The query's store-lookup memo and degradation ledger.
                 query_scope(),
             ):
-                ids = observability.current_trace_ids()
+                ids = run.trace_ids = observability.current_trace_ids()
                 assert meter is not None
+                run.meter = meter
                 leftovers: list[asyncio.Future[Any]] = []
                 token = _LEFTOVER_EXTRACTIONS.set(leftovers)
                 try:
@@ -3071,7 +3039,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 result.metadata["trace_id"] = ids[0] if ids else None
                 span.set_attributes(
                     {
-                        **self._query_outcome_attributes(result),
+                        **query_records.outcome_attributes(result),
                         **_captured_content(
                             input=_screened_query(rag_input, result.metadata),
                             output=(
@@ -3081,75 +3049,31 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                     }
                 )
         except Exception as e:
-            tag_query_failure(e, query_id, ids[0] if ids else None)
-            self._record_query(
-                started,
-                rag_input,
-                search=search,
-                query_id=query_id,
-                trace_ids=ids,
-                error=e,
-                usage=meter.snapshot() if meter is not None else None,
-                build=build,
-            )
+            run.failed(e)
             raise
         except asyncio.CancelledError:
             # Its caller cancelled it (a client that disconnected, a
             # caller's asyncio.timeout): a stopped reader, as below, unless
             # its deadline had passed (a host's backstop past it).
-            self._record_cancelled(
-                started,
-                rag_input,
-                deadline,
-                search,
-                query_id,
-                trace_ids=ids,
-                usage=meter.snapshot() if meter is not None else None,
-                build=build,
-                timed_out=timed_out,
-            )
+            self._record_cancelled(run, deadline, timed_out=timed_out)
             raise
         except _ReaderStopped:
             # Its events' reader stopped (a stream closed early, or its
             # reader cancelled): no failure, its latency and usage up to
             # there.
-            self._record_query(
-                started,
-                rag_input,
-                search=search,
-                query_id=query_id,
-                trace_ids=ids,
-                usage=meter.snapshot() if meter is not None else None,
-                ran=_stopped_strategy(rag_input),
-                stopped=True,
-                build=build,
-            )
+            run.stopped(_stopped_strategy(rag_input))
             raise
         finally:
             reset_contextvars(**log_tokens)
-        self._record_query(
-            started,
-            rag_input,
-            search=search,
-            query_id=query_id,
-            trace_ids=ids,
-            result=result,
-            usage=result.metadata.get("usage"),
-            build=build,
-        )
+        run.answered(result)
         return result
 
     def _record_cancelled(
         self,
-        started: float,
-        query: RAGInput | dict[str, Any],
+        run: QueryRun,
         deadline: "_QueryDeadline",
-        search: bool,
-        query_id: str,
         *,
-        trace_ids: tuple[str, str] | None = None,
         usage: Mapping[str, Any] | None = None,
-        build: Mapping[str, Any] | None = None,
         timed_out: bool | None = None,
     ) -> None:
         """Record a query cancelled from outside the chain: a stopped
@@ -3159,30 +3083,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         ``timed_out``: whether it had passed when its span was named (read
         now when ``None``)."""
         if deadline.passed() if timed_out is None else timed_out:
-            error = deadline.scope()._expired()
-            tag_query_failure(error, query_id, trace_ids[0] if trace_ids else None)
-            self._record_query(
-                started,
-                query,
-                search=search,
-                query_id=query_id,
-                trace_ids=trace_ids,
-                error=error,
-                usage=usage,
-                build=build,
-            )
+            run.failed(deadline.scope()._expired(), usage=usage)
             return
-        self._record_query(
-            started,
-            query,
-            search=search,
-            query_id=query_id,
-            trace_ids=trace_ids,
-            usage=usage,
-            ran=_stopped_strategy(query),
-            stopped=True,
-            build=build,
-        )
+        run.stopped(_stopped_strategy(run.query), usage=usage)
 
     @staticmethod
     def _query_id() -> str:
@@ -3213,13 +3116,13 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         ``started``: the ``time.monotonic()`` the call began; ``search``: a
         retrieval-only search (an audit record, no answer metrics)."""
         fields = dict(query)
-        self._record_query(
+        self._recorder.record(
             started,
             fields,
             search=search,
             query_id=self._query_id(),
             error=error,
-            usage=_unspent(),
+            usage=unspent(),
             ran=None if error is not None else _stopped_strategy(fields),
             stopped=error is None,
         )
@@ -3233,189 +3136,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             "conversation_id": rag_input.conversation_id,
             "namespace": rag_input.namespace,
         }
-
-    def _record_query(
-        self,
-        started: float,
-        query: RAGInput | dict[str, Any],
-        *,
-        search: bool,
-        query_id: str,
-        trace_ids: tuple[str, str] | None = None,
-        result: RAGOutput | SearchOutput | None = None,
-        error: BaseException | None = None,
-        usage: Mapping[str, Any] | None = None,
-        ran: Any = None,
-        stopped: bool = False,
-        build: Mapping[str, Any] | None = None,
-    ) -> None:
-        """The one record of a query's end, however it ended: its metrics
-        (``_record_query_metrics``; an answer's only) and its audit record
-        (``query_audit``; an answer's and a search's). ``query``: the
-        admitted input, or the one the admission refused; ``ran``: the
-        strategy that ran when no ``result`` names it (a stream stopped
-        early: ``stopped``); ``trace_ids``: the query span's, else the
-        active span's; ``build``: the build record its admission read."""
-        facts = self._query_facts(query, result=result, error=error, ran=ran)
-        if not search:
-            self._record_query_metrics(started, query, facts, usage=usage)
-        # The one outcome every surface reports, its audit record's too:
-        # stamped on the result (metadata["outcome"]) or the error raised.
-        outcome = query_audit.outcome_of(
-            facts.error_class,
-            raised=error is not None,
-            stopped=stopped,
-            blocked=bool(facts.metadata.get("blocked")),
-            abstained=bool(facts.metadata.get("abstained")),
-        )
-        if result is not None:
-            result.metadata[OUTCOME_KEY] = outcome.value
-        if error is not None:
-            tag_query_outcome(error, outcome.value)
-        if not query_audit.audit_enabled():
-            return
-        try:
-            ids = trace_ids or observability.current_trace_ids()
-            query_audit.emit(
-                query_audit.query_record(
-                    self.config,
-                    query_id=query_id,
-                    trace_id=ids[0] if ids else None,
-                    started=started,
-                    mode="search" if search else "rag",
-                    fields=facts.fields,
-                    namespace=facts.namespace,
-                    strategy=facts.ran,
-                    outcome=outcome,
-                    error_class=facts.error_class,
-                    degraded=bool(DegradationReport.of(facts.metadata).degraded),
-                    query_limited=self._query_limited(
-                        facts.metadata, facts.error_class
-                    ),
-                    build=build,
-                    output=result,
-                    usage=usage,
-                )
-            )
-        except Exception as e:  # noqa: BLE001 - the record never fails a query
-            log_failure(
-                logger, logging.WARNING, "Query audit record failed: %s", error=e
-            )
-
-    def _query_facts(
-        self,
-        query: RAGInput | dict[str, Any],
-        *,
-        result: RAGOutput | SearchOutput | None,
-        error: BaseException | None,
-        ran: Any,
-    ) -> "_QueryFacts":
-        """What a query's metrics and audit record say of it: its input's
-        fields, its output's metadata, its failure's class, the strategy
-        that ran (none for a blocked query or a failure) and its namespace,
-        resolved as the admission resolves it (a refused input's too)."""
-        metadata: Mapping[str, Any] = {}
-        if result is not None:
-            metadata = result.metadata
-            # A blocked query ran no strategy (its output's is "blocked").
-            ran = (
-                None
-                if metadata.get("blocked")
-                else result.search_results.search_strategy
-            )
-        error_class: ErrorClass | None = None
-        if error is not None:
-            error_class = classify(error)
-        elif metadata.get("error"):
-            error_class = error_class_of(metadata.get(ERROR_CLASS_KEY))
-        # Any input, a refused one too: never an error here in its place.
-        fields = query if isinstance(query, dict) else getattr(query, "__dict__", {})
-        namespace = fields.get("namespace")
-        with contextlib.suppress(Exception):
-            namespace = resolve_namespace(self.config, namespace)
-        strategy = None
-        if ran is not None and error_class is None:
-            strategy = _strategy_dimension(ran, "") or None
-        return _QueryFacts(
-            fields=fields,
-            metadata=metadata,
-            error_class=error_class,
-            ran=strategy,
-            namespace=None if namespace is None else str(namespace),
-        )
-
-    def _record_query_metrics(
-        self,
-        started: float,
-        query: RAGInput | dict[str, Any],
-        facts: "_QueryFacts",
-        *,
-        usage: Mapping[str, Any] | None = None,
-    ) -> None:
-        """Publish an answered query's latency and outcome through the
-        providers' metrics sink (``Providers.metrics_sink``: ``--metrics-sink
-        cloudwatch``, or a host's), per strategy that ran (the requested one
-        when none did): ``query_failed`` (raised, its admission included, or
-        the error answer of ``processing.ignore_errors``; not a caller's
-        error, ``ErrorClass.is_caller_error``, whose class the
-        ``error_class`` property names as any failure's), ``query_degraded``
-        (answered without a step) and ``query_abstained``, 0 or 1 each, and
-        ``query_throttled_requests`` (the requests Bedrock throttled, when
-        the usage is known). Answers only, so a retrieval-only search does
-        not lower the answer latency. The ``Strategy`` dimension is a
-        ``SearchStrategy`` value, or ``invalid`` for a refused input that
-        names none (one series, not one per string)."""
-        metadata, error_class = facts.metadata, facts.error_class
-        strategy = facts.ran or _strategy_dimension(facts.fields.get("search_strategy"))
-        namespace = facts.namespace
-        metrics = {
-            QUERY_LATENCY_METRIC: (time.monotonic() - started) * 1000,
-            QUERY_FAILED_METRIC: float(
-                error_class is not None and not error_class.is_caller_error
-            ),
-            QUERY_DEGRADED_METRIC: float(bool(DegradationReport.of(metadata).degraded)),
-            QUERY_ABSTAINED_METRIC: float(bool(metadata.get("abstained"))),
-            QUERY_LIMITED_METRIC: float(self._query_limited(metadata, error_class)),
-        }
-        if usage is not None:
-            metrics[QUERY_THROTTLED_METRIC] = float(
-                usage.get("throttled_requests") or 0
-            )
-            # What it spent, a failed or stopped query's up to its end too:
-            # an answer's USD as its metadata states it, else priced here.
-            metrics[QUERY_INPUT_TOKENS_METRIC] = float(usage.get("input_tokens") or 0)
-            metrics[QUERY_OUTPUT_TOKENS_METRIC] = float(usage.get("output_tokens") or 0)
-            cost = (
-                metadata["cost_usd"]
-                if "cost_usd" in metadata
-                else snapshot_cost_usd(usage, self.config.models.prices)[0]
-            )
-            if cost is not None:
-                metrics[QUERY_COST_METRIC] = cost
-        # Log properties, not dimensions (QUERY_METRICS_DIMENSION_KEYS): the
-        # namespace by the key the ingestion records use.
-        properties = {"Strategy": strategy}
-        if namespace:
-            properties["namespace"] = str(namespace)
-        if error_class is not None:
-            properties["error_class"] = error_class.value
-        # What it was let spend, to attribute cost and limit hits by.
-        properties.update(
-            {key: str(value) for key, value in self._spend_settings(query).items()}
-        )
-        try:
-            self.providers.metrics_sink.emit(
-                QUERY_METRICS_NAMESPACE, metrics, properties
-            )
-        except Exception as e:  # noqa: BLE001 - metrics never fail a query
-            log_failure(
-                logger, logging.WARNING, "Query metrics emission failed: %s", error=e
-            )
-
-    def _query_limits(self, rag_input: RAGInput) -> QueryLimits:
-        """What ``rag_input`` may spend: the config's limits
-        (``SearchConfig.query_limits``), lowered by its own."""
-        return self.config.search.query_limits().lowered_by(rag_input.limits)
 
     def _limit_setting(self, rag_input: RAGInput, field: str) -> str:
         """The setting ``rag_input``'s ``field`` limit (a ``QueryLimits``
@@ -3431,7 +3151,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         """The model-call and input-token limits of ``rag_input``'s usage
         scope (``shared.usage``); ``None`` without either. A ``search``
         makes no answer, so keeps nothing for it."""
-        limits = self._query_limits(rag_input)
+        limits = query_limits(self.config, rag_input)
         if limits.max_model_calls is None and limits.max_input_tokens is None:
             return None
         strategy = (
@@ -3498,94 +3218,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             "user_id": rag_input.user_id,
         }
         return {key: value for key, value in identity.items() if value}
-
-    def _query_span_attributes(
-        self, rag_input: RAGInput, search: bool, query_id: str
-    ) -> dict[str, Any]:
-        """Query-span attributes: the query's id (its log lines', metrics'
-        and audit record's) and the request's settings. The query text is
-        recorded once screened (``_screened_query``), never before."""
-        return {
-            "kg_rag.query_id": query_id,
-            GEN_AI_CONVERSATION_ID: rag_input.conversation_id,
-            "kg_rag.mode": "search" if search else "rag",
-            "kg_rag.requested_strategy": rag_input.search_strategy,
-            "kg_rag.top_k": rag_input.top_k,
-            "kg_rag.use_memory": rag_input.use_memory,
-            **{
-                f"kg_rag.{key}": value
-                for key, value in self._spend_settings(rag_input).items()
-            },
-        }
-
-    def _spend_settings(self, query: RAGInput | dict[str, Any]) -> dict[str, Any]:
-        """What a query was let spend, as its span's attributes and its
-        metrics record's properties name it: its answer's ``effort`` and
-        its model-call and input-token limits in force (``_query_limits``:
-        the config's, lowered by its own), each when set (its deadline
-        names itself when it passes: ``error_class`` timeout); of an input
-        the admission refused, its ``effort`` alone."""
-        if not isinstance(query, RAGInput):
-            effort = query.get("effort") if isinstance(query, dict) else None
-            return {"effort": effort} if isinstance(effort, str) else {}
-        settings: dict[str, Any] = (
-            {} if query.effort is None else {"effort": query.effort}
-        )
-        limits = self._query_limits(query)
-        for field in ("max_model_calls", "max_input_tokens"):
-            value = getattr(limits, field)
-            if value is not None:
-                settings[f"limits.{field}"] = value
-        return settings
-
-    @staticmethod
-    def _query_limited(metadata: Mapping[str, Any], error_class: object) -> bool:
-        """Whether the query's limits (``_spend_settings``) cut it short, as
-        its span's ``kg_rag.query_limited`` and its ``query_limited`` metric
-        say: a call they refused (error class ``limit_exceeded``), an
-        abstention for them, a step they left out or cut (abstention or
-        degraded reason ``query_limit``), or the strategies auto did not
-        route to for them (``routing.over_limits``)."""
-        routing = metadata.get(ROUTING_KEY)
-        return (
-            error_class == ErrorClass.LIMIT_EXCEEDED
-            or metadata.get(ABSTENTION_REASON_KEY) == REASON_QUERY_LIMIT
-            or (isinstance(routing, Mapping) and bool(routing.get("over_limits")))
-            or any(
-                entry.reason.startswith(REASON_QUERY_LIMIT)
-                for entry in DegradationReport.of(metadata).degraded
-            )
-        )
-
-    @staticmethod
-    def _query_outcome_attributes(
-        output: RAGOutput | SearchOutput,
-    ) -> dict[str, Any]:
-        metadata = output.metadata
-        attributes: dict[str, Any] = {
-            "kg_rag.error": bool(metadata.get("error")),
-            "kg_rag.abstained": bool(metadata.get("abstained")),
-            "kg_rag.blocked": bool(metadata.get("blocked")),
-            # A partial answer and an absorbed error's class, for trace lists
-            # to filter on (the strategy span names the step).
-            "kg_rag.degraded": bool(DegradationReport.of(metadata).degraded),
-            "kg_rag.error_class": metadata.get(ERROR_CLASS_KEY),
-            # Cut short by its limits (the query_limited metric).
-            "kg_rag.query_limited": GraphRAGChain._query_limited(
-                metadata, metadata.get(ERROR_CLASS_KEY)
-            ),
-        }
-        if (cost := metadata.get("cost_usd")) is not None:
-            attributes["kg_rag.cost_usd"] = cost
-        if isinstance(output, RAGOutput):
-            attributes["kg_rag.strategy"] = output.search_results.search_strategy
-            attributes["kg_rag.sources"] = len(output.sources)
-            # The ids of the sections the answer cites (bounded, as the
-            # audit record's).
-            evidence = query_audit.evidence_of(output)
-            if evidence is not None:
-                attributes["kg_rag.cited_source_ids"] = evidence.cited_source_ids
-        return attributes
 
     async def _ainvoke(
         self,
@@ -4883,13 +4515,6 @@ def stopped_strategy(
     return None if strategy is SearchStrategy.AUTO else strategy
 
 
-def _unspent() -> dict[str, Any]:
-    """The usage snapshot of a query that sent no model call (refused or
-    ended before it ran): every count 0, so its USD is 0.0, as a query that
-    ran and called nothing records, not ``null`` (a model without a price)."""
-    return UsageMeter().snapshot()
-
-
 def _stopped_strategy(query: RAGInput | Mapping[str, Any]) -> SearchStrategy | None:
     """:func:`stopped_strategy` of ``query`` (an input, or its fields),
     stopped in this context."""
@@ -5426,19 +5051,6 @@ def deadline_text(seconds: float) -> str:
     """``seconds`` as a timeout message states it: to the hundredth, one
     under 5 ms to its first digit (``0.001``, not ``0``)."""
     return f"{round(seconds, 2) or float(f'{seconds:.1g}'):g}"
-
-
-@dataclass(frozen=True)
-class _QueryFacts:
-    """What a query's end says of it (``GraphRAGChain._query_facts``)."""
-
-    fields: Mapping[str, Any]
-    metadata: Mapping[str, Any]
-    error_class: ErrorClass | None
-    # The strategy that ran (a SearchStrategy value); None for a blocked
-    # query, a failure, or one that stopped before its route.
-    ran: str | None
-    namespace: str | None
 
 
 class _QueryDeadline:

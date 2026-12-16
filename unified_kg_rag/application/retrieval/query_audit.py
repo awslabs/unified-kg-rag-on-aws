@@ -3,7 +3,7 @@
 """The per-query audit record (``domain.models.audit.QueryAuditRecord``).
 
 ``GraphRAGChain`` writes one per query, answered or searched, from the one
-place every query ends (``GraphRAGChain._record_query``): ``invoke``,
+place every query ends (``QueryRecorder.record``, ``query_records``): ``invoke``,
 ``ainvoke``, ``search``, ``asearch``, the streams and ``aquery_events``, so
 ``run-rag``, ``run-eval``, the MCP server and the console each get it with
 no code of their own. A query that failed, timed out, was refused, whose

@@ -768,20 +768,19 @@ def _strategy_chain(config: Config) -> GraphRAGChain:
     strategies[SearchStrategy.ITERATIVE] = built(
         IterativeSearchStrategy, both, base=strategies[base], base_strategy=base
     )
-    chain = object.__new__(GraphRAGChain)
-    chain._cache_lock = threading.RLock()
-    chain._prompt_chains = {}
-    chain.config = config
-    chain._get_strategy_instance = strategies.__getitem__  # type: ignore[method-assign]
-    # What a query's methodology check reads first (the namespace's build
-    # record, through the document retriever; none here: the config's).
-    chain._held_artifacts = {}
-    chain._present_namespaces = set()
-    chain._get_retriever = lambda role: both[role.value]  # type: ignore[method-assign]
     # The output fixer's model: it cannot repair what it is shown.
     from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
+    from unified_kg_rag.domain.models import RetrieverRole
 
-    chain.factory = ScriptedLLMFactory(lambda _system, _human: "not JSON")
+    chain = GraphRAGChain(
+        config=config,
+        model_factory=ScriptedLLMFactory(lambda _system, _human: "not JSON"),
+        retriever_builders={
+            RetrieverRole(role): (lambda r=retriever: r)
+            for role, retriever in both.items()
+        },
+    )
+    chain._get_strategy_instance = strategies.__getitem__  # type: ignore[method-assign]
     return chain
 
 

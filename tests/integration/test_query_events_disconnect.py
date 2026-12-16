@@ -807,13 +807,13 @@ async def test_a_reader_cancelled_in_retry_backoff_stops_the_query(
         # Warm: a first call's imports and connections are not the backoff.
         await _answers(chain)
         recorded: list[BaseException | None] = []
-        record = chain._record_query_metrics
+        record = chain._recorder.record_metrics
 
         def recording(*args: Any, **kwargs: Any) -> Any:
             recorded.append(kwargs.get("error"))
             return record(*args, **kwargs)
 
-        monkeypatch.setattr(chain, "_record_query_metrics", recording)
+        monkeypatch.setattr(chain._recorder, "record_metrics", recording)
         if provider == "bedrock-in-flight":
             _hold_a_send_past_its_stop(monkeypatch)
         order = _StopOrder(monkeypatch)

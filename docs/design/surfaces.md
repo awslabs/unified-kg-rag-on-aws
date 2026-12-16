@@ -169,7 +169,8 @@ which the chain's `kg_rag.query` span nests. Its arguments are recorded as
 `observability.redact_patterns`, the policy every other span follows;
 INFO logs carry a digest of the query (`text_digest`), never its text, and
 the chain writes each query's audit record (`query_audit`, from
-`GraphRAGChain._record_query`, the one place every surface's query ends),
+`QueryRecorder.record` in `unified_kg_rag/application/retrieval/query_records.py`,
+the one place every surface's query ends),
 with the caller of the HTTP request when `--trusted-identity-header` names
 the header a proxy sets (`application/cli/trusted_identity.py`, an ASGI
 middleware the console mounts too). A
