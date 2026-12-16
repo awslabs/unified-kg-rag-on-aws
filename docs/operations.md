@@ -1524,11 +1524,24 @@ A failed task also fires `PipelineFailures`, a second notice without context
 that also covers what the message cannot report (an error the task's handler
 cannot catch, such as an input without `pipeline_id`, or a failed publish).
 
+<a id="saved-log-queries"></a>
+**Saved queries.** The observability stack saves three Logs Insights queries
+over the task log group `/<prefix>/tasks` (CloudWatch, **Logs Insights**,
+**Saved queries**; free): `<prefix>/run-errors`, the ERROR records of the
+runs, newest first, with each one's `pipeline_id`, `stage` and `error_class`
+(add `and pipeline_id = "<id>"` to the filter for one run);
+`<prefix>/query-outcomes`, the queries of the chosen time range by
+`outcome`, `error_class` and `strategy`, with their USD, from their
+[audit records](./reference/telemetry.md#audit-record); and
+`<prefix>/spend-per-day`, the model USD per day of the queries (`cost_usd`)
+and of the ingestion runs (`llm_cost_usd`), each where `models.prices`
+prices its models.
+
 **Pipeline runs**
 
 | Alarm | Fires when | What to do |
 |---|---|---|
-| `PipelineFailures` | A Step Functions execution failed | Read the failure notification (execution id, error) and the task log; fix the cause and start a run with the same `pipeline_id`, which resumes from its checkpoint ([Interrupted runs](#interrupted-runs)). A run stopped at its budget (`processing.max_run_model_calls`, `processing.max_run_usd`) also exits `1`, so it fires this alarm and the same notice, which cannot tell it from a crash: the task log tells it by its `Pipeline stopped at its budget` line, and its JSON status by `error_class` `limit_exceeded` (`error_type` `RunBudgetExhausted`) with the calls the run paid for (`token_usage`, and `cost_usd` when `models.prices` prices them). Nothing failed: start the run again with the same `pipeline_id` and a higher budget, or none ([Run budget](./guides/ingest.md#run-budget-and-cost-estimate)); it pays only for the calls not yet answered |
+| `PipelineFailures` | A Step Functions execution failed | Read the failure notification (execution id, `pipeline_id`, error) and the task log: the saved Logs Insights query it names, `<prefix>/run-errors` ([Saved queries](#saved-log-queries)), lists the run's ERROR records with their `stage` and `error_class`; fix the cause and start a run with the same `pipeline_id`, which resumes from its checkpoint ([Interrupted runs](#interrupted-runs)). A run stopped at its budget (`processing.max_run_model_calls`, `processing.max_run_usd`) also exits `1`, so it fires this alarm and the same notice, which cannot tell it from a crash: the task log tells it by its `Pipeline stopped at its budget` line, and its JSON status by `error_class` `limit_exceeded` (`error_type` `RunBudgetExhausted`) with the calls the run paid for (`token_usage`, and `cost_usd` when `models.prices` prices them). Nothing failed: start the run again with the same `pipeline_id` and a higher budget, or none ([Run budget](./guides/ingest.md#run-budget-and-cost-estimate)); it pays only for the calls not yet answered |
 | `PipelineTimedOutOrAborted` | An execution hit the state machine timeout or was stopped | A timeout: raise `sfn_timeout_hours` ([Capacity sizing](#capacity-sizing)) and re-run with the same `pipeline_id`. A stop nobody intended: check CloudTrail for `StopExecution`/`StopTask` |
 | `IndexingFailures` | Indexing reported failed items, even in a succeeded execution | Find the failed writes in the task log (store errors, rejections), fix the store, and re-run with the same `pipeline_id` ([Troubleshooting: Stores](./troubleshooting.md#stores-connection-permissions-requests)) |
 | `ExtractionFailures` | Extraction, gleaning or claim extraction failed on some units | The graph is partial. Look for throttling or model errors in the log; the next incremental run retries the affected documents ([Failed documents](#failed-documents)) |

@@ -48,6 +48,7 @@ from constructs import Construct
 
 from iac.config import DeploymentConfig
 from iac.stacks.compute_stack import ComputeStack
+from iac.stacks.log_queries import RUN_ERRORS, query_name
 from iac.stacks.log_retention import set_retention
 from iac.stacks.networking_stack import NetworkingStack
 
@@ -170,6 +171,9 @@ class OrchestrationStack(Stack):
                     "error": sfn.JsonPath.json_to_string(
                         sfn.JsonPath.object_at("$.error")
                     ),
+                    # The run's stage and error class are in its task log:
+                    # the saved query lists its ERROR records by pipeline_id.
+                    "logs_insights_query": query_name(config.prefix, RUN_ERRORS),
                 }
             ),
             result_path=sfn.JsonPath.DISCARD,

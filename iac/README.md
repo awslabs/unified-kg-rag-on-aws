@@ -148,7 +148,7 @@ several environments coexist in one account and region.
 | `GraphRagStorage` | Neptune cluster (IAM auth), OpenSearch domain (in the VPC, encrypted), DynamoDB doc-status table (TTL on `lease_expires_at`, so an abandoned write lease expires), S3 cache bucket; with `opensearch_nori_package`, the custom resource that associates the Nori package (Lambda handlers in `iac/custom_resources/`, roles scoped to the domain and the stack) |
 | `GraphRagCompute` | ECR repository, ECS cluster, the task log group, the ingestion task's least-privilege role (cache read and put, no delete), and the query task definition (`run-rag` / `run-eval`) whose role only reads the stores and has no DynamoDB access |
 | `GraphRagOrchestration` | The ingestion task definition and the Step Functions state machine that runs it: one resumable ingestion task (the task-definition revision of the same deploy, so a deploy that changes the task definition also updates the state machine), retried only when ECS cannot start it (and, with `ingestion_fargate_spot`, when Spot interrupted it), with a JSON failure notification to the SNS alarm topic (encrypted with its own customer-managed key, since CloudWatch alarms cannot publish to a topic under `alias/aws/sns`) |
-| `GraphRagObservability` | CloudWatch dashboard and alarms on pipeline runs, store health, capacity and query latency, reading this deployment's `Environment` series only ([Alarms](../docs/operations.md#alarms)); synth warns when `alarm_email` is unset |
+| `GraphRagObservability` | CloudWatch dashboard and alarms on pipeline runs, store health, capacity and query latency, reading this deployment's `Environment` series only ([Alarms](../docs/operations.md#alarms)), and three saved Logs Insights queries over the task logs ([Saved queries](../docs/operations.md#saved-log-queries)); synth warns when `alarm_email` is unset |
 | `GraphRagSecurity` | The shared customer-managed KMS key; only with `use_cmk` |
 | `GraphRagGuardrail` | A baseline Bedrock Guardrail in `bedrock_region` ([Guardrail](#guardrail)) |
 
@@ -164,6 +164,7 @@ prefix being `graphrag` in `dev` and `<env>-graphrag` otherwise. For `dev`:
 | Step Functions | `graphrag-ingestion` |
 | SNS alarm topic | `graphrag-pipeline-alarms` |
 | CloudWatch dashboard | `graphrag-dashboard` |
+| Logs Insights saved queries | `graphrag/run-errors`, `graphrag/query-outcomes`, `graphrag/spend-per-day` |
 | KMS alias | `alias/graphrag-data` |
 | Bedrock guardrail | `graphrag-guardrail-<region>` |
 | Log groups | `/graphrag/tasks`, `/graphrag/pipeline` |

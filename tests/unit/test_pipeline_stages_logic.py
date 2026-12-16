@@ -1079,3 +1079,56 @@ def test_a_unit_whose_gleaning_failed_stores_its_claims(mocker) -> None:
     ungleaned = unit_record_fingerprint(config, gleaned=False, claims=True)
     assert saved[ungleaned] == ["u1"]
     assert saved[unit_record_fingerprint(config, gleaned=True, claims=True)] == ["u2"]
+
+
+# --- the failed stage's log record ----------------------------------------
+
+
+def test_a_failed_stage_logs_its_stage_and_error_class(
+    stream_logs: Any,
+) -> None:
+    # The deployed stack's saved query (iac/stacks/log_queries.py RUN_ERRORS)
+    # lists a run's ERROR records with their stage and error class: the
+    # record named the stage only.
+    from unified_kg_rag.application.ingestion.pipeline_stages import PipelineStage
+    from unified_kg_rag.shared import ConfigurationError
+
+    class _Failing(PipelineStage):
+        def __init__(self) -> None:
+            self.config = Config()
+            self.stage_type = PipelineStageType.GRAPH_EXTRACTION
+
+        def _execute_core(self, context):
+            raise ConfigurationError("a model id the provider refuses")
+
+    result = _Failing().execute(_context())
+    assert result.status is PipelineStageStatus.FAILED
+    (record,) = [r for r in stream_logs() if r["event"].startswith("Stage '")]
+    assert record["level"] == "error"
+    assert record["stage"] == PipelineStageType.GRAPH_EXTRACTION.value
+    assert record["error_class"] == "configuration" == result.error_class.value
+
+
+@pytest.fixture
+def stream_logs() -> Any:
+    """Structured logging into a buffer; the records it holds, parsed."""
+    import io
+    import json
+    import logging
+
+    from unified_kg_rag.shared.logging import LoggingSetup, setup_logging
+
+    root = logging.getLogger()
+    saved = (list(root.handlers), root.level, list(LoggingSetup._handlers))
+    saved_level = logging.getLogger("unified_kg_rag").level
+    buffer = io.StringIO()
+    config = Config()
+    config.logging.log_to_file = False
+    config.logging.log_format = "structured"
+    setup_logging(config, stream=buffer)
+    yield lambda: [json.loads(line) for line in buffer.getvalue().splitlines() if line]
+    for handler in LoggingSetup._handlers:
+        handler.close()
+    root.handlers[:], LoggingSetup._handlers = saved[0], saved[2]
+    root.setLevel(saved[1])
+    logging.getLogger("unified_kg_rag").setLevel(saved_level)
