@@ -13,7 +13,10 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from unified_kg_rag.domain.languages import CLAUDE_TOKENIZER
+from unified_kg_rag.domain.languages.profile import (
+    CLAUDE_TOKENIZER,
+    CLAUDE_TOKENIZER_FACTOR,
+)
 from unified_kg_rag.domain.models import (
     EmbeddingModelId,
     LanguageModelId,
@@ -47,10 +50,9 @@ _OPENAI_EFFORTS_NO_MAX: frozenset[str] = EFFORT_LEVELS - {"max"}
 
 # Claude models with the tokenizer introduced in Opus 4.7 (Opus 4.7/4.8/5/5.5,
 # Sonnet 5/5.5, Haiku 5.5) count more tokens for the same text than older
-# Claude: "roughly 1x-1.35x as many tokens" (Opus 4.7 migration notes) and
-# "~30% more tokens" (Sonnet 5 vs 4.6; Haiku 5.5 vs 4.5). CountTokens rejects
-# all of them on bedrock-runtime, so the local estimate is scaled by this.
-_CLAUDE_4_7_TOKENIZER_MULTIPLIER = 1.3
+# Claude (CLAUDE_TOKENIZER_FACTOR). CountTokens rejects all of them on
+# bedrock-runtime, so the local estimate is scaled by this.
+_CLAUDE_4_7_TOKENIZER_MULTIPLIER = CLAUDE_TOKENIZER_FACTOR
 
 
 _EMBEDDING_MODEL_INFO: dict[EmbeddingModelId, EmbeddingModelInfo] = {

@@ -15,6 +15,7 @@ from string import Formatter
 from typing import TYPE_CHECKING, ClassVar
 
 from unified_kg_rag.domain.ingestion.chunk_length import max_chars
+from unified_kg_rag.domain.languages.profile import CLAUDE_TOKENIZER_MAX_FACTOR
 from unified_kg_rag.domain.models.config import ChunkLengthUnit
 from unified_kg_rag.shared.utils.scripts import SCRIPTS, UNMEASURED_CHARS_PER_TOKEN
 
@@ -32,12 +33,13 @@ if TYPE_CHECKING:
 #
 # Worst-case output tokens per character of chunk text: dense scripts (CJK,
 # kana, Hangul) run at ~1 token per character (the bound estimate_token_count
-# uses), and the Claude 4.7+ tokenizer counts up to 1.35x the tokens of older
-# Claude tokenizers. English runs at ~0.25-0.35, so this is 4-5x headroom there.
+# uses), times the Claude 4.7+ tokenizer's documented upper bound
+# (CLAUDE_TOKENIZER_MAX_FACTOR, 1.35x the tokens of older Claude tokenizers).
+# English runs at ~0.25-0.35, so this is 4-5x headroom there.
 # The scripts the model tokenizers split finer still (Odia, Ethiopic, ...)
 # are covered by their own rate: a floor also covers the chunk's token
 # estimate times the same factor (:func:`max_chunk_estimate`).
-WORST_CASE_TOKENS_PER_CHAR = 1.35
+WORST_CASE_TOKENS_PER_CHAR = 1.0 * CLAUDE_TOKENIZER_MAX_FACTOR
 # One extracted entity or relationship record in the XML answer: ~35 tokens of
 # tags, a name or source/target pair and a type (~15), a 1-2 sentence
 # description (~40), a score and a short verbatim evidence span (~20) is ~110

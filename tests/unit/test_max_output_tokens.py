@@ -299,3 +299,19 @@ def test_ingestion_chains_request_the_derived_floor(
     for call in factory.calls:
         role = ModelRole.FIXING if call["model_id"] == fixer else None
         assert call["min_output_tokens"] == prompt.output_floor(config, role)
+
+
+def test_the_claude_tokenizer_factor_has_one_definition() -> None:
+    # imp A5-10: the Claude 4.7+ tokenizer factor was written twice with two
+    # values (1.3 in the catalog, 1.35 in the floors); both now read the one
+    # documented rule, its typical factor and its upper bound.
+    from unified_kg_rag.adapters.aws import bedrock_models
+    from unified_kg_rag.domain.languages.profile import (
+        CLAUDE_TOKENIZER_FACTOR,
+        CLAUDE_TOKENIZER_MAX_FACTOR,
+    )
+    from unified_kg_rag.domain.prompts import base
+
+    assert bedrock_models._CLAUDE_4_7_TOKENIZER_MULTIPLIER == CLAUDE_TOKENIZER_FACTOR
+    assert base.WORST_CASE_TOKENS_PER_CHAR == CLAUDE_TOKENIZER_MAX_FACTOR
+    assert CLAUDE_TOKENIZER_FACTOR <= CLAUDE_TOKENIZER_MAX_FACTOR
