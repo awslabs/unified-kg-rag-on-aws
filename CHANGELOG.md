@@ -167,6 +167,12 @@ From 0.4.0.
 
 ### Changed
 
+- An ingestion call reserves a thinking budget only on a model that reasons there: the output floors of the long
+  ingestion prompts added the tier effort's budget (8,192 tokens at the default `high`) for every model, so a model
+  that never reasons in ingestion (Claude Haiku 4.5, Claude 4.6, a local model that cannot think) asked for 1.5x the
+  `max_tokens` it needs, which Bedrock reserves against the tokens-per-minute quota: Haiku 4.5 extraction asks 16,384
+  (the cap), not 23,192. Models that always reason (Claude 4.7 and later, GPT) keep their `max_tokens`; the model
+  factories add the budget, and `BasePrompt.output_floor` is the answer alone.
 - `run-visualization`'s static centrality chart (`centrality_comparison.html`) shows each node's degree and PageRank
   and no betweenness bars by default: `graph.visualization.centrality.calculate_betweenness` is `false` at every graph
   size. Above `betweenness_auto_sample_threshold` (2,000 nodes) betweenness searches from 2,000 sampled source nodes,
@@ -175,12 +181,6 @@ From 0.4.0.
   `graph.visualization.centrality.calculate_betweenness: true` for the bars. A render with betweenness off no longer
   logs that it uses sampled betweenness. The configuration reference says that sampling bounds the number of source
   nodes and that `betweenness_seed` also applies to the automatic sampling.
-- An ingestion call reserves a thinking budget only on a model that reasons there: the output floors of the long
-  ingestion prompts added the tier effort's budget (8,192 tokens at the default `high`) for every model, so a model
-  that never reasons in ingestion (Claude Haiku 4.5, Claude 4.6, a local model that cannot think) asked for 1.5x the
-  `max_tokens` it needs, which Bedrock reserves against the tokens-per-minute quota: Haiku 4.5 extraction asks 16,384
-  (the cap), not 23,192. Models that always reason (Claude 4.7 and later, GPT) keep their `max_tokens`; the model
-  factories add the budget, and `BasePrompt.output_floor` is the answer alone.
 - A query whose retrieval found no context while a store read it needed had failed fails (`RetrievalFailedError`,
   error class `failure`, exit 1) on every surface (Python, `run-rag`, the MCP server, the console, the audit record
   `failed`), naming the first failed read and how many others failed, instead of declining `no_context` with exit 0
