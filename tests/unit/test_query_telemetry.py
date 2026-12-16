@@ -214,3 +214,22 @@ def test_a_snapshot_without_usage_has_no_cost() -> None:
     assert snapshot_cost_usd({"llm_calls": "many"}, {}) == (None, [])
     # No model called: nothing to price.
     assert snapshot_cost_usd({"llm_calls": 0}, {}) == (0.0, [])
+
+
+@pytest.mark.parametrize("search", [False, True], ids=["answer", "search"])
+async def test_a_wall_clock_step_back_leaves_the_processing_time_right(
+    monkeypatch: pytest.MonkeyPatch, search: bool
+) -> None:
+    # imp A1-7: processing_time was time.time() - start_time, so a wall
+    # clock stepped back during the query (NTP) made it negative.
+    import time as time_module
+
+    stepped = itertools.count(1_000_000.0, -3600.0)
+    monkeypatch.setattr(time_module, "time", lambda: next(stepped))
+    chain = _simple_chain()
+    try:
+        run = chain.asearch if search else chain.ainvoke
+        output = await run(_SIMPLE_QUERY)
+    finally:
+        await chain.aclose()
+    assert 0.0 <= output.metadata["processing_time"] < 60.0

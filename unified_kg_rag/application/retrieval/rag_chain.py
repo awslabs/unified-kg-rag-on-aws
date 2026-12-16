@@ -291,6 +291,12 @@ _MISSING_NAMESPACE = "_missing_namespace"
 _BUILD_RECORD = "_build_record"
 
 
+def _processing_time(state: Mapping[str, Any]) -> float:
+    """Seconds since the query's state was built (``start_time``, a
+    ``time.monotonic()``): its output's ``processing_time``."""
+    return float(time.monotonic() - state["start_time"])
+
+
 def _names(strategies: Collection[SearchStrategy]) -> str:
     """``strategies`` as a message lists them, in declaration order."""
     return ", ".join(s.value for s in SearchStrategy if s in strategies)
@@ -2459,7 +2465,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
 
         metadata = {
             "search_strategy": sr.search_strategy,
-            "processing_time": time.time() - state["start_time"],
+            "processing_time": _processing_time(state),
             "total_results": len(sr.results),
             **sr.metadata,
             **({ROUTING_KEY: state[ROUTING_KEY]} if ROUTING_KEY in state else {}),
@@ -2663,7 +2669,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
 
         metadata = {
             "search_strategy": sr.search_strategy,
-            "processing_time": time.time() - state["start_time"],
+            "processing_time": _processing_time(state),
             "total_results": len(sr.results),
             **sr.metadata,
             **({ROUTING_KEY: state[ROUTING_KEY]} if ROUTING_KEY in state else {}),
@@ -3312,7 +3318,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         search_metadata: dict[str, Any] | None = None,
     ) -> RAGOutput | SearchOutput:
         """The result of a query that ended before retrieval (error, block)."""
-        processing_time = time.time() - input_dict["start_time"]
+        processing_time = _processing_time(input_dict)
         search_result = SearchResult(
             query=SearchQuery(query=rag_input.query),
             results=[],
@@ -3863,7 +3869,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             rag_input.conversation_id = str(uuid.uuid4())
 
         input_dict = rag_input.model_dump()
-        input_dict["start_time"] = time.time()
+        # On the monotonic clock, as every other duration: a wall-clock
+        # step (NTP) never makes the processing time wrong or negative.
+        input_dict["start_time"] = time.monotonic()
         return rag_input, input_dict
 
     async def _save_memory(self, output: RAGOutput, rag_input: RAGInput) -> None:

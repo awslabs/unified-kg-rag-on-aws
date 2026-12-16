@@ -412,6 +412,8 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A query's `processing_time` (`RAGOutput.metadata`, `SearchOutput.metadata`) is measured on the monotonic clock, as
+  every other duration is: a wall clock stepped during the query (an NTP correction) made it wrong or negative.
 - Under `processing.ignore_errors`, a fatal error in one of the chain's own steps (the `auto` router, the follow-up
   rewrite, query processing, context optimization) fails the query as the same error in a strategy step does (the
   error answer), where it was absorbed as a degraded step on every query: a router or rewrite model the provider
