@@ -396,7 +396,7 @@ def _resolving(monkeypatch: pytest.MonkeyPatch, *answers: str) -> _Resolutions:
     return resolutions
 
 
-_ON_DEMAND = LanguageModelId.CLAUDE_V3_HAIKU.value
+_ON_DEMAND = LanguageModelId.CLAUDE_V4_1_OPUS.value
 
 
 @pytest.mark.parametrize(
@@ -415,7 +415,7 @@ def test_the_id_a_model_was_built_with_is_not_resolved_again(
     assert [factory.resolved_model_id(_ON_DEMAND) for _ in range(3)] == [resolved] * 3
     assert resolutions.calls == 1
     # Another model id is resolved on its own.
-    factory.resolved_model_id(LanguageModelId.CLAUDE_V4_SONNET)
+    factory.resolved_model_id(LanguageModelId.CLAUDE_V4_5_SONNET)
     assert resolutions.calls == 2
 
 
