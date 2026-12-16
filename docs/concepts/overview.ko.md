@@ -87,7 +87,7 @@ PageRank로 텍스트 단위의 순서를 정합니다.
 | 프로필 | 만드는 것 | 전략 | 수집 단계의 모델 호출 |
 |---|---|---|---|
 | `[graphrag, lightrag]`(기본값) | 텍스트 단위, 엔티티, 관계와 그 벡터, 그래프, 커뮤니티와 리포트 | `tree`를 뺀 모든 전략 | 청크 경계, 텍스트 단위마다 추출과 글리닝, 설명 요약, 커뮤니티마다 리포트 하나 |
-| `[lightrag]`나 `[hipporag]` | 커뮤니티와 리포트를 뺀 나머지 | `mix`, `hybrid`, `naive`, `simple`, `ppr`, `iterative`(`mix` 기반), `auto` | Leiden 단계와 리포트 호출을 뺀 나머지 |
+| `[lightrag]`나 `[hipporag]` | 커뮤니티와 리포트를 뺀 나머지 | `mix`, `hybrid`, `naive`, `simple`, `ppr`, `iterative`(`ppr` 기반), `auto` | Leiden 단계와 리포트 호출을 뺀 나머지 |
 | `[graphrag]` | 기본값과 같음. `local`이 읽는 관계 벡터가 `lightrag`와 `hipporag`에도 쓰임 | `tree`를 뺀 모든 전략. `indexing.opensearch.build_relationship_vector_index: false`이면 `local`, `global`, `drift`, `simple`, `naive`, `iterative`(`search.iterative_search.base: local`로 `local` 기반), `auto` | 기본값과 같음. 관계 벡터 인덱스를 끄면 관계 임베딩을 아끼는 대신 `local`의 관계 섹션과 `lightrag`·`hipporag`의 모든 전략이 빠짐 |
 | `[raptor]`(선택 사항) | 텍스트 단위와 그 위의 요약 트리(RAPTOR) | `tree`, `naive`, `simple`, `auto`(`tree`를 씀) | 청크 경계와 텍스트 단위 5-6개마다 요약 하나 정도. 그래프 추출 없음([요약 트리](../guides/ingest.ko.md#raptor-요약-트리선택-사항)) |
 

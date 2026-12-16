@@ -587,7 +587,8 @@ first's 0-5%): round 0 finds the passage that names the bridge entity, not
 the passage about it.
 
 **Data flow.** The strategy wraps a base strategy by composition
-(`search.iterative_search.base`: `local`, `mix` or `ppr`, default `mix`), built
+(`search.iterative_search.base`: `ppr` by default, `mix` or `local`; `ppr`
+needs the artifacts `mix` does, [evidence](../concepts/defaults-and-evidence.md#a-ppr-base)), built
 through the strategy registry, so there is no dispatch on the base:
 
 1. *Round 0* is the base's own search, unchanged (its fusion, rerank and

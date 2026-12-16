@@ -961,9 +961,10 @@ def test_an_operator_keeps_auto_off_iterative() -> None:
     )
 
     assert SearchStrategy.ITERATIVE not in routable_strategies(config)
-    # It stays selectable explicitly.
-    assert query_inputs(SearchStrategy.ITERATIVE, config) == frozenset(
-        {QueryInput.DUAL_KEYWORDS}
+    # It stays selectable explicitly, reading what its base (ppr by
+    # default) reads.
+    assert query_inputs(SearchStrategy.ITERATIVE, config) == query_inputs(
+        SearchStrategy.PPR, config
     )
 
 
@@ -974,6 +975,7 @@ async def test_auto_offers_iterative_and_prefetches_what_its_base_reads(
     # iterative's guide entry, and the keyword extraction mix reads starts
     # alongside the router call (iterative declares no input of its own).
     config = Config()
+    config.search.iterative_search.base = "mix"
     config.search.auto_routable_strategies = [
         SearchStrategy.GLOBAL,
         SearchStrategy.ITERATIVE,

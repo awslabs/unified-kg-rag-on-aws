@@ -104,7 +104,7 @@ what its strategies read:
 | Profile | Builds | Strategies | Ingestion model calls |
 |---|---|---|---|
 | `[graphrag, lightrag]` (default) | Text units, entities, relationships and their vectors, the graph, communities and their reports | Every strategy but `tree` | Chunk boundaries, extraction and gleaning per text unit, description summaries, one report per community |
-| `[lightrag]` or `[hipporag]` | The same without communities and reports | `mix`, `hybrid`, `naive`, `simple`, `ppr`, `iterative` (over `mix`), `auto` | The same without the Leiden pass and the report calls |
+| `[lightrag]` or `[hipporag]` | The same without communities and reports | `mix`, `hybrid`, `naive`, `simple`, `ppr`, `iterative` (over `ppr`), `auto` | The same without the Leiden pass and the report calls |
 | `[graphrag]` | The default's: the relationship vectors `local` reads also serve `lightrag` and `hipporag` | Every strategy but `tree`; with `indexing.opensearch.build_relationship_vector_index: false`, `local`, `global`, `drift`, `simple`, `naive`, `iterative` (over `local`: `search.iterative_search.base: local`), `auto` | The default's; turning the relationship vector index off skips the relationship embeddings, at the cost of `local`'s relationship section and every `lightrag` and `hipporag` strategy |
 | `[raptor]` (opt-in) | Text units and a summary tree over them (RAPTOR) | `tree`, `naive`, `simple`, `auto` (which uses `tree`) | Chunk boundaries and about one summary per five or six text units: no graph extraction ([summary tree](../guides/ingest.md#a-raptor-summary-tree-opt-in)) |
 

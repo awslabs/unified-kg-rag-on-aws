@@ -598,14 +598,15 @@ class IterativeSearchConfig(ConfigSection):
     """
 
     base: Literal["local", "mix", "ppr"] = Field(
-        default="mix",
+        default="ppr",
         description=(
             "The strategy round 0 runs and each follow-up round reruns, seeded "
-            "with the bridge entities: local (its query entities), mix (its "
-            "low-level keywords) or ppr (opt-in; its entity seeds, picked as "
-            "local picks its query entities; the namespace must hold "
-            "hipporag). iterative reads the query extraction, the indexes and "
-            "the context packing of this strategy. Over ppr it answered as "
+            "with the bridge entities: ppr (its entity seeds, picked as local "
+            "picks its query entities), mix (its low-level keywords) or local "
+            "(its query entities). iterative reads the query extraction, the "
+            "indexes and the context packing of this strategy, and a "
+            "namespace serves it where it holds the base's methodology (ppr's "
+            "hipporag needs what mix's lightrag does). Over ppr it answered as "
             "well as over mix at 30% of its cost on one multi-hop index "
             "(docs/concepts/defaults-and-evidence.md#a-ppr-base)."
         ),

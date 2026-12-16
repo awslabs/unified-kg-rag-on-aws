@@ -5,8 +5,8 @@ questions to it, no default selects it).
 
 A multi-hop question often fails on its last hop: round 0 finds the passage
 that names the bridge entity, but not the passage about it. This strategy
-wraps a base strategy (``search.iterative_search.base``: ``local``,
-``mix`` or ``ppr``) by composition:
+wraps a base strategy (``search.iterative_search.base``: ``ppr`` by
+default, ``mix`` or ``local``) by composition:
 
 1. ROUND 0 — the base strategy's own search, unchanged.
 2. CONTROL — a fast-model controller (``models.roles.query_controller``)

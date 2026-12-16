@@ -986,7 +986,7 @@ def _state(strategy: SearchStrategy) -> dict[str, Any]:
         (SearchStrategy.MIX, {}, True),
         (SearchStrategy.STRUCTURED, {}, True),
         (SearchStrategy.ITERATIVE, {}, True),
-        (SearchStrategy.ITERATIVE, {"mix": False}, False),
+        (SearchStrategy.ITERATIVE, {"ppr": False}, False),  # its base, ppr by default
         (SearchStrategy.GLOBAL, {"global": True}, True),
         (SearchStrategy.LOCAL, {"local": False}, False),
     ],

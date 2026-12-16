@@ -207,7 +207,8 @@ async def graded_tools(index: Index) -> Any:
         ("local", {"entity", "relationship"}),
         ("mix", {"entity", "relationship"}),
         ("hybrid", {"entity", "relationship"}),
-        ("iterative", {"entity", "relationship"}),
+        # iterative's default base is ppr.
+        ("iterative", {"relationship"}),
         ("ppr", {"relationship"}),
     ],
 )

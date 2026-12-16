@@ -954,6 +954,27 @@ async def test_a_query_reads_what_the_namespace_holds_before_refusing() -> None:
     await chain.acheck_methodology(SearchStrategy.AUTO, "tenant-b")
 
 
+async def test_a_wrapper_s_refusal_names_its_base() -> None:
+    # imp A7-1 / E4: iterative reads ppr's hipporag by default; a namespace
+    # without the relationship vectors (graphrag alone) holds neither it nor
+    # mix's lightrag, and the refusal says which base and which setting.
+    from unified_kg_rag.shared import MethodologyNotIndexedError
+
+    graph_only = sorted(METHODOLOGY_PROFILES[Methodology.GRAPHRAG].required)
+    chain = _chain(Config(), _Records(_record(*graph_only).model_dump(mode="json")))
+    with pytest.raises(MethodologyNotIndexedError) as refused:
+        await chain.acheck_methodology(SearchStrategy.ITERATIVE, None)
+    message = str(refused.value)
+    assert (
+        "'iterative' (over its base 'ppr', search.iterative_search.base) reads "
+        "the hipporag methodology" in message
+    )
+    # A strategy that is no wrapper names no base.
+    with pytest.raises(MethodologyNotIndexedError) as refused:
+        await chain.acheck_methodology(SearchStrategy.PPR, None)
+    assert "'ppr' reads the hipporag methodology" in str(refused.value)
+
+
 async def test_without_a_readable_record_the_config_stands_in() -> None:
     from unified_kg_rag.shared import MethodologyNotIndexedError
 
@@ -1238,7 +1259,9 @@ async def test_iterative_is_refused_where_its_base_is_not_held() -> None:
     light = _Records(_record(*LIGHT).model_dump(mode="json"))
     over_local = Config(search={"iterative_search": {"base": "local"}})
     with pytest.raises(
-        MethodologyNotIndexedError, match="'iterative' reads the graphrag"
+        MethodologyNotIndexedError,
+        match=r"'iterative' \(over its base 'local', "
+        r"search.iterative_search.base\) reads the graphrag",
     ):
         await _chain(over_local, light).acheck_methodology(SearchStrategy.ITERATIVE)
     over_mix = Config(search={"iterative_search": {"base": "mix"}})

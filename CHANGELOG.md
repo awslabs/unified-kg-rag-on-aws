@@ -87,7 +87,7 @@ From 0.4.0.
 
 ### Added
 
-- `search.iterative_search.base: ppr` (opt-in; the default stays `mix`): `iterative` over HippoRAG 2's PageRank, which
+- `search.iterative_search.base: ppr`: `iterative` over HippoRAG 2's PageRank, which
   now reads a query's `entity_focus` (the bridge entities of each follow-up round) as extra entity seeds, picked as
   `local` picks its query entities. On a MuSiQue index of all four methodologies it answered at least as well as over
   `mix` (`answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0]) at 30% of its cost a query
@@ -194,6 +194,11 @@ From 0.4.0.
 
 ### Changed
 
+- `iterative`'s default base (`search.iterative_search.base`) is `ppr`, where it was `mix`: on a MuSiQue index it
+  answered at least as well (`answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0]) at 30% of the cost
+  a query, and it makes no keyword-extraction call. `hipporag` needs exactly the artifacts `lightrag` does, so every
+  namespace that served `iterative` over `mix` serves it over `ppr`. Set `base: mix` to keep the previous base; an
+  evaluation baseline of `iterative` (or of `auto`, which routes multi-hop questions to it) moves with it.
 - A search strategy's own result (`BaseSearchStrategy.asearch`, a strategy built directly) names it by its
   `SearchStrategy` value in `SearchResult.search_strategy` (`simple`, `ppr`, `naive`), as `GraphRAGChain`'s results
   always did, where each strategy wrote a label of its own (`simple_search`, `ppr_search`, `lightrag_naive`). Code that
