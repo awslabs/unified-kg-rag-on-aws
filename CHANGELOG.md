@@ -688,6 +688,8 @@ Each name below warns and still works, and is removed in 0.5.0
   `visualization_data`.
 - The container images upgrade libc6 and libc-bin to Debian's 2.41-12+deb13u6, which fixes CVE-2026-136270 (HIGH):
   the pinned python:3.12-slim base still carries 2.41-12+deb13u5, and the image scan failed on it.
+- The container images upgrade login.defs and passwd to Debian's 1:4.17.5-0+deb13u1, which fixes CVE-2026-150246
+  (HIGH): the pinned python:3.12-slim base still carries 1:4.17.4-2, and the image scan failed on it.
 - Docs: the [multilingual guide](docs/guides/multilingual.md)'s query-translation rule says that on an index language
   without a profile (`sw`, `fa`) only a question its function words tell is translated, so a Korean question on a
   Swahili index is searched as written, its lexical half matching only words in the question's own language.
