@@ -115,8 +115,8 @@ jobs:
         # this fails before anything is published.
         run: |
           uv build --out-dir "$RUNNER_TEMP/rebuild" --exclude-newer 2026-11-01T00:00:00Z
-          first="$(find dist -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
-          second="$(find "$RUNNER_TEMP/rebuild" -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort)"
+          first="$(find dist -maxdepth 1 -type f ! -name '.*' -exec basename {} \; | sort)"
+          second="$(find "$RUNNER_TEMP/rebuild" -maxdepth 1 -type f ! -name '.*' -exec basename {} \; | sort)"
           if [ "$first" != "$second" ]; then
             printf 'the builds wrote different files:\n%s\n--\n%s\n' "$first" "$second" >&2
             exit 1
