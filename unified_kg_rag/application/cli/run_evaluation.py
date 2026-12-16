@@ -1005,6 +1005,38 @@ class EvaluationRunner:
             self.config = with_judge_model(self.config, judge)
         return judge, reason
 
+    def _select_judges(self, ground_truths: list[EvaluationGroundTruth]) -> None:
+        """Add the ``assertion`` evaluator when items carry assertions and no
+        gold answer (they can only be judged) and the evaluators were not
+        chosen (``--evaluators``, ``evaluation.enabled_evaluators``): the
+        default evaluators would score none of their answers. The manager
+        is built again with it, and the judge picked as for a run that
+        enabled it."""
+        evaluation = self.config.evaluation
+        if (
+            "enabled_evaluators" in evaluation.model_fields_set
+            or EvaluatorType.ASSERTION in evaluation.enabled_evaluators
+            or not any(gt.assertions and not gt.ground_truth for gt in ground_truths)
+        ):
+            return
+        self.config = with_evaluators(
+            self.config, [*evaluation.enabled_evaluators, EvaluatorType.ASSERTION]
+        )
+        judged = sum(bool(gt.assertions) for gt in ground_truths)
+        judge, reason = self._judge_choice()
+        logger.warning(
+            "%s items carry assertions and no gold answer: the assertion "
+            "evaluator scores them (LLM judge %s, %s; "
+            "evaluation.assertion_trials calls an answer). Set --evaluators to "
+            "choose the evaluators yourself.",
+            judged,
+            judge,
+            reason,
+        )
+        self.evaluation_manager = EvaluationManager(
+            config=self.config, rag_chain=self.rag_chain
+        )
+
     def _arm_answer_models(self) -> list[str]:
         """The answer models of the ``--arm`` overlays (an overlay that does
         not load is reported when its arm is built)."""
@@ -2046,6 +2078,7 @@ class EvaluationRunner:
             ]
         self._check_baseline_scoring(baseline, queries, ground_truths)
         await self._check_methodologies(queries, strategies if comparing else None)
+        self._select_judges(ground_truths)
         if notice := self.evaluation_manager.unscored_items_notice(
             queries,
             ground_truths,

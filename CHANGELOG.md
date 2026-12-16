@@ -180,6 +180,10 @@ From 0.4.0.
 
 ### Changed
 
+- A `run-eval` dataset whose items carry assertions and no gold answer selects the `assertion` evaluator when the
+  evaluators are left at their defaults (no `--evaluators`, no `evaluation.enabled_evaluators`), with a WARNING naming
+  the judge: the default evaluators scored none of those answers, and scoring them took another `run-eval`. Choosing
+  the evaluators keeps them as chosen.
 - A `run-eval` comparison tests the diagnostics `answer_length` and `attributable_fraction` in no Holm family: they
   describe the answers and decide nothing (`attributable_fraction` never varied on 1,243 kept pairs), and each added
   one test per strategy to the secondary family. Their deltas keep `p_value` and the interval; the other secondary
