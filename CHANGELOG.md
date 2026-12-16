@@ -443,6 +443,9 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- Docs: the [MCP deployment note](docs/design/surfaces.md) builds the query image with the `mcp` extra
+  (`--build-arg UV_EXTRAS="--extra mcp"`): it offered the default image, on which `run-mcp-server` stops with exit 2
+  naming the missing extra.
 - A read of the embedded graph store where nothing was ingested (`providers.graph.sqlite_path` pointing elsewhere, a
   relative path from another directory) creates no file: it reads an empty graph, and a query's first such read warns
   once with the resolved path ("No embedded graph store at '...' (providers.graph.sqlite_path; ...)"), as the embedded
