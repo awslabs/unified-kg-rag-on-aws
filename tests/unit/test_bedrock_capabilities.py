@@ -907,6 +907,27 @@ def test_unsupported_tier_effort_fails_fast(monkeypatch, recorded_chat) -> None:
         _lang_factory(config).get_model(sonnet_46, enable_thinking=True)
 
 
+@pytest.mark.parametrize(
+    "model_id", [LanguageModelId.GPT_V5_5, LanguageModelId.GPT_V5_4]
+)
+def test_gpt_5_5_and_5_4_refuse_effort_max_locally(
+    monkeypatch, recorded_chat, model_id
+) -> None:
+    # Bedrock answers effort 'max' on these two with an opaque "The provided
+    # request is not valid"; the factory refuses it first and names the levels.
+    _resolve_to(monkeypatch, f"global.{model_id.value}")
+    with pytest.raises(
+        LanguageModelError,
+        match=r"'max'.*not supported.*\['high', 'low', 'medium', 'xhigh'\]",
+    ):
+        _lang_factory().get_model(model_id.value, effort="max")
+    assert recorded_chat == []
+    # xhigh still goes out.
+    _lang_factory().get_model(model_id.value, effort="xhigh")
+    _, kwargs = recorded_chat[-1]
+    assert kwargs["additional_model_request_fields"]["reasoning"] == {"effort": "xhigh"}
+
+
 def test_per_call_effort_overrides_tier(monkeypatch, recorded_chat) -> None:
     # The evaluation judge passes judge_effort per call; the tier must not win.
     _resolve_to(monkeypatch, f"global.{LanguageModelId.CLAUDE_V5_5_SONNET.value}")

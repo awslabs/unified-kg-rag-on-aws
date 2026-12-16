@@ -365,6 +365,9 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
+  request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
+  first call and names the supported levels; GPT-5.6 and later keep `max`.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response

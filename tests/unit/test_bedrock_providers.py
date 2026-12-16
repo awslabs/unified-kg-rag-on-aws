@@ -100,8 +100,12 @@ def test_gpt_capabilities(model_id: LanguageModelId) -> None:
     assert info.uses_adaptive_thinking is False
     assert info.context_window_size >= 1000000
     assert info.max_output_tokens >= 128000
-    # Live Bedrock lists exactly these levels (plus 'none') for every GPT model.
-    assert info.supported_efforts == {"low", "medium", "high", "xhigh", "max"}
+    # Live Converse accepts these levels; GPT-5.5 and GPT-5.4 refuse 'max'
+    # ("The provided request is not valid").
+    if model_id in (LanguageModelId.GPT_V5_5, LanguageModelId.GPT_V5_4):
+        assert info.supported_efforts == {"low", "medium", "high", "xhigh"}
+    else:
+        assert info.supported_efforts == {"low", "medium", "high", "xhigh", "max"}
 
 
 @pytest.mark.parametrize("model_id", NEW_CLAUDE_MODELS)
@@ -308,7 +312,12 @@ def test_undocumented_effort_level_fails_fast() -> None:
     ):
         with pytest.raises(LanguageModelError, match="not supported by this model"):
             factory._build_thinking_config(_info(model_id), effort="xhigh")
-    out = factory._build_thinking_config(_info(LanguageModelId.GPT_V5_5), effort="max")
+    # GPT-5.5 refuses 'max' on Converse; GPT-5.6 takes it.
+    with pytest.raises(LanguageModelError, match="not supported by this model"):
+        factory._build_thinking_config(_info(LanguageModelId.GPT_V5_5), effort="max")
+    out = factory._build_thinking_config(
+        _info(LanguageModelId.GPT_V5_6_SOL), effort="max"
+    )
     assert out == {"reasoning": {"effort": "max"}}
 
 
