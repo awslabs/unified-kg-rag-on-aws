@@ -1281,7 +1281,7 @@ class OpenSearchIndexer(VectorIndexer):
             if remaining:
                 self._delete_alias(index_names=remaining, alias_names=[alias])
 
-        logger.info("Cleared OpenSearch indices for '%s'", aliases_to_delete)
+        logger.info("Cleared %s indices for '%s'", self._engine, aliases_to_delete)
 
     def _specs(self) -> tuple[_ItemSpec, ...]:
         config = self.opensearch_config
