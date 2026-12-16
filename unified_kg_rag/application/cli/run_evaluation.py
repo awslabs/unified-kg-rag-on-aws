@@ -427,7 +427,7 @@ def with_pairwise_repeats(config: Config, repeats: str | None) -> Config:
 
 
 def failure_budget_breaches(
-    summary: EvaluationSummary, max_failure_rate: float
+    summary: EvaluationSummary, max_failure_rate: float, *, scoring_only: bool = False
 ) -> list[str]:
     """Why the run must exit non-zero; empty when it is within budget.
 
@@ -438,8 +438,12 @@ def failure_budget_breaches(
     queries it was attempted on, failed + applied; the fused order was
     kept) and a retrieval step failure the strategy absorbed (degraded /
     total queries). A share of 1.0, or an empty run, always breaches it.
+    ``scoring_only`` applies it to the metrics alone: a ``--rescore`` scores
+    saved answers, whose answering its own run judged.
     """
-    breaches = []
+    breaches: list[str] = []
+    if scoring_only:
+        return _metric_breaches(summary, max_failure_rate)
     if _over(summary.failed_evaluations, summary.total_queries, max_failure_rate):
         breaches.append(
             f"{summary.failed_evaluations}/{summary.total_queries} queries failed"
@@ -459,6 +463,12 @@ def failure_budget_breaches(
             f"{degraded}/{summary.total_queries} answers degraded by a retrieval "
             f"step failure ({kinds})"
         )
+    return [*breaches, *_metric_breaches(summary, max_failure_rate)]
+
+
+def _metric_breaches(summary: EvaluationSummary, max_failure_rate: float) -> list[str]:
+    """The metrics over the failure budget (failed / attempted)."""
+    breaches = []
     for evaluator_name, metrics in summary.metric_outcomes.items():
         for metric_name, counts in metrics.items():
             failed = counts.get("failed", 0)
@@ -1698,10 +1708,21 @@ class EvaluationRunner:
             warnings=warnings,
         )
         if self._rescoring:
-            # The rescored runs' files are this invocation's.
+            # The rescored runs' files are this invocation's, and so are
+            # their scores: a metric that failed past the budget (a judge or
+            # a span model out of reach) fails the run.
             for strategy, runs in grouped.items():
                 for repeat, run in enumerate(runs, start=1):
                     measured.record_run(strategy, repeat, run.path)
+                    if run.summary is not None:
+                        measured.breaches.extend(
+                            f"{strategy}#{repeat}: {b}"
+                            for b in failure_budget_breaches(
+                                run.summary,
+                                self.args.max_failure_rate,
+                                scoring_only=True,
+                            )
+                        )
         return measured
 
     def _rescore_dataset(

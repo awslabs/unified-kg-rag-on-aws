@@ -108,6 +108,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.runnables import Runnable
 
 from unified_kg_rag.adapters.evaluators.base import (
+    FAILED_METRICS_KEY,
     SKIP_REASON_EMPTY_REFERENCE,
     SKIPPED_METRICS_KEY,
     BaseGraphRAGEvaluator,
@@ -115,6 +116,7 @@ from unified_kg_rag.adapters.evaluators.base import (
     judge_model_kwargs,
 )
 from unified_kg_rag.adapters.llm.chain_factory import setup_chain
+from unified_kg_rag.adapters.llm.reachability import named_model_error
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.domain.ingestion.cache_keys import index_language, prompt_digest
 from unified_kg_rag.domain.languages import profile, profiles, text_language
@@ -133,7 +135,7 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.domain.prompts import NO_ANSWER_SPAN, AnswerSpanExtractionPrompt
 from unified_kg_rag.domain.retrieval.no_context import answer_language
 from unified_kg_rag.shared import EvaluationException, get_logger
-from unified_kg_rag.shared.exceptions import result_error_text
+from unified_kg_rag.shared.exceptions import ErrorClass, classify, result_error_text
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils.common import first_names
 from unified_kg_rag.shared.utils.sentences import CLOSERS, SPACED_STOPS, UNSPACED_STOPS
@@ -178,6 +180,22 @@ SPAN_FALLBACK_KEY = "answer_span_fallback"
 # An extracted span the span model gave as none (``NO_ANSWER``): exact
 # match and token F1 score "" (0), counted beside the fallbacks.
 SPAN_EMPTY_KEY = "answer_span_empty"
+# The span-model failures no answer causes (``shared.exceptions.ErrorClass``):
+# no access or no valid credentials, a model the provider refuses, a server
+# out of reach, capacity refused after the retries, a call past its timeout.
+# Every answer would meet them, so exact match and token F1 fail for the
+# item (``failed_metrics``, under ``--max-failure-rate``) instead of
+# silently reading the first line; a span not found in the answer, an empty
+# reply or a yes/no span for another gold is the answer's own outcome and
+# still falls back.
+_SPAN_MODEL_FAILURES = frozenset(
+    {
+        ErrorClass.CONFIGURATION,
+        ErrorClass.MODEL_UNREACHABLE,
+        ErrorClass.RESOURCE_EXHAUSTED,
+        ErrorClass.TIMEOUT,
+    }
+)
 # The language the answer was normalized in (``answer_language``).
 ANSWER_LANGUAGE_KEY = "answer_language"
 ABSTAINED_KEY = "abstained"
@@ -706,6 +724,8 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
                     "is not one"
                 )
         except Exception as e:  # noqa: BLE001 - scored on the first line instead
+            if (failure := self._span_model_failure(e)) is not None:
+                return self._span_failed_report(query, result, ground_truth, failure)
             # The error may quote the model's span: a digest at WARNING.
             log_failure(
                 logger,
@@ -762,6 +782,41 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
                     self._spans[key] = str(metadata[SCORED_SPAN_KEY])
                 taken += 1
         return taken
+
+    def _span_model_failure(self, error: Exception) -> BaseException | None:
+        """``error`` as the package names it when it is a span-model failure
+        no answer causes (``_SPAN_MODEL_FAILURES``); ``None`` for a content
+        outcome (scored on the first line instead)."""
+        if isinstance(error, EvaluationException):
+            return None
+        named = named_model_error(error, self.config)
+        return named if classify(named) in _SPAN_MODEL_FAILURES else None
+
+    def _span_failed_report(
+        self,
+        query: EvaluationQuery,
+        result: EvaluationResult,
+        ground_truth: str,
+        error: BaseException,
+    ) -> EvaluationReport:
+        """The item's report when the span model failed (``error``):
+        ``answer_contains``, which reads the answer's first line and no span,
+        with exact match and token F1 failed (``failed_metrics``)."""
+        log_failure(
+            logger,
+            logging.WARNING,
+            "Answer-span extraction failed for '%s' (exact_match and token_f1 "
+            "failed): %s",
+            query.query_id,
+            error=error,
+        )
+        report = self._score(query, result, ground_truth, "", {})
+        spanned = {EvaluationMetricType.EXACT_MATCH, EvaluationMetricType.TOKEN_F1}
+        report.metrics = [m for m in report.metrics if m.metric_type not in spanned]
+        report.metadata.pop(SCORED_SPAN_KEY, None)
+        reason = f"Answer-span extraction failed: {result_error_text(error)}"
+        report.metadata[FAILED_METRICS_KEY] = {m.value: reason for m in spanned}
+        return report
 
     async def _extracted_span(self, question: str, answer: str) -> str:
         """The model's short span of ``answer`` ("" when it gives none).

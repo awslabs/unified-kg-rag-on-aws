@@ -902,7 +902,11 @@ list, top level or under `metadata`, which wins), taking the maximum.
     the answer, one call per distinct question and answer, reused across
     repeats and strategies. A failed call, an empty reply or a span that is
     not in the answer is scored on the first line instead and counted in
-    `answer_span_statistics.fallbacks`. A span the model gives as none
+    `answer_span_statistics.fallbacks`; a call that fails for a reason no
+    answer causes (the model out of reach, no access or valid credentials,
+    a model the provider refuses, capacity refused after the retries, a
+    timeout) fails exact match and token F1 for the item (`failed_metrics`,
+    under `--max-failure-rate`) and leaves `answer_contains` scored. A span the model gives as none
     (`NO_ANSWER`) scores exact match and token F1 0 and is counted in
     `answer_span_statistics.empty` (`answer_contains` reads the first line
     then). A yes/no span (`no` for `The clause

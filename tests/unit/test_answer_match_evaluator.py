@@ -898,6 +898,41 @@ class TestExtractedSpan:
         assert report.metadata["scored_span"] == "Depot stores widgets for Vendor."
         assert report.metadata["answer_span_fallback"]
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param("connect", id="unreachable"),
+            pytest.param("configuration", id="no-credentials"),
+            pytest.param("capacity", id="throttled-after-retries"),
+        ],
+    )
+    async def test_a_span_model_failure_no_answer_causes_fails_em_and_f1(
+        self, mocker, config, error: str
+    ) -> None:
+        # imp A8-6: with the span model out of reach every span fell back to
+        # the first line, the run said answer_span: extracted and exited 0.
+        import httpx
+
+        from unified_kg_rag.shared.exceptions import (
+            ModelCapacityError,
+            ModelConfigurationError,
+        )
+
+        exc: Exception = {
+            "connect": httpx.ConnectError(
+                "refused", request=httpx.Request("POST", "http://127.0.0.1:9/v1")
+            ),
+            "configuration": ModelConfigurationError("no valid AWS credentials"),
+            "capacity": ModelCapacityError("refused for capacity"),
+        }[error]
+        evaluator, _ = _extracting(mocker, config, exc)
+        report = await _ascore(evaluator, _DEPOT_ANSWER, "Depot")
+        # answer_contains reads the first line, no span: still scored.
+        assert _values(report) == {"answer_contains": 1.0}
+        assert set(report.metadata["failed_metrics"]) == {"exact_match", "token_f1"}
+        assert "answer_span_fallback" not in report.metadata
+        assert "scored_span" not in report.metadata
+
     async def test_no_answer_scores_an_empty_span(self, mocker, config) -> None:
         evaluator, _ = _extracting(mocker, config, "NO_ANSWER")
         report = await _ascore(evaluator, "The context does not say.", "Depot")
