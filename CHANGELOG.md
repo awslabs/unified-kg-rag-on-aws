@@ -204,6 +204,11 @@ From 0.4.0.
   `context_index`, the index of the reported source it is in `retrieved_contexts`, which is in retrieval order, not
   marker order. An additive field; results saved before it read back with `citations: null`
   ([evaluation output](docs/reference/evaluation-output.md)).
+- Tracing: a retriever call's `kg_rag.retrieve` span is also an OpenTelemetry GenAI retrieval span
+  (`gen_ai.operation.name` `retrieval`, `gen_ai.retrieval.top_k`, and with `observability.capture_content`
+  `gen_ai.retrieval.documents`, ids and scores only), so a generic GenAI trace backend classifies it without a vendor
+  mapping ([Telemetry](docs/reference/telemetry.md)). The `kg_rag.*` attributes stay; the attribute-filter check and
+  the neighbourhood edge read are not labelled retrievals.
 
 ### Changed
 

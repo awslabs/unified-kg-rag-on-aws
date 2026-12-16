@@ -30,6 +30,12 @@ GEN_AI_USAGE_CACHE_CREATION_INPUT_TOKENS = "gen_ai.usage.cache_creation.input_to
 GEN_AI_USAGE_REASONING_OUTPUT_TOKENS = "gen_ai.usage.reasoning.output_tokens"
 GEN_AI_INPUT_MESSAGES = "gen_ai.input.messages"
 GEN_AI_OUTPUT_MESSAGES = "gen_ai.output.messages"
+# A retrieval a framework runs (semantic-conventions-genai v0.1.0, retrieval
+# span; Development): the operation value, how many documents it asked for,
+# and (opt-in, content) the documents it returned as JSON [{id, score}].
+GEN_AI_OPERATION_RETRIEVAL = "retrieval"
+GEN_AI_RETRIEVAL_TOP_K = "gen_ai.retrieval.top_k"
+GEN_AI_RETRIEVAL_DOCUMENTS = "gen_ai.retrieval.documents"
 
 PROVIDER_AWS_BEDROCK = "aws.bedrock"
 # Bedrock Guardrails: whether a guardrail acted on a model call or a screened
