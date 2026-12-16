@@ -324,6 +324,21 @@ def test_pack_caps_points_at_token_budget() -> None:
     assert [p.description for p in packed] == ["p0", "p1"]
 
 
+def test_the_default_reduce_budget_keeps_a_sensemaking_query_s_points() -> None:
+    # imp A7-5 / E5: 8,000 dropped the lowest-scored points of 6 of 50
+    # sensemaking queries (their ranked points held up to 9,249 tokens);
+    # the default is MS GraphRAG's 12,000 (data_max_tokens).
+    from unified_kg_rag.domain.models.config import GlobalSearchConfig
+
+    default = GlobalSearchConfig().max_map_reduce_tokens
+    assert default == 12000
+    extra = GlobalSearchConfig.model_fields["max_map_reduce_tokens"].json_schema_extra
+    assert isinstance(extra, dict) and extra["evidence"] == "upstream"
+    strat = _strategy(max_map_reduce_tokens=default, token_cost=100)
+    points = [_MapPoint(f"p{i}", 100 - i) for i in range(93)]  # 9,300 tokens
+    assert len(strat._pack_points_within_budget(points)) == 93
+
+
 def test_pack_always_keeps_at_least_one_point() -> None:
     # A single point exceeding the budget is still kept (avoid empty reduce).
     strat = _strategy(max_map_reduce_tokens=5, token_cost=10)

@@ -194,6 +194,9 @@ From 0.4.0.
 
 ### Changed
 
+- `search.global_search.max_map_reduce_tokens` defaults to MS GraphRAG's 12,000, where it was 8,000: on 50 sensemaking
+  questions 8,000 dropped the lowest-scored key points of 6 queries, 12,000 none (at most about 1,300 more answer input
+  tokens a query, none in 88% of them). Set 8000 to keep the previous budget.
 - `iterative`'s default base (`search.iterative_search.base`) is `ppr`, where it was `mix`: on a MuSiQue index it
   answered at least as well (`answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0]) at 30% of the cost
   a query, and it makes no keyword-extraction call. `hipporag` needs exactly the artifacts `lightrag` does, so every
