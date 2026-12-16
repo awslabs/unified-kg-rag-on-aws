@@ -194,6 +194,10 @@ From 0.4.0.
 
 ### Changed
 
+- `iterative`'s controller call follows `processing.ignore_errors` as every other step does: one that fails (a
+  throttled or failed model call, after its retries) fails the query when `ignore_errors` is off, where the rounds
+  stopped there and the answer read what the earlier rounds had found (marked degraded, `controller_failed`). With
+  `ignore_errors` set the run degrades as before.
 - A `run-eval` dataset whose items carry assertions and no gold answer selects the `assertion` evaluator when the
   evaluators are left at their defaults (no `--evaluators`, no `evaluation.enabled_evaluators`), with a WARNING naming
   the judge: the default evaluators scored none of those answers, and scoring them took another `run-eval`. Choosing
@@ -215,10 +219,6 @@ From 0.4.0.
   `max_tokens` it needs, which Bedrock reserves against the tokens-per-minute quota: Haiku 4.5 extraction asks 16,384
   (the cap), not 23,192. Models that always reason (Claude 4.7 and later, GPT) keep their `max_tokens`; the model
   factories add the budget, and `BasePrompt.output_floor` is the answer alone.
-- `iterative`'s controller call follows `processing.ignore_errors` as every other step does: one that fails (a
-  throttled or failed model call, after its retries) fails the query when `ignore_errors` is off, where the rounds
-  stopped there and the answer read what the earlier rounds had found (marked degraded, `controller_failed`). With
-  `ignore_errors` set the run degrades as before.
 - `run-visualization`'s static centrality chart (`centrality_comparison.html`) shows each node's degree and PageRank
   and no betweenness bars by default: `graph.visualization.centrality.calculate_betweenness` is `false` at every graph
   size. Above `betweenness_auto_sample_threshold` (2,000 nodes) betweenness searches from 2,000 sampled source nodes,
