@@ -233,7 +233,7 @@ def test_chain_close_does_not_wait_for_another_chains_background_close() -> None
 
 
 async def test_aclose_closes_retrievers_of_a_closed_loop_off_the_loop() -> None:
-    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain = GraphRAGChain(config=Config())
     dead = asyncio.new_event_loop()
     dead.close()
     retriever = _LoopDrivingRetriever()
@@ -740,7 +740,7 @@ async def test_release_skips_retrievers_without_close() -> None:
     releases._release_retrievers([retriever], None, wait=True)
     aclosing = MagicMock()
     aclosing.aclose = AsyncMock(side_effect=RuntimeError("boom"))
-    chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain = GraphRAGChain(config=Config())
     chain._retriever_cache = {("document", None): aclosing}  # type: ignore[dict-item]
     await chain.aclose()  # never raises
     aclosing.aclose.assert_awaited_once()
