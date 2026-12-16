@@ -450,7 +450,6 @@ The deliberate differences (a file is relative to the `graphrag/` package):
 | Global: the whole selection, shuffled | at most 99 reports in rank order: a larger cut gives way to the deepest shallower cut that fits (into the coarser levels above the first pass), and only when none fits, or under a report-key filter, to the 99 of the configured cut most similar to the query | bounded map calls; repeatable | unmeasured |
 | Global: every batch of the selection is mapped | under `map_reduce_min_results` (3) reports no map call runs; the reports go to the answer as they are | a map call adds nothing to two reports | unmeasured (small corpora only) |
 | Global: a reduce call over the key points | the key points and up to 4,000 tokens of the reports they cite, no reduce call | answers | [measured](../concepts/defaults-and-evidence.md#global-evidence-cap) |
-| Global: the reduce packs the key points into `data_max_tokens` 12,000 (`query/factory.py:158`, `config/defaults.py:201`) | `max_map_reduce_tokens` 8,000 | cost | unmeasured |
 | Dynamic selection stops at `community_level` | follows relevant reports to the leaves | — | unmeasured |
 | DRIFT: the reports of every level up to `community_level` (`api/query.py:432`) | reports of any depth | — | unmeasured |
 | DRIFT: 20 follow-ups, 3 rounds; a random primer template; open follow-ups shuffled | 10 and 2 (`k_followups`, `n_depth`); the most important report; best-scored first | cost (27 calls at most, not 67); repeatable | unmeasured |

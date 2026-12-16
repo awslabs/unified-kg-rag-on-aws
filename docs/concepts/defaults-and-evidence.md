@@ -199,6 +199,21 @@ its estimate, so a smaller effect would go unseen, and the questions were writte
 summaries, the text the cap truncates. 4000 keeps the sources the
 `retrieval` evaluator and the user read.
 
+## Global reduce budget
+
+`search.global_search.max_map_reduce_tokens` caps the ranked key points
+of `global`'s map phase that its answer reads. A run in December 2026
+(package at commit `87529835`) instrumented the packing on the 50
+sensemaking questions of the MuSiQue index of the [Hybrid
+weights](#hybrid-weights) run, map calls only: the ranked points totalled
+909 to 9,249 tokens (median 4,430). The 8,000 budget dropped the
+lowest-scored 4 to 18 points of 6 of the 50 queries (at most about 1,300
+tokens); MS GraphRAG's 12,000 (`data_max_tokens`) keeps every point of all
+50, at no extra answer input in 88% of the queries and at most 1,300
+tokens in the rest (about $0.0003 a query on average with Claude Sonnet).
+So the default is upstream's 12,000 (maintainer decision, 2026-12-16). The
+answers with the dropped points were not compared.
+
 ## The evaluation judge
 
 Opus 5.5 and Sonnet 5.5 answered the same 50 global questions from the same

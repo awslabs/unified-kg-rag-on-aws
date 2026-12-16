@@ -146,15 +146,19 @@ class GlobalSearchConfig(ConfigSection):
         ),
     )
     max_map_reduce_tokens: int = Field(
-        default=8000,
+        default=12000,
         ge=128,
         description="Token budget for the ranked key points handed to the "
         "answer model; the highest-scored points are taken until this budget is "
         "reached, so the answer is written from focused, ranked evidence. "
         "The reports the points cite follow them in the context. MS "
-        "GraphRAG's reduce packs the key points into data_max_tokens, 12000.",
+        "GraphRAG's reduce packs the key points into data_max_tokens, 12000. "
+        "On 50 sensemaking questions the ranked points held 909-9,249 "
+        "tokens (median 4,430): 8,000 dropped the lowest-scored points of 6 "
+        "of them, 12,000 none (docs/concepts/defaults-and-evidence.md"
+        "#global-reduce-budget).",
         json_schema_extra=evidence(
-            "deviation",
+            "upstream",
             "MS GraphRAG's reduce packs key points into data_max_tokens, 12000",
         ),
     )
