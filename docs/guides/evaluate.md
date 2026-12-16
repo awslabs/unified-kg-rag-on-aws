@@ -278,13 +278,16 @@ How to read it:
   `ci_high` (unadjusted) or `adjusted_ci_low` / `adjusted_ci_high`
   (simultaneous over the family) for its size. Ten metrics read unadjusted
   show a difference on noise in 30-40% of comparisons of one
-  configuration with itself. On a paired binary metric only the queries
-  where the two strategies disagree carry information, so power depends on
-  how often they do: in a simulation of this interval, a 10-point difference
-  is detected in 45% of runs with 50 queries and 99% with 200 when they
-  disagree on 15% of the queries, and in 28% and 73% when they disagree on
-  30%. Compare on a few hundred queries, and run the same configuration
-  twice to see your noise floor. `deltas_by_category` splits the deltas by dataset `category`;
+  configuration with itself. A comparison says what it could detect: each
+  delta's `mde` (and `adjusted_mde` over its family) is the smallest
+  difference the run finds with 80% power, and with repeats its `variance`
+  splits between questions and repeats; one line under the table states it
+  for the primary metric ("this run detects differences of about 0.106 or
+  more ...; twice the repeats would detect about 0.100 and twice the
+  questions about 0.075", on 70 MuSiQue questions at 2 repeats). A
+  difference under the `mde` that is not significant is not shown to be
+  absent: more questions narrow it more than more repeats. Run the same
+  configuration twice to see your noise floor. `deltas_by_category` splits the deltas by dataset `category`;
   its intervals are not corrected for the many categories and metrics read,
   so treat a lone excluded 0 among many as exploratory. With
   `--closed-book`, `deltas_by_closed_book` splits them the same way into the

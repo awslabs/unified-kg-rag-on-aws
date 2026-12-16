@@ -330,6 +330,9 @@ ALLOWED: dict[str, str] = {
         "evaluation/pairwise.py:_MIN_CORRELATION_PAIRS",
         "evaluation/gates.py:MIN_GATE_PAIRS",
         "evaluation/comparison.py:RATE_DIFFERENCE_ALPHA",
+        # The conventional 80% power a minimum detectable difference is
+        # stated at (Cohen 1988).
+        "evaluation/comparison.py:MDE_POWER",
         "adapters/retrieval/token_manager.py:TokenManager.MIN_DERIVED_CONTEXT_TOKENS",
     ),
     **_reason(

@@ -87,6 +87,10 @@ From 0.4.0.
 
 ### Added
 
+- Every paired delta of a `run-eval` comparison says what the run could detect: `standard_error`, `mde` (the smallest
+  difference found with 80% power at the interval's level; `adjusted_mde` at its family's alpha / m) and, with
+  repeats, `variance` (the shares between `questions` and `repeats`). One line under the comparison table states it
+  for the primary metric, with what twice the questions or twice the repeats would detect.
 - `models.prices.<model>.cache_write_1h_per_million_tokens` prices the writes to the 1-hour prompt cache
   (`aws.bedrock.query_prompt_cache_ttl: 1h`), and the usage records count them apart, `cache_write_1h_input_tokens`
   (part of `cache_write_input_tokens`, from Bedrock's per-TTL `cacheDetails`). Unset, they are priced at
