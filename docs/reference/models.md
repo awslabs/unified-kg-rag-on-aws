@@ -226,12 +226,16 @@ models:
 - **Output cap.** `models.default_max_output_tokens` is 16384 because
   Bedrock reserves input + `max_tokens` against the tokens-per-minute quota
   when a request starts; asking for the model maximum throttles concurrent
-  ingestion. Long-output prompts derive a higher floor that wins (by default
-  23192 for graph extraction and gleaning, 29792 for claims): the longest
-  answer their per-chunk limits allow plus the thinking budget of the effort
-  the call runs at (the role's tier's ingestion effort, `high` 8192 by
-  default; document translation, on the fast tier at `low`, 2048, stays under
-  the cap). The short-answer
+  ingestion. Long-output prompts derive a higher floor that wins: the
+  longest answer their per-chunk limits allow (by default 15000 for graph
+  extraction and gleaning, 21600 for claims), plus, for a model that reasons
+  on the call (one that always reasons, such as Claude 4.7 and later and
+  GPT; a local model that may), the thinking budget of the effort the call
+  runs at (the role's tier's ingestion effort, `high` 8192 by default:
+  23192 and 29792; document translation, on the fast tier at `low`, 2048,
+  stays under the cap). A model that does not reason there (Claude Haiku
+  4.5, Claude 4.6 with thinking off) reserves no budget: Haiku 4.5
+  extraction asks 16384 (the cap), not 23192. The short-answer
   query calls ask for less (`search.output_ceilings`: 1024 for the router,
   4096 each for the query entity and keyword extractions and the
   dynamic-selection report ratings; `evaluation.answer_span_output_ceiling`

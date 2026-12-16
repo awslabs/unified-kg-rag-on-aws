@@ -1216,20 +1216,24 @@ class BedrockLanguageModelFactory(
         **kwargs: Any,
     ) -> dict[str, Any]:
         enable_thinking = kwargs.get("enable_thinking", False)
+        thinking_tokens = self._thinking_tokens(model_info, **kwargs)
         # An explicit max_tokens is clamped as requested; otherwise the default
-        # cap applies, raised to the prompt's own output floor.
+        # cap applies, raised to the prompt's own output floor: an ingestion
+        # prompt's floor is its answer, plus the reasoning of a request that
+        # reasons (none for a model that does not: Bedrock reserves input +
+        # max_tokens against the tokens-per-minute quota).
+        floor = kwargs.get("min_output_tokens", 0)
+        if floor and kwargs.get("model_purpose") == ModelPurpose.INGESTION:
+            floor += thinking_tokens
         final_max_tokens = self._validate_max_tokens(
             kwargs.get("max_tokens")
             or effective_max_output_tokens(
-                model_info,
-                self.config.models.default_max_output_tokens,
-                kwargs.get("min_output_tokens", 0),
+                model_info, self.config.models.default_max_output_tokens, floor
             ),
             model_info,
         )
         # A short-answer query prompt caps it (search.output_ceilings), with
         # room left for the request's reasoning.
-        thinking_tokens = self._thinking_tokens(model_info, **kwargs)
         if not kwargs.get("max_tokens") and (ceiling := kwargs.get("output_ceiling")):
             final_max_tokens = ceiled_output_tokens(
                 final_max_tokens, int(ceiling), thinking_tokens

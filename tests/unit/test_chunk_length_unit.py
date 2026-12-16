@@ -69,7 +69,6 @@ from unified_kg_rag.domain.prompts.base import (
     WORST_CASE_TOKENS_PER_CHAR,
     chunk_output_floor,
     max_chunk_chars,
-    thinking_tokens,
 )
 from unified_kg_rag.shared.utils.scripts import SCRIPTS, Script
 
@@ -501,16 +500,14 @@ def test_the_output_floors_cover_a_maximum_chunk_of_every_script(
         count = longest
     estimate = estimate_token_count(letter * count)
     for prompt, copies in ((TextTranslationPrompt, 1), (ClaimExtractionPrompt, 2)):
-        answer = prompt.output_floor(config) - thinking_tokens(
-            config, prompt.model_role
-        )
+        answer = prompt.output_floor(config)
         assert answer >= copies * estimate, (prompt.__name__, letter, estimate)
 
 
 def test_the_default_output_floors_are_unchanged() -> None:
     # Sized in tokens, a chunk's characters bound its answer (4 per token).
-    assert chunk_output_floor(Config(), None, copies=2) == (
-        int(2 * 8003 * WORST_CASE_TOKENS_PER_CHAR) + thinking_tokens(Config(), None)
+    assert chunk_output_floor(Config(), copies=2) == int(
+        2 * 8003 * WORST_CASE_TOKENS_PER_CHAR
     )
 
 

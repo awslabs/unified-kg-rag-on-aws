@@ -14,7 +14,6 @@ from .base import (
     BasePrompt,
     chunk_output_floor,
     graph_output_floor,
-    thinking_tokens,
 )
 
 if TYPE_CHECKING:
@@ -317,9 +316,9 @@ class GraphExtractionPrompt(BasePrompt):
 
     @classmethod
     def output_floor(cls, config: "Config", role: ModelRole | None = None) -> int:
-        # Defaults: (50 entities + 50 relationships) x 150 + 8192 (high
-        # effort) = 23192.
-        return graph_output_floor(config, role or cls.model_role)
+        # Defaults: (50 entities + 50 relationships) x 150 = 15000 (a
+        # reasoning model's room, 8192 at high effort, is the factory's).
+        return graph_output_floor(config)
 
     @classmethod
     def config_variables(cls, config: "Config") -> dict[str, str]:
@@ -414,8 +413,8 @@ class ClaimExtractionPrompt(BasePrompt):
     def output_floor(cls, config: "Config", role: ModelRole | None = None) -> int:
         # The prompt asks for every claim, each quoting its verbatim span, so the
         # spans cover at most the chunk once and the claim records around them
-        # about as much again: 2 x 8000 chars x 1.35 + 8192 = 29792 by default.
-        return chunk_output_floor(config, role or cls.model_role, copies=2)
+        # about as much again: 2 x 8000 chars x 1.35 = 21600 by default.
+        return chunk_output_floor(config, copies=2)
 
     system_prompt_template = """You are an expert claim extraction specialist focused on identifying and structuring all
 assertions from text, stated or reported, with maximum precision and completeness.
@@ -546,8 +545,8 @@ class GraphRefinementPrompt(BasePrompt):
     @classmethod
     def output_floor(cls, config: "Config", role: ModelRole | None = None) -> int:
         # The issues fill in one chunk's graph, which the extraction caps bound:
-        # same arithmetic as GraphExtractionPrompt (23192 by default).
-        return graph_output_floor(config, role or cls.model_role)
+        # same arithmetic as GraphExtractionPrompt (15000 by default).
+        return graph_output_floor(config)
 
     @classmethod
     def config_variables(cls, config: "Config") -> dict[str, str]:
@@ -760,15 +759,11 @@ class CommunityReportPrompt(BasePrompt):
 
     @classmethod
     def output_floor(cls, config: "Config", role: ModelRole | None = None) -> int:
-        # long: 15 x 300 + 200 + 8192 = 12892, medium 11392 -- both under the
-        # default 16384 cap, which then applies.
+        # long: 15 x 300 + 200 = 4700, medium 3200 -- with a reasoning
+        # model's room both under the default 16384 cap, which then applies.
         length = config.graph.community_detection.report_generation.content_length
         findings = REPORT_FINDINGS.get(length, REPORT_FINDINGS["long"])[1]
-        return (
-            findings * TOKENS_PER_REPORT_FINDING
-            + REPORT_HEADER_TOKENS
-            + thinking_tokens(config, role or cls.model_role)
-        )
+        return findings * TOKENS_PER_REPORT_FINDING + REPORT_HEADER_TOKENS
 
     system_preamble: ClassVar[str] = _COMMUNITY_REPORT_PREAMBLE
     output_rules: ClassVar[str] = _COMMUNITY_REPORT_RULES
