@@ -385,6 +385,13 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- `run-eval --from-results ... --rescore` under `evaluation.answer_span: extracted` scores a saved run on its saved
+  spans when it extracted them with this run's span model, effort and span prompt, with no span call; it asked the
+  span model again for every answer, and the model's spans vary between calls: re-scoring a 560-answer record with
+  the same settings moved 19 exact match and 42 token F1 values and turned a token F1 delta significant (Holm p 0.48
+  to 0.023). Now 1,678 of its 1,680 scores repeat (the other two are first lines read by a later rule). Another span
+  setting extracts the spans again, with a WARNING. The run manifest's `answer_scoring` records the span prompt's
+  digest (`span_prompt`).
 - `answer_contains` reads a bracket or a quotation mark as the end of the word it touches, in the answer and the gold
   alike: Korean, Japanese and Chinese write a gloss, a foreign name or a citation right after a word ("스티브
   윈우드(Steve Winwood)가", "“CHONa”[1]"), and deleting the bracket glued the two words, so the gold beside it scored 0.
@@ -407,13 +414,6 @@ Each name below warns and still works, and is removed in 0.5.0
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.
-- `run-eval --from-results ... --rescore` under `evaluation.answer_span: extracted` scores a saved run on its saved
-  spans when it extracted them with this run's span model, effort and span prompt, with no span call; it asked the
-  span model again for every answer, and the model's spans vary between calls: re-scoring a 560-answer record with
-  the same settings moved 19 exact match and 42 token F1 values and turned a token F1 delta significant (Holm p 0.48
-  to 0.023). Now 1,678 of its 1,680 scores repeat (the other two are first lines read by a later rule). Another span
-  setting extracts the spans again, with a WARNING. The run manifest's `answer_scoring` records the span prompt's
-  digest (`span_prompt`).
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
