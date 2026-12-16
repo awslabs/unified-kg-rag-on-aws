@@ -2046,6 +2046,13 @@ class EvaluationRunner:
             ]
         self._check_baseline_scoring(baseline, queries, ground_truths)
         await self._check_methodologies(queries, strategies if comparing else None)
+        if notice := self.evaluation_manager.unscored_items_notice(
+            queries,
+            ground_truths,
+            self.evaluation_manager.evaluators,
+            pairwise_judge=bool(getattr(self.args, "pairwise_judge", False)),
+        ):
+            logger.warning("%s", notice)
 
         recorded = _Measured(
             runs={},

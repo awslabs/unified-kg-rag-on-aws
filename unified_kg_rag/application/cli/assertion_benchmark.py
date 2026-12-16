@@ -148,6 +148,38 @@ def _usage_lines(report: dict[str, Any], prices: dict[str, Any]) -> list[str]:
     return lines
 
 
+def score_command(
+    output_directory: Path,
+    rows: list[dict[str, Any]],
+    enabled: list[str],
+    config_path: str | None = None,
+) -> str:
+    """The ``run-eval`` line that scores what ``rows`` (the generated
+    dataset) carry: the ``assertion`` evaluator beside ``enabled`` (the
+    config's evaluators) for rows with assertions, and the pairwise judge,
+    over two strategies, for rows that carry nothing else to score."""
+    evaluators = [*enabled]
+    if any(row.get("assertions") for row in rows) and "assertion" not in evaluators:
+        evaluators.append("assertion")
+    judged_only = any(
+        not (row.get("assertions") or row.get("answer") or row.get("reference_sources"))
+        for row in rows
+    )
+    parts = ["run-eval"]
+    if config_path:
+        parts += ["--config-path", config_path]
+    parts += [
+        "--data-path",
+        str(output_directory / "eval_data.json"),
+        "--evaluators",
+        ",".join(evaluators),
+    ]
+    if judged_only:
+        # The judge compares two strategies' answers: name the ones to compare.
+        parts += ["--search-strategy", "local,mix", "--pairwise-judge"]
+    return " ".join(parts)
+
+
 def run_assertion_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     """Generate, write and summarize; returns the generation report.
 
@@ -211,6 +243,13 @@ def run_assertion_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     )
     for line in _usage_lines(report, config.models.prices):
         console.print(markup_safe(line))
+    command = score_command(
+        args.output_directory,
+        generated["rows"],
+        [e.value for e in config.evaluation.enabled_evaluators],
+        getattr(args, "config_path", None),
+    )
+    console.print(f"Score: {markup_safe(command)}")
     if report["dropped"]:
         console.print(
             f"[yellow]Dropped: {markup_safe(report['dropped'])} (see "

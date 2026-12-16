@@ -87,6 +87,11 @@ From 0.4.0.
 
 ### Added
 
+- `run-eval` says in one WARNING which answers its evaluators will not score: the items that carry `assertions` while
+  the `assertion` evaluator is off, and those with no gold answer, reference sources, expected entities or assertions,
+  which only `--pairwise-judge` scores. A run on `prepare-benchmark assertions` output with the default evaluators
+  scored no answer and said nothing. `prepare-benchmark assertions` ends with the `run-eval` line that scores what it
+  wrote.
 - Every paired delta of a `run-eval` comparison says what the run could detect: `standard_error`, `mde` (the smallest
   difference found with 80% power at the interval's level; `adjusted_mde` at its family's alpha / m) and, with
   repeats, `variance` (the shares between `questions` and `repeats`). One line under the comparison table states it

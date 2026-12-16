@@ -548,7 +548,12 @@ changes a default until a measured experiment decides
    model replies give the same files. A failed call drops its item (counted
    in the report); a run that generates no question writes nothing and
    exits 1 naming the drops, and a model server it cannot reach stops it
-   at once.
+   at once. It ends with the `run-eval` line that scores what it wrote
+   (`Score: run-eval ... --evaluators ...,assertion`, and
+   `--pairwise-judge` over two strategies when activity questions carry
+   nothing else to score); a `run-eval` whose evaluators leave items
+   unscored says so in one WARNING (`Unscored answers: 12 of 20 items
+   carry assertions and the assertion evaluator is off ...`).
 2. Score the answers on the assertions and judge them without length bias:
 
    ```bash

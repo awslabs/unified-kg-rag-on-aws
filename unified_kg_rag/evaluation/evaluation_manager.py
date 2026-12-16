@@ -11,7 +11,7 @@ import subprocess
 import time
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -666,6 +666,50 @@ class EvaluationManager:
         except (ValidationError, InvalidFilterError) as e:
             raise EvaluationException.caused_by(f"{where}", e) from e
         return query, gt
+
+    @staticmethod
+    def unscored_items_notice(
+        queries: list[EvaluationQuery],
+        ground_truths: list[EvaluationGroundTruth],
+        enabled: Collection[EvaluatorType | str],
+        *,
+        pairwise_judge: bool = False,
+    ) -> str | None:
+        """What the run will not score of a dataset, in one notice: the
+        items whose ``assertions`` only the ``assertion`` evaluator reads
+        when it is off, and the items with no gold answer, reference
+        sources, expected graph or assertions, which only the pairwise
+        judge scores (when it is off); ``None`` when every item is scored."""
+        names = {getattr(e, "value", e) for e in enabled}
+        truth = {gt.query_id: gt for gt in ground_truths}
+        with_assertions = sum(bool(gt.assertions) for gt in ground_truths)
+        bare = sum(
+            1
+            for q in queries
+            if (gt := truth.get(q.query_id)) is None
+            or not (
+                gt.ground_truth
+                or gt.reference_sources
+                or gt.expected_entities
+                or gt.expected_relationships
+                or gt.assertions
+            )
+        )
+        parts = []
+        if with_assertions and EvaluatorType.ASSERTION.value not in names:
+            parts.append(
+                f"{with_assertions} of {len(queries)} items carry assertions and "
+                "the assertion evaluator is off (add it to --evaluators)"
+            )
+        if bare and not pairwise_judge:
+            parts.append(
+                f"{bare} of {len(queries)} items have no gold answer, reference "
+                "sources, expected entities or assertions: only --pairwise-judge "
+                "(over two --search-strategy) scores them"
+            )
+        if not parts:
+            return None
+        return "Unscored answers: " + "; ".join(parts) + "."
 
     async def evaluate_dataset(
         self,
