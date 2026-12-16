@@ -30,8 +30,9 @@ so one test states a store contract once and runs it on each:
   answers no unauthenticated request). Skipped without both endpoints.
 
 Every harness of a shared server writes under its own
-``indexing.additional_suffix``, and clears every suffix it handed out (``StoreHarness.suffix``) on teardown, so a
-run leaves nothing behind. Embeddings come from ``HashingEmbeddingFactory``: no
+``indexing.additional_suffix``, and clears every suffix it handed out (``StoreHarness.suffix``,
+``StoreHarness.register``) on teardown, then fails if either store still holds an index or a vertex label of its
+``additional_suffix`` (a suffix a test used without handing it out), so a run leaves nothing behind. Embeddings come from ``HashingEmbeddingFactory``: no
 model is called on any backend.
 """
 
@@ -269,7 +270,11 @@ class StoreHarness:
     def suffix(self, name: str) -> str:
         """A suffix unique to this harness (``<name>-<tag>``), cleared on
         teardown."""
-        suffix = f"{name}-{self.tag}"
+        return self.register(f"{name}-{self.tag}")
+
+    def register(self, suffix: str) -> str:
+        """``suffix`` (one derived from a handed-out one, such as
+        ``<suffix>-2``), cleared on teardown."""
         self._root._suffixes.add(suffix)
         return suffix
 
@@ -459,8 +464,9 @@ class StoreHarness:
     # --- teardown ------------------------------------------------------------
 
     def teardown(self) -> None:
-        """Clear every suffix handed out, in every derived namespace, then
-        close the stores."""
+        """Clear every suffix handed out, in every derived namespace, check
+        (the root harness, on a shared server) that nothing of its
+        namespaces is left (``left_behind``), then close the stores."""
         harnesses = [self, *self._derived] if self is self._root else [self]
         suffixes = sorted(self._root._suffixes)
         shared = self.kind in ("container", "aws")
@@ -479,12 +485,52 @@ class StoreHarness:
                         clear_through_snapshots(clear, suffixes, wait)
                     except Exception as e:  # noqa: BLE001 - reported below
                         errors.append(f"{name} clear failed ({e})")
+        if shared and not errors and self is self._root:
+            checked: set[str | None] = set()
+            for harness in harnesses:
+                tag = harness.config.indexing.additional_suffix
+                if tag in checked:
+                    continue
+                checked.add(tag)
+                try:
+                    errors.extend(left_behind(harness))
+                except Exception as e:  # noqa: BLE001 - reported below
+                    errors.append(f"listing what is left failed ({e})")
+        for harness in harnesses:
             for store in (harness.graph_indexer, harness.vector_indexer):
                 store.close()
         if errors:
             raise AssertionError(
                 f"{self.kind} teardown left data behind: {', '.join(errors)}"
             )
+
+
+def left_behind(harness: StoreHarness) -> list[str]:
+    """What the shared stores still hold of ``harness``'s namespace after
+    its clears: every index and vertex label carries its
+    ``indexing.additional_suffix`` (``store_names.store_name``), whatever
+    suffix a test wrote under, so one a test did not hand out shows here."""
+    tag = harness.config.indexing.additional_suffix
+    if not tag:  # a harness of another config's namespace lists nothing
+        return []
+    found: list[str] = []
+    vector = harness.vector_indexer
+    if (client := getattr(vector, "opensearch_client", None)) is not None:
+        found += [f"index {name}" for name in client.get_aliases_by_index(f"*-{tag}*")]
+    graph = harness.graph_indexer
+    if hasattr(graph, "_execute_with_retries"):  # a Gremlin store
+        from gremlin_python.process.traversal import TextP
+
+        found += [
+            f"vertex label {label}"
+            for label in graph._execute_with_retries(
+                lambda g: g.V().hasLabel(TextP.containing(tag)).label().dedup(),
+                "list the labels left behind",
+                results=True,
+                fenced=False,
+            )
+        ]
+    return [f"left {item} (hand its suffix out: StoreHarness.suffix)" for item in found]
 
 
 # Port defaults that are a working derivation, not a "cannot": the method

@@ -204,13 +204,17 @@ def test_any_other_clear_error_is_raised_at_once() -> None:
 
 class _FakeClient:
     """The OpenSearch client calls the teardown makes: no extraction-records
-    index left, and deletes the domain refuses ``refusals`` times."""
+    index left (``left``: the indices a pattern matches), and deletes the
+    domain refuses ``refusals`` times."""
 
-    def __init__(self, refusals: int) -> None:
+    def __init__(self, refusals: int, left: dict[str, Any] | None = None) -> None:
         self.delete_indices = _Refusing(refusals)
+        self.left = left or {}
+        self.patterns: list[str] = []
 
     def get_aliases_by_index(self, pattern: str) -> dict[str, Any]:
-        return {}
+        self.patterns.append(pattern)
+        return self.left if pattern.startswith("*-") else {}
 
 
 class _FakeVectorStore:
@@ -301,3 +305,26 @@ def test_another_threads_sleep_does_not_move_the_teardown_clock(clock: _Clock) -
     harness, _ = _aws_harness(refusals=2)
     harness.teardown()
     assert clock.sleeps == list(SNAPSHOT_RETRY_DELAYS_SECONDS[:2])
+
+
+def test_a_teardown_fails_on_an_index_of_its_namespace_left_behind(
+    clock: _Clock,
+) -> None:
+    # A4-5: tests that wrote under suffixes the harness never handed out
+    # (``"t1"``, ``harness.suffix("tree") + "-2"``) left indices and labels
+    # on the shared stores, run after run; the teardown cleared only the
+    # suffixes it knew. It now lists what its namespace still holds.
+    harness, client = _aws_harness(refusals=0)
+    harness.config.indexing.additional_suffix = "cf12345678"  # pragma: allowlist secret
+    client.left = {"graphrag-text-units-t1-cf12345678-20260101000000000": []}
+    with pytest.raises(AssertionError, match="left index graphrag-text-units-t1-cf"):
+        harness.teardown()
+    assert "*-cf12345678*" in client.patterns
+    assert harness.vector_indexer.closed
+
+
+def test_a_clean_teardown_lists_its_namespace_and_passes(clock: _Clock) -> None:
+    harness, client = _aws_harness(refusals=0)
+    harness.config.indexing.additional_suffix = "cf12345678"  # pragma: allowlist secret
+    harness.teardown()
+    assert "*-cf12345678*" in client.patterns
