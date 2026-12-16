@@ -233,3 +233,70 @@ async def test_a_wall_clock_step_back_leaves_the_processing_time_right(
     finally:
         await chain.aclose()
     assert 0.0 <= output.metadata["processing_time"] < 60.0
+
+
+@pytest.mark.parametrize("capture", [False, True])
+async def test_the_retriever_call_span_is_a_genai_retrieval(capture: bool) -> None:
+    # RA11-3: a generic GenAI trace backend classified no span as a
+    # retrieval; the retriever call's span now carries the convention's
+    # operation and top-k, and its documents (ids and scores) only with
+    # capture_content, as the other content is.
+    import json
+
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    configure_observability(
+        ObservabilityConfig(enabled=True, capture_content=capture),
+        tracer_provider=provider,
+    )
+    chain = _simple_chain(_counted(_CitingFactory()))
+    try:
+        await chain.ainvoke(_SIMPLE_QUERY)
+    finally:
+        await chain.aclose()
+        observability.uninstall()
+    retrieve, *_ = _by_name(exporter)["kg_rag.retrieve"]
+    attributes = _attrs(retrieve)
+    assert attributes["gen_ai.operation.name"] == "retrieval"
+    assert attributes["gen_ai.retrieval.top_k"] == attributes["kg_rag.top_k"]
+    if capture:
+        documents = json.loads(attributes["gen_ai.retrieval.documents"])
+        assert documents == [
+            {"id": i, "score": s}
+            for i, s in zip(
+                attributes["kg_rag.source_ids"],
+                attributes["kg_rag.scores"],
+                strict=True,
+            )
+        ]
+    else:
+        assert "gen_ai.retrieval.documents" not in attributes
+
+
+def test_only_the_retriever_call_span_is_labelled_a_retrieval() -> None:
+    # The attribute-filter check and the neighbourhood edge read open
+    # kg_rag.retrieve spans too; labelling them would count filter checks and
+    # graph reads as retrievals.
+    import ast
+    from pathlib import Path
+
+    source = (
+        Path(__file__).parents[2] / "unified_kg_rag/adapters/retrieval/base.py"
+    ).read_text(encoding="utf-8")
+    spans = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == "kg_rag.retrieve"
+    ]
+    labelled = [node for node in spans if "GEN_AI_OPERATION_NAME" in ast.unparse(node)]
+    assert len(spans) == 3 and len(labelled) == 1

@@ -97,6 +97,12 @@ from unified_kg_rag.domain.retrieval.ppr import cap_edges_per_vertex
 from unified_kg_rag.domain.retrieval.store_names import graph_label, store_name
 from unified_kg_rag.shared import get_logger, observability, usage
 from unified_kg_rag.shared.exceptions import InvalidFilterError, UsageLimitExceededError
+from unified_kg_rag.shared.genai import (
+    GEN_AI_OPERATION_NAME,
+    GEN_AI_OPERATION_RETRIEVAL,
+    GEN_AI_RETRIEVAL_DOCUMENTS,
+    GEN_AI_RETRIEVAL_TOP_K,
+)
 from unified_kg_rag.shared.logging import log_error, log_failure, warn_once
 from unified_kg_rag.shared.query_stop import blank_in_shared_calls
 from unified_kg_rag.shared.utils.common import compute_hash, safe_float_parse
@@ -353,6 +359,20 @@ def _ranked_attributes(results: list[RetrievalResult]) -> dict[str, Any]:
         "kg_rag.source_ids": [str(r.source) for r in kept],
         "kg_rag.scores": [float(r.score) for r in kept],
     }
+
+
+def _retrieved_documents(results: list[RetrievalResult]) -> str:
+    """``gen_ai.retrieval.documents``: the ids and scores of
+    ``_ranked_attributes`` as the convention's JSON list (no text)."""
+    ranked = _ranked_attributes(results)
+    return json.dumps(
+        [
+            {"id": doc_id, "score": score}
+            for doc_id, score in zip(
+                ranked["kg_rag.source_ids"], ranked["kg_rag.scores"], strict=True
+            )
+        ]
+    )
 
 
 def _retrieval_attributes(results: list[RetrievalResult]) -> dict[str, Any]:
@@ -1315,8 +1335,14 @@ class BaseSearchStrategy(ABC):
         does not cite with); ``failures`` also collects it, for a caller that
         must not keep a degraded result.
         """
+        # The one kg_rag.retrieve span that is a retrieval in the GenAI
+        # convention's sense (the filter check and the edge read are not).
         with observability.span(
             "kg_rag.retrieve",
+            {
+                GEN_AI_OPERATION_NAME: GEN_AI_OPERATION_RETRIEVAL,
+                GEN_AI_RETRIEVAL_TOP_K: query.top_k,
+            },
             retriever=type(retriever).__name__,
             label=label,
             search_type=query.search_type,
@@ -1345,6 +1371,10 @@ class BaseSearchStrategy(ABC):
             # Hit counts and source ids only: never the retrieved text.
             if observability.is_enabled():
                 span.set_attributes(_retrieval_attributes(results))
+                if observability.content_policy().capture_content:
+                    span.set_attribute(
+                        GEN_AI_RETRIEVAL_DOCUMENTS, _retrieved_documents(results)
+                    )
             return results
 
     async def _fetch_by_ids(

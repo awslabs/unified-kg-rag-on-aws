@@ -87,6 +87,11 @@ From 0.4.0.
 
 ### Added
 
+- Tracing: a retriever call's `kg_rag.retrieve` span is also an OpenTelemetry GenAI retrieval span
+  (`gen_ai.operation.name` `retrieval`, `gen_ai.retrieval.top_k`, and with `observability.capture_content`
+  `gen_ai.retrieval.documents`, ids and scores only), so a generic GenAI trace backend classifies it without a vendor
+  mapping ([Telemetry](docs/reference/telemetry.md)). The `kg_rag.*` attributes stay; the attribute-filter check and
+  the neighbourhood edge read are not labelled retrievals.
 - A query of a graph-reading strategy (`local`, `drift`, `mix`, `hybrid`, `ppr`, `iterative`, `structured`) on a
   namespace whose build record names an extracted graph that the graph store holds nothing of (`providers.graph`
   pointing at another file or endpoint, a relative `sqlite_path` read from another directory, a restored or recreated
