@@ -99,6 +99,7 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.models.config import REMOVED_EVALUATORS
 from unified_kg_rag.domain.models.evaluation import JUDGE_EVALUATORS
+from unified_kg_rag.domain.pricing import ModelPrice
 from unified_kg_rag.evaluation.benchmarks import SPLITS
 from unified_kg_rag.shared import (
     AWSServiceError,
@@ -177,6 +178,7 @@ if TYPE_CHECKING:
         pooling_errors,
         pooling_warnings,
         run_files,
+        saved_prices,
         strategy_order,
         summary_warnings,
         usage_unmetered,
@@ -287,6 +289,7 @@ __getattr__, _load_evaluation = lazy_names(
         "label_strategy": _arms_module,
         "answer_style_warnings": _saved_results_module,
         "check_answer_scoring": _saved_results_module,
+        "saved_prices": _saved_results_module,
         "citation_warnings": _saved_results_module,
         "dataset_warnings": _saved_results_module,
         "group_runs": _saved_results_module,
@@ -1810,6 +1813,44 @@ class EvaluationRunner:
                 written.append(path)
         return written
 
+    def _comparison_prices(self) -> dict[str, ModelPrice]:
+        """The prices the comparison's USD reads: ``models.prices``; with
+        ``--from-results`` and no ``models.prices``, the ones the record's
+        comparison priced with (``cost.prices``), so a record rebuilds
+        without its config. A record whose price lists differ, or that
+        differs from ``models.prices``, is warned about."""
+        prices = dict(self.config.models.prices)
+        if self._from_results is None:
+            return prices
+        recorded = saved_prices(self._from_results)
+        if len(recorded) > 1:
+            logger.warning(
+                "--from-results: the saved comparisons priced with %d different "
+                "models.prices; this run prices with %s",
+                len(recorded),
+                "models.prices" if prices else "none (set models.prices)",
+            )
+            return prices
+        if not recorded:
+            return prices
+        saved = {
+            model: ModelPrice.model_validate(price)
+            for model, price in recorded[0].items()
+        }
+        if not prices:
+            logger.info(
+                "--from-results: pricing with the record's models.prices "
+                "(%d models; set models.prices to price otherwise)",
+                len(saved),
+            )
+            return saved
+        if saved != prices:
+            logger.warning(
+                "--from-results: models.prices differs from the prices the "
+                "record's comparison used; its USD figures move"
+            )
+        return prices
+
     def _rescore_dataset(
         self,
     ) -> tuple[Path | None, dict[str, tuple[EvaluationQuery, EvaluationGroundTruth]]]:
@@ -2553,7 +2594,7 @@ class EvaluationRunner:
                 f"--fail-if needs two strategies to compare; the runs hold "
                 f"{', '.join(runs) or 'none'}"
             )
-        prices = self.config.models.prices
+        prices = self._comparison_prices()
         # Runs saved before their usage counted rerank requests.
         unmetered = usage_unmetered(manifests)
         names = list(runs)

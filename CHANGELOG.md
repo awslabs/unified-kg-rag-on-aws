@@ -407,6 +407,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- `run-eval --from-results` rebuilds a kept record without the config it ran with: with no `models.prices` it prices
+  the comparison with the prices the saved comparison recorded (`cost.prices`; the USD measures disappeared and every
+  adjusted cost interval moved), and it reads results, reports and summaries kept gzip-compressed (`.json.gz`), which
+  it refused.
 - A span model that fails every answer for a reason no answer causes (out of reach, no access or valid credentials, a
   model the provider refuses, capacity refused after its retries, a timeout) fails `exact_match` and `token_f1` for
   each item (`failed_metrics`, under `--max-failure-rate`); `answer_contains` is still scored. Every span fell back to

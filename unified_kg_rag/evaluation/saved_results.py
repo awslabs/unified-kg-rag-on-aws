@@ -16,6 +16,7 @@ those metrics, and are refused.
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -47,11 +48,13 @@ from .comparison import USAGE_SCHEMA, Run
 
 logger = get_logger(__name__)
 
-# EvaluationManager.save_results: evaluation_<kind>_[<strategy>_]<stamp>.json.
+# EvaluationManager.save_results: evaluation_<kind>_[<strategy>_]<stamp>.json,
+# or kept gzip-compressed (.json.gz: a record's results are 5x smaller).
 _RESULTS_FILE = re.compile(
     r"^evaluation_results_(?:(?P<strategy>.+)_)?"
-    r"(?P<stamp>\d{8}_\d{6}_[0-9a-f]{8})\.json$"
+    r"(?P<stamp>\d{8}_\d{6}_[0-9a-f]{8})\.json(?:\.gz)?$"
 )
+_GZ = ".gz"
 
 
 class SavedRun(BaseModel):
@@ -115,7 +118,7 @@ def result_files(paths: Iterable[Path]) -> list[Path]:
                     "do its subdirectories (they are saved with "
                     "evaluation.save_detailed_results: true)"
                 )
-            files.update(dict.fromkeys(p.resolve() for p in found))
+            files.update(dict.fromkeys(p.resolve() for p in _one_form(found)))
         elif path.is_file() and _RESULTS_FILE.match(path.name):
             files[path.resolve()] = None
         elif path.exists():
@@ -128,9 +131,39 @@ def result_files(paths: Iterable[Path]) -> list[Path]:
     return list(files)
 
 
+def _one_form(paths: Iterable[Path]) -> list[Path]:
+    """``paths`` without a compressed copy of a file also kept plain."""
+    listed = list(paths)
+    names = set(listed)
+    return [
+        p
+        for p in listed
+        if not (p.name.endswith(_GZ) and p.with_name(p.name[: -len(_GZ)]) in names)
+    ]
+
+
+def _either_form(path: Path) -> Path:
+    """``path``, or its other form (compressed or plain) when only that one
+    is there: a record may keep its results compressed beside a plain
+    summary."""
+    if path.exists():
+        return path
+    other = (
+        path.with_name(path.name[: -len(_GZ)])
+        if path.name.endswith(_GZ)
+        else path.with_name(path.name + _GZ)
+    )
+    return other if other.exists() else path
+
+
 def _read(path: Path) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        text = (
+            gzip.decompress(path.read_bytes()).decode("utf-8")
+            if path.name.endswith(_GZ)
+            else path.read_text(encoding="utf-8")
+        )
+        return json.loads(text)
     except (OSError, ValueError) as e:
         raise EvaluationException.caused_by(f"cannot read '{path}'", e) from e
 
@@ -175,12 +208,14 @@ def load_saved_run(path: Path) -> SavedRun:
 def run_files(results_path: Path) -> dict[str, Path]:
     """The files one run is saved as (``EvaluationManager.save_results``),
     by the results file's name: ``results``, ``reports`` and ``summary``
-    (``evaluation_<kind>_<strategy>_<stamp>.json``). Not every one need
-    exist (``evaluation.save_detailed_results: false`` writes the summary
-    only)."""
+    (``evaluation_<kind>_<strategy>_<stamp>.json``, each plain or
+    ``.json.gz``: the form that is there). Not every one need exist
+    (``evaluation.save_detailed_results: false`` writes the summary only)."""
     return {
-        kind: results_path.with_name(
-            results_path.name.replace("_results_", f"_{kind}_", 1)
+        kind: _either_form(
+            results_path.with_name(
+                results_path.name.replace("_results_", f"_{kind}_", 1)
+            )
         )
         for kind in ("results", "reports", "summary")
     }
@@ -839,3 +874,27 @@ def summary_warnings(saved: Sequence[SavedRun], label: str) -> list[str]:
         "their answer scoring, dataset, run settings and the pairwise judge's "
         "self-preference are not checked."
     ]
+
+
+_COMPARISON_FILE = re.compile(
+    r"^evaluation_comparison_\d{8}_\d{6}_[0-9a-f]{8}\.json(?:\.gz)?$"
+)
+
+
+def saved_prices(paths: Iterable[Path]) -> list[dict[str, Any]]:
+    """The model prices the comparisons saved with ``paths``' runs priced
+    their USD with (each ``evaluation_comparison_*.json``'s
+    ``cost.prices``, next to the runs or in their run subdirectories), one
+    entry per distinct price list; empty when none recorded one."""
+    found: list[dict[str, Any]] = []
+    for path in paths:
+        root = path if path.is_dir() else path.parent
+        directories = [root, *sorted(d for d in root.iterdir() if d.is_dir())]
+        for directory in directories:
+            for file in sorted(directory.iterdir()):
+                if not _COMPARISON_FILE.match(file.name):
+                    continue
+                prices = ((_read(file) or {}).get("cost") or {}).get("prices")
+                if prices and prices not in found:
+                    found.append(prices)
+    return found
