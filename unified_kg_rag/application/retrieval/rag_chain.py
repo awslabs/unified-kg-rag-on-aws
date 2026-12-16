@@ -1194,8 +1194,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
 
         Given ``prefetch``, an auto query that calls the router first starts
         the query processing calls the routable strategies may read (see
-        :meth:`_start_query_inputs`) into it, to run alongside the router.
-        The caller owns the tasks (awaits or discards them).
+        ``query_processing.start_query_inputs``) into it, to run alongside
+        the router. The caller owns the tasks (awaits or discards them).
         """
         strategy = state.get("search_strategy", SearchStrategy.AUTO)
 
@@ -1230,7 +1230,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             return state
         if prefetch is not None:
             prefetch.update(
-                self._start_query_inputs(
+                query_processing.start_query_inputs(
+                    self,
                     state,
                     # A wrapper reads what it wraps (iterative: its base).
                     entities=any(
@@ -1540,38 +1541,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             self._prompt_chains[key] = cast(Runnable[Any, Any], parser)
             return parser
 
-    def _start_query_inputs(
-        self,
-        inputs: dict[str, Any],
-        *,
-        entities: bool,
-        keywords: bool,
-        translation: bool = True,
-        config: RunnableConfig | None,
-    ) -> dict[str, asyncio.Future[Any]]:
-        """``query_processing.start_query_inputs``."""
-        return query_processing.start_query_inputs(
-            self,
-            inputs,
-            entities=entities,
-            keywords=keywords,
-            translation=translation,
-            config=config,
-        )
-
-    async def _translate_query(
-        self,
-        query: str,
-        target_language: str,
-        config: RunnableConfig | None,
-        *,
-        namespace: str | None = None,
-    ) -> str | None:
-        """``query_processing.translate_query``."""
-        return await query_processing.translate_query(
-            self, query, target_language, config, namespace=namespace
-        )
-
     async def _process_query_step(
         self,
         inputs: dict[str, Any],
@@ -1614,53 +1583,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 standalone_query=standalone_query,
                 final_query=question,
             )
-
-    async def _extract_query_entities(
-        self,
-        query: str,
-        target_language: str,
-        config: RunnableConfig | None,
-        *,
-        namespace: str | None = None,
-    ) -> list[str]:
-        """``query_processing.extract_query_entities``."""
-        return await query_processing.extract_query_entities(
-            self, query, target_language, config, namespace=namespace
-        )
-
-    def _extraction_key(
-        self,
-        prompt_class: type[BasePrompt],
-        query: str,
-        target_language: str,
-        *,
-        namespace: str | None = None,
-    ) -> tuple[str, ...]:
-        """``query_processing.extraction_key``."""
-        return query_processing.extraction_key(
-            self, prompt_class, query, target_language, namespace=namespace
-        )
-
-    def _cached_extraction(self, key: tuple[str, ...]) -> Any:
-        """``query_processing.cached_extraction``."""
-        return query_processing.cached_extraction(self, key)
-
-    def _cache_extraction(self, key: tuple[str, ...], value: Any) -> None:
-        """``query_processing.cache_extraction``."""
-        query_processing.cache_extraction(self, key, value)
-
-    async def _extract_dual_keywords(
-        self,
-        query: str,
-        target_language: str,
-        config: RunnableConfig | None = None,
-        *,
-        namespace: str | None = None,
-    ) -> tuple[list[str], list[str]]:
-        """``query_processing.extract_dual_keywords``."""
-        return await query_processing.extract_dual_keywords(
-            self, query, target_language, config, namespace=namespace
-        )
 
     async def _load_memory_step(self, state: dict[str, Any]) -> dict[str, Any]:
         turns = state.get("history")

@@ -935,7 +935,9 @@ def test_an_operator_keeps_auto_off_iterative() -> None:
     )
 
 
-async def test_auto_offers_iterative_and_prefetches_what_its_base_reads() -> None:
+async def test_auto_offers_iterative_and_prefetches_what_its_base_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Routed among global and iterative over mix: the router reads
     # iterative's guide entry, and the keyword extraction mix reads starts
     # alongside the router call (iterative declares no input of its own).
@@ -955,12 +957,14 @@ async def test_auto_offers_iterative_and_prefetches_what_its_base_reads() -> Non
             offered.update(inputs)
             return "iterative"
 
-    def _start(_state: Any, *, entities: bool, keywords: bool, **_: Any) -> dict:
+    def _start(
+        _chain: Any, _state: Any, *, entities: bool, keywords: bool, **_: Any
+    ) -> dict:
         started.update(entities=entities, keywords=keywords)
         return {}
 
     chain._get_chain_for_prompt = lambda *_a, **_k: _Router()  # type: ignore[method-assign]
-    chain._start_query_inputs = _start  # type: ignore[method-assign,assignment]
+    monkeypatch.setattr(query_processing, "start_query_inputs", _start)
     state = await chain._resolve_strategy(
         {"search_strategy": SearchStrategy.AUTO, "query": QUESTION}, prefetch={}
     )

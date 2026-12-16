@@ -92,7 +92,7 @@ class TestExtractDualKeywords:
                 '{"high_level_keywords": ["theme", ""], "low_level_keywords": ["Alice"]}'
             ),
         )
-        hl, ll = await chain._extract_dual_keywords("q", "English")
+        hl, ll = await query_processing.extract_dual_keywords(chain, "q", "English")
         assert hl == ["theme"]  # falsy "" filtered out
         assert ll == ["Alice"]
 
@@ -112,7 +112,7 @@ class TestExtractDualKeywords:
             "_get_chain_for_prompt",
             lambda *a, **k: _StubChain(KEYWORDS_SELF_CORRECTED),
         )
-        hl, ll = await chain._extract_dual_keywords("q", "English")
+        hl, ll = await query_processing.extract_dual_keywords(chain, "q", "English")
         assert (hl, ll) == (
             FINAL_KEYWORDS["high_level_keywords"],
             FINAL_KEYWORDS["low_level_keywords"],
@@ -139,12 +139,16 @@ class TestExtractDualKeywords:
             lambda *a, **k: _StubChain(answer + suffix),
         )
         if "format" in suffix:
-            assert await chain._extract_dual_keywords("q", "English") == (
+            assert await query_processing.extract_dual_keywords(
+                chain, "q", "English"
+            ) == (
                 ["theme"],
                 ["Alice"],
             )
         else:
-            keywords = await chain._extract_dual_keywords("q", "English")
+            keywords = await query_processing.extract_dual_keywords(
+                chain, "q", "English"
+            )
             assert isinstance(keywords, query_processing.AbsorbedKeywordFailure)
             assert keywords == ([], [])
 
@@ -157,7 +161,10 @@ class TestExtractDualKeywords:
             "_get_chain_for_prompt",
             lambda *a, **k: _StubChain("not json"),
         )
-        assert await chain._extract_dual_keywords("q", "English") == ([], [])
+        assert await query_processing.extract_dual_keywords(chain, "q", "English") == (
+            [],
+            [],
+        )
 
     async def test_an_unreadable_answer_degrades_when_not_ignoring(
         self, chain: GraphRAGChain, monkeypatch: pytest.MonkeyPatch, mocker
@@ -173,7 +180,7 @@ class TestExtractDualKeywords:
             lambda *a, **k: _StubChain("not json"),
         )
         logger = mocker.patch.object(query_processing, "logger")
-        keywords = await chain._extract_dual_keywords("q", "English")
+        keywords = await query_processing.extract_dual_keywords(chain, "q", "English")
         assert isinstance(keywords, query_processing.AbsorbedKeywordFailure)
         assert keywords == ([], []) and keywords.error_type == "OutputParserException"
         assert "unreadable" in keywords.reason
@@ -200,7 +207,7 @@ class TestExtractDualKeywords:
         monkeypatch.setattr(
             chain, "_get_chain_for_prompt", lambda *a, **k: _StubChain(raw)
         )
-        keywords = await chain._extract_dual_keywords("q", "English")
+        keywords = await query_processing.extract_dual_keywords(chain, "q", "English")
         assert isinstance(keywords, query_processing.AbsorbedKeywordFailure)
         assert keywords.error_type in {"LanguageModelError", "OutputParserException"}
 
@@ -216,7 +223,10 @@ class TestExtractDualKeywords:
                 '{"high_level_keywords": "theme", "low_level_keywords": ["Alice"]}'
             ),
         )
-        assert await chain._extract_dual_keywords("q", "English") == ([], [])
+        assert await query_processing.extract_dual_keywords(chain, "q", "English") == (
+            [],
+            [],
+        )
 
     async def test_numeric_keywords_are_kept_as_text(
         self, chain: GraphRAGChain, monkeypatch: pytest.MonkeyPatch
@@ -232,7 +242,7 @@ class TestExtractDualKeywords:
                 '"low_level_keywords": [3.5, "Vendor"]}'
             ),
         )
-        assert await chain._extract_dual_keywords("q", "English") == (
+        assert await query_processing.extract_dual_keywords(chain, "q", "English") == (
             ["2024", "Acme"],
             ["3.5", "Vendor"],
         )
@@ -249,7 +259,7 @@ class TestExtractDualKeywords:
                 f'{{"high_level_keywords": ["Acme", {item}], "low_level_keywords": []}}'
             ),
         )
-        keywords = await chain._extract_dual_keywords("q", "English")
+        keywords = await query_processing.extract_dual_keywords(chain, "q", "English")
         assert isinstance(keywords, query_processing.AbsorbedKeywordFailure)
 
     async def test_missing_level_is_empty(
@@ -261,7 +271,10 @@ class TestExtractDualKeywords:
             "_get_chain_for_prompt",
             lambda *a, **k: _StubChain('{"low_level_keywords": ["Alice"]}'),
         )
-        assert await chain._extract_dual_keywords("q", "English") == ([], ["Alice"])
+        assert await query_processing.extract_dual_keywords(chain, "q", "English") == (
+            [],
+            ["Alice"],
+        )
 
     async def test_ignored_failure_keeps_model_output_out_of_warnings(
         self, chain: GraphRAGChain, monkeypatch: pytest.MonkeyPatch, mocker
@@ -274,7 +287,10 @@ class TestExtractDualKeywords:
         chain.ignore_errors = True
         monkeypatch.setattr(chain, "_get_chain_for_prompt", lambda *a, **k: _Failing())
         logger = mocker.patch.object(query_processing, "logger")
-        assert await chain._extract_dual_keywords("q", "English") == ([], [])
+        assert await query_processing.extract_dual_keywords(chain, "q", "English") == (
+            [],
+            [],
+        )
         logger.warning.assert_called_once_with(
             "Dual-keyword extraction failed: %s", "LanguageModelError"
         )

@@ -24,6 +24,7 @@ from unified_kg_rag.adapters.retrieval.base import (
     record_degradation,
 )
 from unified_kg_rag.adapters.retrieval.token_manager import EMPTY_CONTEXT_PLACEHOLDER
+from unified_kg_rag.application.retrieval import query_processing
 from unified_kg_rag.application.retrieval.rag_chain import (
     GraphRAGChain,
     ProcessedQuery,
@@ -73,7 +74,10 @@ async def test_a_translation_is_its_json_or_none(
 ) -> None:
     chain = _fixing(GraphRAGChain(config=config))
     chain._get_chain_for_prompt = lambda *a, **k: _FakeRewriter(answer)  # type: ignore[assignment]
-    assert await chain._translate_query("오다 노부나가", "English", None) == expected
+    assert (
+        await query_processing.translate_query(chain, "오다 노부나가", "English", None)
+        == expected
+    )
 
 
 @pytest.mark.parametrize(
@@ -92,12 +96,12 @@ async def test_a_translation_answered_in_prose_is_repaired_or_degraded(
         GraphRAGChain(config=config), '{"translation": "[CANNOT_TRANSLATE]"}'
     )
     chain._get_chain_for_prompt = lambda *a, **k: _FakeRewriter(prose)  # type: ignore[assignment]
-    assert await chain._translate_query("q", "English", None) is None
+    assert await query_processing.translate_query(chain, "q", "English", None) is None
     # A fixer that cannot repair it raises; process_query marks it degraded.
     chain = _fixing(GraphRAGChain(config=config))
     chain._get_chain_for_prompt = lambda *a, **k: _FakeRewriter(prose)  # type: ignore[assignment]
     with pytest.raises(OutputParserException):
-        await chain._translate_query("q", "English", None)
+        await query_processing.translate_query(chain, "q", "English", None)
 
 
 # --- RAGInput / ProcessedQuery / RAGOutput boundaries --------------------

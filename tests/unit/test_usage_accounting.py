@@ -24,6 +24,7 @@ from unified_kg_rag.adapters.llm.response_cache import (
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.adapters.local.models import OllamaLanguageModelFactory
 from unified_kg_rag.adapters.observability.usage_callback import UsageCallbackHandler
+from unified_kg_rag.application.retrieval import query_processing
 from unified_kg_rag.domain.models import Config, LLMUsage, ModelPurpose
 from unified_kg_rag.shared import observability, usage
 from unified_kg_rag.shared.exceptions import UsageLimitExceededError
@@ -323,9 +324,11 @@ def test_a_query_extraction_from_the_chains_cache_is_a_cache_hit() -> None:
     chain._extractions = _ExtractionCache(4)
     key = ("EntityExtractionPrompt", "model-x", "templates", "who?", "en")
     with usage.usage_scope() as meter:
-        assert chain._cached_extraction(key) is None  # a miss records nothing
-        chain._cache_extraction(key, ("Depot",))
-        assert chain._cached_extraction(key) == ("Depot",)
+        assert (
+            query_processing.cached_extraction(chain, key) is None
+        )  # a miss records nothing
+        query_processing.cache_extraction(chain, key, ("Depot",))
+        assert query_processing.cached_extraction(chain, key) == ("Depot",)
     snapshot = meter.snapshot()
     assert (snapshot["llm_calls"], snapshot["cache_hits"]) == (0, 1)
     assert snapshot["by_role"]["query"]["cache_hits"] == 1
@@ -466,9 +469,9 @@ def test_an_extraction_cache_hit_is_recorded_under_the_resolved_model_id() -> No
         resolved_model_id=lambda model_id: f"global.{model_id}"
     )
     key = ("EntityExtractionPrompt", "model-x", "templates", "who?", "en")
-    chain._cache_extraction(key, ("Depot",))
+    query_processing.cache_extraction(chain, key, ("Depot",))
     with usage.usage_scope() as meter:
-        assert chain._cached_extraction(key) == ("Depot",)
+        assert query_processing.cached_extraction(chain, key) == ("Depot",)
     assert list(meter.snapshot()["by_model"]) == ["global.model-x"]
 
 
@@ -517,11 +520,11 @@ def test_an_extraction_cache_hit_sends_no_aws_request(
     chain._extractions = _ExtractionCache(4)
     chain.factory = factory  # type: ignore[assignment]
     key = ("EntityExtractionPrompt", model_id, "templates", "who?", "en")
-    chain._cache_extraction(key, ("Depot",))
+    query_processing.cache_extraction(chain, key, ("Depot",))
     calls.clear()
     with usage.usage_scope() as meter:
         for _ in range(3):
-            assert chain._cached_extraction(key) == ("Depot",)
+            assert query_processing.cached_extraction(chain, key) == ("Depot",)
     assert calls == []
     # The hits count under the id of the model's calls.
     assert meter.snapshot()["by_model"][built["model_id"]]["cache_hits"] == 3
