@@ -528,6 +528,12 @@ run-eval --data-path eval.json --search-strategy local \
   19개와 token F1 42개가 바뀌고 token F1 차이가 유의해졌습니다) 추출한 스팬의 exact match와
   token F1에는 그 잡음이 들어 있고 `answer_contains`에는 없습니다. 스팬 설정이 다르면 다시
   추출하고 WARNING을 남깁니다.
+- **Amazon Bedrock Evaluations로 내보내기.** `--from-results`와 함께 `--export bedrock-rag`를 주면
+  저장한(또는 다시 채점한) 실행마다 자체 추론 응답을 가져오는 retrieve-and-generate RAG 평가
+  작업의 JSON Lines 데이터셋도 씁니다(`bedrock_rag_<strategy>_<stamp>.jsonl`. JSON 결과의
+  `files.exports`에 나옵니다). 답한 질문마다 질문, 정답이 있으면 정답, 답변, 답변 모델, 읽은 구절이
+  들어가며 구절 이름은 출처 ID이고 지식 기반 식별자는 `unified-kg-rag:<strategy>`입니다. 실패했거나
+  빈 답변은 뺍니다. 작업 하나가 파일 하나를 평가하며, 내보내기는 모델도 AWS API도 호출하지 않습니다.
 - **기준 실행.** `--baseline-results`는 각 전략을 이전 실행의 같은 전략(`baseline:<strategy>`)과
   비교합니다. 기준 실행은 같은 `--repeats`로 만드세요. 실행마다 하위 디렉터리에 따로
   저장되며, 한 전략을 여러 번 실행한 결과가 든 기준 디렉터리는 `--from-results`처럼

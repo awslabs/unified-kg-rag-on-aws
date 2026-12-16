@@ -602,6 +602,18 @@ class CommandLineInterface:
             ),
         )
         parser.add_argument(
+            "--export",
+            choices=["bedrock-rag"],
+            help=(
+                "With --from-results, also write each saved (or re-scored) run "
+                "as the JSON Lines dataset of an Amazon Bedrock Evaluations "
+                "retrieve-and-generate job that brings its own inference "
+                "responses (bedrock-rag: one record per answered question, its "
+                "answer and the passages it read), "
+                "bedrock_rag_<strategy>_<stamp>.jsonl in the output directory"
+            ),
+        )
+        parser.add_argument(
             "--baseline-results",
             type=Path,
             nargs="+",
@@ -1082,6 +1094,8 @@ class EvaluationRunner:
             and self._from_results is None
         ):
             usage_error("--rescore scores saved answers again: give --from-results")
+        if getattr(self.args, "export", None) and self._from_results is None:
+            usage_error("--export writes saved runs: give --from-results")
         for warning in self._judge_model_warnings():
             logger.warning("%s", warning)
         if self._uses_llm_judge():
@@ -1743,6 +1757,8 @@ class EvaluationRunner:
             comparing=True,
             warnings=warnings,
         )
+        if getattr(self.args, "export", None):
+            measured.export_files = self._export_runs(grouped, local_outputs)
         if self._rescoring:
             # The rescored runs' files are this invocation's, and so are
             # their scores: a metric that failed past the budget (a judge or
@@ -1760,6 +1776,39 @@ class EvaluationRunner:
                             )
                         )
         return measured
+
+    @staticmethod
+    def _export_runs(
+        grouped: dict[str, list[SavedRun]], local_outputs: Path
+    ) -> list[Path]:
+        """Each saved run as an Amazon Bedrock RAG evaluation dataset
+        (``--export bedrock-rag``)."""
+        from unified_kg_rag.evaluation.bedrock_export import (
+            bedrock_rag_records,
+            write_bedrock_rag,
+        )
+
+        written = []
+        for label, runs in grouped.items():
+            for run in runs:
+                models = (run.manifest or {}).get("models") or {}
+                records, skipped = bedrock_rag_records(
+                    run.results,
+                    strategy=label,
+                    model=models.get("answer_generation"),
+                )
+                path = write_bedrock_rag(
+                    local_outputs / f"bedrock_rag_{label}_{run.stamp}.jsonl", records
+                )
+                logger.info(
+                    "Exported %d answers of %s to %s (%d failed or empty skipped)",
+                    len(records),
+                    run.path.name,
+                    path.name,
+                    skipped,
+                )
+                written.append(path)
+        return written
 
     def _rescore_dataset(
         self,
@@ -2844,6 +2893,8 @@ class _Measured(BaseModel):
     # files by kind) and the comparison's (by suffix), as paths.
     run_files: list[dict[str, Any]] = Field(default_factory=list)
     comparison_files: dict[str, Path] | None = None
+    # The --export datasets written.
+    export_files: list[Path] = Field(default_factory=list)
 
     def record_run(self, strategy: str, repeat: int, results_path: Path) -> None:
         """Note the files of a run saved as ``results_path`` (those that
@@ -2877,6 +2928,11 @@ class _Measured(BaseModel):
                 {k: named(v) for k, v in self.comparison_files.items()}
                 if self.comparison_files
                 else None
+            ),
+            **(
+                {"exports": [named(p) for p in self.export_files]}
+                if self.export_files
+                else {}
             ),
         }
 

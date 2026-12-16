@@ -224,6 +224,8 @@ ALLOWED: dict[str, str] = {
     ),
     **_reason(
         CAP,
+        # An exported passage's name (its source ids), cut for display.
+        "evaluation/bedrock_export.py:_NAME_CHARS",
         "adapters/search_strategies/structured_search.py:_REPAIR_ERRORS_SHOWN",
         "adapters/search_strategies/structured_search.py:_REPAIR_FEEDBACK_CHARS",
         "application/cli/trusted_identity.py:MAX_IDENTITY_CHARS",
