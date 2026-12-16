@@ -87,6 +87,11 @@ From 0.4.0.
 
 ### Added
 
+- `search.iterative_search.base: ppr` (opt-in; the default stays `mix`): `iterative` over HippoRAG 2's PageRank, which
+  now reads a query's `entity_focus` (the bridge entities of each follow-up round) as extra entity seeds, picked as
+  `local` picks its query entities. On a MuSiQue index of all four methodologies it answered at least as well as over
+  `mix` (`answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0]) at 30% of its cost a query
+  ([evidence](docs/concepts/defaults-and-evidence.md#a-ppr-base)). It needs a namespace that holds `hipporag`.
 - `scripts/pack_evidence_record.py` packs one evidence run (its saved runs and comparison, with a `record.json` index
   of SHA-256s, versions and the dataset hash) as `<name>.tar.gz`, the release asset the maintainer uploads and an
   evidence section names; it refuses a dataset that is not a public benchmark the package prepares, and uploads
@@ -109,11 +114,6 @@ From 0.4.0.
   (`aws.bedrock.query_prompt_cache_ttl: 1h`), and the usage records count them apart, `cache_write_1h_input_tokens`
   (part of `cache_write_input_tokens`, from Bedrock's per-TTL `cacheDetails`). Unset, they are priced at
   `cache_write_per_million_tokens` as before, a lower bound.
-- `search.iterative_search.base: ppr` (opt-in; the default stays `mix`): `iterative` over HippoRAG 2's PageRank, which
-  now reads a query's `entity_focus` (the bridge entities of each follow-up round) as extra entity seeds, picked as
-  `local` picks its query entities. On a MuSiQue index of all four methodologies it answered at least as well as over
-  `mix` (`answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0]) at 30% of its cost a query
-  ([evidence](docs/concepts/defaults-and-evidence.md#a-ppr-base)). It needs a namespace that holds `hipporag`.
 - `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
   `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
   file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
