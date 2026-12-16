@@ -315,7 +315,7 @@ def test_a_teardown_fails_on_an_index_of_its_namespace_left_behind(
     # on the shared stores, run after run; the teardown cleared only the
     # suffixes it knew. It now lists what its namespace still holds.
     harness, client = _aws_harness(refusals=0)
-    harness.config.indexing.additional_suffix = "cf12345678"
+    harness.config.indexing.additional_suffix = "cf12345678"  # pragma: allowlist secret
     client.left = {"graphrag-text-units-t1-cf12345678-20260101000000000": []}
     with pytest.raises(AssertionError, match="left index graphrag-text-units-t1-cf"):
         harness.teardown()
@@ -325,6 +325,6 @@ def test_a_teardown_fails_on_an_index_of_its_namespace_left_behind(
 
 def test_a_clean_teardown_lists_its_namespace_and_passes(clock: _Clock) -> None:
     harness, client = _aws_harness(refusals=0)
-    harness.config.indexing.additional_suffix = "cf12345678"
+    harness.config.indexing.additional_suffix = "cf12345678"  # pragma: allowlist secret
     harness.teardown()
     assert "*-cf12345678*" in client.patterns
