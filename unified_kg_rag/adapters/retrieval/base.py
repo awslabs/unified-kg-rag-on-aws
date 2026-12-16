@@ -96,7 +96,7 @@ from unified_kg_rag.domain.retrieval.ppr import cap_edges_per_vertex
 from unified_kg_rag.domain.retrieval.store_names import graph_label, store_name
 from unified_kg_rag.shared import get_logger, observability, usage
 from unified_kg_rag.shared.exceptions import InvalidFilterError, UsageLimitExceededError
-from unified_kg_rag.shared.logging import log_error, warn_once
+from unified_kg_rag.shared.logging import log_error, log_failure, warn_once
 from unified_kg_rag.shared.query_stop import blank_in_shared_calls
 from unified_kg_rag.shared.utils.common import compute_hash, safe_float_parse
 from unified_kg_rag.shared.utils.concurrency import (
@@ -258,6 +258,32 @@ def record_degradation(
             memo = _QUERY_SCOPE.get()
             if memo is not None:
                 memo.setdefault(_MEMO_FAILED_READS, []).append((reason, error))
+
+
+def absorb_or_raise(
+    error: BaseException,
+    step: str,
+    reason: str,
+    *,
+    absorb: bool,
+    log: Any,
+    message: str,
+    args: tuple[Any, ...] = (),
+    level: int = logging.WARNING,
+    traceback: bool = False,
+) -> None:
+    """Answer without the failed ``step``, or raise ``error``: the one rule
+    of every query step that may be left out. A fatal error
+    (``is_fatal_retrieval_error``: no model access, an unusable store, a
+    model server that cannot be reached) always raises, as does any error
+    when ``absorb`` is off (the chain's steps pass
+    ``processing.ignore_errors``); any other is logged on ``log``
+    (``log_failure``: ``message`` % ``args``, its last ``%s`` the error's
+    digest) and recorded as ``step``'s degradation with ``reason``."""
+    if not absorb or is_fatal_retrieval_error(error):
+        raise error
+    log_failure(log, level, message, *args, error=error, traceback=traceback)
+    record_degradation(step, reason, error)
 
 
 def failed_store_reads() -> list[tuple[str, BaseException]]:

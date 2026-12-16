@@ -26,7 +26,12 @@ results". One policy, `is_fatal_retrieval_error()` (`adapters/store_errors.py`),
 decides **by exception type alone**: fatal errors fail the query, the rest
 degrade only the section that raised them. Every sub-retrieval goes through
 `BaseSearchStrategy._safe_aretrieve`, so a section handler cannot swallow a
-fatal error.
+fatal error. The steps a query may answer without (the chain's router,
+follow-up rewrite, query processing and context optimization under
+`processing.ignore_errors`; global's map phase, DRIFT's steps, iterative's
+controller) leave themselves out through one helper, `absorb_or_raise`
+(`adapters/retrieval/base.py`), which raises a fatal error under
+`processing.ignore_errors` too (the error answer).
 
 | Failure | Raised as | Outcome |
 |---|---|---|

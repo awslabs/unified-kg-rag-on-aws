@@ -17,7 +17,6 @@ import asyncio
 import contextvars
 import hashlib
 import json
-import logging
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -28,14 +27,14 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
 from unified_kg_rag.adapters.llm.chain_factory import usage_model_id
-from unified_kg_rag.adapters.llm.reachability import is_unreachable_error
-from unified_kg_rag.adapters.retrieval.base import record_degradation
+from unified_kg_rag.adapters.retrieval.base import absorb_or_raise, record_degradation
 from unified_kg_rag.adapters.retrieval.strategy_registry import (
     QueryInput,
 )
 from unified_kg_rag.adapters.retrieval.strategy_registry import (
     query_inputs as strategy_query_inputs,
 )
+from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
 from unified_kg_rag.domain.languages import decided_language, in_other_script
 from unified_kg_rag.domain.models import (
@@ -61,7 +60,6 @@ from unified_kg_rag.domain.retrieval.keyword_fallback import fallback_outcome
 from unified_kg_rag.domain.retrieval.query_entities import split_entity_list
 from unified_kg_rag.shared import LanguageModelError, get_logger, usage
 from unified_kg_rag.shared.exceptions import OptionalCallSkipped
-from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.query_work import start_detachable
 from unified_kg_rag.shared.usage import record_cache_hit
 from unified_kg_rag.shared.utils import text_digest
@@ -411,17 +409,16 @@ def _absorb_input_failure(
 ) -> None:
     """Answer without a query input whose task failed with ``error`` (an
     outcome of the inputs' ``asyncio.gather``): under
-    ``processing.ignore_errors`` a failure but an unreachable model is
-    logged (``log_failure``: its type and digest at WARNING, its text, which
+    ``processing.ignore_errors`` a failure but a fatal one
+    (``is_fatal_retrieval_error``, ``absorb_or_raise``) is logged (``log_failure``: its type and digest at WARNING, its text, which
     may quote the prompt or the provider's reply, at DEBUG) and recorded as
     the ``step`` the answer is degraded by; else it is raised."""
     if isinstance(error, OptionalCallSkipped):
         record_limit_skip(step, reason, error)
         return
-    if not chain.ignore_errors or is_unreachable_error(error):
-        raise error
-    log_failure(logger, logging.WARNING, message, error=error)
-    record_degradation(step, reason, error)
+    absorb_or_raise(
+        error, step, reason, absorb=chain.ignore_errors, log=logger, message=message
+    )
 
 
 def record_limit_skip(step: str, reason: str, error: OptionalCallSkipped) -> None:
@@ -680,7 +677,7 @@ async def extract_dual_keywords(
                 payload = await reader.aparse(str(raw))
                 hl_keywords, ll_keywords = _keyword_lists(payload)
             except (ValueError, LanguageModelError) as e:
-                if is_unreachable_error(e):
+                if is_fatal_retrieval_error(e):
                     raise
                 raise _UnreadableKeywords() from e
             value = (tuple(hl_keywords), tuple(ll_keywords))
@@ -702,8 +699,9 @@ async def extract_dual_keywords(
         logger.debug("Dual-keyword answer error: %s", cause)
         return AbsorbedKeywordFailure(type(cause).__name__, "keyword answer unreadable")
     except Exception as e:
-        # A model server that cannot be reached fails every later call too.
-        if not chain.ignore_errors or is_unreachable_error(e):
+        # A fatal error (a model server that cannot be reached, no model
+        # access) fails every later call too.
+        if not chain.ignore_errors or is_fatal_retrieval_error(e):
             raise
         # The error text can quote the model's answer: DEBUG only.
         logger.warning("Dual-keyword extraction failed: %s", type(e).__name__)

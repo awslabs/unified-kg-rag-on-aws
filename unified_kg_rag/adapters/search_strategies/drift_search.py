@@ -32,6 +32,7 @@ from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     BaseSearchStrategy,
+    absorb_or_raise,
     evidence_lineage,
     prompt_call_tokens,
     record_degradation,
@@ -40,7 +41,6 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import register_strateg
 from unified_kg_rag.adapters.search_strategies.local_search import (
     LocalSearchStrategy,
 )
-from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
 from unified_kg_rag.domain.models import (
     Config,
@@ -67,7 +67,6 @@ from unified_kg_rag.shared.exceptions import (
     LLMContentFilteredError,
     filter_stop_of,
 )
-from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils import (
     parse_llm_score,
     text_digest,
@@ -664,10 +663,16 @@ class DriftSearchStrategy(BaseSearchStrategy):
         Any other leaves its own answer out: the caller raises it only when
         nothing of that step succeeded and ``ignore_errors`` is off.
         """
-        if is_fatal_retrieval_error(error):
-            raise error
-        log_failure(logger, logging.ERROR, "%s failed: %s", label, error=error)
-        record_degradation(step, label, error)
+        absorb_or_raise(
+            error,
+            step,
+            label,
+            absorb=True,
+            log=logger,
+            message="%s failed: %s",
+            args=(label,),
+            level=logging.ERROR,
+        )
 
     # ------------------------------------------------------------------ #
     # Reduce
