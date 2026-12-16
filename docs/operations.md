@@ -1532,6 +1532,11 @@ pipeline runs, store health (some only on a multi-node domain, with `use_cmk`,
 with a Neptune reader or on Neptune Serverless), capacity and queries. Each
 notifies when it fires and again when it is back to OK.
 They have a subscriber only with `-c alarm_email=<address>`.
+With `-c monthly_budget_usd=<USD>` an AWS Budgets cost budget over the
+deployment's tagged resources notifies the same topic at 85% and 100% of the
+limit and at a 100% forecast; its notice comes from AWS Budgets, not
+CloudWatch, and lags the spend by up to a day
+([Monthly budget](../iac/README.md#monthly-budget)).
 A failed task also fires `PipelineFailures`, a second notice without context
 that also covers what the message cannot report (an error the task's handler
 cannot catch, such as an input without `pipeline_id`, or a failed publish).
