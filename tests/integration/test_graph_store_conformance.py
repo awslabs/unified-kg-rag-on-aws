@@ -807,42 +807,43 @@ def test_relationship_ranks_are_set_in_place(harness: StoreHarness) -> None:
     # A delta rewrites a hub's stored edges for their rank alone: only the
     # rank changes, in the suffix's edges; an edge not stored fails by id.
     graph = harness.graph_indexer
+    t1, t2 = harness.suffix("t1"), harness.suffix("t2")
     rel = _rel(
         "a-b",
         "a",
         "b",
-        "t1",
+        t1,
         type="SUPPLIES",
         description="supplies",
         weight=2.0,
         rank=2,
         text_unit_ids=["u1"],
     )
-    assert graph.upsert_entities([_entity("a", "t1"), _entity("b", "t1")])
-    assert graph.upsert_entities([_entity("a", "t2"), _entity("b", "t2")])
-    other = rel.model_copy(update={"attributes": {"index": "t2"}})
+    assert graph.upsert_entities([_entity("a", t1), _entity("b", t1)])
+    assert graph.upsert_entities([_entity("a", t2), _entity("b", t2)])
+    other = rel.model_copy(update={"attributes": {"index": t2}})
     assert graph.upsert_relationships([rel, other]).failed_items == 0
-    (before,) = graph.read_relationships(["a-b"], suffix="t1")
+    (before,) = graph.read_relationships(["a-b"], suffix=t1)
 
     stats = graph.update_relationship_ranks(
         [
             rel.model_copy(update={"rank": 7}),
-            _rel("x-y", "a", "b", "t1", rank=3),
+            _rel("x-y", "a", "b", t1, rank=3),
         ]
     )
 
     assert (stats.successful_items, stats.failed_ids) == (1, ["x-y"])
-    (after,) = graph.read_relationships(["a-b"], suffix="t1")
+    (after,) = graph.read_relationships(["a-b"], suffix=t1)
     assert after.rank == 7
     assert after.model_dump(exclude={"rank"}) == before.model_dump(exclude={"rank"})
-    (untouched,) = graph.read_relationships(["a-b"], suffix="t2")
+    (untouched,) = graph.read_relationships(["a-b"], suffix=t2)
     assert untouched.rank == 2
     # An id given twice is one edge, written with its last rank.
     stats = graph.update_relationship_ranks(
         [rel.model_copy(update={"rank": 4}), rel.model_copy(update={"rank": 5})]
     )
     assert (stats.total_items, stats.successful_items, stats.failed_items) == (1, 1, 0)
-    (twice,) = graph.read_relationships(["a-b"], suffix="t1")
+    (twice,) = graph.read_relationships(["a-b"], suffix=t1)
     assert twice.rank == 5
 
 
@@ -859,7 +860,7 @@ def test_a_census_is_the_same_on_every_backend(harness: StoreHarness) -> None:
         return digest.hexdigest()
 
     graph = harness.graph_indexer
-    tenant = "census_t"
+    tenant = harness.suffix("census_t")
     entities = [
         _entity(
             "a",
@@ -889,7 +890,7 @@ def test_a_census_is_the_same_on_every_backend(harness: StoreHarness) -> None:
     assert graph.upsert_entities(entities).failed_items == 0
     assert graph.upsert_relationships(rels).failed_items == 0
     # Another suffix's items are not counted.
-    _graph(harness, [("x", "y")], "census_other")
+    _graph(harness, [("x", "y")], harness.suffix("census_other"))
 
     census = census_graph(graph, tenant, page_size=1)
 
@@ -965,7 +966,7 @@ def test_a_census_counts_every_stored_copy(harness: StoreHarness) -> None:
     graph = harness.graph_indexer
     if not hasattr(graph, "_execute_with_retries"):
         pytest.skip("only a Gremlin store can hold a duplicate edge")
-    tenant = "census_dup"
+    tenant = harness.suffix("census_dup")
     _graph(harness, [("a", "b"), ("a", "c")], tenant)
     census = census_graph(graph, tenant)
     assert census is not None and census.edges.count == 2

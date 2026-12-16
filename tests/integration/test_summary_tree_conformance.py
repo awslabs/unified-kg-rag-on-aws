@@ -296,6 +296,7 @@ def test_an_index_a_killed_swap_left_goes_before_the_next_writes(
     indexer = harness.vector_indexer
     prefix = indexer.opensearch_config.summary_nodes_index_prefix
     suffixes = [harness.suffix("tree"), harness.suffix("tree") + "-2"]
+    harness.register(suffixes[1])
     reap = type(indexer)._reap_stale_indices
 
     def killed(*_: Any, **__: Any) -> None:
