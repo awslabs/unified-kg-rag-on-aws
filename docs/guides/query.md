@@ -538,8 +538,8 @@ search:
 
 ## Follow-up rounds for multi-hop questions
 
-`--search-strategy iterative` runs `search.iterative_search.base` (`mix` by
-default, `local`, or `ppr` on a namespace that holds `hipporag`) and lets a fast model (`models.roles.query_controller`)
+`--search-strategy iterative` runs `search.iterative_search.base` (`ppr` by
+default, `mix` or `local`) and lets a fast model (`models.roles.query_controller`)
 judge the context before the answer: when the context does not answer the
 question, the base search reruns from the bridge entities the controller
 names (the entity the missing hop is about, such as the depot in "where is
@@ -551,7 +551,8 @@ it (`search.auto_routable_strategies`). Over `mix` it answered multi-hop
 questions significantly better than `mix` alone, and the median query took
 markedly longer
 ([evidence](../concepts/defaults-and-evidence.md#iterative-follow-up-rounds));
-over `ppr` it answered as well as over `mix` at about 30% of its cost
+over `ppr`, the default base, it answered as well as over `mix` at about
+30% of its cost
 ([evidence](../concepts/defaults-and-evidence.md#a-ppr-base)).
 To keep `auto` off it, list the routable strategies without it:
 `search.auto_routable_strategies: [local, mix, global]`.
@@ -559,7 +560,7 @@ To keep `auto` off it, list the routable strategies without it:
 ```yaml
 search:
   iterative_search:
-    base: local          # or mix (default), or ppr
+    base: local          # or mix, or ppr (default)
     max_rounds: 2        # follow-up rounds after the first search
     max_next_queries: 2  # follow-up queries per round
     round_top_k: 5       # passages each follow-up query retrieves

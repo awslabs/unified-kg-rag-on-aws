@@ -902,6 +902,7 @@ class TestWarmUp:
             SearchStrategy.MIX: False,
             SearchStrategy.GLOBAL: True,
         }
+        config.search.iterative_search.base = "mix"
         manifest = EvaluationManager(config, rag_chain=object()).build_run_manifest()
         strategies = manifest["citations"]["strategies"]
         assert "auto" not in strategies

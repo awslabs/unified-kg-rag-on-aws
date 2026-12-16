@@ -139,6 +139,7 @@ ships no price table, because one would go stale.
 | `search.model_timeout_seconds`, `search.query_timeout_seconds` | 90 s, 180 s | From the query times of the package's real-AWS evaluation runs ([Query deadlines and model timeouts](#query-deadlines-and-model-timeouts)) |
 | `search.citations.enabled`, `search.citations.strategies` | `true`; `{global: false, drift: false}` | Against off on 200 MuSiQue questions, two repeats, interleaved: `local` and `mix` answers n.s. (`answer_contains` -0.75 [-2.5, +0.75] adjusted, and 0.0), citation precision 0.75 and 0.82, recall 0.88 and 0.85. On 50 sensemaking questions the answers without citations won comprehensiveness 0.617 [0.540, 0.695] 95% (`global`, Holm p 0.037) and 0.642 [0.573, 0.708] 95% (`drift`, Holm p 0.002) with the differential judge, averaged over both answer orders, and `global` 0.742 (Holm p 0.002) with `run-eval`'s split on 2026-11-08; a "cite where possible" instruction for them won no comprehensiveness back and cost `global` directness ([Citations](#citations)) |
 | `search.iterative_search.max_rounds` | 2 | 3 against 2: `answer_contains` +1.5 [-0.5, +3.75] adjusted, n.s., +2.7 s and +$0.0024 a query; 44% of questions still stop at the cap ([Iterative settings](#iterative-settings)) |
+| `search.iterative_search.base` | `ppr` | Against `mix` on 70 answerable MuSiQue questions, two repeats: `answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0], -70% cost a query ([A ppr base](#a-ppr-base)) |
 | `search.token_manager.max_context_tokens` | 30000 | 12000 against 30000: `mix` -40% cost a query, `answer_contains` -2.25 [-5.75, +0.75] adjusted, n.s., citation precision -3.4 [-6.0, -1.1] adjusted; `local` -13% cost, n.s. ([Iterative settings](#iterative-settings)) |
 | `aws.bedrock.default_effort` | `high` | `medium` against `high`: about 2 s faster and -4% cost a query, `answer_contains` n.s., token F1 -3.6 and -4.4 (their 95% intervals exclude zero; Holm p 0.50 and 0.41, n.s.) ([Iterative settings](#iterative-settings)) |
 | `search.hybrid.lexical_weight`, `vector_weight` | 0.5, 0.5 | With the default reranker 0.3 and 0.7 moved no strategy's recall@5 by more than 2.7 points; without one, a lexical weight of 0.1-0.3 raised `naive` +4 to +5 and `ppr` +7 to +8 recall@5 and lowered `local` -3.1 ([Hybrid weights](#hybrid-weights)) |
@@ -536,7 +537,7 @@ last-hop supporting paragraph reached the answer context.
 
 | Arm against its base | Answers | Retrieval | Latency and cost |
 |---|---|---|---|
-| `iterative` over `mix` (the default base, controller loop) against `mix` | `answer_contains` +12.5 points [+7.5, +18.0] (27 wins, 2 losses), token F1 +5.2 [+0.2, +10.1], EM +4.0 [-0.5, +8.5] n.s. | recall@5 +13.9 points, supporting paragraphs in the context +13.3, last hop in the context +21.5 (43 wins, 0 losses) | p50 6.8 s to 16.1 s, p95 11.1 s to 27.4 s; $0.0553 to $0.0571 a query (+$0.002) |
+| `iterative` over `mix` (then the default base, controller loop) against `mix` | `answer_contains` +12.5 points [+7.5, +18.0] (27 wins, 2 losses), token F1 +5.2 [+0.2, +10.1], EM +4.0 [-0.5, +8.5] n.s. | recall@5 +13.9 points, supporting paragraphs in the context +13.3, last hop in the context +21.5 (43 wins, 0 losses) | p50 6.8 s to 16.1 s, p95 11.1 s to 27.4 s; $0.0553 to $0.0571 a query (+$0.002) |
 | `iterative` over `local` against `local` | `answer_contains` +10.0 [+5.5, +15.0], token F1 +5.7 [+0.4, +10.7], EM +7.5 [+2.0, +13.5] | recall@5 +14.0, last hop in the context +23.0 | p95 13.5 s to 32.1 s; $0.0392 to $0.0400 a query |
 | A KAG-style decomposition (removed) over `mix` against the controller loop | token F1 -0.6 n.s., `answer_contains` -2.5 n.s. | recall@5 +2.7 n.s. | +$0.0009 a query, latency the same |
 
@@ -611,7 +612,7 @@ search:
 
 ### A ppr base
 
-`search.iterative_search.base: ppr` (opt-in; the default stays `mix`) runs
+`search.iterative_search.base: ppr` (the default since 2026-12-16; `mix` before) runs
 HippoRAG 2's PageRank as round 0 and reruns it in each follow-up round with
 the controller's bridge entities added to its entity seeds. A run in
 December 2026 (a prototype of this base at commit `87529835`) measured it on
@@ -637,8 +638,10 @@ query. Without the bridge entities in the follow-up seeds (one repeat),
 loop's contract is to follow its bridge entities. So a `ppr` base answered
 at least as well as a `mix` one at 30% of its cost on this index; it needs a
 namespace that holds `hipporag` (a query on one that does not is refused
-before any model call). Whether it should become the default where
-`hipporag` is held is a maintainer decision this run informs, not makes.
+before any model call; `hipporag` requires exactly the artifacts `lightrag`
+does, so a namespace that serves `iterative` over `mix` serves it over
+`ppr` too). On these numbers `ppr` became the default base (maintainer
+decision, 2026-12-16).
 
 ## RAPTOR summary tree
 

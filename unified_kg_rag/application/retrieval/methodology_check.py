@@ -25,6 +25,7 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import (
     serves,
     strategy_artifacts,
     strategy_methodology,
+    wrapped_strategy,
 )
 from unified_kg_rag.domain.ingestion.methodologies import (
     NamespaceHoldings,
@@ -263,8 +264,15 @@ def not_indexed_message(
         )
     else:
         how = rebuild_advice(f"what {methodology.value} adds", source_scopes)
+    # A wrapper reads its base's methodology: name the base and its setting.
+    base = wrapped_strategy(strategy, config)
+    over = (
+        f" (over its base '{base.value}', search.{strategy.value}_search.base)"
+        if base is not strategy
+        else ""
+    )
     return (
-        f"Search strategy '{strategy.value}' reads the {methodology.value} "
+        f"Search strategy '{strategy.value}'{over} reads the {methodology.value} "
         f"methodology, which the index namespace '{namespace}' does not hold "
         f"(it holds {holds}{instead}). To add {methodology.value}, include it "
         f"in indexing.methodologies and {how}"

@@ -725,6 +725,9 @@ def _strategy_chain(config: Config) -> GraphRAGChain:
     from unified_kg_rag.adapters.search_strategies.local_search import (
         LocalSearchStrategy,
     )
+    from unified_kg_rag.adapters.search_strategies.ppr_search import (
+        PPRSearchStrategy,
+    )
     from unified_kg_rag.adapters.search_strategies.simple_search import (
         SimpleSearchStrategy,
     )
@@ -762,6 +765,7 @@ def _strategy_chain(config: Config) -> GraphRAGChain:
         SearchStrategy.HYBRID: lightrag(both),
         SearchStrategy.NAIVE: lightrag(document),
         SearchStrategy.SIMPLE: built(SimpleSearchStrategy, document),
+        SearchStrategy.PPR: built(PPRSearchStrategy, both),
     }
     # iterative checks a filter as its base (search.iterative_search.base).
     base = SearchStrategy(config.search.iterative_search.base)

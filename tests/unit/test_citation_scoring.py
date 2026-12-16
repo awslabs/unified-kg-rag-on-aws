@@ -320,7 +320,8 @@ def test_answer_match_scores_the_words_without_the_markers(
         ("global", {}, "citations_disabled"),
         ("drift", {}, "citations_disabled"),
         ("local", {}, None),
-        ("iterative", {"mix": False}, "citations_disabled"),
+        # iterative follows its base (ppr by default).
+        ("iterative", {"ppr": False}, "citations_disabled"),
         ("global", {"global": True}, None),
     ],
 )
