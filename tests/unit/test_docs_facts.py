@@ -533,3 +533,13 @@ def test_the_mcp_private_network_deployment_names_the_allowed_hosts(
     assert paragraphs, phrase
     for paragraph in paragraphs:
         assert "`--allowed-host`" in paragraph, paragraph
+
+
+def test_the_price_guide_names_the_geographic_profile_premium() -> None:
+    # imp A5-9: one price prices every profile of a model, and Bedrock bills
+    # a geographic profile about 10% above global. (Haiku 4.5 1.10 vs 1.00,
+    # Sonnet 5.5 2.20 vs 2.00 USD per M input), so a global-only price list
+    # under-prices a regional run.
+    guide = _pages()["docs/guides/evaluate.md"]
+    assert "Price each profile you run" in guide
+    assert "about 10% above `global.`" in guide

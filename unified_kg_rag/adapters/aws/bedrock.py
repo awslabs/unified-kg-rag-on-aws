@@ -1478,7 +1478,7 @@ class BedrockLanguageModelFactory(
     def _should_enable_thinking(enable: bool, model_info: LanguageModelInfo) -> bool:
         if not model_info.supports_thinking:
             return False
-        # Adaptive-only Claude models think by default (and Sonnet 5 / 5.5 and
+        # Adaptive-only Claude models think by default (and Sonnet 5.5 and
         # Opus 5.5 reject {'type': 'disabled'} outright) and GPT models always
         # reason, so their requests carry the reasoning config regardless of
         # the caller's flag — that block is also what carries the configured

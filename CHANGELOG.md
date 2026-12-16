@@ -369,6 +369,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- The Claude Sonnet 5 and Opus 5 capability records list their effort levels (`low` to `max`, as every sibling row),
+  so an effort outside them is refused before the first call. The model guide says to price each inference profile a
+  run uses: Amazon Bedrock bills a geographic profile (`us.`, `eu.`, `jp.`) about 10% above `global.`, which one
+  `global.` price under-prices.
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.

@@ -119,6 +119,19 @@ def test_new_claude_capabilities(model_id: LanguageModelId) -> None:
     assert info.context_window_size == 1000000
 
 
+def test_claude_5_lists_every_effort_level() -> None:
+    # Live Converse takes low..max on Sonnet 5 and Opus 5, as on every
+    # sibling row; without the list the factory could not refuse a level.
+    for model_id in (LanguageModelId.CLAUDE_V5_SONNET, LanguageModelId.CLAUDE_V5_OPUS):
+        assert _info(model_id).supported_efforts == {
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        }
+
+
 def test_claude_4_6_keeps_opt_in_thinking_and_sampling() -> None:
     for model_id in (
         LanguageModelId.CLAUDE_V4_6_OPUS,
