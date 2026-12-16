@@ -198,10 +198,14 @@ The console prints the same summary.
   earlier first line that read an emphasized sentence as a lead-in joined
   with the line after it; `first_line`, one that also stopped at a lead-in
   line and ran on into a support line opening with a citation marker; a run saved before it was
-  recorded read the whole answer, `full`), with an `extracted` span its `span_model` and
-  `span_effort`, and `models.answer_span` the extracting model; runs
-  scored differently are not comparable on those metrics (a run saved
-  before the span model was recorded is warned about, not refused);
+  recorded read the whole answer, `full`), with an `extracted` span its `span_model`,
+  `span_effort` and `span_prompt` (the digest of the span prompt asked,
+  a `custom_prompts` override included), and `models.answer_span` the
+  extracting model; runs scored differently are not comparable on those
+  metrics (a run saved before the span model was recorded is warned
+  about, not refused; one saved before the span prompt was recorded is
+  compared on the rest), and `--rescore` reuses the saved spans of a run
+  with the same three;
 - `citations`: `enabled` (`search.citations.enabled`: the answer prompt
   asked for markers) and `scoring` (`file_weighted`, how the citation
   metrics weigh a citation's files); a comparison warns when its runs

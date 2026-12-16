@@ -39,6 +39,7 @@ from .answer_match_evaluator import (
     CONTAINS_READS_KEY,
     SPAN_EFFORT_KEY,
     SPAN_MODEL_KEY,
+    SPAN_PROMPT_KEY,
     TOKENS_KEY,
 )
 from .arms import label_strategy
@@ -314,17 +315,25 @@ def check_answer_scoring(
     if dense_script is None:
         dense_script = dataset_dense_script(manifests)
     scorings = [(label, _answer_scoring(manifest)) for label, manifest in manifests]
-    # An extracted span's model and effort, recorded since: compared only
-    # when every extracted run records them.
-    extracted = {
-        label: SPAN_MODEL_KEY in sc
-        for label, sc in scorings
+    # An extracted span's model and effort, and later its prompt, recorded
+    # since: each compared only when every extracted run records it.
+    extracted = [
+        sc
+        for _, sc in scorings
         if isinstance(sc, dict) and sc.get("answer_span") == "extracted"
-    }
-    span_unrecorded = [label for label, known in extracted.items() if not known]
+    ]
+    span_unrecorded = [
+        label
+        for label, sc in scorings
+        if isinstance(sc, dict)
+        and sc.get("answer_span") == "extracted"
+        and SPAN_MODEL_KEY not in sc
+    ]
     drop = {TOKENS_KEY} if dense_script is False else set()
     if span_unrecorded and len(span_unrecorded) < len(extracted):
         drop |= {SPAN_MODEL_KEY, SPAN_EFFORT_KEY}
+    if any(SPAN_PROMPT_KEY not in sc for sc in extracted):
+        drop.add(SPAN_PROMPT_KEY)
     scored: dict[str, list[str]] = {}
     compared: list[Any] = []
     unknown: list[str] = []

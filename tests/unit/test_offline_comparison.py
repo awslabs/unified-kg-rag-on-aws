@@ -2019,3 +2019,132 @@ def test_arms_that_differ_in_citations_are_warned() -> None:
     # A run saved before the weighting scored a graph citation whole.
     (old,) = citation_warnings([("baseline:a", {"answer_scoring": None}), ("a", on)])
     assert "--rescore" in old
+
+
+class _CountingSpanChain:
+    """The span model: its reply to every answer, and the calls it got."""
+
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.calls = 0
+
+    async def ainvoke(self, inputs: dict[str, Any]) -> str:
+        self.calls += 1
+        return self.reply
+
+
+def _span_scored(config: Config) -> tuple[Any, dict[str, Any]]:
+    """A saved run scored with extracted spans: one span, one empty, one
+    first-line fallback, as answer_match recorded them."""
+    from unified_kg_rag.evaluation.answer_match_evaluator import answer_scoring
+
+    answers = {
+        "s1": "Depot ships widgets.\nIt runs the hub.",
+        "s2": "The context does not say.",
+        "s3": "Vendor and Depot both ship.",
+    }
+    spans: dict[str, dict[str, Any]] = {
+        "s1": {"scored_span": "Depot ships widgets"},
+        "s2": {"scored_span": "", "answer_span_empty": True},
+        "s3": {
+            "scored_span": "Vendor and Depot both ship.",
+            "answer_span_fallback": "the extracted span 'x' is not in the answer",
+        },
+    }
+    reports = [
+        EvaluationReport(
+            query_id=qid,
+            evaluator_type=EvaluatorType.ANSWER_MATCH,
+            metrics=[
+                EvaluationMetric(
+                    metric_type=EvaluationMetricType.EXACT_MATCH, value=0.0
+                )
+            ],
+            evaluation_time=datetime(2026, 1, 1),
+            metadata={"answer_span": "extracted", **spans[qid]},
+        )
+        for qid in answers
+    ]
+    results = [
+        EvaluationResult(
+            query_id=qid,
+            question=f"Who ships {qid}?",
+            generated_answer=answer,
+            ground_truth="Depot",
+            search_strategy="local",
+            metadata={"search_strategy": "local"},
+        )
+        for qid, answer in answers.items()
+    ]
+    return (reports, results), answer_scoring(config)
+
+
+def _span_config() -> Config:
+    config = Config()
+    config.evaluation.enabled_evaluators = [EvaluatorType.ANSWER_MATCH]
+    config.evaluation.answer_span = "extracted"
+    return config
+
+
+def _rescored_reports(target: Path) -> dict[str, dict[str, Any]]:
+    [path] = target.rglob("evaluation_reports_*.json")
+    return {
+        r["query_id"]: r
+        for r in json.loads(path.read_text(encoding="utf-8"))
+        if r["evaluator_type"] == "answer_match"
+    }
+
+
+def test_rescore_reuses_the_saved_spans_of_the_same_span_setting(
+    tmp_path: Path, mocker
+) -> None:
+    # imp A8-2: --rescore asked the span model again for every answer, so a
+    # re-score of the same answers moved 19 EM and 42 F1 values of 560 and
+    # flipped a Holm verdict. With the run's span model, effort and prompt
+    # the saved spans are scored again: no span call, no score moves.
+    from unified_kg_rag.evaluation import answer_match_evaluator
+
+    config = _span_config()
+    run, scoring = _span_scored(config)
+    saved = tmp_path / "runs"
+    _save(
+        saved,
+        "local",
+        run,
+        stamp="20260101_090000_aaaaaaaa",
+        order=["local"],
+        started=_T0,
+        scoring=scoring,
+        manifest={"run_id": "r1", "repeat": 1},
+    )
+    chain = _CountingSpanChain("Vendor")
+    mocker.patch.object(answer_match_evaluator, "setup_chain", return_value=chain)
+    mocker.patch.object(answer_match_evaluator.Providers, "resolve")
+    target = tmp_path / "same"
+    argv = ["--from-results", str(saved), "--rescore", "--output-directory"]
+    code, _ = _cli([*argv, str(target)], config)
+    assert code == 0
+    assert chain.calls == 0
+    reports = _rescored_reports(target)
+    assert reports["s1"]["metadata"]["scored_span"] == "Depot ships widgets"
+    assert reports["s2"]["metadata"]["answer_span_empty"] is True
+    assert "answer_span_fallback" in reports["s3"]["metadata"]
+    assert reports["s3"]["metadata"]["scored_span"] == "Vendor and Depot both ship."
+    em = {
+        qid: {m["metric_type"]: m["value"] for m in r["metrics"]}["exact_match"]
+        for qid, r in reports.items()
+    }
+    assert em == {"s1": 0.0, "s2": 0.0, "s3": 0.0}
+
+    # Another span model: every span is extracted again.
+    other = _span_config().updated(
+        {"models.roles.answer_span": "anthropic.claude-haiku-4-5-20251001-v1:0"}
+    )
+    target = tmp_path / "other"
+    code, _ = _cli([*argv, str(target)], other)
+    assert code == 0
+    assert chain.calls == 3
+    reports = _rescored_reports(target)
+    # The new model's span where the answer holds it; the others fall back.
+    assert reports["s3"]["metadata"]["scored_span"] == "Vendor"
+    assert "answer_span_fallback" not in reports["s3"]["metadata"]

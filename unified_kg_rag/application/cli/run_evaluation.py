@@ -124,7 +124,10 @@ if TYPE_CHECKING:
         GraphRAGChain,
         extraction_cache_scope,
     )
-    from unified_kg_rag.evaluation.answer_match_evaluator import answer_scoring
+    from unified_kg_rag.evaluation.answer_match_evaluator import (
+        answer_scoring,
+        same_span_setting,
+    )
     from unified_kg_rag.evaluation.arms import (
         aa_arms,
         arm_label,
@@ -254,6 +257,7 @@ __getattr__, _load_evaluation = lazy_names(
         "EvaluationManager": _manager_module,
         "AnswerArm": _manager_module,
         "answer_scoring": _answer_match_module,
+        "same_span_setting": _answer_match_module,
         "CLOSED_BOOK_ARM": _closed_book_module,
         "closed_book_arms": _closed_book_module,
         "closed_book_chain": _closed_book_module,
@@ -1795,6 +1799,45 @@ class EvaluationRunner:
                 )
         return rescored
 
+    @staticmethod
+    def _reuse_saved_spans(
+        manager: EvaluationManager, run: SavedRun, results: list[EvaluationResult]
+    ) -> None:
+        """Give ``manager``'s answer_match the extracted spans ``run``
+        scored, when it extracted them as this run would (the same span
+        model, effort and prompt): the span model's spans vary between
+        calls, so extracting them again would move exact match and token F1
+        on the same answers. Another span setting extracts them again, and
+        says so."""
+        _load_evaluation()  # a static method: no __init__ bound the names
+        evaluator = manager.evaluators.get(EvaluatorType.ANSWER_MATCH)
+        reuse = getattr(evaluator, "reuse_spans", None)
+        if evaluator is None or reuse is None:
+            return
+        current = answer_scoring(manager.config)
+        saved = (run.manifest or {}).get("answer_scoring")
+        if same_span_setting(saved, current):
+            taken = reuse(results, run.reports)
+            logger.info(
+                "%s: reusing %d saved answer spans (same span model, effort "
+                "and prompt)",
+                run.path.name,
+                taken,
+            )
+        elif (
+            current.get("answer_span") == "extracted"
+            and isinstance(saved, dict)
+            and saved.get("answer_span") == "extracted"
+        ):
+            logger.warning(
+                "%s: extracting its answer spans again: it was scored with "
+                "another answer-span setting (answer_scoring %s, now %s), so "
+                "exact_match and token_f1 may move",
+                run.path.name,
+                json.dumps(saved, sort_keys=True),
+                json.dumps(current, sort_keys=True),
+            )
+
     async def _rescore_run(
         self,
         manager: EvaluationManager,
@@ -1859,6 +1902,7 @@ class EvaluationRunner:
                 )
             )
             ground_truths.append(gold)
+        self._reuse_saved_spans(manager, run, results)
         old = run.summary
         answer_usage = ((old.usage if old else None) or {}).get("answer_generation")
         reports, summary = await manager.score_answers(

@@ -499,6 +499,12 @@ run-eval --data-path eval.json --search-strategy local \
   채점합니다. 정답은 답변과 함께 저장된 것을 쓰고, `--rescore DATASET`이면 그 데이터셋의
   정답을 질의 ID로 짝지어 씁니다(질문이 같아야 함). 다시 채점한 실행은 이 실행의 디렉터리에
   저장하며, 매니페스트는 답변한 실행의 내용을 유지하고 다시 채점한 기록(`rescored`)을 더합니다.
+  `answer_span: extracted`에서는 이 실행과 같은 스팬 모델, 노력 수준, 스팬 프롬프트로 스팬을
+  추출한 실행(`answer_scoring`)이면 저장된 스팬으로 채점하고 스팬 호출을 하지 않습니다. 스팬
+  모델의 스팬은 호출마다 달라지므로(같은 설정으로 답변 560개의 스팬을 다시 추출하자 exact match
+  19개와 token F1 42개가 바뀌고 token F1 차이가 유의해졌습니다) 추출한 스팬의 exact match와
+  token F1에는 그 잡음이 들어 있고 `answer_contains`에는 없습니다. 스팬 설정이 다르면 다시
+  추출하고 WARNING을 남깁니다.
 - **기준 실행.** `--baseline-results`는 각 전략을 이전 실행의 같은 전략(`baseline:<strategy>`)과
   비교합니다. 기준 실행은 같은 `--repeats`로 만드세요. 실행마다 하위 디렉터리에 따로
   저장되며, 한 전략을 여러 번 실행한 결과가 든 기준 디렉터리는 `--from-results`처럼

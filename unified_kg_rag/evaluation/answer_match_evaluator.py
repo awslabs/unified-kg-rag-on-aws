@@ -116,7 +116,7 @@ from unified_kg_rag.adapters.evaluators.base import (
 )
 from unified_kg_rag.adapters.llm.chain_factory import setup_chain
 from unified_kg_rag.adapters.providers import Providers
-from unified_kg_rag.domain.ingestion.cache_keys import index_language
+from unified_kg_rag.domain.ingestion.cache_keys import index_language, prompt_digest
 from unified_kg_rag.domain.languages import profile, profiles, text_language
 from unified_kg_rag.domain.models import (
     Config,
@@ -517,17 +517,21 @@ def token_f1_tokens(normalization: str) -> str:
 
 
 # The answer_scoring keys of an ``extracted`` span: the model that extracted
-# it and its effort (runs saved before they were recorded lack them).
+# it, its effort and the digest of the span prompt it was asked (runs saved
+# before they were recorded lack them).
 SPAN_MODEL_KEY = "span_model"
 SPAN_EFFORT_KEY = "span_effort"
+SPAN_PROMPT_KEY = "span_prompt"
+SPAN_SETTING_KEYS = (SPAN_MODEL_KEY, SPAN_EFFORT_KEY, SPAN_PROMPT_KEY)
 
 
 def answer_scoring(config: Config) -> dict[str, Any]:
     """How exact match and token F1 read an answer under ``config`` (the run
     manifest's ``answer_scoring``): the span mode, the normalization and
     its tokenization, and with an ``extracted`` span the model
-    (``models.roles.answer_span``) and effort that extracted it. Two runs
-    scored differently are not comparable on them."""
+    (``models.roles.answer_span``), effort and span prompt (its digest, a
+    ``custom_prompts`` override included) that extracted it. Two runs scored
+    differently are not comparable on them."""
     evaluation = config.evaluation
     scoring: dict[str, Any] = {
         "answer_span": evaluation.answer_span,
@@ -539,7 +543,23 @@ def answer_scoring(config: Config) -> dict[str, Any]:
         model = config.model_id(ModelRole.ANSWER_SPAN)
         scoring[SPAN_MODEL_KEY] = model_id_value(model)
         scoring[SPAN_EFFORT_KEY] = judge_effort(config, model)
+        scoring[SPAN_PROMPT_KEY] = prompt_digest(config, AnswerSpanExtractionPrompt)
     return scoring
+
+
+def same_span_setting(
+    saved: Mapping[str, Any] | None, current: Mapping[str, Any]
+) -> bool:
+    """Whether a saved run's ``answer_scoring`` (``saved``) extracted its
+    spans as ``current`` would: both ``extracted``, with the same model,
+    effort and span prompt (a run that records none of them is not)."""
+    if not saved or saved.get("answer_span") != "extracted":
+        return False
+    if current.get("answer_span") != "extracted":
+        return False
+    return all(
+        key in saved and saved[key] == current.get(key) for key in SPAN_SETTING_KEYS
+    )
 
 
 class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
@@ -555,6 +575,9 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
         # Extracted spans by (question, answer): repeats and strategies that
         # give the same answer reuse it.
         self._spans: dict[str, str] = {}
+        # The first-line fallbacks of saved spans (``reuse_spans``), by the
+        # same key: the error text each recorded.
+        self._fallbacks: dict[str, str] = {}
         # The items a gold-script warning already named.
         self._script_warned: set[str] = set()
         self._span_chain: Runnable[Any, Any] | None = None
@@ -659,6 +682,18 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             # Nothing to extract (a decline scores 0): no model call.
             return self._score(query, result, ground_truth, "", {})
         answer = self.answer_words(result)
+        if (
+            fallback := self._fallbacks.get(self._span_key(result.question, answer))
+        ) is not None:
+            # A saved fallback (``reuse_spans``): scored on the first line
+            # again, as it was.
+            return self._score(
+                query,
+                result,
+                ground_truth,
+                first_answer_line(answer),
+                {SPAN_FALLBACK_KEY: fallback},
+            )
         try:
             span = await self._extracted_span(result.question, answer)
             if normalize_answer(span) in _POLARITY and not any(
@@ -691,6 +726,43 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             query, result, ground_truth, span, {} if span else {SPAN_EMPTY_KEY: True}
         )
 
+    @staticmethod
+    def _span_key(question: str, answer: str) -> str:
+        return hashlib.sha256(f"{question}\0{answer}".encode()).hexdigest()
+
+    def reuse_spans(
+        self, results: list[EvaluationResult], reports: list[EvaluationReport]
+    ) -> int:
+        """Take the spans a saved run's ``answer_match`` reports hold
+        (``scored_span``, an empty span, a first-line fallback) for its
+        ``results``' answers, so scoring them again asks the span model
+        nothing for them (``run-eval --rescore`` with the run's span
+        setting: the model's spans differ between calls, so a new
+        extraction moves exact match and token F1). Returns how many it
+        took."""
+        if self.answer_span != "extracted":
+            return 0
+        by_query: dict[str, list[EvaluationResult]] = {}
+        for result in results:
+            by_query.setdefault(result.query_id, []).append(result)
+        taken = 0
+        for report in reports:
+            metadata = report.metadata or {}
+            if (
+                report.evaluator_type != EvaluatorType.ANSWER_MATCH
+                or metadata.get(ANSWER_SPAN_KEY) != "extracted"
+                or SCORED_SPAN_KEY not in metadata
+            ):
+                continue
+            for result in by_query.get(report.query_id, []):
+                key = self._span_key(result.question, self.answer_words(result))
+                if SPAN_FALLBACK_KEY in metadata:
+                    self._fallbacks[key] = str(metadata[SPAN_FALLBACK_KEY])
+                else:
+                    self._spans[key] = str(metadata[SCORED_SPAN_KEY])
+                taken += 1
+        return taken
+
     async def _extracted_span(self, question: str, answer: str) -> str:
         """The model's short span of ``answer`` ("" when it gives none).
 
@@ -698,7 +770,7 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             EvaluationException: The reply is empty, or a span the answer
                 does not contain (the model answered the question itself).
         """
-        key = hashlib.sha256(f"{question}\0{answer}".encode()).hexdigest()
+        key = self._span_key(question, answer)
         if key in self._spans:
             return self._spans[key]
         if self._span_chain is None:
