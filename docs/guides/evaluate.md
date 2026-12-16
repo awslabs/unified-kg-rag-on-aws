@@ -350,7 +350,11 @@ estimate, and the comparison warns. `input_tokens` includes the prompt-cache
 reads and writes; give their rates (`cache_read_per_million_tokens`,
 `cache_write_per_million_tokens`) and they are priced apart, otherwise at
 the input rate (an upper bound for reads, which cost a tenth of input on
-Claude). The rerank model is priced too, per thousand search units (usage
+Claude). A write to the 1-hour cache (`aws.bedrock.query_prompt_cache_ttl:
+1h`; usage `cache_write_1h_input_tokens`, part of the writes) is billed at
+its own rate, `cache_write_1h_per_million_tokens` (2 x the input price on
+Claude, against 1.25 x for a 5-minute write); without it, at the write
+rate, a lower bound. The rerank model is priced too, per thousand search units (usage
 `rerank_search_units`: one per rerank request of up to 100 documents, where
 Amazon Bedrock bills a document of more than 500 tokens, the query included,
 as several: a default 1,200-token chunk (~4,800 English characters) is about

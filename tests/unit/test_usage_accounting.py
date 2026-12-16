@@ -144,6 +144,7 @@ def test_a_cached_response_is_a_cache_hit_not_a_call(tmp_path: Path) -> None:
             "estimated_calls": 0,
             "cache_read_input_tokens": 0,
             "cache_write_input_tokens": 0,
+            "cache_write_1h_input_tokens": 0,
             "request_retries": 0,
             "sent_requests": 0,
             "throttled_requests": 0,
@@ -263,6 +264,8 @@ def test_the_handler_counts_cache_tokens_retries_and_failed_calls() -> None:
     assert (snapshot["llm_calls"], snapshot["input_tokens"]) == (2, 1100)
     assert snapshot["cache_read_input_tokens"] == 800
     assert snapshot["cache_write_input_tokens"] == 100
+    # Of the writes, those to the 1-hour cache (priced at their own rate).
+    assert snapshot["cache_write_1h_input_tokens"] == 20
     assert snapshot["request_retries"] == 7
     assert snapshot["failed_calls"] == 1
     assert snapshot["estimated_calls"] == 0
@@ -1409,3 +1412,51 @@ async def test_a_local_embedding_request_is_counted_with_estimated_tokens() -> N
     assert counts["embedding_input_tokens"] == expected
     assert counts["llm_calls"] == 0
     assert meter.snapshot()["by_role"]["embedding"]["embedding_calls"] == 4
+
+
+def test_a_one_hour_cache_write_is_priced_at_the_price_list_s_rate() -> None:
+    # imp A5-7: Bedrock bills a 1-hour cache write apart (Claude Haiku 4.5 on
+    # a us. profile: 2.20 USD per M against 1.375 for a 5-minute one); the
+    # meter added both into cache_write_input_tokens and priced it at the
+    # 5-minute rate, 37.5% under. A live 1h-TTL call (cacheDetails ttl 1h,
+    # 6,189 tokens; 9 uncached input tokens, 5 output) through the handler:
+    from unified_kg_rag.domain.models.config import ModelPrice
+    from unified_kg_rag.domain.pricing import usage_cost_usd
+
+    model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    handler = UsageCallbackHandler(model, role="query")
+    with usage.usage_scope() as meter:
+        handler.on_llm_end(
+            _result(
+                content="OK",
+                usage_metadata={
+                    "input_tokens": 9 + 6189,
+                    "output_tokens": 5,
+                    "total_tokens": 9 + 6189 + 5,
+                    "input_token_details": {
+                        "cache_read": 0,
+                        "cache_creation": 0,
+                        "ephemeral_5m_input_tokens": 0,
+                        "ephemeral_1h_input_tokens": 6189,
+                    },
+                },
+                response_metadata={},
+            ),
+            run_id=uuid4(),
+        )
+    recorded = LLMUsage.model_validate(meter.snapshot())
+    price = ModelPrice(
+        input_per_million_tokens=1.10,
+        output_per_million_tokens=5.50,
+        cache_read_per_million_tokens=0.11,
+        cache_write_per_million_tokens=1.375,
+        cache_write_1h_per_million_tokens=2.20,
+    )
+    usd, unpriced = usage_cost_usd(recorded, {model: price})
+    assert unpriced == set()
+    assert usd == pytest.approx((9 * 1.10 + 6189 * 2.20 + 5 * 5.50) / 1e6)
+    # Without the 1-hour rate a write is priced at the 5-minute one (a lower
+    # bound), as before.
+    five = price.model_copy(update={"cache_write_1h_per_million_tokens": None})
+    usd, _ = usage_cost_usd(recorded, {model: five})
+    assert usd == pytest.approx((9 * 1.10 + 6189 * 1.375 + 5 * 5.50) / 1e6)

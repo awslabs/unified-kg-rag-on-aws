@@ -197,6 +197,7 @@ A model's on-demand price (``models.prices``): a language model's token prices, 
 | `embedding_per_million_tokens` | number \| null (≥ 0) | `null` |  | An embedding model's USD per million input tokens (usage embedding_input_tokens: the provider's count, else an estimate; Amazon Bedrock prices Titan Text Embeddings V2 per 1,000 input tokens). Unset, the embedding requests are left out of the USD figures, with a warning in a run-eval comparison. |
 | `cache_read_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens read from the prompt cache (usage cache_read_input_tokens; Claude on Bedrock: a tenth of the input price). null = the input price, an upper bound. |
 | `cache_write_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens written to the prompt cache (usage cache_write_input_tokens; Claude on Bedrock: 1.25 x the input price for the 5-minute cache). null = the input price. |
+| `cache_write_1h_per_million_tokens` | number \| null (≥ 0) | `null` |  | USD per million input tokens written to the 1-hour prompt cache (usage cache_write_1h_input_tokens, part of cache_write_input_tokens; Claude on Bedrock: 2 x the input price). null = cache_write_per_million_tokens, a lower bound. |
 
 ## `aws`
 

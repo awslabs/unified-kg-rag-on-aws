@@ -328,6 +328,8 @@ class TokenUsage(NamedTuple):
     cache_read: int = 0
     cache_creation: int = 0
     reasoning: int = 0
+    # Of cache_creation, the writes to the 1-hour cache (billed at its rate).
+    cache_creation_1h: int = 0
 
 
 def _cache_write_tokens(input_details: Mapping[str, Any]) -> int:
@@ -381,6 +383,7 @@ def response_token_usage(response: LLMResult) -> TokenUsage | None:
     from ``llm_output["usage"]`` (ChatBedrock's InvokeModel totals).
     """
     input_tokens = output_tokens = cache_read = cache_creation = reasoning = 0
+    cache_creation_1h = 0
     has_usage = False
     for generations in response.generations:
         for generation in generations:
@@ -394,11 +397,19 @@ def response_token_usage(response: LLMResult) -> TokenUsage | None:
                 input_details = usage.get("input_token_details") or {}
                 cache_read += int(input_details.get("cache_read") or 0)
                 cache_creation += _cache_write_tokens(input_details)
+                cache_creation_1h += int(
+                    input_details.get("ephemeral_1h_input_tokens") or 0
+                )
                 output_details = usage.get("output_token_details") or {}
                 reasoning += int(output_details.get("reasoning") or 0)
     if has_usage:
         return TokenUsage(
-            input_tokens, output_tokens, cache_read, cache_creation, reasoning
+            input_tokens,
+            output_tokens,
+            cache_read,
+            cache_creation,
+            reasoning,
+            cache_creation_1h,
         )
     usage = (response.llm_output or {}).get("usage") or {}
     if not usage:

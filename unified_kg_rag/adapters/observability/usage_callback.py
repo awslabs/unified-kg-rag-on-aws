@@ -354,6 +354,7 @@ class UsageCallbackHandler(BaseCallbackHandler):
             "output_tokens": tokens.output_tokens,
             "cache_read_input_tokens": tokens.cache_read,
             "cache_write_input_tokens": tokens.cache_creation,
+            "cache_write_1h_input_tokens": tokens.cache_creation_1h,
             "request_retries": retries,
         }
         if call is None:

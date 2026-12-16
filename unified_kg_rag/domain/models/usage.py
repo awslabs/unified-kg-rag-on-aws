@@ -35,6 +35,14 @@ class LLMUsageCounts(BaseModel):
             "(Bedrock cacheWriteInputTokens), billed at a higher rate."
         ),
     )
+    cache_write_1h_input_tokens: int = Field(
+        default=0,
+        description=(
+            "Of cache_write_input_tokens, those written to the 1-hour cache "
+            "(Bedrock cacheDetails ttl 1h; aws.bedrock.query_prompt_cache_ttl), "
+            "billed at a higher rate than a 5-minute write."
+        ),
+    )
     request_retries: int = Field(
         default=0,
         description=(

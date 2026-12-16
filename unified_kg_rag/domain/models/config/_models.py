@@ -83,6 +83,16 @@ class ModelPrice(ConfigSection):
             "input price for the 5-minute cache). null = the input price."
         ),
     )
+    cache_write_1h_per_million_tokens: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "USD per million input tokens written to the 1-hour prompt cache "
+            "(usage cache_write_1h_input_tokens, part of "
+            "cache_write_input_tokens; Claude on Bedrock: 2 x the input "
+            "price). null = cache_write_per_million_tokens, a lower bound."
+        ),
+    )
 
     @model_validator(mode="after")
     def _priced(self) -> "ModelPrice":

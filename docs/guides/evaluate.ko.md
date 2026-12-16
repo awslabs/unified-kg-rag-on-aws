@@ -279,6 +279,9 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
 없고 비교가 경고합니다. `input_tokens`에는 프롬프트 캐시 읽기·쓰기 토큰이 들어 있습니다.
 그 단가(`cache_read_per_million_tokens`, `cache_write_per_million_tokens`)를 주면 따로
 계산하고, 없으면 입력 단가로 계산합니다(Claude에서 캐시 읽기는 입력의 10분의 1이므로 상한값).
+1시간 캐시 쓰기(`aws.bedrock.query_prompt_cache_ttl: 1h`. 사용량 `cache_write_1h_input_tokens`,
+쓰기 토큰의 일부)는 따로 청구되므로 `cache_write_1h_per_million_tokens`로 계산합니다(Claude에서
+입력 단가의 2배, 5분 쓰기는 1.25배). 없으면 쓰기 단가로 계산하므로 하한값입니다.
 재순위화(rerank) 모델도 검색 단위(search unit) 1,000개당 가격으로 넣습니다(사용량
 `rerank_search_units`: 문서 100개까지의 재순위화 요청 하나에 1단위. Amazon Bedrock은 질의를
 포함해 500토큰이 넘는 문서를 여러 개로 계산하므로 기본 1,200토큰 청크(영어 약 4,800자)는
