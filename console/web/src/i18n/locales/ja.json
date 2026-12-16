@@ -100,6 +100,7 @@
   "ask.step.findings_lineage": "レポート所見の系譜",
   "ask.step.citation_lineage": "引用元の文書",
   "ask.step.structured_query": "構造化グラフクエリ",
+  "ask.step.graph_store_empty": "グラフストア（空）",
   "ask.error.invalid_filter": "フィルターが拒否されました",
   "ask.error.not_indexed": "このインデックスには、戦略が読むデータがありません",
   "ask.error.index_not_found": "この名前空間にはまだインデックスがありません。先にコーパスを取り込んでください",

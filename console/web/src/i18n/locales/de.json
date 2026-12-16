@@ -101,6 +101,7 @@
   "ask.step.findings_lineage": "Herkunft der Berichtsbefunde",
   "ask.step.citation_lineage": "Dokumente der Zitate",
   "ask.step.structured_query": "strukturierte Graphabfrage",
+  "ask.step.graph_store_empty": "Graphspeicher (leer)",
   "ask.error.invalid_filter": "Ein Filter wurde abgelehnt",
   "ask.error.not_indexed": "Dieser Index enthält nicht, was die Strategie liest",
   "ask.error.index_not_found": "Dieser Namespace hat noch keinen Index: Nehmen Sie zuerst ein Korpus darin auf",

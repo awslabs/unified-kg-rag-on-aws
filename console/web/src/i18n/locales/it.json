@@ -102,6 +102,7 @@
   "ask.step.findings_lineage": "provenienza dei risultati del report",
   "ask.step.citation_lineage": "documenti delle citazioni",
   "ask.step.structured_query": "query strutturata sul grafo",
+  "ask.step.graph_store_empty": "archivio del grafo (vuoto)",
   "ask.error.invalid_filter": "Un filtro è stato rifiutato",
   "ask.error.not_indexed": "Questo indice non contiene ciò che la strategia legge",
   "ask.error.index_not_found": "Questo namespace non ha ancora un indice: acquisisci prima un corpus",

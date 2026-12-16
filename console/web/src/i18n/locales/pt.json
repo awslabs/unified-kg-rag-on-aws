@@ -102,6 +102,7 @@
   "ask.step.findings_lineage": "linhagem das conclusões do relatório",
   "ask.step.citation_lineage": "documentos das citações",
   "ask.step.structured_query": "consulta estruturada ao grafo",
+  "ask.step.graph_store_empty": "armazenamento do grafo (vazio)",
   "ask.error.invalid_filter": "Um filtro foi recusado",
   "ask.error.not_indexed": "Este índice não contém o que a estratégia lê",
   "ask.error.index_not_found": "Este namespace ainda não tem índice: ingira primeiro um corpus nele",

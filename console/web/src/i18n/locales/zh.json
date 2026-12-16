@@ -100,6 +100,7 @@
   "ask.step.findings_lineage": "报告发现的溯源",
   "ask.step.citation_lineage": "引用文档",
   "ask.step.structured_query": "结构化图查询",
+  "ask.step.graph_store_empty": "图存储（为空）",
   "ask.error.invalid_filter": "筛选条件被拒绝",
   "ask.error.not_indexed": "此索引不包含该策略需要读取的内容",
   "ask.error.index_not_found": "此命名空间还没有索引：请先向其中导入语料库",

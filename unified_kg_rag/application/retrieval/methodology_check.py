@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -37,6 +38,7 @@ from unified_kg_rag.domain.models import (
     IndexArtifact,
     Methodology,
     PipelineStageType,
+    RetrieverRole,
     SearchStrategy,
 )
 from unified_kg_rag.domain.models.methodology import (
@@ -46,7 +48,10 @@ from unified_kg_rag.domain.models.methodology import (
 )
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger
-from unified_kg_rag.shared.exceptions import MethodologyNotIndexedError
+from unified_kg_rag.shared.exceptions import (
+    MethodologyNotIndexedError,
+    StoreConfigurationError,
+)
 
 if TYPE_CHECKING:
     from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
@@ -96,6 +101,80 @@ async def read_holdings(
     with chain._cache_lock:
         chain._held_artifacts[key] = (now, holdings)
     return holdings
+
+
+async def graph_store_empty(
+    chain: GraphRAGChain,
+    strategy: SearchStrategy,
+    suffix: str | None,
+    artifacts: frozenset[IndexArtifact],
+) -> StoreConfigurationError | None:
+    """The error a query of ``strategy`` answers without when the graph
+    store holds nothing for the namespace of ``suffix`` while its build
+    record (``artifacts``) names an extracted graph: a graph path or
+    endpoint pointing elsewhere (a relative ``sqlite_path`` read from
+    another directory), a restored or recreated graph. The graph-reading
+    strategies still answer, from the entity index alone; the query records
+    it as degraded (``DegradationStep.GRAPH_STORE_EMPTY``). ``None`` for a
+    strategy that does not read the graph store, a namespace without a
+    graph, a graph retriever that cannot tell (no ``adescribe``) or a read
+    that failed (the query meets a failed store itself).
+
+    One bounded read (a one-vertex sample) per namespace per
+    ``HELD_TTL_SECONDS``; the first finding warns, naming both stores."""
+    if IndexArtifact.GRAPH not in artifacts:
+        return None
+    try:
+        spec = get_strategy_spec(strategy)
+    except ValueError:
+        return None
+    if RetrieverRole.GRAPH not in spec.required_roles:
+        return None
+    key = resolve_namespace(chain.config, suffix)
+    now = time.monotonic()
+    with chain._cache_lock:
+        cached = chain._graph_store_checks.get(key)
+    if cached is not None and now - cached[0] < HELD_TTL_SECONDS:
+        return cached[1]
+    describe = getattr(chain._get_retriever(RetrieverRole.GRAPH), "adescribe", None)
+    if describe is None:
+        return None
+    try:
+        profile = await describe(
+            key, sample_vertices=1, edges_per_vertex=0, max_examples=0
+        )
+    except Exception as e:  # noqa: BLE001 - the query meets it itself
+        logger.debug("Checking the graph store of '%s' failed: %s", key, e)
+        return None
+    error = None
+    if profile.sample_size == 0:
+        error = StoreConfigurationError(
+            f"The graph store ({store_location(chain.config, 'graph')}) holds "
+            f"nothing for the index namespace '{key}', whose build record names "
+            "an extracted graph (the vector store, "
+            f"{store_location(chain.config, 'vector')}, holds it): the "
+            "graph-reading strategies answer from the entity index alone, "
+            "without the entities' neighbourhoods. Check providers.graph (a "
+            "path or endpoint pointing elsewhere, a relative sqlite_path read "
+            "from another directory), or re-run ingestion into it."
+        )
+        logger.warning("%s", error)
+    with chain._cache_lock:
+        chain._graph_store_checks[key] = (now, error)
+    return error
+
+
+def store_location(config: Config, store: Literal["graph", "vector"]) -> str:
+    """Where ``config`` puts the ``store``, as a message names it: its kind
+    and its file (resolved) or endpoint."""
+    provider = getattr(config.providers, store)
+    kind = str(provider.kind)
+    if kind == "sqlite":
+        return f"{kind} at '{Path(provider.sqlite_path).resolve()}'"
+    aws = config.aws.opensearch if store == "vector" else config.aws.neptune
+    if kind in ("opensearch", "neptune", "gremlin") and aws.endpoint:
+        return f"{kind} at {aws.endpoint}:{aws.port}"
+    return kind
 
 
 async def check_strategy_methodology(

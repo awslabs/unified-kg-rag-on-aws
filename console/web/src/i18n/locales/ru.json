@@ -103,6 +103,7 @@
   "ask.step.findings_lineage": "происхождение выводов отчёта",
   "ask.step.citation_lineage": "документы цитат",
   "ask.step.structured_query": "структурированный запрос к графу",
+  "ask.step.graph_store_empty": "хранилище графа (пусто)",
   "ask.error.invalid_filter": "Фильтр отклонён",
   "ask.error.not_indexed": "В этом индексе нет данных, которые читает стратегия",
   "ask.error.index_not_found": "В этом пространстве имён ещё нет индекса: сначала загрузите в него корпус",

@@ -76,6 +76,10 @@ class DegradationStep:
     # a failed call (the reason: planner_error, execution_error, timeout,
     # compile_error).
     STRUCTURED_QUERY = "structured_query"
+    # The graph store held nothing for a namespace whose build record names
+    # an extracted graph (methodology_check.graph_store_empty): a
+    # graph-reading strategy answered without the entities' neighbourhoods.
+    GRAPH_STORE_EMPTY = "graph_store_empty"
 
 
 class Degradation(BaseModel):

@@ -10,6 +10,7 @@ from __future__ import annotations
 import itertools
 import logging
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -1363,3 +1364,81 @@ def test_stored_artifacts_shown_holds_the_empty_artifacts_of_a_held_graph() -> N
             config, documents, graph_holds=graph, graph_edges=None, tree=False
         )
         assert not {IndexArtifact.CLAIMS, IndexArtifact.RELATIONSHIP_VECTORS} & shown
+
+
+class _Graph:
+    """A graph retriever whose store holds ``size`` sampled vertices (or
+    whose read raises ``size``)."""
+
+    def __init__(self, size: int | Exception) -> None:
+        self.size = size
+        self.reads: list[str | None] = []
+
+    async def adescribe(self, suffix: str | None, **_: Any) -> Any:
+        from unified_kg_rag.domain.models.graph_query import GraphProfile
+
+        self.reads.append(suffix)
+        if isinstance(self.size, Exception):
+            raise self.size
+        return GraphProfile(sample_size=self.size)
+
+
+def _graph_chain(graph: Any) -> Any:
+    chain = _chain(Config(), _Records(None))
+    chain._graph_store_checks = {}
+    chain._get_retriever = lambda role: graph  # type: ignore[method-assign]
+    return chain
+
+
+async def test_a_graph_store_holding_nothing_is_found_once_per_namespace(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from unified_kg_rag.application.retrieval import methodology_check
+    from unified_kg_rag.shared.exceptions import ErrorClass, classify
+
+    graph = _Graph(0)
+    chain = _graph_chain(graph)
+    held = frozenset({A.TEXT_UNITS, A.ENTITIES, A.GRAPH})
+    with caplog.at_level("WARNING"):
+        first = await methodology_check.graph_store_empty(
+            chain, SearchStrategy.LOCAL, "t", held
+        )
+        again = await methodology_check.graph_store_empty(
+            chain, SearchStrategy.MIX, "t", held
+        )
+    assert first is again and first is not None
+    assert classify(first) is ErrorClass.CONFIGURATION
+    assert "holds nothing for the index namespace 't'" in str(first)
+    # One bounded read and one warning per namespace within the TTL.
+    assert graph.reads == ["t"]
+    assert len([r for r in caplog.records if "holds nothing" in r.message]) == 1
+
+
+@pytest.mark.parametrize(
+    ("strategy", "held", "graph"),
+    [
+        # A strategy that does not read the graph store asks nothing.
+        (SearchStrategy.NAIVE, frozenset({A.TEXT_UNITS, A.GRAPH}), _Graph(0)),
+        (SearchStrategy.GLOBAL, frozenset({A.COMMUNITY_REPORTS, A.GRAPH}), _Graph(0)),
+        # A namespace whose build names no graph.
+        (SearchStrategy.LOCAL, frozenset({A.TEXT_UNITS, A.ENTITIES}), _Graph(0)),
+        # A store holding vertices, or a read that failed (the query meets it).
+        (SearchStrategy.LOCAL, frozenset({A.ENTITIES, A.GRAPH}), _Graph(1)),
+        (
+            SearchStrategy.LOCAL,
+            frozenset({A.ENTITIES, A.GRAPH}),
+            _Graph(ConnectionError("down")),
+        ),
+        # A graph retriever that cannot tell.
+        (SearchStrategy.LOCAL, frozenset({A.ENTITIES, A.GRAPH}), object()),
+    ],
+)
+async def test_a_graph_store_is_not_reported_empty_otherwise(
+    strategy: SearchStrategy, held: frozenset, graph: Any
+) -> None:
+    from unified_kg_rag.application.retrieval import methodology_check
+
+    chain = _graph_chain(graph)
+    assert await methodology_check.graph_store_empty(chain, strategy, "t", held) is None
+    if strategy in (SearchStrategy.NAIVE, SearchStrategy.GLOBAL) or A.GRAPH not in held:
+        assert not getattr(graph, "reads", [])

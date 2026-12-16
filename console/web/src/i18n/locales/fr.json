@@ -102,6 +102,7 @@
   "ask.step.findings_lineage": "lignée des constats du rapport",
   "ask.step.citation_lineage": "documents des citations",
   "ask.step.structured_query": "requête structurée sur le graphe",
+  "ask.step.graph_store_empty": "magasin de graphe (vide)",
   "ask.error.invalid_filter": "Un filtre a été refusé",
   "ask.error.not_indexed": "Cet index ne contient pas ce que lit la stratégie",
   "ask.error.index_not_found": "Cet espace de noms n’a pas encore d’index : ingérez-y d’abord un corpus",

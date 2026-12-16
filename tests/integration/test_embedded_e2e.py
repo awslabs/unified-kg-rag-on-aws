@@ -84,6 +84,7 @@ from unified_kg_rag.domain.models.config import (
     ChunkLengthUnit,
     LanguageCode,
 )
+from unified_kg_rag.domain.retrieval.degradation import DegradationStep
 from unified_kg_rag.evaluation import EvaluationManager
 from unified_kg_rag.shared.exceptions import (
     ConfigurationError,
@@ -1408,3 +1409,55 @@ def test_a_path_filter_on_a_namespace_built_without_them_is_refused(
         assert isinstance(out, RAGOutput)
     finally:
         chain.close()
+
+
+def test_a_graph_store_holding_nothing_degrades_the_graph_reading_strategies(
+    tmp_path: Path, no_aws, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The graph store pointed at an empty file while the vector store held
+    # the namespace: every graph-reading strategy answered from the entity
+    # index alone, with degraded=None and only a per-query "graph expansion
+    # returned no entities" warning.
+    config = _config(tmp_path / "stores", tmp_path / "viz-data")
+    server = FakeOllama(_respond, ANSWER, DIM)
+    encoder = FakeCrossEncoder("synthetic-reranker")
+    source = tmp_path / "corpus"
+    source.mkdir()
+    (source / "logistics.txt").write_text("Depot stores gadgets for Vendor.")
+    context = _ingest(
+        config, _providers(config, server, encoder), source, tmp_path / "r"
+    )
+    assert context.status is PipelineStageStatus.COMPLETED, _errors(context)
+
+    elsewhere = config.model_copy(deep=True)
+    elsewhere.providers.graph.sqlite_path = str(tmp_path / "other" / "graph.sqlite3")
+    chain = GraphRAGChain(elsewhere, providers=_providers(elsewhere, server, encoder))
+    try:
+        with caplog.at_level(logging.WARNING):
+            outs = {s: _ask(chain, s) for s in GRAPH_READERS + GRAPH_FREE}
+    finally:
+        chain.close()
+    for strategy in GRAPH_READERS:
+        (entry,) = [
+            d
+            for d in outs[strategy].metadata.get("degraded") or []
+            if d["step"] == DegradationStep.GRAPH_STORE_EMPTY
+        ]
+        assert entry["error_class"] == "configuration", strategy
+        assert outs[strategy].answer == ANSWER, strategy
+    for strategy in GRAPH_FREE:
+        assert not [
+            d
+            for d in outs[strategy].metadata.get("degraded") or []
+            if d["step"] == DegradationStep.GRAPH_STORE_EMPTY
+        ], strategy
+    # One warning for the namespace (its check is kept), naming both stores.
+    (warning,) = [r for r in caplog.records if "holds nothing for" in r.getMessage()]
+    assert str((tmp_path / "other" / "graph.sqlite3").resolve()) in warning.getMessage()
+    assert (
+        str((tmp_path / "stores" / "vector.sqlite3").resolve()) in warning.getMessage()
+    )
+
+
+GRAPH_READERS = [SearchStrategy.LOCAL, SearchStrategy.MIX, SearchStrategy.DRIFT]
+GRAPH_FREE = [SearchStrategy.NAIVE, SearchStrategy.GLOBAL]

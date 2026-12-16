@@ -249,6 +249,7 @@ from unified_kg_rag.shared.exceptions import (
     MethodologyNotIndexedError,
     OptionalCallSkipped,
     RetrievalFailedError,
+    StoreConfigurationError,
     UsageLimitExceededError,
     classify,
     operator_error_text,
@@ -1023,6 +1024,11 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # What each queried suffix's index namespace holds, with when it was
         # read (methodology_check; guarded by the cache lock).
         self._held_artifacts: dict[str, tuple[float, NamespaceHoldings]] = {}
+        # Each queried namespace's graph-store check, with when it was made
+        # (methodology_check.graph_store_empty; guarded by the cache lock).
+        self._graph_store_checks: dict[
+            str, tuple[float, StoreConfigurationError | None]
+        ] = {}
         # The namespaces a query found ingested (_arequire_namespace).
         self._present_namespaces: set[str] = set()
         # The schema annotation fields the configured extraction schema
@@ -1765,6 +1771,16 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 if degraded and ledger is not None and not ledger.entries:
                     # A strategy that reports its own (not through the ledger).
                     ledger.record(DegradationStep.RETRIEVAL, "strategy", degraded)
+                if ledger is not None and (
+                    empty := await methodology_check.graph_store_empty(
+                        self, resolved_strategy, state.get("namespace"), held
+                    )
+                ):
+                    ledger.record(
+                        DegradationStep.GRAPH_STORE_EMPTY,
+                        str(self.config.providers.graph.kind),
+                        empty,
+                    )
             # A failure ignore_errors absorbed still degraded the answer.
             if degraded:
                 span.set_attribute(ERROR_TYPE, degraded)
