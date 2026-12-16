@@ -41,6 +41,10 @@ UNLABELED = {"UNKNOWN", ""}
 ALLOWED = {
     "certifi": "MPL-2.0 (weak, file-level copyleft), unmodified",
     "orjson": "MPL-2.0 AND (Apache-2.0 OR MIT), unmodified",
+    "meteorjson": (
+        "MPL-2.0 AND (Apache-2.0 OR MIT), unmodified: Trail of Bits' drop-in fork of"
+        " orjson that langsmith requires (maintained until 2027-05-31)"
+    ),
     "tqdm": "MPL-2.0 AND MIT, unmodified",
     "nvidia-": "NVIDIA CUDA runtime libraries, pulled in by torch in [cross-encoder]",
     "cuda-": "NVIDIA CUDA toolkit metapackage, pulled in by torch in [cross-encoder]",
