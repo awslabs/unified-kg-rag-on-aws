@@ -92,7 +92,7 @@ async def test_naive_mode_queries_only_text_units(config: Config) -> None:
     prefixes = [q.index_prefixes[0] for q in os_r.calls]
     assert prefixes == [config.indexing.opensearch.text_units_index_prefix]
     assert neptune_r.calls == []
-    assert result.search_strategy == "lightrag_naive"
+    assert result.search_strategy == "naive"
 
 
 async def test_hybrid_mode_uses_entities_and_relationships(config: Config) -> None:

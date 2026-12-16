@@ -1,7 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
-import time
 from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any, ClassVar
@@ -69,8 +68,8 @@ class LocalSearchStrategy(PPRRankingMixin):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.LOCAL)
+        rerank = envelope.rerank
         logger.info(
             "Local search started - query: %s ('%s') with %s focus entities",
             text_digest(query.query),
@@ -160,7 +159,7 @@ class LocalSearchStrategy(PPRRankingMixin):
         # points and DRIFT's answers written from it do.
         final_results = await self._cite_report_findings(query, final_results)
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
 
         logger.info(
             "Search completed - retrieved: %s results in %.3fs",
@@ -168,13 +167,9 @@ class LocalSearchStrategy(PPRRankingMixin):
             processing_time,
         )
 
-        return SearchResult(
-            query=query,
-            results=final_results,
-            total_results=len(final_results),
-            search_strategy="local_search",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            final_results,
+            {
                 "candidate_entity_count": chain_stats["candidate_entity_count"],
                 "expanded_entity_count": chain_stats["expanded_entity_count"],
                 "text_unit_count": chain_stats["text_unit_count"],

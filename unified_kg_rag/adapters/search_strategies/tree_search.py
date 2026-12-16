@@ -24,7 +24,6 @@ is reported as a source with its lineage, never as ``synthesized``.
 from __future__ import annotations
 
 import math
-import time
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -99,8 +98,8 @@ class TreeSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.TREE)
+        rerank = envelope.rerank
         tree = self.config.search.tree_search
         logger.info("Tree search started - query: %s", text_digest(query.query))
         metadata: dict[str, Any] = {}
@@ -149,16 +148,9 @@ class TreeSearchStrategy(BaseSearchStrategy):
             "Tree search completed - %d results (%d summaries) in %.3fs",
             len(results),
             metadata["summaries"],
-            time.monotonic() - start,
+            envelope.elapsed(),
         )
-        return SearchResult(
-            query=query,
-            results=results,
-            total_results=len(results),
-            search_strategy="tree_search",
-            processing_time=time.monotonic() - start,
-            metadata=metadata,
-        )
+        return envelope.result(results, metadata)
 
     # --- the buckets ------------------------------------------------------------
 

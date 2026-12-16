@@ -384,9 +384,9 @@ class StructuredSearchStrategy(BaseSearchStrategy):
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
         self.graph_query  # noqa: B018 - before any model call, fail on a store without the port
-        start = time.monotonic()
+        envelope = self._start_run(query, SearchStrategy.STRUCTURED)
         run = _Run(mode=self.settings.mode)
-        rerank = self._new_rerank_trace()
+        rerank = envelope.rerank
         logger.info(
             "Structured search started - query: %s (mode %s)",
             text_digest(query.query),
@@ -436,7 +436,7 @@ class StructuredSearchStrategy(BaseSearchStrategy):
                 )
             results = await self._fused(query, buckets, rerank)
             metadata["rerank"] = rerank.summary()
-        processing_time = time.monotonic() - start
+        processing_time = envelope.elapsed()
         record = run.record()
         record["usage"] = usage
         metadata["structured"] = record
@@ -448,14 +448,7 @@ class StructuredSearchStrategy(BaseSearchStrategy):
             len(results),
             processing_time,
         )
-        return SearchResult(
-            query=query,
-            results=results,
-            total_results=len(results),
-            search_strategy="structured_search",
-            processing_time=processing_time,
-            metadata=metadata,
-        )
+        return envelope.result(results, metadata)
 
     # --- planning ----------------------------------------------------------------------
 

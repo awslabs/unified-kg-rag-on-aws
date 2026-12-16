@@ -13,7 +13,6 @@ HippoRAG 2 (Gutiérrez et al., ICML 2025; OSU-NLP-Group/HippoRAG, MIT).
 
 from __future__ import annotations
 
-import time
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -83,8 +82,8 @@ class PPRSearchStrategy(PPRRankingMixin):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.PPR)
+        rerank = envelope.rerank
         settings = self.config.search.ppr_search
         logger.info(
             "PPR search started - query: %s ('%s')",
@@ -194,19 +193,15 @@ class PPRSearchStrategy(PPRRankingMixin):
             if buckets
             else []
         )
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
         logger.info(
             "PPR search completed - %s results in %.3fs",
             len(final_results),
             processing_time,
         )
-        return SearchResult(
-            query=query,
-            results=final_results,
-            total_results=len(final_results),
-            search_strategy="ppr_search",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            final_results,
+            {
                 "methodology": Methodology.HIPPORAG.value,
                 "fact_count": len(facts),
                 "seed_entity_count": len(seed_ids),

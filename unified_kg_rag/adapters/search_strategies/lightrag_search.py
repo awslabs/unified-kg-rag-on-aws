@@ -31,7 +31,6 @@ and caching as the GraphRAG strategies — only the retrieval algorithm differs.
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
@@ -272,9 +271,9 @@ class LightRAGSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
         mode = self._mode(query)
+        envelope = self._start_run(query, SearchStrategy(mode))
+        rerank = envelope.rerank
         logger.info(
             "LightRAG search started - mode: '%s', query: %s",
             mode,
@@ -358,7 +357,7 @@ class LightRAGSearchStrategy(BaseSearchStrategy):
             rerank_only_types=rerank_only_types,
         )
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
 
         logger.info(
             "LightRAG search completed - %d results in %.3fs",
@@ -366,13 +365,9 @@ class LightRAGSearchStrategy(BaseSearchStrategy):
             processing_time,
         )
 
-        return SearchResult(
-            query=query,
-            results=final_results,
-            total_results=len(final_results),
-            search_strategy=f"lightrag_{mode}",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            final_results,
+            {
                 "mode": mode,
                 "hl_keyword_count": len(query.hl_keywords),
                 "ll_keyword_count": len(query.ll_keywords),

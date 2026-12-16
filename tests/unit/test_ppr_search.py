@@ -274,7 +274,7 @@ async def test_ppr_ranks_the_bridge_passage_first_and_emits_its_buckets() -> Non
     assert {q.query for q in documents.calls if q.query} == {
         "Where was Acme's founder born?"
     }
-    assert result.search_strategy == "ppr_search"
+    assert result.search_strategy == "ppr"
     meta = result.metadata
     assert meta["methodology"] == "hipporag"
     assert meta["ppr"]["converged"] and meta["ppr"]["relationships"] == 4

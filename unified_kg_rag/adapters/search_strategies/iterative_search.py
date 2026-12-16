@@ -230,7 +230,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
+        envelope = self._start_run(query, SearchStrategy.ITERATIVE)
         logger.info(
             "Iterative search started - base: '%s', query: %s",
             self.base_strategy.value,
@@ -245,7 +245,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             }
         )
         run = _Run(searched=[query.query])
-        rerank = self._new_rerank_trace()
+        rerank = envelope.rerank
         # The rounds' own model calls (the controller): the query's usage
         # counts them too, by model.
         with usage_scope() as meter:
@@ -261,7 +261,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             )
             usage = meter.snapshot()
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
         logger.info(
             "Iterative search completed: %s follow-up rounds (%s), %s model "
             "calls, %s results in %.3fs",
@@ -294,14 +294,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
         if run.insufficient:
             metadata[CONTEXT_SUFFICIENT_KEY] = False
             metadata[INSUFFICIENCY_REASON_KEY] = run.stop_reason
-        return SearchResult(
-            query=query,
-            results=results,
-            total_results=len(results),
-            search_strategy="iterative_search",
-            processing_time=processing_time,
-            metadata=metadata,
-        )
+        return envelope.result(results, metadata)
 
     # ------------------------------------------------------------------ #
     # The controller loop

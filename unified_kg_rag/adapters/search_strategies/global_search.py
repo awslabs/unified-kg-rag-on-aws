@@ -14,7 +14,6 @@ import json
 import logging
 import math
 import re
-import time
 import unicodedata
 from typing import Any
 
@@ -261,8 +260,8 @@ class GlobalSearchStrategy(BaseSearchStrategy):
     async def asearch(
         self, query: SearchQuery, config: RunnableConfig | None = None
     ) -> SearchResult:
-        start_time = time.monotonic()
-        rerank = self._new_rerank_trace()
+        envelope = self._start_run(query, SearchStrategy.GLOBAL)
+        rerank = envelope.rerank
         logger.info(
             "Global search started - query: %s ('%s')",
             text_digest(query.query),
@@ -308,19 +307,15 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         if results and self.global_search_config.text_unit_slots:
             results = results + await self._text_units(results, query, rerank)
 
-        processing_time = time.monotonic() - start_time
+        processing_time = envelope.elapsed()
         logger.info(
             "Search completed - retrieved: %s results (%.3fs)",
             len(results),
             processing_time,
         )
-        return SearchResult(
-            query=query,
-            results=results,
-            total_results=len(results),
-            search_strategy="global_search",
-            processing_time=processing_time,
-            metadata={
+        return envelope.result(
+            results,
+            {
                 **stats,
                 "map_reduce_applied": self._was_map_reduce_applied(results),
                 "map_reduce_no_relevant_points": no_relevant_points,
