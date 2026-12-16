@@ -407,6 +407,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- `run-eval --from-results` rebuilds a kept record without the config it ran with: with no `models.prices` it prices
+  the comparison with the prices the saved comparison recorded (`cost.prices`; the USD measures disappeared and every
+  adjusted cost interval moved), and it reads results, reports and summaries kept gzip-compressed (`.json.gz`), which
+  it refused.
 - A span model that fails every answer for a reason no answer causes (out of reach, no access or valid credentials, a
   model the provider refuses, capacity refused after its retries, a timeout) fails `exact_match` and `token_f1` for
   each item (`failed_metrics`, under `--max-failure-rate`); `answer_contains` is still scored. Every span fell back to
@@ -443,10 +447,6 @@ Each name below warns and still works, and is removed in 0.5.0
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.
-- `run-eval --from-results` rebuilds a kept record without the config it ran with: with no `models.prices` it prices
-  the comparison with the prices the saved comparison recorded (`cost.prices`; the USD measures disappeared and every
-  adjusted cost interval moved), and it reads results, reports and summaries kept gzip-compressed (`.json.gz`), which
-  it refused.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
