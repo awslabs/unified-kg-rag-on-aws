@@ -140,9 +140,12 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   times the CPU for the same scores. Set it to 1 in the environment of any
   other process serving concurrent queries (a library host such as an
   async server or a worker) before numpy loads.
-- Each searched index is held in memory (about documents x dimension x 4
-  bytes per vector field), sized for about 100,000 documents (a larger one
-  logs a warning: use OpenSearch). The first query after a write reloads the
+- Each searched index is held in memory, once per process: about its share
+  of the `vector.sqlite3` file (the vectors, documents x dimension x 4 bytes
+  per vector field, plus the documents' fields). With every index loaded a
+  process holds 1.0 to 1.3 times the file's size (measured at 100,000 x
+  1,024 and on an 80,000-vector corpus of six indices). Sized for about
+  100,000 documents per index (a larger one logs a warning: use OpenSearch). The first query after a write reloads the
   index, and the first lexical one re-analyzes the searched field: about 10 s
   for 50,000 documents of 120 words, about three times slower under
   `english` above about 65,000 distinct words.

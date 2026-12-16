@@ -194,6 +194,10 @@ From 0.4.0.
 
 ### Changed
 
+- The embedded search engine loads an index's vectors without two full copies of them: it fills one matrix row by row
+  and computes the row norms without a squared copy. At 100,000 vectors of 1,024 dimensions a cold first query peaked at
+  1,269 MB above the interpreter and now at 472 MB (the file is 484 MB), with the same results and scores
+  ([local mode](docs/guides/local-mode.md) states the measured memory rule).
 - `search.global_search.max_map_reduce_tokens` defaults to MS GraphRAG's 12,000, where it was 8,000: on 50 sensemaking
   questions 8,000 dropped the lowest-scored key points of 6 queries, 12,000 none (at most about 1,300 more answer input
   tokens a query, none in 88% of them). Set 8000 to keep the previous budget.
