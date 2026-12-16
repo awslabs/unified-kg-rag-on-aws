@@ -134,6 +134,26 @@ def test_the_runtime_image_has_no_uv_or_aws_cli_and_a_read_only_venv() -> None:
     assert "! touch /app/.venv/probe" in runs
 
 
+def test_the_runtime_image_has_no_pip_and_libgomp_only_with_unstructured() -> None:
+    # libgomp1 (numba's OpenMP runtime, unstructured only) was installed and
+    # pinned in every image, and the base's pip, which nothing runs, stayed.
+    dockerfile = (_WORKFLOW.parents[2] / "docker" / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    runtime = dockerfile.split("AS runtime", 1)[1]
+    install = runtime.split("RUN apt-get update", 1)[1].split("rm -rf", 1)[0]
+    always, _, conditional = install.partition('case "${UV_EXTRAS}" in *unstructured*)')
+    assert "libgomp1" not in always and "libzstd1=" in always
+    assert "libgomp1=" in conditional
+    assert runtime.index('ARG UV_EXTRAS=""') < runtime.index("RUN apt-get update")
+    assert "python3 -m pip uninstall --yes --no-input --quiet pip" in runtime
+    layout = _step("docker", "Check the runtime image layout")["run"]
+    assert "! command -v pip && ! command -v pip3" in layout
+    assert "! dpkg -s libgomp1" in layout
+    check = _step("docker-unstructured", "Check the image has the OpenMP runtime")
+    assert "ci-unstructured" in check["run"] and "libgomp.so.1" in check["run"]
+
+
 def test_the_image_holds_the_source_it_was_built_from(tmp_path: Path) -> None:
     # uv keys the project's own wheel by its version: a warm cache installed
     # an earlier commit's package. The build reinstalls it, checks the

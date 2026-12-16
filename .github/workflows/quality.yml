@@ -761,7 +761,8 @@ jobs:
           sys.exit(f'eval extra installed: {present}' if present else 0)"
 
       - name: Check the runtime image layout
-        # No uv and no AWS CLI (the corpus sync is docker/s3_sync.py); the
+        # No uv, no AWS CLI (the corpus sync is docker/s3_sync.py), no pip
+        # and no libgomp1 (an unstructured image's); the
         # app user cannot write the venv, only its own directories. Run with
         # a read-only root filesystem, as the ECS task is: the image's
         # VOLUMEs are the writable paths, /tmp still world-writable.
@@ -772,7 +773,10 @@ jobs:
           && ! touch /home/appuser/probe 2>/dev/null
           && touch /tmp/probe /app/cache/probe /app/outputs/probe /app/logs/probe
           && test -k /tmp
-          && python /usr/local/lib/unified-kg-rag/s3_sync.py --help > /dev/null'
+          && python /usr/local/lib/unified-kg-rag/s3_sync.py --help > /dev/null
+          && ! command -v pip && ! command -v pip3
+          && ! /usr/local/bin/python3 -c "import pip" 2>/dev/null
+          && ! dpkg -s libgomp1 > /dev/null 2>&1'
 
       - name: Scan the image for fixable vulnerabilities
         id: scan
@@ -863,6 +867,12 @@ jobs:
 
       - name: Check the image has the eval extra
         run: docker run --rm unified-kg-rag:ci-unstructured python -c "import datasets, langchain_openai, pandas, ragas"
+
+      - name: Check the image has the OpenMP runtime numba links
+        # libgomp1 is installed only in an image built with unstructured.
+        run: >-
+          docker run --rm --network none unified-kg-rag:ci-unstructured
+          python -c "import ctypes; ctypes.CDLL('libgomp.so.1')"
 
       - name: Scan the image for fixable vulnerabilities
         id: scan

@@ -200,6 +200,9 @@ From 0.4.0.
 
 ### Changed
 
+- The data-plane image installs `libgomp1` (numba's OpenMP runtime) only when built with the `unstructured` extra, which
+  is the only one that loads it, and drops the base image's own pip, which nothing in the image runs: a default image
+  has one apt pin fewer to keep current and one package fewer to patch. The CI docker jobs check both.
 - The embedded search engine loads an index's vectors without two full copies of them: it fills one matrix row by row
   and computes the row norms without a squared copy. At 100,000 vectors of 1,024 dimensions a cold first query peaked at
   1,269 MB above the interpreter and now at 472 MB (the file is 484 MB), with the same results and scores
