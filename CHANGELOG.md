@@ -385,6 +385,14 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- `answer_contains` reads a bracket or a quotation mark as the end of the word it touches, in the answer and the gold
+  alike: Korean, Japanese and Chinese write a gloss, a foreign name or a citation right after a word ("스티브
+  윈우드(Steve Winwood)가", "“CHONa”[1]"), and deleting the bracket glued the two words, so the gold beside it scored 0.
+  On 100 MKQA Korean questions the reference score goes from 0.32 to 0.44; on 3,136 kept same-language Korean,
+  Japanese and Chinese answers 13 Korean and 19 Chinese scores rise and none falls. Exact match and token F1 keep the
+  deletion. Entity grounding (`processing.graph_extraction.entity_grounding`, opt-in) reads Penn Treebank quote marks
+  (``` `` ``` and `''`, which tokenized Wikipedia text carries) as quotation marks: on a 1,880-unit build's cached
+  extraction answers the names its check misses go from 174 to 79.
 - A write to the 1-hour prompt cache is priced at its own rate when `models.prices` gives one: Bedrock bills it at
   2 x the input price on Claude (Haiku 4.5 on a `us.` profile: 2.20 USD per million tokens), and the 5-minute write
   rate the USD figures used was 37.5% under it.

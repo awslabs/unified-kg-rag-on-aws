@@ -115,6 +115,23 @@ def _is_punctuation(ch: str) -> bool:
     return ch in _ASCII_PUNCTUATION or unicodedata.category(ch).startswith("P")
 
 
+# Marks that enclose a word: brackets (Unicode Ps/Pe: "()", "（）", "【】",
+# "「」", "《》") and quotation marks (Pi/Pf: "“”", "«»"; the ASCII '"'). They
+# end the word they touch: Korean, Japanese and Chinese write a gloss, a
+# foreign name or a date in brackets right after a word ("스티브
+# 윈우드(Steve Winwood)가"), so deleting them glued the two words. The
+# right single quote is left out (U+2019, written for the apostrophe:
+# "don’t"), as are the ASCII apostrophe and the backtick.
+_ENCLOSING_CATEGORIES = frozenset({"Ps", "Pe", "Pi", "Pf"})
+
+
+def _is_enclosing(ch: str) -> bool:
+    """Whether ``ch`` is a bracket or a quotation mark (``_ENCLOSING_CATEGORIES``)."""
+    return ch == '"' or (
+        ch != "\u2019" and unicodedata.category(ch) in _ENCLOSING_CATEGORIES
+    )
+
+
 _WORD_CHAR = re.compile(r"\w")
 
 
@@ -186,10 +203,18 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     return _normalized(text, language)
 
 
-def _normalized(text: str, language: str | None, *, as_written: bool = False) -> str:
+def _normalized(
+    text: str,
+    language: str | None,
+    *,
+    as_written: bool = False,
+    enclosing_breaks: bool = False,
+) -> str:
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"): the same tokens, one
-    for one, as each is written (``_written_tokens``)."""
+    for one, as each is written (``_written_tokens``). With
+    ``enclosing_breaks`` a bracket or a quotation mark is a word break, not
+    deleted (``_is_enclosing``; the containment rule, ``phrase_in_text``)."""
     text = match_fold(_GROUP_SPACE.sub("", text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
@@ -205,7 +230,12 @@ def _normalized(text: str, language: str | None, *, as_written: bool = False) ->
             if _is_currency_sign(ch) and text[i + 1].isdigit()
         )
     text = "".join(
-        ch for i, ch in enumerate(text) if i in kept or not _is_punctuation(ch)
+        (
+            ch
+            if i in kept or not _is_punctuation(ch)
+            else " " if enclosing_breaks and _is_enclosing(ch) else ""
+        )
+        for i, ch in enumerate(text)
     )
     without_articles = _ARTICLES.sub(" ", text)
     articles = _LANGUAGE_ARTICLES.get(language or "")
@@ -243,12 +273,22 @@ def tokenize(text: str, language: str | None = None) -> list[str]:
     return normalize_answer(text, language).split()
 
 
-def _written_tokens(text: str, language: str | None = None) -> list[str]:
+def _written_tokens(
+    text: str, language: str | None = None, *, enclosing_breaks: bool = False
+) -> list[str]:
     """``tokenize``'s tokens, one for one, each as written: its case kept, and
     a currency sign before a number kept on it ("$5M" for "5m"). A unit
     symbol after a number is read from them (``_token_matches``): SI
     symbols are case-sensitive ("5m" is metres, "5M" five million)."""
-    return _normalized(text, language, as_written=True).split()
+    return _normalized(
+        text, language, as_written=True, enclosing_breaks=enclosing_breaks
+    ).split()
+
+
+def _contained_form(text: str, language: str | None) -> str:
+    """``normalize_answer`` with a bracket or a quotation mark read as a word
+    break: the form containment compares (``phrase_in_text``)."""
+    return _normalized(text, language, enclosing_breaks=True)
 
 
 def is_spaceless_script(text: str) -> bool:
@@ -679,7 +719,11 @@ def _compact_window_matches(expected: str, actual: list[str]) -> bool:
 
 def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     """True if ``phrase`` appears in ``text`` after normalization
-    (``normalize_answer`` in ``language``).
+    (``normalize_answer`` in ``language``, a bracket or a quotation mark
+    read as a word break rather than deleted: Korean, Japanese and Chinese
+    write a gloss, a foreign name or a citation right after a word, so
+    "Steve Winwood" is in "스티브 윈우드(Steve Winwood)가" and "AI" in
+    "AI(인공지능)").
 
     Space-delimited phrases match a contiguous run of whole word tokens, so
     "AI" does not match inside "airport". Any token except a bare number also
@@ -716,19 +760,23 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     """
     phrase, text = strip_possessives(phrase), strip_possessives(text)
     if is_spaceless_script(phrase):
-        cleaned = normalize_answer(phrase, language)
+        # Spaced as the text is: a bracket inside the gold ("曹操（魏王）")
+        # is a word break in both.
+        cleaned = drop_dense_script_spaces(
+            _contained_form(phrase, language), spaceless=True
+        )
         return bool(cleaned) and _substring_at_boundary(
             cleaned,
-            drop_dense_script_spaces(normalize_answer(text, language), spaceless=True),
+            drop_dense_script_spaces(_contained_form(text, language), spaceless=True),
         )
 
-    expected = tokenize(phrase, language)
+    expected = _contained_form(phrase, language).split()
     if not expected:
         return False
-    actual = tokenize(text, language)
+    actual = _contained_form(text, language).split()
     # As written, for a unit symbol after a number (case-sensitive).
     written = (
-        _written_tokens(text, language)
+        _written_tokens(text, language, enclosing_breaks=True)
         if any(_NUMBER.fullmatch(e) for e in expected)
         else actual
     )

@@ -285,6 +285,9 @@ class TestLatinInsideChineseAndJapanese:
             ("2024", "契約は2024年に締結されました。"),
             ("2024", "合同于2024年签订。"),
             ("C++", "用C++编写"),
+            # A bracket ends the word: the gloss after it is another word
+            # (imp A8-1; the deleted bracket glued "ai인공지능").
+            ("AI", "AI(인공지능)"),
         ],
     )
     def test_match(self, phrase: str, text: str) -> None:
@@ -301,7 +304,7 @@ class TestLatinInsideChineseAndJapanese:
             # Korean keeps its token rules: a Hangul neighbour is judged there
             ("AWS", "AWS연구소에서"),
             ("2024", "2024억"),
-            ("AI", "AI(인공지능)"),
+            ("AI", "AI인공지능"),
         ],
     )
     def test_no_match(self, phrase: str, text: str) -> None:
