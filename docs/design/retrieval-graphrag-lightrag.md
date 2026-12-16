@@ -599,7 +599,10 @@ through the strategy registry, so there is no dispatch on the base:
    within `controller_context_tokens` (null: the answer's own budget, so
    the controller judges what the answer will read; a smaller cap leaves
    it only the first passages of a context of long chunks), plus what was already
-   searched. It returns JSON (`parse_model_object` with answer keys, one
+   searched. A controller call that fails fails the query, as any step
+   does, unless `processing.ignore_errors` is set: then the rounds stop
+   there (stop reason `controller_failed`, marked degraded) and the answer
+   reads what the earlier rounds found. It returns JSON (`parse_model_object` with answer keys, one
    repair, else the stop reason `controller_unparsed`, marked degraded):
    `sufficient`, `known_facts`, `bridge_entities` (as the context writes
    them) and at most `max_next_queries` (2) `next_queries` naming them.

@@ -194,6 +194,10 @@ From 0.4.0.
 
 ### Changed
 
+- `iterative`'s controller call follows `processing.ignore_errors` as every other step does: one that fails (a
+  throttled or failed model call, after its retries) fails the query when `ignore_errors` is off, where the rounds
+  stopped there and the answer read what the earlier rounds had found (marked degraded, `controller_failed`). With
+  `ignore_errors` set the run degrades as before.
 - A `run-eval` dataset whose items carry assertions and no gold answer selects the `assertion` evaluator when the
   evaluators are left at their defaults (no `--evaluators`, no `evaluation.enabled_evaluators`), with a WARNING naming
   the judge: the default evaluators scored none of those answers, and scoring them took another `run-eval`. Choosing

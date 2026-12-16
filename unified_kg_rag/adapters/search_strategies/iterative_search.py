@@ -658,9 +658,10 @@ class IterativeSearchStrategy(BaseSearchStrategy):
         return deadline - time.monotonic() - self.config.search.model_timeout_seconds
 
     def _degrade(self, run: _Run, reason: str, error: Exception) -> None:
-        """Record a failed model call, or raise ``error`` when it is fatal
-        (no model access, an unusable store): the rounds stop and the
-        answer reads what the earlier ones found."""
+        """Under ``processing.ignore_errors``, record a failed controller
+        call (the rounds stop and the answer reads what the earlier ones
+        found); without it, or for a fatal error (no model access, an
+        unusable store), raise ``error``, as every other step does."""
         if isinstance(error, LLMContentFilteredError):
             # The controller read the context the answer would: the filter
             # refused it, so the query declines.
@@ -669,7 +670,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             error,
             DegradationStep.ITERATIVE_CONTROLLER,
             reason,
-            absorb=True,
+            absorb=self.config.processing.ignore_errors,
             log=logger,
             message="Iterative search: %s: %s",
             args=(reason,),
