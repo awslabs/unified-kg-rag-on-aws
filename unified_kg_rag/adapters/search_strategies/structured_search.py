@@ -168,12 +168,15 @@ _UNREADABLE = "plan: the answer is not one JSON object"
 _PLAN_KEYS = ("nodes", "returns", "unanswerable")
 # Suffixes whose profile a strategy keeps at most.
 _MAX_PROFILES = 256
-# Search pools, as multiples of the counts the settings keep (unmeasured
-# design widths, not tuned on any dataset). An entity link's first search
-# reads link_candidates x 3 hits, at least 10, for the exact name among
-# near names (choose_links "cover"): a hybrid search ranks a longer name
-# sharing the words above the exact one. Below link_candidates 4 (the
-# default is 3) the floor decides and the factor has no effect.
+# Search pools, as multiples of the counts the settings keep. An entity
+# link's first search reads link_candidates x 3 hits, at least 10, for the
+# exact name among near names (choose_links "cover"): a hybrid search ranks
+# a longer name sharing the words above the exact one. Below
+# link_candidates 4 (the default is 3) the floor decides and the factor has
+# no effect. Measured: 300 stored names searched as mentions found the exact
+# name within 10 hits 100% / 99.3% of the time (names a longer name
+# contains / random ones; docs/concepts/defaults-and-evidence.md, Fixed
+# values in code). The cited and searched pools below stay unmeasured.
 _LINK_POOL_FACTOR = 3
 _LINK_POOL_MIN = 10
 # The supporting passages: the most-cited units fetched by id, twice the

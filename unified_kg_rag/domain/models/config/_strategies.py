@@ -85,7 +85,12 @@ class GlobalSearchConfig(ConfigSection):
             "stops at its community_level; this one follows relevant reports "
             "to the leaves). One fast-model call per rated report, "
             "search.max_concurrency at a time; the relevant reports are "
-            "then mapped. Off by default, as in MS GraphRAG."
+            "then mapped. Off by default, as in MS GraphRAG. It rates every "
+            "report at depth 0, which no setting bounds: on one MuSiQue index "
+            "about 260 ratings a query, about 4x static global's input tokens "
+            "and +65% cost, and 24 of 50 queries passed the default "
+            "search.query_timeout_seconds; raise that timeout with it "
+            "(docs/concepts/defaults-and-evidence.md#dynamic-community-selection)."
         ),
     )
     relevance_threshold: float = Field(

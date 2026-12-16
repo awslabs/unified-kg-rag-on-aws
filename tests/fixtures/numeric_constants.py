@@ -351,6 +351,10 @@ ALLOWED: dict[str, str] = {
         "domain/models/provider_config.py:LOCAL_MAX_CONTEXT_TOKENS",
         "ports/model_factory.py:CEILING_ANSWER_TOKENS",
         "adapters/aws/bedrock.py:_MAX_BUFFER_DIVISOR",
+        # The structured strategy's entity-link pool: wide enough on a
+        # measured 300-name probe (its comment).
+        "adapters/search_strategies/structured_search.py:_LINK_POOL_FACTOR",
+        "adapters/search_strategies/structured_search.py:_LINK_POOL_MIN",
         # The equal hybrid weights the seed_score_ratio scale is read at.
         "domain/retrieval/linking.py:SEED_RATIO_VECTOR_WEIGHT",
         # search.reranking.top_k's default, the value its one caller passes.
@@ -368,8 +372,6 @@ ALLOWED: dict[str, str] = {
         "adapters/retrievers/opensearch_retriever.py:_MAX_LEXICAL_QUERY_TERMS",
         "adapters/retrievers/opensearch_retriever.py:_MAX_FUZZY_QUERY_TERMS",
         "adapters/retrievers/opensearch_retriever.py:_FUZZY_MAX_EXPANSIONS",
-        "adapters/search_strategies/structured_search.py:_LINK_POOL_FACTOR",
-        "adapters/search_strategies/structured_search.py:_LINK_POOL_MIN",
         "adapters/search_strategies/structured_search.py:_CITED_POOL_FACTOR",
         "adapters/search_strategies/structured_search.py:_SEARCHED_POOL_FACTOR",
         "application/prompts/tuner.py:_MAX_EVIDENCE_CHARS",
