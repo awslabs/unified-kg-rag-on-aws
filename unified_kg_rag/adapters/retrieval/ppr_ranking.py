@@ -26,12 +26,18 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.lineage import merge as merge_lineages
+from unified_kg_rag.domain.retrieval.linking import (
+    focus_names_anything,
+    focus_seeds,
+    seed_floor,
+)
 from unified_kg_rag.domain.retrieval.ppr import (
     PassageGraph,
     PPRResult,
     passage_weights,
 )
 from unified_kg_rag.shared import get_logger
+from unified_kg_rag.shared.utils.concurrency import gather_bounded
 from unified_kg_rag.shared.utils.event_loop import to_cpu_thread
 
 logger = get_logger(__name__)
@@ -153,6 +159,77 @@ class PPRRankingMixin(BaseSearchStrategy):
             )
             if hit.source
         ]
+
+    # ------------------------------------------------------------------ #
+    # Entity focus (local's query entities, iterative's bridge entities)
+    # ------------------------------------------------------------------ #
+
+    async def _entity_hits(
+        self, query: SearchQuery, text: str, top_k: int
+    ) -> list[RetrievalResult]:
+        """The ``top_k`` entities-index hits of ``text`` that have an id."""
+        if not self.document_retriever:
+            return []
+        search_query = SearchQuery(
+            query=text,
+            search_type=query.search_type,
+            top_k=top_k,
+            index_prefixes=[self.config.indexing.opensearch.entities_index_prefix],
+            suffix=query.suffix,
+            filters=self._scoped_filters(query),
+        )
+        results = await self._safe_aretrieve(
+            self.document_retriever, search_query, "Candidate entity lookup"
+        )
+        return [res for res in results if res.source]
+
+    @staticmethod
+    def _focus_names(query: SearchQuery) -> list[str]:
+        """The query's focus entities, each once, without blank ones."""
+        return [name for name in dict.fromkeys(query.entity_focus) if name.strip()]
+
+    async def _grounded_focus(
+        self, query: SearchQuery
+    ) -> tuple[SearchQuery, list[list[RetrievalResult]] | None]:
+        """``query`` and its focus entities' own hits (``None`` without a
+        focus), or ``query`` without its focus when the focus names
+        nothing: no name is a stored entity among its hits nor written in
+        the query (``linking.focus_names_anything``), as a placeholder the
+        entity prompt answered for a query that names no entity ("none")."""
+        focus = self._focus_names(query)
+        if not focus or not self.document_retriever:
+            return query, None
+        per_focus_hits = self.config.search.local_search.entity_candidates_per_focus
+        per_focus = await gather_bounded(
+            self.config.search.max_concurrency,
+            (self._entity_hits(query, name, per_focus_hits) for name in focus),
+        )
+        if focus_names_anything(focus, per_focus, query.query):
+            return query, per_focus
+        logger.info(
+            "The query's entity focus names no stored entity and no word of "
+            "the query: searching by the query (%s focus entities ignored)",
+            len(focus),
+        )
+        return query.model_copy(update={"entity_focus": []}), None
+
+    def _focus_seeds(
+        self, query: SearchQuery, focus_hits: list[list[RetrievalResult]]
+    ) -> list[RetrievalResult]:
+        """The seeds of ``query``'s focus entities from their own hits
+        ``focus_hits`` (``_grounded_focus``): ``linking.focus_seeds`` at
+        ``search.local_search.seed_score_ratio``, read on the request's
+        hybrid weights (``linking.seed_floor``)."""
+        hybrid = self.config.search.hybrid
+        return focus_seeds(
+            self._focus_names(query),
+            focus_hits,
+            seed_floor(
+                self.config.search.local_search.seed_score_ratio,
+                query.search_type,
+                hybrid.vector_weight / (hybrid.lexical_weight + hybrid.vector_weight),
+            ),
+        )
 
     async def _entities_by_id(
         self, query: SearchQuery, ids: list[str]

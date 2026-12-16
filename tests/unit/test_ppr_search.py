@@ -371,6 +371,40 @@ async def test_without_the_relationship_index_entity_hits_seed() -> None:
     assert "u-bridge" in {r.source for r in result.results}
 
 
+async def test_an_entity_focus_seeds_the_entities_it_names() -> None:
+    # imp A7-1: iterative hands its bridge entities to the base it reruns as
+    # entity_focus; ppr seeded from the question's hits alone, so a ppr
+    # follow-up round ignored them. Bob is named by no fact of the question.
+    config = _config()
+    documents, graph = _bridge_stores(config)
+    documents.searches["relationships"] = [
+        _hit("relationship", "r-acme-ann", 0.9, source_id="acme", target_id="ann")
+    ]
+    documents.searches["entities"] = [
+        _hit("entity", "bob", 0.4, name="Bob", text_unit_ids=_UNITS["bob"])
+    ]
+    strategy = _strategy(SearchStrategy.PPR, config, documents, graph)
+
+    await strategy.asearch(SearchQuery(query="Where was he born?"))
+    (plain,) = graph.calls
+    assert plain.filters == {"id": ["acme", "ann"]}
+    # Without a focus no entity lookup runs (entity_seed_top_k 0 with facts).
+    assert [q for q in documents.by("entities") if q.query] == []
+
+    graph.calls.clear()
+    await strategy.asearch(
+        SearchQuery(query="Where was he born?", entity_focus=["Bob", " "])
+    )
+    (focused,) = graph.calls
+    assert focused.filters == {"id": ["acme", "ann", "bob"]}
+    # The named entity seeds at the best seed's weight (none: 1.0), as the
+    # question's own top seed does.
+    assert focused.seed_weights == pytest.approx({"acme": 1.0, "ann": 1.0, "bob": 1.0})
+    (lookup,) = [q for q in documents.by("entities") if q.query]
+    assert lookup.query == "Bob"
+    assert lookup.top_k == config.search.local_search.entity_candidates_per_focus
+
+
 async def test_rerank_off_reranks_nothing() -> None:
     config = _config(ppr_search__rerank=False)
     documents, graph = _bridge_stores(config)

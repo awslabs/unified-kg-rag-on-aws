@@ -110,7 +110,7 @@ what its strategies read:
 
 Add `raptor` to any other profile to build the tree beside it.
 `hipporag` names what `lightrag` builds, for the strategy that reads it
-(`ppr`), and `iterative` reads what its base (`local` or `mix`) reads.
+(`ppr`), and `iterative` reads what its base (`local`, `mix` or `ppr`) reads.
 `naive` reads the text units alone and `simple` the indexes the namespace
 holds, so every profile serves them.
 The index namespace records what it holds: a query whose strategy reads a

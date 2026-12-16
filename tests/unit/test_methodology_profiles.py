@@ -477,6 +477,7 @@ async def _searched_prefixes(
     strategy: SearchStrategy,
     held: frozenset[IndexArtifact],
     filters: dict | None = None,
+    focus: tuple[str, ...] = ("Acme",),
 ) -> set[str]:
     from tests.fixtures.fakes.retrievers import FakeRetriever
     from unified_kg_rag.domain.models import RetrieverRole, SearchQuery
@@ -497,7 +498,7 @@ async def _searched_prefixes(
     await instance.asearch(
         SearchQuery(
             query="who founded acme",
-            entity_focus=["Acme"],
+            entity_focus=list(focus),
             filters=filters,
             metadata={index_prefixes.HELD_ARTIFACTS_KEY: sorted(a.value for a in held)},
         )
@@ -555,10 +556,14 @@ async def test_ppr_seeds_entities_where_the_namespace_holds_no_facts() -> None:
     config = Config()
     entities = config.indexing.opensearch.entities_index_prefix
     every = frozenset(A)
-    assert entities not in await _searched_prefixes(config, SearchStrategy.PPR, every)
-    assert entities in await _searched_prefixes(
-        config, SearchStrategy.PPR, every - {A.RELATIONSHIP_VECTORS}
+    assert entities not in await _searched_prefixes(
+        config, SearchStrategy.PPR, every, focus=()
     )
+    assert entities in await _searched_prefixes(
+        config, SearchStrategy.PPR, every - {A.RELATIONSHIP_VECTORS}, focus=()
+    )
+    # An entity focus (iterative's bridge entities) is looked up either way.
+    assert entities in await _searched_prefixes(config, SearchStrategy.PPR, every)
 
 
 @pytest.mark.parametrize(

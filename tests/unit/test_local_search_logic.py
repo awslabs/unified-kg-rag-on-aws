@@ -25,6 +25,7 @@ from unified_kg_rag.domain.models import (
     SearchType,
     SectionType,
 )
+from unified_kg_rag.domain.retrieval.linking import seed_floor
 
 pytestmark = pytest.mark.unit
 
@@ -374,10 +375,8 @@ async def test_a_vector_only_hit_never_seeds_beside_a_name_match(
 def test_the_hybrid_seed_floor_is_read_at_equal_weights(
     ratio: float, vector: float, floor: float
 ) -> None:
-    assert LocalSearchStrategy.seed_floor(
-        ratio, SearchType.HYBRID, vector
-    ) == pytest.approx(floor)
-    assert LocalSearchStrategy.seed_floor(ratio, SearchType.VECTOR, vector) == ratio
+    assert seed_floor(ratio, SearchType.HYBRID, vector) == pytest.approx(floor)
+    assert seed_floor(ratio, SearchType.VECTOR, vector) == ratio
 
 
 @pytest.mark.parametrize("vector", [0.0, 0.2, 0.5, 0.8, 1.0])
@@ -385,7 +384,7 @@ def test_the_hybrid_seed_floor_is_read_at_equal_weights(
 def test_above_half_the_floor_clears_the_vector_only_cap(
     ratio: float, vector: float
 ) -> None:
-    floor = LocalSearchStrategy.seed_floor(ratio, SearchType.HYBRID, vector)
+    floor = seed_floor(ratio, SearchType.HYBRID, vector)
     assert floor > vector or vector == 1.0
 
 

@@ -39,13 +39,11 @@ from unified_kg_rag.domain.retrieval.filters import (
     parse_filters,
 )
 from unified_kg_rag.domain.retrieval.index_prefixes import configured_index_prefixes
-from unified_kg_rag.domain.retrieval.linking import choose_links, focus_names_anything
 from unified_kg_rag.domain.retrieval.ppr import summed_seed_weights
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.utils import first_names, text_digest
 from unified_kg_rag.shared.utils.concurrency import (
     cancel_on_exit,
-    gather_bounded,
     gather_or_cancel,
 )
 
@@ -424,31 +422,6 @@ class LocalSearchStrategy(PPRRankingMixin):
             )
         return kept
 
-    async def _grounded_focus(
-        self, query: SearchQuery
-    ) -> tuple[SearchQuery, list[list[RetrievalResult]] | None]:
-        """``query`` and its focus entities' own hits (``None`` without a
-        focus), or ``query`` without its focus when the focus names
-        nothing: no name is a stored entity among its hits nor written in
-        the query (``linking.focus_names_anything``), as a placeholder the
-        entity prompt answered for a query that names no entity ("none")."""
-        focus = self._focus_names(query)
-        if not focus or not self.document_retriever:
-            return query, None
-        per_focus_hits = self.config.search.local_search.entity_candidates_per_focus
-        per_focus = await gather_bounded(
-            self.config.search.max_concurrency,
-            (self._entity_hits(query, name, per_focus_hits) for name in focus),
-        )
-        if focus_names_anything(focus, per_focus, query.query):
-            return query, per_focus
-        logger.info(
-            "Local search focus names no stored entity and no word of the "
-            "query: searching by the query (%s focus entities ignored)",
-            len(focus),
-        )
-        return query.model_copy(update={"entity_focus": []}), None
-
     async def _find_candidate_entities(
         self,
         query: SearchQuery,
@@ -461,7 +434,7 @@ class LocalSearchStrategy(PPRRankingMixin):
         the hits that are its name (``linking.link_key``), else with its top
         hit when that scores at least ``search.local_search.seed_score_ratio``
         of the best hit of any focus entity and is no one-word lookalike
-        (``focus_seeds``). One query of the joined names, two
+        (``linking.focus_seeds``). One query of the joined names, two
         hits per name and no floor seeded a wrong neighbour beside the right
         entity on every query of a synthetic 12-query multi-hop corpus, and
         a generic focus word ("province") seeded unrelated entities. Without an
@@ -481,92 +454,7 @@ class LocalSearchStrategy(PPRRankingMixin):
             if not query.query:
                 return []
             return await self._entity_hits(query, query.query, query.top_k)
-        hybrid = self.config.search.hybrid
-        return self.focus_seeds(
-            focus,
-            focus_hits,
-            self.seed_floor(
-                self.config.search.local_search.seed_score_ratio,
-                query.search_type,
-                hybrid.vector_weight / (hybrid.lexical_weight + hybrid.vector_weight),
-            ),
-        )
-
-    # The vector weight the seed_score_ratio scale is set at (the default
-    # equal weights), where a hit only the vector search found scores at most
-    # this fraction of one found by both.
-    _SEED_RATIO_VECTOR_WEIGHT: ClassVar[float] = 0.5
-
-    @classmethod
-    def seed_floor(
-        cls, ratio: float, search_type: SearchType, vector_weight: float
-    ) -> float:
-        """The fraction of the best hit a focus entity's top hit must score
-        to seed: ``ratio`` (``search.local_search.seed_score_ratio``) read
-        on the scale of equal hybrid weights.
-
-        A hybrid search's fused score of a hit only the kNN search found is
-        at most ``vector_weight`` (the weights sum to 1, each side min-max
-        normalized to at most 1), against up to 1 for a hit both found. At
-        equal weights that cap is 0.5, so a ratio above 0.5 drops such a
-        hit when another focus entity matched both ways. The floor maps
-        ``[0, 0.5]`` linearly onto ``[0, vector_weight]`` and ``[0.5, 1]``
-        onto ``[vector_weight, 1]``: equal weights keep ``ratio`` as is, and
-        any ratio above 0.5 stays above the cap at any weights (0.6 is 0.84
-        at a 0.8 vector weight, where 0.6 let every vector-only hit seed).
-        A vector or lexical search compares raw scores, so the floor is
-        ``ratio`` there.
-        """
-        if search_type is not SearchType.HYBRID:
-            return ratio
-        half = cls._SEED_RATIO_VECTOR_WEIGHT
-        if ratio <= half:
-            return ratio / half * vector_weight
-        return vector_weight + (ratio - half) / half * (1.0 - vector_weight)
-
-    async def _entity_hits(
-        self, query: SearchQuery, text: str, top_k: int
-    ) -> list[RetrievalResult]:
-        """The ``top_k`` entities-index hits of ``text`` that have an id."""
-        if not self.document_retriever:
-            return []
-        search_query = SearchQuery(
-            query=text,
-            search_type=query.search_type,
-            top_k=top_k,
-            index_prefixes=[self.config.indexing.opensearch.entities_index_prefix],
-            suffix=query.suffix,
-            filters=self._scoped_filters(query),
-        )
-        results = await self._safe_aretrieve(
-            self.document_retriever, search_query, "Candidate entity lookup"
-        )
-        return [res for res in results if res.source]
-
-    @staticmethod
-    def _focus_names(query: SearchQuery) -> list[str]:
-        """The query's focus entities, each once, without blank ones."""
-        return [name for name in dict.fromkeys(query.entity_focus) if name.strip()]
-
-    @staticmethod
-    def focus_seeds(
-        focus: list[str], per_focus: list[list[RetrievalResult]], ratio: float
-    ) -> list[RetrievalResult]:
-        """The seeds of the focus entities ``focus`` from their own hits
-        ``per_focus`` (best first), by ``choose_links``'s ``rank`` policy: a
-        focus entity's exact name matches (every entity of that
-        ``compact_name_key``), else its top hit if it scores at least
-        ``ratio`` times the best hit of all and is no one-word lookalike
-        ("Acme Supplies" for "Zorblax Supplies"); each seed once, in focus
-        order."""
-        best = max(
-            (hit.score or 0.0 for hits in per_focus for hit in hits), default=0.0
-        )
-        seeds: dict[str, RetrievalResult] = {}
-        for name, hits in zip(focus, per_focus, strict=True):
-            for hit in choose_links(name, hits, policy="rank", floor=ratio * best):
-                seeds.setdefault(str(hit.source), hit)
-        return list(seeds.values())
+        return self._focus_seeds(query, focus_hits)
 
     @classmethod
     def seed_weights(

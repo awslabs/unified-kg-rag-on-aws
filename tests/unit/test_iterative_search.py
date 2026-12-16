@@ -41,6 +41,7 @@ from unified_kg_rag.adapters.search_strategies.lightrag_search import (
 from unified_kg_rag.adapters.search_strategies.local_search import (
     LocalSearchStrategy,
 )
+from unified_kg_rag.adapters.search_strategies.ppr_search import PPRSearchStrategy
 from unified_kg_rag.application.retrieval import query_processing
 from unified_kg_rag.application.retrieval.rag_chain import (
     GraphRAGChain,
@@ -782,16 +783,20 @@ def test_the_decomposition_settings_are_unknown_keys(section: dict[str, Any]) ->
     [
         ("local", QueryInput.ENTITIES, LocalSearchStrategy, ()),
         ("mix", QueryInput.DUAL_KEYWORDS, LightRAGSearchStrategy, (SectionType.TEXT,)),
+        # imp A7-1: ppr extracts nothing (the bridge entities seed it).
+        ("ppr", None, PPRSearchStrategy, ()),
     ],
 )
 def test_iterative_reads_what_its_base_reads(
-    base: str, inputs: QueryInput, cls: type, spare: tuple[SectionType, ...]
+    base: str, inputs: QueryInput | None, cls: type, spare: tuple[SectionType, ...]
 ) -> None:
     config = Config()
     config.search.iterative_search.base = base  # type: ignore[assignment]
 
     assert wrapped_strategy(SearchStrategy.ITERATIVE, config) is SearchStrategy(base)
-    assert query_inputs(SearchStrategy.ITERATIVE, config) == frozenset({inputs})
+    assert query_inputs(SearchStrategy.ITERATIVE, config) == (
+        frozenset() if inputs is None else frozenset({inputs})
+    )
     state = {"resolved_strategy": SearchStrategy.ITERATIVE}
     assert query_processing.needs_query_entities(state, config) is (
         inputs is QueryInput.ENTITIES
@@ -815,6 +820,18 @@ def test_iterative_reads_what_its_base_reads(
     assert strategy.filtered_index_prefixes(SearchStrategy.ITERATIVE) == (
         strategy.base.filtered_index_prefixes(SearchStrategy(base))
     )
+    # Only mix seeds from keywords: a round without a new bridge reruns the
+    # others by its first follow-up query.
+    assert strategy._keyword_seeded() is (base == "mix")
+
+
+def test_a_ppr_base_without_its_rerank_reranks_no_round() -> None:
+    config = Config()
+    config.search.ppr_search.rerank = False
+    strategy, *_ = _strategy(
+        _Script(controller=[SUFFICIENT]), base="ppr", config=config
+    )
+    assert strategy.base.rerank_types == frozenset()
 
 
 async def test_a_mix_round_is_seeded_through_its_low_level_keywords() -> None:
@@ -904,6 +921,9 @@ async def test_a_mix_round_never_runs_without_keywords(
         # Over local it reads graphrag.
         ("local", {"graphrag"}, ["local", "global", "iterative"]),
         ("local", {"lightrag"}, ["mix"]),
+        # Over ppr it reads hipporag.
+        ("ppr", {"hipporag"}, ["mix", "iterative"]),
+        ("ppr", {"graphrag"}, ["local", "global"]),
     ],
 )
 def test_auto_routes_to_iterative_where_its_base_is_held(

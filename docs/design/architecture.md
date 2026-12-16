@@ -123,7 +123,7 @@ unified_kg_rag/
 │  ├─ doc_status/       #   DynamoDB/SQLite document-status registries (DocStatusPort)
 │  ├─ guardrail/        #   Bedrock ApplyGuardrail (ContentGuardPort)
 │  ├─ search_strategies/#   simple/local/global/drift + lightrag(mix/hybrid/naive) + ppr
-│  │                    #   + tree + structured + iterative (wraps mix or local)
+│  │                    #   + tree + structured + iterative (wraps mix, local or ppr)
 │  ├─ retrieval/        #   abstract retriever/strategy bases, strategy_registry, hybrid scorer,
 │  │                    #   token/memory managers, ppr_ranking (PageRank over the stores)
 │  ├─ ingestion/        #   LLM/IO coupled: chunker, *_extractor, loader, parser,

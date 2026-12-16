@@ -573,7 +573,7 @@ first's 0-5%): round 0 finds the passage that names the bridge entity, not
 the passage about it.
 
 **Data flow.** The strategy wraps a base strategy by composition
-(`search.iterative_search.base`: `local` or `mix`, default `mix`), built
+(`search.iterative_search.base`: `local`, `mix` or `ppr`, default `mix`), built
 through the strategy registry, so there is no dispatch on the base:
 
 1. *Round 0* is the base's own search, unchanged (its fusion, rerank and
@@ -591,11 +591,13 @@ through the strategy registry, so there is no dispatch on the base:
    them) and at most `max_next_queries` (2) `next_queries` naming them.
 3. *Follow-up round.* The base search reruns seeded with the new bridge
    entities (local's `entity_focus`, so each is looked up by name and seeds
-   the graph walk; mix's `ll_keywords`; the first follow-up query is the
+   the graph walk; mix's `ll_keywords`; ppr reads the same `entity_focus`,
+   each entity picked as local picks its focus seeds and added to the
+   PageRank's entity seeds at the best seed's score; the first follow-up query is the
    search text) without its own rerank, and each new follow-up query
    searches the text units (`round_top_k`, 5) under the request's
    `search_type`. A round whose verdict names no new bridge entity (only
-   new queries) reruns `local`, which then looks its entities up by the
+   new queries) reruns `local` (or `ppr`), which then looks its entities up by the
    search text, but not `mix`: mix seeds its entity and relationship
    searches from keywords alone, and without a bridge those would be the
    question's, which round 0 already searched, so the round is its text
@@ -618,7 +620,7 @@ through the strategy registry, so there is no dispatch on the base:
    its text units are searched twice, by mix's chunk stream (or local's
    PageRank passage seeds) and by the round's own text search, at different
    `top_k` and min-max normalization: the round bucket's own RRF credit is
-   part of the measured ranking, so the two concurrent searches are kept. The base's rerank types (`text` for both bases) are reranked
+   part of the measured ranking, so the two concurrent searches are kept. The base's rerank types (`text` for each base; none for a `ppr` with `search.ppr_search.rerank: false`) are reranked
    against the question and the follow-up queries joined, and each section
    type keeps the larger of round 0's count of it and the type quota
    (`search.local_search.type_quota`), so a round-0 item leaves only when a new one outranks

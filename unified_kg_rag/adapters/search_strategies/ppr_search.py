@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 
@@ -59,6 +60,16 @@ class PPRSearchStrategy(PPRRankingMixin):
 
     methodology = Methodology.HIPPORAG
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Its passages (search.ppr_search.rerank); iterative clears it on
+        # its follow-up reruns and reranks their union once.
+        self.rerank_types = (
+            frozenset({SectionType.TEXT.value})
+            if self.config.search.ppr_search.rerank
+            else frozenset()
+        )
+
     def filtered_index_prefixes(self, strategy: SearchStrategy) -> list[str]:
         # Facts, passages, and the entities a filtered walk or a failed
         # expansion reads.
@@ -84,13 +95,37 @@ class PPRSearchStrategy(PPRRankingMixin):
         entity_k = settings.entity_seed_top_k or (
             0 if facts_built else settings.fact_top_k
         )
-        facts, passage_hits, entity_hits = await gather_or_cancel(
+        hits, grounded = await gather_or_cancel(
             [
-                self._fact_hits(query, settings.fact_top_k),
-                self._passage_seed_hits(query),
-                self._entity_seed_hits(query, entity_k),
+                gather_or_cancel(
+                    [
+                        self._fact_hits(query, settings.fact_top_k),
+                        self._passage_seed_hits(query),
+                        self._entity_seed_hits(query, entity_k),
+                    ]
+                ),
+                self._grounded_focus(query),
             ]
         )
+        facts, passage_hits, entity_hits = cast(list[list[RetrievalResult]], hits)
+        focused, focus_hits = cast(
+            tuple[SearchQuery, list[list[RetrievalResult]] | None], grounded
+        )
+        if focus_hits is not None:
+            # An entity focus (iterative's bridge entities; ppr extracts
+            # none of its own): each named entity seeds as local seeds its
+            # query entities (_focus_seeds), at the best entity seed's
+            # score, beside the seeds the question found.
+            top = max((float(hit.score or 0.0) for hit in entity_hits), default=0.0)
+            held = {str(hit.source) for hit in entity_hits}
+            entity_hits = [
+                *entity_hits,
+                *(
+                    hit.model_copy(update={"score": top or 1.0})
+                    for hit in self._focus_seeds(focused, focus_hits)
+                    if str(hit.source) not in held
+                ),
+            ]
         # Each kind of hit scaled to its best (HippoRAG 2 min-max normalizes
         # the fact scores), so the passage weight means the same under any
         # search type.
@@ -154,9 +189,7 @@ class PPRSearchStrategy(PPRRankingMixin):
                     SectionType.TEXT.value: quota[SectionType.TEXT.value],
                     SectionType.RELATIONSHIP.value: settings.fact_top_k,
                 },
-                rerank_only_types=(
-                    {SectionType.TEXT.value} if settings.rerank else set()
-                ),
+                rerank_only_types=set(self.rerank_types),
             )
             if buckets
             else []

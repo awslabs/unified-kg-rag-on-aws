@@ -920,6 +920,11 @@ class BaseSearchStrategy(ABC):
     # Whether its answer context may open with a graph query result, which
     # the answer gets an instruction for (``answer_prompt_tokens``).
     holds_query_result: ClassVar[bool] = False
+    # The section types its search reranks against the query (none: it
+    # reranks nothing of its own). A strategy that reruns another (DRIFT's
+    # local follow-ups, iterative's rounds) clears the rerun's and reranks
+    # their union once, reading the base's to know which types.
+    rerank_types: frozenset[str] = frozenset()
 
     @classmethod
     def fewest_model_calls(cls, config: Config) -> int:
