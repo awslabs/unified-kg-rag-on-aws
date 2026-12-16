@@ -433,6 +433,8 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- The container images upgrade login.defs and passwd to Debian's 1:4.17.5-0+deb13u1, which fixes CVE-2026-150246
+  (HIGH): the pinned python:3.12-slim base still carries 1:4.17.4-2, and the image scan failed on it.
 - A query's `processing_time` (`RAGOutput.metadata`, `SearchOutput.metadata`) is measured on the monotonic clock, as
   every other duration is: a wall clock stepped during the query (an NTP correction) made it wrong or negative.
 - Under `processing.ignore_errors`, a fatal error in one of the chain's own steps (the `auto` router, the follow-up
