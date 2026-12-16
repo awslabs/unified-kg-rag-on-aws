@@ -404,10 +404,10 @@ class CommandLineInterface:
             help="Parse and chunk the corpus (no model call, no store) and "
             "print the model calls, input and output tokens and USD a full "
             "build of it would cost per stage (of --enabled-stages, when "
-            "given), priced by models.prices; the "
-            "stages whose calls depend on the extracted graph (description "
-            "summaries, community reports, the summary tree) are named, not "
-            "estimated. Nothing is run",
+            "given), priced by models.prices; the community reports at their "
+            "measured rate per text-unit token (about), and the other stages "
+            "whose calls depend on the extracted graph (description summaries, "
+            "the summary tree) named, not estimated. Nothing is run",
         )
         parser.add_argument(
             "--enabled-stages",

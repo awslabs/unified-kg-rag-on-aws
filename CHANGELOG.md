@@ -167,6 +167,12 @@ From 0.4.0.
 
 ### Changed
 
+- `run-ingestion --estimate` prices the community reports: a `community_detection` row (`about`) at the stage's
+  measured calls, input and output tokens per text-unit token, which `not_estimated` no longer names. The reports were
+  32% to 38% of three held-out runs' USD, and the estimate that left them out came 23% to 41% under the run; with the
+  row it came within +10%, +4% and -16% ([Ingest: Run budget and cost
+  estimate](docs/guides/ingest.md#run-budget-and-cost-estimate)). A `processing.max_run_usd` sized from an earlier
+  estimate was sized without them.
 - An ingestion call reserves a thinking budget only on a model that reasons there: the output floors of the long
   ingestion prompts added the tier effort's budget (8,192 tokens at the default `high`) for every model, so a model
   that never reasons in ingestion (Claude Haiku 4.5, Claude 4.6, a local model that cannot think) asked for 1.5x the

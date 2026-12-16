@@ -23,7 +23,10 @@ extraction, gleaning and claims read the unit's translation, whose length
 only the translation tells: they are counted at the source text,
 ``about``; so are the per-unit stages of an intelligent chunking that asks
 for a boundary answer, whose units are cut here as its chunker cuts
-without the answers. No store or model is reached.
+without the answers. The community reports, whose calls depend on the
+graph the extraction finds, are counted at their measured rate per
+text-unit token (``GRAPH_DEPENDENT_RATES``), ``about``. No store or model
+is reached.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from unified_kg_rag.domain.ingestion.estimate import (
     RunEstimate,
     StageCalls,
     graph_dependent_calls,
+    graph_dependent_rows,
     price_stages,
     stage_calls_model,
 )
@@ -248,6 +252,9 @@ def estimate_ingestion(
             bound="at most",
             translated=True,
         )
+    # The community reports, at their measured rate over the text-unit
+    # tokens (the graph they read is not known before the extraction).
+    rows.extend(graph_dependent_rows(config, stages, sum(unit_tokens)))
     return price_stages(
         rows,
         model_of=lambda role: config.model_id(ModelRole(role)),

@@ -205,10 +205,28 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   by 38% to 46%: its row prices every round and no prompt-cache
   discount, where a run re-sends only the units the last round added to
   and reads the cached prompt at a twentieth of the input price.
-- Named, not estimated: the stages whose calls depend on the extracted
-  graph (the description summaries, the community reports, the summary
-  tree). On the benchmark build the community reports were 26% of the model
-  cost, and 26% to 48% on the builds above.
+- The community reports (the `community_detection` stage, with the
+  summaries of their members' descriptions) depend on the graph the
+  extraction finds, so they are estimated from the corpus's text-unit
+  tokens, `about`, at rates fitted on one real build (the Korean Wikipedia
+  leads, 2026-12-05, Sonnet 5.5; `GRAPH_DEPENDENT_RATES` in
+  `unified_kg_rag/domain/ingestion/estimate.py`); input is priced at the
+  full input rate, as every row:
+
+  | Stage | Calls per text token | Input per text token | Output per text token | Held-out builds: run estimate against the run |
+  |---|---|---|---|---|
+  | `community_detection` | 0.0044 | 20.4 | 8.3 | +10%, +4%, -16% (without the row: -23%, -27%, -41%) |
+
+  On three held-out builds of two English Wikipedia articles (2026-12-15,
+  16,672 text-unit tokens; the extraction tier on Sonnet 5.5, Haiku 4.5
+  and Haiku 5.5) the reports were 32% to 38% of each run's USD, and the
+  run estimate came within +10%, +4% and -16% of the run, where leaving
+  the reports out put it 23%, 27% and 41% low. One build fits the rate:
+  read it as a band of about ±20%, and another report model writes another
+  amount (the stage wrote 10.7 to 13.9 output tokens a text token there).
+- Named, not estimated: the other stages whose calls depend on the
+  extracted graph (the description summaries of the resolution and the
+  summary tree).
 
 `processing.max_run_model_calls` and `processing.max_run_usd` (off by
 default) cap what one run may spend. The model call that would pass one is
