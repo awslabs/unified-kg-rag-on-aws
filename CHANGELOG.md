@@ -87,6 +87,13 @@ From 0.4.0.
 
 ### Added
 
+- A query of a graph-reading strategy (`local`, `drift`, `mix`, `hybrid`, `ppr`, `iterative`, `structured`) on a
+  namespace whose build record names an extracted graph that the graph store holds nothing of (`providers.graph`
+  pointing at another file or endpoint, a relative `sqlite_path` read from another directory, a restored or recreated
+  graph) is reported degraded: a `graph_store_empty` entry in `metadata.degraded`, error class `configuration`, and
+  one WARNING per namespace naming both stores ([Troubleshooting: Queries](docs/troubleshooting.md#queries)). It
+  still answers, from the entity index alone, and exits 0. Such a query read as a full answer: on 100 questions every
+  top 10 changed with no query flagged degraded. The check is one one-vertex read per namespace every 5 minutes.
 - The CDK observability stack saves three Logs Insights queries over the task log group (free): `<prefix>/run-errors`
   (the runs' ERROR records with their `pipeline_id`, `stage` and `error_class`), `<prefix>/query-outcomes` (the queries
   by `outcome`, `error_class` and `strategy`, from their audit records) and `<prefix>/spend-per-day` (the queries' and
@@ -197,13 +204,6 @@ From 0.4.0.
   `context_index`, the index of the reported source it is in `retrieved_contexts`, which is in retrieval order, not
   marker order. An additive field; results saved before it read back with `citations: null`
   ([evaluation output](docs/reference/evaluation-output.md)).
-- A query of a graph-reading strategy (`local`, `drift`, `mix`, `hybrid`, `ppr`, `iterative`, `structured`) on a
-  namespace whose build record names an extracted graph that the graph store holds nothing of (`providers.graph`
-  pointing at another file or endpoint, a relative `sqlite_path` read from another directory, a restored or recreated
-  graph) is reported degraded: a `graph_store_empty` entry in `metadata.degraded`, error class `configuration`, and
-  one WARNING per namespace naming both stores ([Troubleshooting: Queries](docs/troubleshooting.md#queries)). It
-  still answers, from the entity index alone, and exits 0. Such a query read as a full answer: on 100 questions every
-  top 10 changed with no query flagged degraded. The check is one one-vertex read per namespace every 5 minutes.
 
 ### Changed
 
