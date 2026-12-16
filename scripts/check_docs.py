@@ -144,9 +144,20 @@ EXTERNAL_PATHS = frozenset(
         "evaluation/eval_rag_quality.py",
     }
 )
-# Pages that may cite pull request numbers: the release history and the
-# GitHub templates' examples.
-PR_NUMBER_EXEMPT = ("CHANGELOG.md", ".github/")
+# Pages that may cite pull request numbers: the release history (and its
+# changelog.d/ fragments) and the GitHub templates' examples.
+PR_NUMBER_EXEMPT = ("CHANGELOG.md", "changelog.d/", ".github/")
+# Markdown rendered into a page at the repository root, so its links resolve
+# from there: the changelog fragments towncrier builds into CHANGELOG.md (the
+# directory's README.md is a page of its own).
+ROOT_RELATIVE_DIRS = ("changelog.d",)
+
+
+def _renders_at_root(rel: str) -> bool:
+    directory, _, name = rel.rpartition("/")
+    return directory in ROOT_RELATIVE_DIRS and name != "README.md"
+
+
 # A pull request number: ``#`` and three or more digits, not part of a word,
 # an HTML entity (``&#123;``) or a heading fragment (``#611-global-search``).
 _PR_NUMBER = re.compile(r"(?<![\w&/#-])#\d{3,}(?![\w-])")
@@ -373,7 +384,7 @@ def check_links(root: Path = REPO_ROOT) -> Report:
         rel = md.relative_to(root).as_posix()
         text = md.read_text(encoding="utf-8")
         for number, target, image in links(text, comments=True):
-            base = md.parent
+            base = root if _renders_at_root(rel) else md.parent
             if target.startswith(REPO_URL):
                 target, base = target[len(REPO_URL) :], root
             elif _SCHEME.match(target) or target.startswith("//"):

@@ -1,0 +1,47 @@
+name: changelog
+
+# A pull request adds a changelog entry: a changelog.d/ fragment
+# (CONTRIBUTING.md, "Changelog entries"), checked by `towncrier check`
+# against the base branch. A change with nothing for a user to read (docs
+# wording, tests, CI) carries the skip-changelog label instead; adding or
+# removing the label runs the check again. A skipped job passes as a
+# required check. That [Unreleased] holds no hand-written entry and that
+# every fragment renders is checked by tests/unit/test_changelog_fragments.py.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # towncrier check diffs the branch against its base.
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          python-version: "3.12"
+
+      - name: The pull request adds a fragment
+        # towncrier as uv.lock pins it (tests/unit/test_changelog_fragments.py
+        # checks the two agree).
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: >-
+          uvx --exclude-newer 2026-11-01T00:00:00Z towncrier==26.9.0
+          check --compare-with "origin/$BASE_REF"

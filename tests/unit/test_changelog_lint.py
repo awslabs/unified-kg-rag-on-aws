@@ -479,7 +479,8 @@ def _extras() -> list[str]:
         return list(tomllib.load(file)["project"]["optional-dependencies"])
 
 
-_TEXT = CHANGELOG.read_text(encoding="utf-8")
+# With the changelog.d fragments rendered into [Unreleased].
+_TEXT = changelog.read()
 # [Unreleased], or right after a release cut the version it publishes.
 SECTION = changelog.section(_TEXT, changelog.released_name(_TEXT))
 

@@ -7,7 +7,8 @@ name: release
 # <file> --repo awslabs/unified-kg-rag-on-aws`), then, once a maintainer turns
 # it on (repository variable PYPI_PUBLISH), upload them to PyPI.
 # workflow_dispatch is a dry run: it builds and checks the same artifacts (the
-# notes fall back to [Unreleased]) and publishes nothing.
+# notes fall back to [Unreleased], the changelog.d fragments) and publishes
+# nothing.
 
 on:
   push:
@@ -69,17 +70,28 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
           SHA: ${{ github.sha }}
+        # Between releases the entries are changelog.d fragments: a tag push
+        # fails while one is left (the release cut builds them into the
+        # version's section), and the dry run reads [Unreleased] with them
+        # rendered in (compile_changelog.py, towncrier as uv.lock pins it).
         run: |
+          compile=(uv run --no-project --exclude-newer 2026-11-01T00:00:00Z
+            --with towncrier==26.9.0 python scripts/compile_changelog.py)
+          changelog="$RUNNER_TEMP/CHANGELOG.md"
           if [ "$EVENT" = "push" ]; then
+            "${compile[@]}" --check-empty
+            "${compile[@]}" --output "$changelog"
             tree="$REPO_URL/blob/$TAG/"
             uv run --no-project python scripts/changelog_section.py "$TAG" \
-              --check-package --link-base "$tree" \
+              --check-package --link-base "$tree" --changelog "$changelog" \
               --full-notes-url "${tree}CHANGELOG.md" > release-notes.md
           else
+            "${compile[@]}" --output "$changelog"
             tree="$REPO_URL/blob/$SHA/"
             version="$(uv run --no-project python scripts/changelog_section.py --print-package-version)"
             uv run --no-project python scripts/changelog_section.py "$version" \
               --check-package --fallback-unreleased --link-base "$tree" \
+              --changelog "$changelog" \
               --full-notes-url "${tree}CHANGELOG.md" > release-notes.md
           fi
           wc -c release-notes.md

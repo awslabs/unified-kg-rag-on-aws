@@ -1,0 +1,18 @@
+{#- towncrier's template for CHANGELOG.md ([tool.towncrier] in pyproject.toml).
+    Each fragment is one entry: a numbered step under Upgrading, a bullet elsewhere;
+    a fragment's continuation lines are indented under it. "From X.Y.Z." names the
+    release the Upgrading steps start from: the newest one in CHANGELOG.md
+    (tests/unit/test_changelog_fragments.py checks it; the release step moves it).
+    The Deprecated section opens with the release that removes its names
+    (REMOVED_IN, unified_kg_rag/shared/utils/deprecation.py; the release step moves it). -#}
+{% for section, _ in sections.items() %}{% for category, val in definitions.items() if category in sections[section] %}
+{% if not loop.first %}{{ '\n' }}{% endif %}### {{ definitions[category]['name'] }}
+
+{% if category == "deprecated" %}Each name below warns and still works, and is removed in 0.5.0
+([deprecation policy](CONTRIBUTING.md#deprecating-a-public-name)).
+
+{% endif %}{% if category == "upgrading" %}From 0.4.0.
+{% for text, values in sections[section][category].items() %}{{ loop.index }}. {{ text | indent(3) }}
+{% endfor %}{% else %}{% for text, values in sections[section][category].items() %}- {{ text | indent(2) }}
+{% endfor %}{% endif %}{% endfor %}{% endfor %}
+{{ '\n' }}

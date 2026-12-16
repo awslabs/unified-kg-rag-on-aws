@@ -71,8 +71,9 @@ Without uv: create a virtual environment, activate it, and run
 - Keep one logical change per pull request and per commit. Do not mix a refactor, a feature and a documentation fix.
 - Fill in the [pull request template](./.github/PULL_REQUEST_TEMPLATE.md).
 - Pull requests are squash-merged after CI passes and a maintainer approves, so `main` keeps one commit per change.
-- Add an entry under `## [Unreleased]` in [CHANGELOG.md](./CHANGELOG.md) for any user-visible change. Release history
-  belongs in the changelog only, not in `docs/` ([Documentation](#documentation)).
+- Add a changelog entry for any user-visible change: a fragment in `changelog.d/`, not an edit of
+  [CHANGELOG.md](./CHANGELOG.md) ([Changelog entries](#changelog-entries)). Release history belongs in the changelog
+  only, not in `docs/` ([Documentation](#documentation)).
 - A **Breaking changes** entry covers what users depend on: the names exported from `unified_kg_rag` (pinned in
   `tests/unit/test_public_api.py`; changing that list is a deliberate API change), configuration keys, CLI flags and
   exit codes, the keys of every `--output-format json` document and their meaning
@@ -82,10 +83,30 @@ Without uv: create a virtual environment, activate it, and run
   renaming an internal module is not a breaking change and needs no entry; neither does a change to code only reached
   through internal imports, nor to the console's `/api/*` routes, which are private to its web client, nor to an
   `error_type` (informational) or a message's wording.
-- Entries compare with the last release. A fix to something not yet released amends that change's entry instead of
-  adding a *Fixed* one, which lists only bugs a release had. Add a user's action as the next number of *Upgrading*
-  (or to its *From a `main` checkout* list when only unreleased formats or keys need it), and link the docs page
-  rather than repeating it.
+- Entries compare with the last release. A fix to something not yet released amends that change's fragment instead
+  of adding a *Fixed* one, which lists only bugs a release had. Add a user's action as an `upgrading` fragment (the
+  next numbered *Upgrading* step; start it "From a `main` checkout" when only unreleased formats or keys need it), and
+  link the docs page rather than repeating it. Refer to another *Upgrading* step by its subject, not its number.
+
+### Changelog entries
+
+Each entry of the next release is one file in [`changelog.d/`](./changelog.d/README.md), which
+[towncrier](https://towncrier.readthedocs.io/) builds into `CHANGELOG.md` at a release; `## [Unreleased]` in the file
+holds only towncrier's start marker (`tests/unit/test_changelog_fragments.py` fails on an entry written there). Two
+pull requests no longer edit the same lines, so their entries never conflict.
+
+- Name the file `<pull request number>.<type>.md`, the type one of `breaking`, `upgrading`, `added`, `changed`,
+  `deprecated`, `removed`, `fixed` and `security` (the sections, in that order). Before the pull request has a number,
+  `+<short-name>.<type>.md` works; rename it once the number is known: fragments render in number order, so a new
+  entry is appended and the *Upgrading* steps keep their numbers, while an unnumbered one sorts last. A second entry
+  of the same type in one pull request is `<number>.<type>.1.md`.
+- Write the entry's text only, with no indent, wrapped at 118 characters (117 for an `upgrading` step): the template
+  adds the bullet (or the step number) and indents the continuation lines, and the rendered lines stay within 120. Links are relative to the repository root, where `CHANGELOG.md` is.
+- `uv run towncrier build --draft --version Unreleased` shows the section the fragments make;
+  `uv run python scripts/compile_changelog.py` prints the whole file with it in `[Unreleased]`, which the changelog
+  tests check.
+- The `changelog` CI job (`towncrier check`) fails a pull request that adds no fragment. One with nothing a user
+  reads (docs wording, tests, CI) carries the `skip-changelog` label instead.
 
 ### Commit messages
 
@@ -458,16 +479,18 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
 
 1. On a `chore/release-X.Y.Z` branch, set `__version__ = "X.Y.Z"` (a pre-release such as `X.Y.Zrc1` works the same
    way).
-2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add a new empty `## [Unreleased]` above
-   it, and update the link references at the bottom: `[Unreleased]` compares `vX.Y.Z...HEAD`, and `[X.Y.Z]` compares
-   the previous tag with `vX.Y.Z` (the first tagged release links to `releases/tag/vX.Y.Z` instead). No test needs
-   editing: the changelog tests (`tests/unit/test_changelog_lint.py`, `tests/unit/test_changelog_section.py`) read
-   `[Unreleased]` while it has entries and the newest version's section once it is empty, so they check the section
-   the tag publishes.
+2. Build the changelog: `uv run towncrier build --version X.Y.Z --date YYYY-MM-DD --yes` writes the fragments as
+   `## [X.Y.Z] - YYYY-MM-DD` under the empty `## [Unreleased]` and deletes them. Add the *Highlights* (and the
+   section's introduction) above its first subsection by hand, move the template's `From X.Y.Z.` line
+   (`changelog.d/template.md.j2`) to this version, and update the link references at the bottom: `[Unreleased]`
+   compares `vX.Y.Z...HEAD`, and `[X.Y.Z]` compares the previous tag with `vX.Y.Z` (the first tagged release links to
+   `releases/tag/vX.Y.Z` instead). No other test needs editing: the changelog tests
+   (`tests/unit/test_changelog_lint.py`, `tests/unit/test_changelog_section.py`) read `[Unreleased]` while fragments
+   are left and the newest version's section once none is, so they check the section the tag publishes.
 3. Optionally, run the `release` workflow by hand (Actions, Run workflow) on the branch: it is a dry run that builds and
    checks the artifacts and publishes nothing. On the release branch its notes are the `[X.Y.Z]` section; on a
-   development version they fall back to `[Unreleased]`, a placeholder line when that section is empty (right after a
-   release).
+   development version they fall back to `[Unreleased]` (the fragments, `scripts/compile_changelog.py`), a placeholder
+   line when there is none (right after a release).
 4. Land the pull request, then tag the merge commit on `main` and push the tag:
 
    ```bash
@@ -476,7 +499,8 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
    ```
 
    The tag push runs [.github/workflows/release.yml](./.github/workflows/release.yml). It fails unless the tagged commit
-   is on `main`, the tag is `v` plus `__version__` and the changelog has a non-empty section for that version; it builds
+   is on `main`, the tag is `v` plus `__version__`, no changelog fragment is left and the changelog has a non-empty
+   section for that version; it builds
    the console's web client into the package (`.github/scripts/stage_console_web.py`) and the sdist and wheel, builds
    them a second time and fails unless both builds are byte-identical, runs `twine check --strict`, checks the package
    description (below) and that both carry LICENSE, NOTICE and the console client with its licences, installs the
