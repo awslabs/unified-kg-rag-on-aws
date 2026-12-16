@@ -13,6 +13,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     changed_settings,
     extraction_fingerprint,
     extraction_settings,
+    report_settings_fingerprint,
     stage_input_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.delta_detector import (
@@ -368,3 +369,45 @@ def test_the_description_summary_settings_do_not_move_it() -> None:
         )(config)
         _set("models.roles.description_summary", "amazon.nova-pro")(config)
         assert extraction_fingerprint(config) == before
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _set("models.roles.community_report", "amazon.nova-lite"),
+        _set("graph.community_detection.resolution", 0.8),
+    ],
+)
+def test_the_report_settings_move_their_fingerprint_and_not_this_one(
+    change: Callable[[Config], None],
+) -> None:
+    config = Config()
+    report = report_settings_fingerprint(config)
+    extraction = extraction_fingerprint(config)
+    change(config)
+    assert report_settings_fingerprint(config) != report
+    # A report setting re-extracts no document.
+    assert extraction_fingerprint(config) == extraction
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        # A raised limit counts on.
+        _set("indexing.max_document_failures", 4),
+        # Where a call goes keys no failure.
+        _set("providers.llm.base_url", "http://127.0.0.1:9"),
+        # The description summaries are another stage's.
+        _set(
+            "processing.graph_extraction.description_summarization.max_summary_tokens",
+            64,
+        ),
+    ],
+)
+def test_other_settings_do_not_move_the_report_settings_fingerprint(
+    change: Callable[[Config], None],
+) -> None:
+    config = Config()
+    before = report_settings_fingerprint(config)
+    change(config)
+    assert report_settings_fingerprint(config) == before

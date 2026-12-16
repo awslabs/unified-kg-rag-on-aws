@@ -405,8 +405,14 @@ The next run processes a `FAILED` document again, even if the file did not chang
 same content; editing the file or raising the limit retries it after that.
 Only an error of the document's own counts toward that limit (a response
 that does not parse or was cut off, a request the model rejects for its
-content); an outage or a bad setting fails every document alike and excludes
-none. Claims and gleaning are optional: when only claim extraction or
+content); an outage, or a request refused for its model or a setting, counts
+for none. Output that fails alike on several documents (a prompt, model or
+output cap that leaves every response cut off or unparseable) counts against
+each of them. A change of the extraction settings starts the count over and
+retries an excluded document. If only its community reports counted a
+failure in the last run that counted one, so does a change of
+`graph.community_detection` or of the community report prompts or model.
+Claims and gleaning are optional: when only claim extraction or
 gleaning failed, for an error of the unit's own (gleaning output cut off at
 the cap, say), the document is indexed without those claims or that
 gleaning, counted for none, and the next run tries them once more. A unit

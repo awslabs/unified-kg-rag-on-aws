@@ -3274,6 +3274,7 @@ class IndexingStage(_RegistryStage):
                     counted_failed_doc_ids=failures.counted,
                     claims_missing_doc_ids=failures.claims_missing,
                     gleaning_missing_doc_ids=failures.gleaning_missing,
+                    reports_only_doc_ids=failures.reports_only,
                     before_registry=record_build,
                 )
                 context.record_failed_documents(incremental.recorded_failed_doc_ids)

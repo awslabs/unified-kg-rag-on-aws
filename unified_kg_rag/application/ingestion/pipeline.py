@@ -98,6 +98,7 @@ from unified_kg_rag.application.storage.visualization_export import (
 from unified_kg_rag.domain.ingestion.cache_keys import (
     corpus_manifest_fingerprint,
     loading_settings_key,
+    report_settings_fingerprint,
     seed_corpus_fingerprint,
     stage_cache_key,
 )
@@ -2603,6 +2604,8 @@ class DataIngestionPipeline:
                 unit_ids,
                 self.config.indexing.max_document_failures,
                 retried_unit_ids=retried,
+                report_settings_fingerprint=report_settings_fingerprint(self.config),
+                stage_name=stage.name,
             )
         except Exception as e:  # noqa: BLE001 - the run fails either way
             log_error(

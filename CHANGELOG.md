@@ -84,6 +84,11 @@ From 0.4.0.
    `DataIngestionPipeline.insert_documents` now refuses those three metadata keys, as it refused `index` (*Changed*).
    A reset whose documents name another namespace in their `index` metadata (a pre-parsed `Document` JSON) asks first
    (`--confirm-reset`).
+14. A document that an earlier release excluded because only its community reports counted a failure
+   (`indexing.max_document_failures` runs) stays excluded when a report setting changes (*Fixed*): its record holds no
+   `DocStatusRecord.report_settings_fingerprint`. Raise `indexing.max_document_failures` for one run, or edit the
+   file, to retry it; the raised limit also retries the documents that their extraction excluded. A document that is
+   not excluded yet gets the field in the next run in which only its community reports count a failure.
 
 ### Added
 
@@ -565,6 +570,18 @@ Each name below warns and still works, and is removed in 0.5.0
   that no selected methodology needs (`is in --enabled-stages`, it said `is in the run's enabled stages`), and
   [Releasing](CONTRIBUTING.md#releasing) says that the GitHub release stays published when a run fails in
   `publish-pypi`.
+- A document excluded because only its community reports counted a failure in `indexing.max_document_failures`
+  consecutive runs (output that did not parse, or that a report setting cut off: a tuned
+  `custom_prompts.community_report_system`, a `models.roles.community_report` model) is retried when a report setting
+  changes (`graph.community_detection`, the community report prompts or model). Only new content or other extraction
+  settings started the count over: after the correction, each later run exited 0 with the documents in
+  `documents_excluded`, also with `--max-failure-rate 0.0`, and the stores kept their old text. The record of such a
+  failure holds the report settings of its run (`DocStatusRecord.report_settings_fingerprint`, a new attribute of the
+  DynamoDB registry's items), and none if another stage also counted a failure of the document in that run (records of
+  earlier releases: *Upgrading* 14). The WARNING of a run that community detection stops names the report settings
+  when only the community reports of a document that it records counted a failure. The
+  [incremental guide](docs/guides/incremental.md) no longer says that a bad setting excludes no document, nor the
+  [runbook](docs/operations.md#failed-documents) that only a graph extraction stop records documents FAILED.
 - The local preset's cross-encoder reranker on an install without the `cross-encoder` extra (the documented
   quickstart leaves its several-GB PyTorch out) is logged once at INFO, not as a WARNING with the install text on
   every `run-rag`, `run-eval` and `run-mcp-server` process, also at `UKR__LOGGING__LEVEL=WARNING`; every result

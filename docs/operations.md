@@ -1193,7 +1193,10 @@ A document is recorded `FAILED` in five cases:
   took its stored answer is no trial). A report that failed for an error of its
   own (cut off, output that does not parse, a request rejected for its
   content) counts toward `indexing.max_document_failures`, as an
-  extraction's does;
+  extraction's does. If only the community reports of a document counted a
+  failure in the last run that counted one, a change of a report setting
+  (`graph.community_detection`, the community report prompts and model)
+  starts that count over, as a change of the extraction settings does;
 - an artifact stage (translation through community detection) crashed in a
   `--continue-on-error` run, which records every document of the run `FAILED`;
 - writing one of its text units to the stores failed (another artifact's
@@ -1225,10 +1228,13 @@ reached the retry limit makes the rerun diff the corpus again, which skips it.
 A stage failure stops the run before indexing and leaves the stores as they
 were; in the registry it only adds one to the `retry_count` of the documents
 whose units failed for an error not their own (see below), and the next run
-processes the same delta again. The exception: when graph extraction fails on all of its units
-(`Critical stage 'graph_extraction' ... produced 0 outputs. It failed on N
-files: ...`), the documents whose units failed with an error of their own
-are recorded `FAILED`, so the retry limit below applies.
+processes the same delta again. The exception: the documents whose units the
+stopping stage failed with an error of their own are recorded `FAILED`, so the
+retry limit below applies. Graph extraction stops the run when it fails on all
+of its units (`Critical stage 'graph_extraction' ... produced 0 outputs. It
+failed on N files: ...`), and community detection when more reports fail than
+the gate tolerates (`Community report generation failed for N of the M reports
+asked of the model this run ...`).
 
 Only an error of the unit's own counts toward the retry limit: output that
 does not parse or was cut off, a request the model rejects for its content
@@ -1240,8 +1246,11 @@ none: the document stays
 the run warns with the file (`retry_count`, `documents_retrying`). Output
 errors alike on several documents count as each one's own, so a server-side
 output cap that persists excludes them after `indexing.max_document_failures`
-runs: fix the cap, then edit the files or change a setting. The full
-classification and output parsing: [Design Doc §5.1](./design/incremental.md#51-the-steps), step 6.
+runs: fix the cap, then edit the files, raise the limit, or change a setting
+of the stage that failed them (an extraction setting or, if only their
+community reports counted a failure in the last run that counted one, a
+report setting). The full classification and output parsing:
+[Design Doc §5.1](./design/incremental.md#51-the-steps), step 6.
 
 - **Claims are optional.** When only claim extraction failed on some of a
   document's units, for an error of their own (a request rejected for its
@@ -1276,8 +1285,9 @@ classification and output parsing: [Design Doc §5.1](./design/incremental.md#51
 - **Retry limit.** After `indexing.max_document_failures` (default `3`)
   consecutive runs that recorded unchanged content `FAILED` for an error of
   its own, output that failed alike on several documents included (see
-  above; with the same extraction settings: a settings change starts the
-  count over) the document stays
+  above; with the same extraction settings and, if only its community
+  reports counted a failure in the last run that counted one, the same
+  report settings: a change of either starts the count over) the document stays
   `FAILED`, keeps what it indexed, and is skipped: each run logs a WARNING
   naming the file and goes on with the rest of the delta, deletions included.
   Fix the cause (often an oversized or malformed file), edit the file, or

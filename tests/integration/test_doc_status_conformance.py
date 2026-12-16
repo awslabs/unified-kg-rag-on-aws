@@ -104,11 +104,16 @@ def test_round_trip_keeps_every_field(store: DocStatusPort) -> None:
         attempt_batch=3,
         crash_batch=4,
         extraction_fingerprint="x1",
+        report_settings_fingerprint="r1",
         source_digest="s1",
         written_by="pipeline-a",
         created_at="2025-12-01T00:00:00+00:00",
         updated_at="2026-01-01T00:00:00+00:00",
+        failure_count=5,
+        retry_count=6,
     )
+    # Every field set: one a registry does not store fails the test.
+    assert record.model_fields_set == set(DocStatusRecord.model_fields)
     store.put(record)
     fetched = store.get("d1")
     assert fetched is not None

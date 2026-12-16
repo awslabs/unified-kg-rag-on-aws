@@ -1389,6 +1389,24 @@ def community_settings_fingerprint(config: Config) -> str:
     )
 
 
+def report_settings_fingerprint(config: Config) -> str:
+    """Fingerprint the settings of the community detection stage, which
+    writes the community reports: those of its communities
+    (``community_settings_fingerprint``) and of their reports' answers
+    (``community_report_fingerprint``: the report prompts and model, and the
+    settings of every model call). A FAILED record holds it when only that
+    stage counted a failure in the run (``attempts.same_failure``). None of
+    the stage's own settings is an extraction setting: a change of one
+    re-extracts no document."""
+    return _digest(
+        {
+            "record": "report_settings",
+            COMMUNITY_SETTINGS: community_settings_fingerprint(config),
+            COMMUNITY_REPORT_ANSWERS: community_report_fingerprint(config),
+        }
+    )
+
+
 def corpus_answer_fingerprints(
     config: Config, building: Collection[IndexArtifact]
 ) -> dict[str, str | None]:

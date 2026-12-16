@@ -147,7 +147,8 @@ class DocStatusRecord(BaseModel):
         default=0,
         ge=0,
         description="Consecutive runs that recorded this content FAILED; 0 once "
-        "processed, and it starts over when the extraction settings change",
+        "processed, and it starts over when the extraction settings change "
+        "or the report settings that ``report_settings_fingerprint`` holds",
     )
     retry_count: int = Field(
         default=0,
@@ -194,6 +195,19 @@ class DocStatusRecord(BaseModel):
         "fingerprint classifies a document whose stored fingerprint differs as "
         "changed. None (a record written without one, e.g. by the direct API) "
         "is never re-extracted for a settings change",
+    )
+    report_settings_fingerprint: str | None = Field(
+        default=None,
+        description="Fingerprint of the report settings "
+        "(``graph.community_detection``, the community report prompts and "
+        "model: ``cache_keys.report_settings_fingerprint``) of the last run "
+        "that counted a failure of this FAILED record, if only its community "
+        "reports counted one. A run of other report settings starts the count "
+        "over, as one of other extraction settings does, and retries the "
+        "document past ``indexing.max_document_failures``. None otherwise: for "
+        "example, another stage also counted a failure (the extraction "
+        "settings alone key its failures), or a release before the field wrote "
+        "the record",
     )
     written_by: str | None = Field(
         default=None,
@@ -322,7 +336,8 @@ class DocumentDelta(BaseModel):
         default_factory=list,
         description="Changed doc ids not retried: they failed "
         "``indexing.max_document_failures`` consecutive runs with this "
-        "content and these extraction settings. Kept FAILED, and also in "
+        "content and these extraction settings (and these report settings, "
+        "if their records hold them). Kept FAILED, and also in "
         "``unchanged``",
     )
     deferred: list[str] = Field(
