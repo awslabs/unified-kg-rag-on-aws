@@ -87,6 +87,11 @@ From 0.4.0.
 
 ### Added
 
+- `scripts/pack_evidence_record.py` packs one evidence run (its saved runs and comparison, with a `record.json` index
+  of SHA-256s, versions and the dataset hash) as `<name>.tar.gz`, the release asset the maintainer uploads and an
+  evidence section names; it refuses a dataset that is not a public benchmark the package prepares, and uploads
+  nothing. The 2026-12-04 record packs to 5.6 MB and rebuilds from the extracted asset with all 1,941 comparison
+  numbers equal.
 - `run-eval --from-results ... --export bedrock-rag` writes each saved run as the dataset of an Amazon Bedrock
   Evaluations retrieve-and-generate job that brings its own inference responses (JSON Lines, one record per answered
   question with its gold answer, answer, answer model and retrieved passages), so the same answers can be judged by
@@ -104,11 +109,6 @@ From 0.4.0.
   (`aws.bedrock.query_prompt_cache_ttl: 1h`), and the usage records count them apart, `cache_write_1h_input_tokens`
   (part of `cache_write_input_tokens`, from Bedrock's per-TTL `cacheDetails`). Unset, they are priced at
   `cache_write_per_million_tokens` as before, a lower bound.
-- `scripts/pack_evidence_record.py` packs one evidence run (its saved runs and comparison, with a `record.json` index
-  of SHA-256s, versions and the dataset hash) as `<name>.tar.gz`, the release asset the maintainer uploads and an
-  evidence section names; it refuses a dataset that is not a public benchmark the package prepares, and uploads
-  nothing. The 2026-12-04 record packs to 5.6 MB and rebuilds from the extracted asset with all 1,941 comparison
-  numbers equal.
 - `run-eval --output-format json` names the files it wrote (`files`, relative to `output_directory`): each run's
   `strategy`, `repeat` and its `results`, `reports` and `summary` file, and the comparison's `json`, `csv` and `md`
   file, where a script had to glob the `<strategy>_<timestamp>_<random>` names. The names are unchanged.
