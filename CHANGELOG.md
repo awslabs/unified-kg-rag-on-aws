@@ -375,6 +375,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A model the provider marked Legacy that Bedrock refuses to the account (`ResourceNotFoundException`: no call in the
+  last 30 days) is reported as such ("the provider marked the model Legacy or past its end of life ...: choose an
+  active model"), where the error said to check the model id and that the model is offered in the region, both of
+  which were right.
 - The Claude Sonnet 5 and Opus 5 capability records list their effort levels (`low` to `max`, as every sibling row),
   so an effort outside them is refused before the first call. The model guide says to price each inference profile a
   run uses: Amazon Bedrock bills a geographic profile (`us.`, `eu.`, `jp.`) about 10% above `global.`, which one
@@ -382,10 +386,6 @@ Each name below warns and still works, and is removed in 0.5.0
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.
-- A model the provider marked Legacy that Bedrock refuses to the account (`ResourceNotFoundException`: no call in the
-  last 30 days) is reported as such ("the provider marked the model Legacy or past its end of life ...: choose an
-  active model"), where the error said to check the model id and that the model is offered in the region, both of
-  which were right.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
