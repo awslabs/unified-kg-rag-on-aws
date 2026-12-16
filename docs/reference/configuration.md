@@ -474,7 +474,7 @@ Community report generation configuration
 | Key | Type | Default | Evidence | Description |
 |---|---|---|---|---|
 | `enabled` | boolean | `true` |  | Enable automatic community report generation. Off: global and drift search, which answer from the reports, are refused (local reads graphrag without them; a WARNING at load says so). A run turning it off for a namespace that holds reports is refused while the namespace holds other source scopes' documents. |
-| `max_entities_per_report` | integer (≥ 1) | `50` | unmeasured | Maximum entities per community report |
+| `max_entities_per_report` | integer (≥ 1) | `50` | deviation: MS GraphRAG's reports have no entity cap | Maximum entities per community report |
 | `max_report_context_tokens` | integer (≥ 1) | `4000` | deviation: MS GraphRAG's community report max_input_length: 8000 | Token budget for the entity/relationship (and, with claim extraction on, claim) context packed into a community report prompt. As MS GraphRAG's sort_context, relationships are packed by combined endpoint degree (most connected first), each with its two entities and their claims, then the entities with no relationship in the community, up to this budget. max_entities_per_report remains an additional upper bound on entity count. MS GraphRAG's default is 8000 with max_cluster_size 10: raise this (more report input tokens per call) when reports of large communities keep few relationships. |
 | `content_length` | string | `"medium"` |  | Report length, as the number of findings the report asks for: short (5-7), medium (7-10), long (10-15) |
 | `enable_sub_community_rollup` | boolean | `true` |  | When a parent community's entity/relationship context is cut at max_report_context_tokens, add the summaries of its child communities' reports (largest first, within a budget of max_report_context_tokens of their own, so the prompt holds at most about twice it) after the context kept, so what was cut is still summarized. MS GraphRAG substitutes the child reports for raw context instead. Reports are then generated level by level, the finest first (a level waits for the one below); false generates every level at once and only cuts the context. |
@@ -678,7 +678,7 @@ Global search configuration
 | `use_dynamic_selection` | boolean | `false` |  | MS GraphRAG dynamic community selection instead of a fixed cut: rate the reports at depth 0 (the first Leiden pass, upstream's level 0) for the query with models.roles.community_relevance, descend into the children of the relevant ones down to the leaves (dropping a parent once a child is relevant), and rate the whole next depth when a depth yields none, down to community_depth (MS GraphRAG's selection stops at its community_level; this one follows relevant reports to the leaves). One fast-model call per rated report, search.max_concurrency at a time; the relevant reports are then mapped. Off by default, as in MS GraphRAG. It rates every report at depth 0, which no setting bounds: on one MuSiQue index about 260 ratings a query, about 4x static global's input tokens and +65% cost, and 24 of 50 queries passed the default search.query_timeout_seconds; raise that timeout with it (docs/concepts/defaults-and-evidence.md#dynamic-community-selection). |
 | `relevance_threshold` | number (≥ 0.0, ≤ 1.0) | `0.2` | upstream: MS GraphRAG's dynamic selection threshold, a rating of 1 | Dynamic selection keeps a report whose relevance (MS GraphRAG's 0-5 rating divided by 5) is at least this. 0.2 = a rating of 1 or more, MS GraphRAG's threshold: a pruned report prunes its whole subtree. |
 | `enable_map_reduce` | boolean | `true` |  | Map the selected reports into scored key points. false = the reports go to the answer model as they are (budget-trimmed). |
-| `map_reduce_min_results` | integer (≥ 1) | `3` | unmeasured | Minimum community results before map-reduce synthesis is applied; below this the results are returned directly. |
+| `map_reduce_min_results` | integer (≥ 1) | `3` | deviation: MS GraphRAG maps every batch | Minimum community results before map-reduce synthesis is applied; below this the results are returned directly. |
 | `map_context_tokens` | integer (≥ 128) | `12000` | upstream: MS GraphRAG's max_context_tokens, 12000 | Report tokens packed into one map-step LLM call (MS GraphRAG's max_context_tokens, 12000). Reports are packed in the order the selection gives them (rank for the fixed cut, rating for dynamic selection, similarity for the similarity fallback; MS GraphRAG shuffles them first) until the next one would exceed it; a longer report gets a call of its own. Map calls run search.max_concurrency at a time. |
 | `map_relevance_threshold` | integer (≥ 0, ≤ 100) | `0` | upstream: MS GraphRAG's reduce keeps a key point scored above 0 | Drop map-step key points whose 0-100 relevance score is at or below this threshold before ranking (0 keeps any positive score). |
 | `max_map_reduce_tokens` | integer (≥ 128) | `8000` | deviation: MS GraphRAG's reduce packs key points into data_max_tokens, 12000 | Token budget for the ranked key points handed to the answer model; the highest-scored points are taken until this budget is reached, so the answer is written from focused, ranked evidence. The reports the points cite follow them in the context. MS GraphRAG's reduce packs the key points into data_max_tokens, 12000. |
@@ -726,7 +726,7 @@ Drift search configuration
 | `primer_folds` | integer (≥ 1) | `5` | upstream: MS GraphRAG's primer_folds, 5 | Primer calls the primer reports are split over (MS GraphRAG primer_folds, 5); each drafts its own intermediate answer and follow-up queries. |
 | `n_depth` | integer (≥ 1) | `2` | deviation: MS GraphRAG's n_depth: 3 | Rounds of follow-up queries (MS GraphRAG n_depth: 3). Up to k_followups * n_depth local searches per query, so the defaults make at most 1 + primer_folds + 20 + 1 = 27 LLM calls (MS GraphRAG's defaults: 67). |
 | `local_context_tokens` | integer (≥ 128) | `12000` | upstream: MS GraphRAG's local_search_max_data_tokens, 12000 | Token budget of the local-search context one follow-up query is answered from (MS GraphRAG local_search_max_data_tokens). |
-| `max_answer_tokens` | integer (≥ 128) | `8000` | unmeasured | Token budget for the ranked intermediate answers handed to the answer model; the best-scored answers are taken first. |
+| `max_answer_tokens` | integer (≥ 128) | `8000` | deviation: MS GraphRAG's DRIFT reduce: uncapped | Token budget for the ranked intermediate answers handed to the answer model; the best-scored answers are taken first. |
 | `text_unit_ranking` | `"support"` \| `"ppr"` | `"support"` |  | How each follow-up local search orders its text units (search.local_search.text_unit_ranking's values). support (the default): what DRIFT was measured with. ppr was measured for local alone and costs each follow-up a text-unit search, a relationship search, an edge read and a query embedding (up to k_followups * n_depth = 20 of each a query, near the query deadline), so DRIFT keeps support until a run measures it. |
 
 ### `search.lightrag_search`
@@ -737,7 +737,7 @@ LightRAG dual-level keyword search configuration
 |---|---|---|---|---|
 | `raw_query_fallback_max_len` | integer (≥ 0) | `50` | upstream: LightRAG's len(query) < 50 | When dual-level keyword extraction yields no keywords, a query shorter than this many characters (in every script, as upstream LightRAG's len(query) < 50) is searched as its own low-level keyword. A longer one skips the fallback, as upstream does, since a whole question as one keyword scans the entity index for a sentence, not a name: hybrid then retrieves nothing and mix only chunks. 0 turns the fallback off. |
 | `kg_stream_top_k` | integer (≥ 1) | `40` | upstream: LightRAG's QueryParam.top_k, 40 | Width of the entity and relationship vector queries (LightRAG's `QueryParam.top_k`, default 40). Separate from the chunk width: collapsing both onto the caller's single top_k starves the graph streams. Acts as a floor — a caller asking for a larger top_k gets it. |
-| `chunk_stream_top_k` | integer (≥ 1) | `20` | upstream: LightRAG's QueryParam.chunk_top_k, 20 | Width of the chunk stream, and the cap on the merged chunk pool (LightRAG's `QueryParam.chunk_top_k`, default 20). Acts as a floor against the caller's top_k. |
+| `chunk_stream_top_k` | integer (≥ 1) | `20` | deviation: LightRAG's chunk_top_k 20, cut after the rerank | Width of the chunk stream, and the cap on the merged chunk pool (LightRAG's `QueryParam.chunk_top_k`, default 20). Acts as a floor against the caller's top_k. |
 | `related_chunk_number` | integer (≥ 1) | `5` | upstream: LightRAG's related_chunk_number, 5 | Chunks allocated per matched entity/relationship when following `text_unit_ids` lineage (LightRAG's `related_chunk_number`). Slots are distributed on a decreasing gradient so the last match still gets one. |
 | `kg_chunk_pick_method` | `"vector"` \| `"weight"` | `"weight"` |  | How hybrid/mix pick the chunks the matched entities and relationships cite (LightRAG's `kg_chunk_pick_method`). weight: related_chunk_number chunks per hit on a decreasing gradient, those more matched hits cite first, then by chunk id (upstream's order), fetched by id. vector: per side (entities, then relationships), the cited chunks the query matches best, by one search of the text units restricted to them (the request's search_type: BM25 + vector by default), related_chunk_number * hits / 2 of them up to chunk_stream_top_k. Upstream defaults to vector; weight stays the default here: on 200 MuSiQue questions vector measured no significant difference (answer_contains mix -1.5 points [-4.5, +1.25], hybrid -1.25 [-4.5, +2.0]) and about 1.5 s more latency per query. |
 | `enable_graph_expansion` | boolean | `false` |  | hybrid/mix: also expand the entity hits and relationship endpoints through the graph (search.graph_expansion.max_hops) and add the neighbourhood as entity candidates. Off by default: upstream LightRAG has no multi-hop traversal (its graph context is the matched items plus their one-hop incident edges and endpoint entities, which this strategy already retrieves), and the extra Neptune round trip adds latency and entities less related to the query. |
@@ -765,15 +765,15 @@ HippoRAG 2 Personalized PageRank search configuration
 | `fact_search_type` | `"hybrid"` \| `"lexical"` \| `"vector"` \| null | `"vector"` |  | How the facts (relationships-index hits) are searched, for the ppr strategy and local's ppr_seed_relationships: vector (the default: kNN of the question against the relationship descriptions, HippoRAG 2's query-to-fact similarity and the measured setting), lexical, hybrid, or null for the request's search_type. The passage seeds always use the request's (BM25 + vector by default). |
 | `link_top_k` | integer (≥ 1) | `5` | upstream: HippoRAG 2's link_top_k, 5 | Seed entities that keep their weight, best first (HippoRAG 2's link_top_k). |
 | `entity_seed_top_k` | integer (≥ 0) | `0` | upstream: HippoRAG 2 seeds from facts only (0) | Also seed with this many entities-index hits of the question (weighted by hit score over the text units they cite). 0 = off (HippoRAG 2 seeds from facts only). |
-| `passage_seed_top_k` | integer (≥ 0) | `20` | unmeasured | Text-unit hits of the question (BM25 + vector under the default hybrid search) that seed the PageRank as passage nodes, weighted by passage_node_weight times their min-max normalized score; in the ppr strategy they also form the ppr_seed_text_units fusion bucket. 0 = no passage seeds. |
+| `passage_seed_top_k` | integer (≥ 0) | `20` | deviation: HippoRAG 2 weights every passage | Text-unit hits of the question (BM25 + vector under the default hybrid search) that seed the PageRank as passage nodes, weighted by passage_node_weight times their min-max normalized score; in the ppr strategy they also form the ppr_seed_text_units fusion bucket. 0 = no passage seeds. |
 | `passage_node_weight` | number (≥ 0.0) | `0.05` | upstream: HippoRAG 2's passage_node_weight, 0.05 | Reset weight of the best passage seed relative to a fact's score (HippoRAG 2's passage_node_weight, 0.05): small, so the facts' entities steer the walk and the passage search breaks ties. |
 | `damping` | number (> 0.0, < 1.0) | `0.5` | upstream: HippoRAG 2's damping, 0.5 | Probability that the PageRank walk follows an edge rather than restarting at the seeds (HippoRAG 2: 0.5). At 0.5 at most 0.5^(h+1) of the mass lies more than h hops from the seeds, which is why a bounded neighbourhood stands in for the whole graph. |
 | `max_iterations` | integer (≥ 1) | `30` | operational | Power-iteration steps at most |
 | `tolerance` | number (> 0.0) | `1e-06` | operational | The power iteration stops once the L1 change is below this |
-| `max_hops` | integer (≥ 1) | `2` | unmeasured | Depth of the ppr strategy's graph expansion around the seed entities (local's ranking uses local's own expansion). |
-| `max_neighbourhood_entities` | integer (≥ 1) | `100` | unmeasured | Entities besides the seeds the ppr strategy's expansion keeps (its top_k; the expansion over-fetches by search.graph_expansion.traversal_fetch_multiplier and splits the budget across the seeds by fact score). |
-| `max_edges_per_vertex` | integer (≥ 1) | `50` | unmeasured | Relationships one entity contributes to the PageRank graph at most, the first by relationship id, so a hub cannot fill it. |
-| `entity_frequency_threshold` | integer (≥ 1) | `20` | unmeasured | An entity citing more document text units than this links to none of them in the ppr strategy's graph, a seed too (it still passes its mass on through its relationships); local's ranking uses search.local_search.entity_frequency_threshold. |
+| `max_hops` | integer (≥ 1) | `2` | deviation: HippoRAG 2 walks the whole graph | Depth of the ppr strategy's graph expansion around the seed entities (local's ranking uses local's own expansion). |
+| `max_neighbourhood_entities` | integer (≥ 1) | `100` | deviation: HippoRAG 2 walks every entity | Entities besides the seeds the ppr strategy's expansion keeps (its top_k; the expansion over-fetches by search.graph_expansion.traversal_fetch_multiplier and splits the budget across the seeds by fact score). |
+| `max_edges_per_vertex` | integer (≥ 1) | `50` | deviation: HippoRAG 2 keeps every edge | Relationships one entity contributes to the PageRank graph at most, the first by relationship id, so a hub cannot fill it. |
+| `entity_frequency_threshold` | integer (≥ 1) | `20` | deviation: HippoRAG 2 links every entity | An entity citing more document text units than this links to none of them in the ppr strategy's graph, a seed too (it still passes its mass on through its relationships); local's ranking uses search.local_search.entity_frequency_threshold. |
 | `rerank` | boolean | `true` |  | Rerank the ppr strategy's passages with the configured reranker, as local reranks its text units; false keeps the fused order (rerank status skipped), closer to HippoRAG 2, which does not rerank passages. |
 
 ### `search.tree_search`
@@ -1283,16 +1283,25 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `graph.community_detection.extra_forced_iterations` | `2` | deviation: MS GraphRAG runs 0 |
 | `graph.community_detection.max_cluster_size` | `20` | deviation: MS GraphRAG's max_cluster_size: 10 |
 | `graph.community_detection.min_community_size` | `3` | deviation: MS GraphRAG keeps every community (no size floor) |
+| `graph.community_detection.report_generation.max_entities_per_report` | `50` | deviation: MS GraphRAG's reports have no entity cap |
 | `graph.community_detection.report_generation.max_report_context_tokens` | `4000` | deviation: MS GraphRAG's community report max_input_length: 8000 |
 | `indexing.summary_tree.target_children` | `6` | deviation: RAPTOR picks k by BIC (max_clusters 50); its trees average 6.7 children |
 | `indexing.summary_tree.min_level_shrink` | `0.2` | deviation: RAPTOR never stops for it (0) |
 | `indexing.summary_tree.max_cluster_tokens` | `8000` | deviation: RAPTOR's max_length_in_cluster, 3500 cl100k tokens |
 | `indexing.summary_tree.max_summary_tokens` | `300` | deviation: RAPTOR's summarization_length, 100 |
+| `search.global_search.map_reduce_min_results` | `3` | deviation: MS GraphRAG maps every batch |
 | `search.global_search.max_map_reduce_tokens` | `8000` | deviation: MS GraphRAG's reduce packs key points into data_max_tokens, 12000 |
 | `search.local_search.type_quota.entity_floor` | `10` | deviation: MS GraphRAG local's top_k_entities 10, mapping 20 entities |
 | `search.local_search.type_quota.relationship_floor` | `10` | deviation: MS GraphRAG local's top_k_relationships 10 per selected entity, after every in-network relationship |
 | `search.drift_search.k_followups` | `10` | deviation: MS GraphRAG's drift_k_followups: 20 |
 | `search.drift_search.n_depth` | `2` | deviation: MS GraphRAG's n_depth: 3 |
+| `search.drift_search.max_answer_tokens` | `8000` | deviation: MS GraphRAG's DRIFT reduce: uncapped |
+| `search.lightrag_search.chunk_stream_top_k` | `20` | deviation: LightRAG's chunk_top_k 20, cut after the rerank |
+| `search.ppr_search.passage_seed_top_k` | `20` | deviation: HippoRAG 2 weights every passage |
+| `search.ppr_search.max_hops` | `2` | deviation: HippoRAG 2 walks the whole graph |
+| `search.ppr_search.max_neighbourhood_entities` | `100` | deviation: HippoRAG 2 walks every entity |
+| `search.ppr_search.max_edges_per_vertex` | `50` | deviation: HippoRAG 2 keeps every edge |
+| `search.ppr_search.entity_frequency_threshold` | `20` | deviation: HippoRAG 2 links every entity |
 | `search.tree_search.summary_top_k` | `10` | deviation: RAPTOR's collapsed tree keeps top_k 10 nodes, leaves included |
 | `processing.deduplicate_similarity_threshold` | `0.9` | unmeasured |
 | `processing.similarity_threshold` | `0.85` | unmeasured |
@@ -1309,12 +1318,10 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `processing.gleaning.max_relationships_per_prompt` | `100` | unmeasured |
 | `processing.claim_extraction.max_entities_per_prompt` | `100` | unmeasured |
 | `graph.community_detection.max_levels` | `5` | unmeasured |
-| `graph.community_detection.report_generation.max_entities_per_report` | `50` | unmeasured |
 | `indexing.summary_tree.min_leaves_per_tree` | `3` | unmeasured |
 | `search.hybrid.normalization_window` | `50` | unmeasured |
 | `search.reranking.top_k` | `100` | unmeasured |
 | `search.global_search.max_reports_per_level` | `100` | unmeasured |
-| `search.global_search.map_reduce_min_results` | `3` | unmeasured |
 | `search.local_search.seed_score_ratio` | `0.6` | unmeasured |
 | `search.local_search.ppr_seed_relationships` | `5` | unmeasured |
 | `search.local_search.entity_candidates_per_focus` | `2` | unmeasured |
@@ -1326,15 +1333,9 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `search.local_search.type_quota.community_floor` | `2` | unmeasured |
 | `search.local_search.type_quota.claim_multiplier` | `0.5` | unmeasured |
 | `search.local_search.type_quota.claim_floor` | `2` | unmeasured |
-| `search.drift_search.max_answer_tokens` | `8000` | unmeasured |
 | `search.iterative_search.round_top_k` | `5` | unmeasured |
 | `search.iterative_search.max_next_queries` | `2` | unmeasured |
 | `search.iterative_search.max_bridge_entities` | `5` | unmeasured |
-| `search.ppr_search.passage_seed_top_k` | `20` | unmeasured |
-| `search.ppr_search.max_hops` | `2` | unmeasured |
-| `search.ppr_search.max_neighbourhood_entities` | `100` | unmeasured |
-| `search.ppr_search.max_edges_per_vertex` | `50` | unmeasured |
-| `search.ppr_search.entity_frequency_threshold` | `20` | unmeasured |
 | `search.tree_search.graph_seed_entities` | `8` | unmeasured |
 | `search.tree_search.text_top_k` | `20` | unmeasured |
 | `search.tree_search.max_nodes_per_level` | `3` | unmeasured |

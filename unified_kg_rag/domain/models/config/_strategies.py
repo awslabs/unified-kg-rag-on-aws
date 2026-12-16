@@ -117,7 +117,7 @@ class GlobalSearchConfig(ConfigSection):
         ge=1,
         description="Minimum community results before map-reduce synthesis is "
         "applied; below this the results are returned directly.",
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "MS GraphRAG maps every batch"),
     )
     map_context_tokens: int = Field(
         default=12000,
@@ -486,7 +486,7 @@ class DriftSearchConfig(ConfigSection):
         ge=128,
         description="Token budget for the ranked intermediate answers handed to "
         "the answer model; the best-scored answers are taken first.",
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "MS GraphRAG's DRIFT reduce: uncapped"),
     )
     text_unit_ranking: Literal["support", "ppr"] = Field(
         default="support",
@@ -536,7 +536,10 @@ class LightRAGSearchConfig(ConfigSection):
             "(LightRAG's `QueryParam.chunk_top_k`, default 20). Acts as a floor "
             "against the caller's top_k."
         ),
-        json_schema_extra=evidence("upstream", "LightRAG's QueryParam.chunk_top_k, 20"),
+        json_schema_extra=evidence(
+            "deviation",
+            "LightRAG's chunk_top_k 20, cut after the rerank",
+        ),
     )
     related_chunk_number: int = Field(
         default=5,
@@ -740,7 +743,7 @@ class PPRSearchConfig(ConfigSection):
             "in the ppr strategy they also form the ppr_seed_text_units fusion "
             "bucket. 0 = no passage seeds."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "HippoRAG 2 weights every passage"),
     )
     passage_node_weight: float = Field(
         default=0.05,
@@ -786,7 +789,7 @@ class PPRSearchConfig(ConfigSection):
             "Depth of the ppr strategy's graph expansion around the seed "
             "entities (local's ranking uses local's own expansion)."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "HippoRAG 2 walks the whole graph"),
     )
     max_neighbourhood_entities: int = Field(
         default=100,
@@ -797,7 +800,7 @@ class PPRSearchConfig(ConfigSection):
             "search.graph_expansion.traversal_fetch_multiplier and splits the "
             "budget across the seeds by fact score)."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "HippoRAG 2 walks every entity"),
     )
     max_edges_per_vertex: int = Field(
         default=50,
@@ -806,7 +809,7 @@ class PPRSearchConfig(ConfigSection):
             "Relationships one entity contributes to the PageRank graph at "
             "most, the first by relationship id, so a hub cannot fill it."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "HippoRAG 2 keeps every edge"),
     )
     entity_frequency_threshold: int = Field(
         default=20,
@@ -817,7 +820,7 @@ class PPRSearchConfig(ConfigSection):
             "passes its mass on through its relationships); local's ranking "
             "uses search.local_search.entity_frequency_threshold."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("deviation", "HippoRAG 2 links every entity"),
     )
     rerank: bool = Field(
         default=True,
