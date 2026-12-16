@@ -412,6 +412,12 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- Under `processing.ignore_errors`, a fatal error in one of the chain's own steps (the `auto` router, the follow-up
+  rewrite, query processing, context optimization) fails the query as the same error in a strategy step does (the
+  error answer), where it was absorbed as a degraded step on every query: a router or rewrite model the provider
+  denies (`AccessDeniedException`, an unknown model id, no credentials), a store that refuses the client, an index
+  or filter key that does not exist. One rule decides for every step (`is_fatal_retrieval_error`, which now also
+  reads a model error raised from a refused connection as fatal); an ordinary failed call is still absorbed.
 - `run-eval --from-results` rebuilds a kept record without the config it ran with: with no `models.prices` it prices
   the comparison with the prices the saved comparison recorded (`cost.prices`; the USD measures disappeared and every
   adjusted cost interval moved), and it reads results, reports and summaries kept gzip-compressed (`.json.gz`), which
@@ -452,12 +458,6 @@ Each name below warns and still works, and is removed in 0.5.0
 - `openai.gpt-5.5` and `openai.gpt-5.4` take effort `low` to `xhigh`: Bedrock refuses `max` on both ("The provided
   request is not valid", on every call), which the catalog listed. An effort `max` for either is refused before the
   first call and names the supported levels; GPT-5.6 and later keep `max`.
-- Under `processing.ignore_errors`, a fatal error in one of the chain's own steps (the `auto` router, the follow-up
-  rewrite, query processing, context optimization) fails the query as the same error in a strategy step does (the
-  error answer), where it was absorbed as a degraded step on every query: a router or rewrite model the provider
-  denies (`AccessDeniedException`, an unknown model id, no credentials), a store that refuses the client, an index
-  or filter key that does not exist. One rule decides for every step (`is_fatal_retrieval_error`, which now also
-  reads a model error raised from a refused connection as fatal); an ordinary failed call is still absorbed.
 - An ingestion stage whose model responses were cut (at the output-token limit, before the provider's final message,
   by the content filter, or at a stop value that is no answer) names the cut and the setting to raise ("Stage
   'graph_extraction' failed: 5 of its 5 failed model calls ended alike, the first: 'GraphExtractionPrompt' response
