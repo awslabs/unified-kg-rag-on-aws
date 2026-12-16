@@ -515,7 +515,9 @@ run-eval --data-path eval.json --search-strategy local \
   `models.prices`를 주면 그 가격으로 계산하며 USD가 바뀐다고 경고합니다), 파일은 gzip으로 압축해
   둘 수 있습니다(`evaluation_results_*.json.gz` 등 세 파일 모두. 두 형태로 둔 실행은 한 번만
   읽습니다). 결과를 gzip으로 압축한 2026-12-04 기록은 비교의 숫자 1,941개가 모두 같게 다시
-  만들어집니다.
+  만들어집니다. `scripts/pack_evidence_record.py`는 이런 기록을 `<name>.tar.gz` 하나(실행,
+  비교, `record.json` 색인. 공개 벤치마크만)로 묶으며, 공개하는 근거 기록이 이 형태입니다
+  ([기본값과 근거(영문)](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)).
 - **합치기.** 한 전략의 저장된 실행들은 `run-eval` 한 번이 같은 설정으로 답했을 때만 그
   전략의 반복입니다. 여러 번 실행한 결과(`run_id`가 여러 개. `run_id`를 기록하기 전에 저장한
   실행은 `--repeats`보다 실행이 많을 때)나 설정(질의 플래그, 구성 해시, 코드, 인덱스, 답변

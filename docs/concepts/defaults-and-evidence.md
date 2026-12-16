@@ -84,6 +84,18 @@ measured most of the defaults below:
 - **Cost.** Each run's library-metered tokens times the list prices. The
   meter of that version counted prompt-cache reads and writes as input
   tokens, so every cost below is an upper bound when the cache hit.
+- **Records.** A measurement whose runs were kept is published as one
+  release asset of the repository, `<name>.tar.gz`: its saved runs and
+  comparison with a `record.json` index (each file's SHA-256, the package
+  version and commit the runs record, the dataset's content hash), packed by
+  `uv run python scripts/pack_evidence_record.py RUN_DIR --name <name>`
+  (refused unless the dataset is a public benchmark the package prepares:
+  a record holds the answers and the contexts they read) and uploaded by
+  the maintainer. To rebuild its comparison, download the asset, run
+  `tar -xzf <name>.tar.gz` and `run-eval --from-results <name>
+  --output-directory rebuilt` (no config: the record's prices price it).
+  A run from an installed wheel records no commit (`git_sha` null), so the
+  section names the commit it ran at.
 
 ## List prices used
 
