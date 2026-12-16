@@ -22,10 +22,10 @@ from typing import Any
 import pytest
 
 from unified_kg_rag.application.cli import run_evaluation
-from unified_kg_rag.application.retrieval import query_processing, rag_chain
+from unified_kg_rag.application.retrieval import query_processing
+from unified_kg_rag.application.retrieval.extraction_cache import _ExtractionCache
 from unified_kg_rag.application.retrieval.rag_chain import (
     GraphRAGChain,
-    _ExtractionCache,
     extraction_cache_scope,
 )
 from unified_kg_rag.domain.models import Config, EvaluatorType
@@ -50,7 +50,7 @@ class _DriftingChain:
     async def ainvoke(self, inputs: dict[str, Any], config: Any = None) -> Any:
         self.calls += 1
         strategy = inputs.get("search_strategy") or "local"
-        self.scopes.append((strategy, rag_chain._EXTRACTION_SCOPE.get()))
+        self.scopes.append((strategy, query_processing._EXTRACTION_SCOPE.get()))
         record_llm_call(
             "answer",
             "fake-model",

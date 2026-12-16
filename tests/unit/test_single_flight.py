@@ -214,7 +214,7 @@ def test_an_extraction_in_flight_on_another_loop_is_none_of_this_loops() -> None
     another event loop cannot be awaited here, so it reads as absent."""
     import threading
 
-    from unified_kg_rag.application.retrieval.rag_chain import _InFlight
+    from unified_kg_rag.application.retrieval.extraction_cache import _InFlight
 
     inflight = _InFlight(threading.Lock())
     first, second = asyncio.new_event_loop(), asyncio.new_event_loop()

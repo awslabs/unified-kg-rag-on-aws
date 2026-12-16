@@ -155,6 +155,8 @@ unified_kg_rag/
 │  │                    #   (filter_validation), methodology_check (what a namespace holds),
 │  │                    #   query_audit (the per-query audit record),
 │  │                    #   query_records (each query's end: metrics, outcome, audit),
+│  │                    #   sync_bridge, deadline, releases, extraction_cache (the chain's
+│  │                    #   sync entry points' loop, query deadline, retriever closes, extraction cache),
 │  │                    #   graph_lookup (the MCP tools' read-only store reads)
 │  ├─ prompts/          #   PromptTuner (LLM-based corpus profiling)
 │  ├─ bootstrap.py      #   the composition root: build_providers, build_query_guard,

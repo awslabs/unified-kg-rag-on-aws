@@ -42,7 +42,7 @@ from tests.integration.test_query_events_disconnect import (
 )
 from tests.unit.test_rag_chain_streaming import _input
 from unified_kg_rag.adapters.llm import chain_factory
-from unified_kg_rag.application.retrieval import rag_chain
+from unified_kg_rag.application.retrieval import deadline
 from unified_kg_rag.shared.exceptions import QueryTimeoutError
 
 pytestmark = [pytest.mark.integration]
@@ -121,7 +121,7 @@ def _carried_slowly(monkeypatch: pytest.MonkeyPatch, seconds: float) -> list[flo
     waited_out: list[float] = []
 
     async def slow(self: Any, input: Any, config: Any = None, **kwargs: Any) -> Any:
-        scope = rag_chain._DEADLINE_SCOPE.get()
+        scope = deadline._DEADLINE_SCOPE.get()
         assert scope is not None and scope._timeout is not None
         timer = scope._timeout
         async for chunk in carry(self, input, config, **kwargs):
@@ -149,8 +149,8 @@ def _timed_limits(
     took: list[float] = []
     made: list[QueryTimeoutError] = []
     windows: dict[Any, float] = {}
-    within = rag_chain._DeadlineScope.first_chunk_within
-    expired = rag_chain._DeadlineScope._expired
+    within = deadline._DeadlineScope.first_chunk_within
+    expired = deadline._DeadlineScope._expired
 
     @contextlib.contextmanager
     def timed_within(scope: Any, seconds: float) -> Iterator[None]:
@@ -164,8 +164,8 @@ def _timed_limits(
         made.append(expired(scope))
         return made[-1]
 
-    monkeypatch.setattr(rag_chain._DeadlineScope, "first_chunk_within", timed_within)
-    monkeypatch.setattr(rag_chain._DeadlineScope, "_expired", timed_expired)
+    monkeypatch.setattr(deadline._DeadlineScope, "first_chunk_within", timed_within)
+    monkeypatch.setattr(deadline._DeadlineScope, "_expired", timed_expired)
     return took, made
 
 

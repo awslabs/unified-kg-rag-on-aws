@@ -1,34 +1,27 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
-import concurrent.futures
-import contextlib
 import contextvars
 import functools
 import logging
-import queue
 import threading
 import time
 import unicodedata
 import uuid
 import weakref
-from collections import Counter, OrderedDict
+from collections import Counter
 from collections.abc import (
     AsyncGenerator,
     AsyncIterator,
-    Awaitable,
     Callable,
     Collection,
-    Coroutine,
     Iterator,
     Mapping,
-    MutableMapping,
 )
-from contextlib import AbstractContextManager, aclosing, contextmanager, nullcontext
+from contextlib import AbstractContextManager, aclosing, nullcontext
 from typing import (
     Annotated,
     Any,
-    Generic,
     Literal,
     Self,
     TypeVar,
@@ -71,7 +64,6 @@ from unified_kg_rag.adapters.llm.chain_factory import (
 )
 from unified_kg_rag.adapters.llm.reachability import named_model_error
 from unified_kg_rag.adapters.llm.retry import (
-    retry_deadline,
     transient_error_predicate,
 )
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
@@ -123,12 +115,21 @@ from unified_kg_rag.application.retrieval import (
     query_processing,
     query_records,
 )
+from unified_kg_rag.application.retrieval.deadline import (
+    _first_chunk_window,
+    _QueryDeadline,
+)
+from unified_kg_rag.application.retrieval.deadline import (
+    caller_deadline as caller_deadline,
+)
+from unified_kg_rag.application.retrieval.deadline import deadline_text as deadline_text
+from unified_kg_rag.application.retrieval.extraction_cache import (
+    _BackgroundExtractions,
+    _ExtractionCache,
+)
 
 # The extraction cache's scope lives with the extraction key; re-exported
 # for the evaluation runners.
-from unified_kg_rag.application.retrieval.query_processing import (
-    _EXTRACTION_SCOPE,
-)
 from unified_kg_rag.application.retrieval.query_processing import (
     extraction_cache_scope as extraction_cache_scope,
 )
@@ -137,6 +138,19 @@ from unified_kg_rag.application.retrieval.query_records import (
     QueryRun,
     query_limits,
     unspent,
+)
+from unified_kg_rag.application.retrieval.releases import (
+    _COLLECTED_RELEASES,
+    _aclose_retrievers,
+    _BackgroundCloses,
+    _release_cached_resources,
+    _release_collected,
+    _release_retrievers,
+    _take_cached,
+)
+from unified_kg_rag.application.retrieval.sync_bridge import (
+    _iterate_async_generator,
+    _LoopRunner,
 )
 from unified_kg_rag.application.retrieval.text_units import fetch_text_units
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
@@ -222,7 +236,6 @@ from unified_kg_rag.ports.model_factory import LLMFactoryPort
 from unified_kg_rag.shared import (
     ConfigurationError,
     QueryTimeoutError,
-    StoreConnectionError,
     get_logger,
     observability,
     usage,
@@ -245,7 +258,6 @@ from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.model_responses import closing_responses
 from unified_kg_rag.shared.query_stop import (
     QueryStop,
-    StopCause,
     blank_in_shared_calls,
     query_stop_scope,
     query_stopped,
@@ -253,12 +265,9 @@ from unified_kg_rag.shared.query_stop import (
     reader_stopped,
     stop_as_reader,
     wait_ended,
-    window_stop_scope,
 )
-from unified_kg_rag.shared.query_work import detach
 from unified_kg_rag.shared.usage import UsageLimits, UsageMeter, usage_scope
 from unified_kg_rag.shared.utils import (
-    configure_event_loop,
     named_choice,
     strip_embedding_fields,
     strip_invisible,
@@ -1884,7 +1893,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             evicted = self._take_cached_retrievers(dead) if dead else {}
         for retrievers in evicted.values():
             # The loop is closed, so this is their synchronous close.
-            self._release_retrievers(
+            _release_retrievers(
                 retrievers, None, wait=False, background=self._background_closes
             )
         return current
@@ -1899,52 +1908,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             getattr(self, "_cache_lock", None) or threading.RLock(),
             loops,
         )
-
-    @staticmethod
-    def _release_retrievers(
-        retrievers: list[BaseGraphRAGRetriever],
-        loop: asyncio.AbstractEventLoop | None,
-        *,
-        wait: bool,
-        background: "_BackgroundCloses | None" = None,
-    ) -> None:
-        """Close retrievers from sync code (best-effort, never raises).
-
-        Retrievers bound to a loop that is still running on another thread are
-        closed there with their awaited ``aclose``; otherwise (no loop, the
-        loop is gone, or it ends before it runs that close) their synchronous
-        ``close`` releases what it can. Called with a loop running in this
-        thread, the synchronous closes run on a worker thread: a client's
-        blocking close may drive its own event loop
-        (gremlinpython's transport calls ``run_until_complete``), which raises
-        inside a running loop and would leave the connection open.
-
-        ``wait=False`` (eviction on the query path) returns without waiting
-        for the closes: they run on a daemon thread, so a slow close does not
-        stall the query; chain close waits for them. ``background`` tracks
-        those closes (the owning chain's tracker; a private one if omitted).
-        """
-        if not retrievers:
-            return
-        try:
-            current = asyncio.get_running_loop()
-        except RuntimeError:
-            current = None
-        if (
-            loop is not None
-            and loop is not current
-            and loop.is_running()
-            and not loop.is_closed()
-            and _aclose_on_their_loop(retrievers, loop, wait=wait)
-        ):
-            return
-        # No loop, the loop is gone, or it ended before it ran their close.
-        if current is None and wait:
-            _close_retrievers(retrievers)
-            return
-        worker = (background or _BackgroundCloses()).start(retrievers)
-        if wait:
-            worker.join(timeout=_TEARDOWN_TIMEOUT_SECONDS)
 
     async def aclose(self) -> None:
         """Close every cached retriever's backing client (best-effort).
@@ -1969,7 +1932,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 # Closed on their loop if it still runs it, else (their loop
                 # is gone) by the blocking closes; off this loop either way.
                 await asyncio.to_thread(
-                    self._release_retrievers, retrievers, loop, wait=True
+                    _release_retrievers, retrievers, loop, wait=True
                 )
         try:
             background = getattr(self, "_background_closes", None)
@@ -4091,175 +4054,6 @@ class _FilteredSearchResult(SearchResult):
     result's; the answer step declines on it (``_context_filtered``)."""
 
 
-class _InFlight(MutableMapping[tuple[str, ...], "asyncio.Future[Any]"]):
-    """The query extractions in flight (thread-safe), keyed within the
-    current ``extraction_cache_scope``: the ``memo`` of
-    :func:`~unified_kg_rag.shared.utils.concurrency.single_flight`. A call
-    in flight on another event loop is none of this loop's."""
-
-    def __init__(self, lock: threading.Lock) -> None:
-        self._futures: dict[tuple[str, ...], asyncio.Future[Any]] = {}
-        self._lock = lock
-
-    def __getitem__(self, key: tuple[str, ...]) -> asyncio.Future[Any]:
-        with self._lock:
-            found = self._futures[(_EXTRACTION_SCOPE.get(), *key)]
-        if found.get_loop() is not asyncio.get_running_loop():
-            raise KeyError(key)
-        return found
-
-    def __setitem__(self, key: tuple[str, ...], future: asyncio.Future[Any]) -> None:
-        with self._lock:
-            self._futures[(_EXTRACTION_SCOPE.get(), *key)] = future
-
-    def __delitem__(self, key: tuple[str, ...]) -> None:
-        with self._lock:
-            del self._futures[(_EXTRACTION_SCOPE.get(), *key)]
-
-    def __iter__(self) -> Iterator[tuple[str, ...]]:
-        with self._lock:
-            return iter(list(self._futures))
-
-    def __len__(self) -> int:
-        return len(self._futures)
-
-
-class _ExtractionCache:
-    """A bounded, thread-safe LRU of query extractions (immutable values),
-    keyed within the current ``extraction_cache_scope``; a size of 0 keeps
-    nothing.
-
-    It also tracks the extractions in flight (``inflight``; ``None`` with a
-    size of 0), so two queries of one scope that miss together, the
-    interleaved arms of a run-eval repeat, make one call: the first pays
-    for it, the others wait for its value and count a cache hit."""
-
-    def __init__(self, size: int) -> None:
-        self._size = size
-        self._entries: OrderedDict[tuple[str, ...], Any] = OrderedDict()
-        self._lock = threading.Lock()
-        self.inflight = _InFlight(self._lock) if size > 0 else None
-
-    def get(self, key: tuple[str, ...]) -> Any:
-        key = (_EXTRACTION_SCOPE.get(), *key)
-        with self._lock:
-            value = self._entries.get(key)
-            if value is not None:
-                self._entries.move_to_end(key)
-            return value
-
-    def put(self, key: tuple[str, ...], value: Any) -> None:
-        if self._size <= 0:
-            return
-        key = (_EXTRACTION_SCOPE.get(), *key)
-        with self._lock:
-            self._entries[key] = value
-            self._entries.move_to_end(key)
-            while len(self._entries) > self._size:
-                self._entries.popitem(last=False)
-
-
-class _BackgroundExtractions:
-    """The speculative extractions queries left running (thread-safe).
-
-    A query does not wait for an extraction its route did not read: it
-    keeps running, uncancelled, so its answer still fills the extraction
-    cache, and its call counts in the query's usage from its start. Each is
-    cancelled at its query's deadline (``search.query_timeout_seconds``), or
-    by :meth:`cancel` / :meth:`acancel` when the chain closes, so none
-    outlives either. Each was started detachable (``shared.query_work``):
-    its model responses are its own, not closed as its query ends, and once
-    kept it is detached from its query's reader, whose stop no longer ends
-    it.
-    """
-
-    def __init__(self) -> None:
-        self._tasks: set[asyncio.Future[Any]] = set()
-        self._lock = threading.Lock()
-
-    def keep(self, tasks: list[asyncio.Future[Any]], within: float | None) -> None:
-        """Keep ``tasks`` (on the running loop) until they end, cancelling
-        them after ``within`` seconds (``None``: no limit)."""
-        for task in tasks:
-            detach(task)
-        running = [task for task in tasks if not task.done()]
-        for task in tasks:
-            if task.done():
-                _retrieve(task)
-        if not running:
-            return
-        loop = asyncio.get_running_loop()
-        for task in running:
-            timer: asyncio.TimerHandle | None = None
-            if within is not None and within <= 0:
-                task.cancel()
-            elif within is not None:
-                timer = loop.call_later(within, task.cancel)
-            with self._lock:
-                self._tasks.add(task)
-            task.add_done_callback(functools.partial(self._ended, timer=timer))
-
-    def _ended(
-        self, task: asyncio.Future[Any], *, timer: asyncio.TimerHandle | None
-    ) -> None:
-        if timer is not None:
-            timer.cancel()
-        with self._lock:
-            self._tasks.discard(task)
-        _retrieve(task)
-
-    def _take(self) -> list[asyncio.Future[Any]]:
-        with self._lock:
-            tasks, self._tasks = list(self._tasks), set()
-        return tasks
-
-    def cancel(self) -> None:
-        """Cancel every kept task, on its own loop (from any thread)."""
-        for task in self._take():
-            loop = task.get_loop()
-            if loop.is_closed():
-                continue
-            try:
-                running = asyncio.get_running_loop()
-            except RuntimeError:
-                running = None
-            if running is loop:
-                task.cancel()
-            else:
-                try:
-                    loop.call_soon_threadsafe(task.cancel)
-                except RuntimeError:  # closed in between
-                    pass
-
-    async def acancel(self) -> None:
-        """:meth:`cancel`, then wait for the kept tasks of the running loop."""
-        loop = asyncio.get_running_loop()
-        own = [task for task in self._snapshot() if task.get_loop() is loop]
-        self.cancel()
-        if own:
-            await asyncio.gather(*own, return_exceptions=True)
-
-    def _snapshot(self) -> list[asyncio.Future[Any]]:
-        with self._lock:
-            return list(self._tasks)
-
-
-def _retrieve(task: asyncio.Future[Any]) -> None:
-    """Read how ``task`` ended, so a failure is not logged as unretrieved,
-    and log the failure: nobody else reads it (its caller is gone;
-    ``shared.usage`` counted its call)."""
-    if task.cancelled():
-        return
-    error = task.exception()
-    if error is not None:
-        log_failure(
-            logger,
-            logging.WARNING,
-            "A speculative extraction left running past its query failed: %s",
-            error=error,
-        )
-
-
 # The speculative extractions (``auto_speculative_extraction``) an auto query
 # started that its route did not read, handed from ``_route_and_process_step``
 # to the query entry point, which keeps them running in the background
@@ -4672,245 +4466,6 @@ def _captured_content(
     return {key: policy.redact(text) for key, text in values.items() if text}
 
 
-_T = TypeVar("_T")
-
-
-# Upper bound on waiting for retrievers to close on another thread's loop.
-_TEARDOWN_TIMEOUT_SECONDS = 30.0
-
-
-def _close_retrievers(retrievers: list[BaseGraphRAGRetriever]) -> None:
-    """Call each retriever's synchronous ``close`` (best-effort, never raises)."""
-    for retriever in retrievers:
-        close = getattr(retriever, "close", None)
-        if close is None:
-            continue
-        try:
-            close()
-        except Exception as e:  # noqa: BLE001 - teardown must never raise
-            logger.debug("Error closing retriever %r: %s", retriever, e)
-
-
-class _BackgroundCloses:
-    """One chain's retriever closes running on daemon threads.
-
-    Per chain rather than process-wide, so closing (or collecting) one chain
-    waits only for its own closes, never for another chain's slow ones.
-    """
-
-    def __init__(self) -> None:
-        self._workers: set[threading.Thread] = set()
-        self._lock = threading.Lock()
-
-    def start(self, retrievers: list[BaseGraphRAGRetriever]) -> threading.Thread:
-        """Start the synchronous closes of ``retrievers`` on a daemon thread."""
-
-        def run() -> None:
-            try:
-                _close_retrievers(retrievers)
-            finally:
-                with self._lock:
-                    self._workers.discard(threading.current_thread())
-
-        worker = threading.Thread(
-            target=run, name="kg-rag-retriever-close", daemon=True
-        )
-        # Registered and started under one lock hold, so join() never sees a
-        # worker that is not yet started (joining one raises RuntimeError).
-        with self._lock:
-            self._workers.add(worker)
-            try:
-                worker.start()
-            except BaseException:
-                self._workers.discard(worker)
-                raise
-        return worker
-
-    def join(self, timeout: float = _TEARDOWN_TIMEOUT_SECONDS) -> None:
-        """Wait, up to ``timeout`` in all, for these closes to finish."""
-        deadline = time.monotonic() + timeout
-        with self._lock:
-            workers = list(self._workers)
-        for worker in workers:
-            if worker is threading.current_thread():
-                continue
-            worker.join(timeout=max(0.0, deadline - time.monotonic()))
-
-
-async def _aclose_retrievers(retrievers: list[BaseGraphRAGRetriever]) -> None:
-    for retriever in retrievers:
-        aclose = getattr(retriever, "aclose", None)
-        if aclose is None:
-            continue
-        try:
-            await aclose()
-        except Exception as e:  # noqa: BLE001 - teardown must never raise
-            logger.debug("Error closing retriever %r: %s", retriever, e)
-
-
-# How often a wait for a close submitted to another thread's loop checks that
-# the loop still runs: asyncio has no callback for a loop that stops, so a
-# loop that ends before it runs the close is noticed within this interval.
-_LOOP_ALIVE_CHECK_SECONDS = 0.05
-
-
-def _aclose_on_their_loop(
-    retrievers: list[BaseGraphRAGRetriever],
-    loop: asyncio.AbstractEventLoop,
-    *,
-    wait: bool,
-) -> bool:
-    """Close ``retrievers`` with their awaited ``aclose`` on ``loop``, which
-    runs on another thread (best-effort, never raises).
-
-    False when ``loop`` ended (stopped, or its task was cancelled) before it
-    started the close: the caller closes them synchronously instead. A loop
-    that ends with the close still queued never runs it and never resolves
-    its future, so waiting for the future alone left the retrievers open and
-    blocked the waiter (the release worker of every dropped chain) for the
-    whole teardown timeout. Exactly one of the loop and the caller closes
-    them. True otherwise: closed, or (``wait=False``) submitted, or still
-    closing there after ``_TEARDOWN_TIMEOUT_SECONDS``.
-    """
-    claim = threading.Lock()
-
-    async def close_there() -> None:
-        if claim.acquire(blocking=False):
-            await _aclose_retrievers(retrievers)
-
-    coro = close_there()
-    try:
-        future = asyncio.run_coroutine_threadsafe(coro, loop)
-    except RuntimeError:  # closed since the caller checked
-        coro.close()
-        return False
-    if not wait:
-        return True
-    deadline = time.monotonic() + _TEARDOWN_TIMEOUT_SECONDS
-    while True:
-        try:
-            future.result(timeout=_LOOP_ALIVE_CHECK_SECONDS)
-            return True
-        except TimeoutError:
-            if loop.is_running():
-                if time.monotonic() < deadline:
-                    continue
-                logger.debug("Retrievers still closing on their loop")
-                return True
-        except Exception as e:  # noqa: BLE001 - teardown must never raise
-            logger.debug("Error closing retrievers on their loop: %s", e)
-        break
-    if not claim.acquire(blocking=False):
-        return True  # started there: it ends there, or with its loop
-    if loop.is_closed():
-        coro.close()  # dropped with the loop's queue: never awaited
-    else:
-        future.cancel()  # a stopped loop run again skips it
-    return False
-
-
-def _take_cached(
-    retriever_cache: dict[Any, BaseGraphRAGRetriever],
-    strategy_cache: dict[Any, BaseSearchStrategy],
-    lock: threading.RLock,
-    loops: Collection[asyncio.AbstractEventLoop | None] | None = None,
-) -> dict[asyncio.AbstractEventLoop | None, list[BaseGraphRAGRetriever]]:
-    """Remove cached entries (of ``loops``, or all) grouped by their loop."""
-    taken: dict[asyncio.AbstractEventLoop | None, list[BaseGraphRAGRetriever]] = {}
-    with lock:
-        for key in list(retriever_cache):
-            if loops is None or key[1] in loops:
-                taken.setdefault(key[1], []).append(retriever_cache.pop(key))
-        # Strategies hold the retrievers, so they go with them.
-        for skey in list(strategy_cache):
-            if loops is None or skey[1] in loops:
-                del strategy_cache[skey]
-    return taken
-
-
-def _release_cached_resources(
-    retriever_cache: dict[Any, BaseGraphRAGRetriever],
-    strategy_cache: dict[Any, BaseSearchStrategy],
-    lock: threading.RLock,
-    runner: "_LoopRunner | None",
-    background: _BackgroundCloses | None = None,
-) -> None:
-    """Close every cached retriever, then stop the sync-API loop (never raises).
-
-    Takes the chain's state rather than the chain, so it also serves as the
-    chain's GC finalizer.
-    """
-    try:
-        for loop, retrievers in _take_cached(
-            retriever_cache, strategy_cache, lock
-        ).items():
-            GraphRAGChain._release_retrievers(
-                retrievers, loop, wait=True, background=background
-            )
-        if background is not None:
-            background.join()
-    except Exception as e:  # noqa: BLE001 - teardown must never raise
-        logger.debug("Error releasing the chain's retrievers: %s", e)
-    finally:
-        # Whatever happened above, in-flight calls are cancelled and the loop
-        # stopped (stop() itself never raises).
-        if runner is not None:
-            runner.stop()
-
-
-class _CollectedReleases:
-    """The releases of dropped chains (:func:`_release_collected`), run one
-    after another by a daemon worker thread.
-
-    The collector runs a finalizer in whatever thread allocates when it
-    triggers, under whatever that thread holds: another chain's loop inside
-    ``ThreadPoolExecutor.submit`` (the executors' global lock), or, on
-    Python 3.11 and 3.12, threading's own lock of the threads to join at
-    shutdown, which every non-daemon thread's start and join takes. So the
-    finalizer neither waits for a release nor starts a thread (a thread's
-    start waits for it to run, which takes that lock): it puts the release
-    on a ``queue.SimpleQueue``, which a finalizer may call, and the worker,
-    started when a chain is built (never under the collector), takes it."""
-
-    def __init__(self) -> None:
-        self._queue: queue.SimpleQueue[tuple[Any, ...]] = queue.SimpleQueue()
-        self._lock = threading.Lock()
-        self._worker: threading.Thread | None = None
-
-    def start(self) -> None:
-        """Start the worker, unless it runs (once per process: a forked
-        child starts its own)."""
-        with self._lock:
-            if self._worker is None or not self._worker.is_alive():
-                self._worker = threading.Thread(
-                    target=self._run, name="kg-rag-chain-release", daemon=True
-                )
-                self._worker.start()
-
-    def put(self, resources: tuple[Any, ...]) -> None:
-        self._queue.put(resources)
-
-    def _run(self) -> None:
-        while True:
-            # Never raises.
-            _release_cached_resources(*self._queue.get())
-
-
-_COLLECTED_RELEASES = _CollectedReleases()
-
-
-def _release_collected(*resources: Any) -> None:
-    """A dropped chain's GC finalizer: :func:`_release_cached_resources` of
-    ``resources`` by the release worker (:class:`_CollectedReleases`),
-    never waited for here. At interpreter exit (the finalizer's ``atexit``
-    call, once the main thread has finished) the worker, a daemon, may not
-    run again: the release runs here, outside any collection."""
-    if not threading.main_thread().is_alive():
-        _release_cached_resources(*resources)
-        return
-    _COLLECTED_RELEASES.put(resources)
-
-
 # The search setting of each QueryLimits field (SearchConfig.query_limits).
 _QUERY_LIMIT_SETTINGS: dict[str, str] = {
     "deadline_seconds": "query_timeout_seconds",
@@ -4919,273 +4474,11 @@ _QUERY_LIMIT_SETTINGS: dict[str, str] = {
 }
 
 
-# An absolute deadline (``time.monotonic()``) a caller set for the queries it
-# runs, the setting it came from and its configured seconds, if stated
-# (``caller_deadline``): a query's own deadline is never later.
-_CALLER_DEADLINE: contextvars.ContextVar[tuple[float, str, float | None] | None] = (
-    contextvars.ContextVar("kg_rag_caller_deadline", default=None)
-)
-blank_in_shared_calls(_CALLER_DEADLINE)
-
-
 def new_query_id() -> str:
     """A new query id (the ``query_id`` of a query's log lines, metrics and
     errors); a host that binds one before calling the chain (as
     ``query_id`` in the structlog context) has the chain use it."""
     return uuid.uuid4().hex[:12]
-
-
-@contextlib.contextmanager
-def caller_deadline(
-    at: float | None,
-    setting: str = "the caller's deadline",
-    seconds: float | None = None,
-) -> Iterator[None]:
-    """Queries started in this context end by ``at`` (``time.monotonic()``),
-    if it comes before their own ``search.query_timeout_seconds``; a query
-    timed out by it names ``setting`` (the caller's setting it came from)
-    and ``seconds``, the deadline that setting configures (without it, the
-    time the query had left of it when it started).
-
-    A surface that bounds a whole call (the MCP server: the wait for a call
-    slot and the query under one deadline) passes its deadline here, so the
-    chain's own timeout fires first and the query is recorded as a timed-out
-    one (metrics, ids, the span's ``error_class``) instead of being cancelled
-    from outside unrecorded.
-    """
-    token = _CALLER_DEADLINE.set(None if at is None else (at, setting, seconds))
-    try:
-        yield
-    finally:
-        _CALLER_DEADLINE.reset(token)
-
-
-def deadline_text(seconds: float) -> str:
-    """``seconds`` as a timeout message states it: to the hundredth, one
-    under 5 ms to its first digit (``0.001``, not ``0``)."""
-    return f"{round(seconds, 2) or float(f'{seconds:.1g}'):g}"
-
-
-class _QueryDeadline:
-    """The deadline of one query (``search.query_timeout_seconds``), fixed
-    when the query starts; ``None`` seconds is no deadline. A caller's
-    earlier deadline (:func:`caller_deadline`) wins.
-
-    ``async with`` it bounds the awaits inside to the time left: past it the
-    query's stop is set and its task cancelled (and, through
-    ``gather_or_cancel``, the calls it fans out), as at its reader's stop
-    (:class:`_DeadlineScope`), and :class:`QueryTimeoutError` is raised. No
-    transient retry starts past it either, on worker threads too
-    (``retry_deadline``). Inside it a streamed answer bounds the wait for its
-    first chunk (:func:`_first_chunk_window`).
-    """
-
-    def __init__(self, seconds: float | None) -> None:
-        self.seconds = seconds
-        self.setting = "search.query_timeout_seconds"
-        # The deadline a timeout states: the setting's seconds.
-        self.stated = seconds
-        now = self.started = time.monotonic()
-        self.at = None if seconds is None else now + seconds
-        caller = _CALLER_DEADLINE.get()
-        if caller is not None and (self.at is None or caller[0] < self.at):
-            # The query's budget is the time its caller left it (after a
-            # wait for a call slot), not the setting; a timeout states the
-            # caller's configured deadline when it gave one, else that time.
-            self.at, self.setting, stated = caller
-            self.seconds = max(0.0, self.at - now)
-            self.stated = self.seconds if stated is None else stated
-        self._scope: _DeadlineScope | None = None
-
-    def time_left(self) -> float | None:
-        """Seconds left until the deadline (``None``: no deadline)."""
-        return None if self.at is None else max(0.0, self.at - time.monotonic())
-
-    def passed(self) -> bool:
-        """Whether the deadline has passed (never without one)."""
-        return self.at is not None and time.monotonic() >= self.at
-
-    def lower_to(self, seconds: float | None, setting: str) -> None:
-        """End the query ``seconds`` after it started, if that comes before
-        its deadline (a query's own ``limits.deadline_seconds``, known once
-        it is admitted); ``setting`` then names the limit when it passes."""
-        if seconds is None:
-            return
-        at = self.started + seconds
-        if self.at is None or at < self.at:
-            self.at, self.seconds, self.setting = at, seconds, setting
-            self.stated = seconds
-
-    def scope(self) -> "_DeadlineScope":
-        """A scope bounded by the deadline."""
-        return _DeadlineScope(self)
-
-    async def __aenter__(self) -> None:
-        self._scope = self.scope()
-        await self._scope.__aenter__()
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: Any,
-    ) -> None:
-        scope, self._scope = self._scope, None
-        if scope is not None:
-            await scope.__aexit__(exc_type, exc, tb)
-
-
-class _DeadlineScope:
-    """One ``async with`` window of a :class:`_QueryDeadline`.
-
-    Its deadline ends the query as its reader's stop does, through the
-    query's stop (``shared.query_stop``): when it passes, the window's stop
-    is set (``StopCause.DEADLINE``), then its task is cancelled, in the same
-    turn. The cancellation ends the awaits in flight; the stop reaches the
-    rest: the query's worker threads (their retries and the model clients'
-    requests), the calls it shares (it leaves them, as it leaves them at its
-    reader's stop), and a cancellation a layer under it loses (anyio's
-    ``connect_tcp``, 3.11's ``asyncio.wait_for``: ``shared.query_stop.wait_ended``), which its
-    next stop point (a model request, an answer chunk, an event, a retry
-    wait) raises again, so the query cannot outlive its deadline past that
-    stop point. Either way it ends with :class:`QueryTimeoutError`.
-    """
-
-    def __init__(self, deadline: _QueryDeadline) -> None:
-        self._deadline = deadline
-        self._timeout: asyncio.Timeout | None = None
-        self._retry_scope: AbstractContextManager[None] | None = None
-        self._stop_scope: AbstractContextManager[QueryStop] | None = None
-        self._stop: QueryStop | None = None
-        # Sets the stop when the timer fires (_arm_stop).
-        self._stop_handle: asyncio.Handle | None = None
-        self._window: contextvars.Token[_DeadlineScope | None] | None = None
-        # The first-chunk limit in force (first_chunk_within), else None.
-        self._first_chunk_seconds: float | None = None
-
-    async def __aenter__(self) -> None:
-        self._window = _DEADLINE_SCOPE.set(self)
-        at = self._deadline.at
-        if at is None:
-            return
-        self._retry_scope = retry_deadline(at)
-        self._retry_scope.__enter__()
-        self._stop_scope = window_stop_scope()
-        self._stop = self._stop_scope.__enter__()
-        self._timeout = asyncio.timeout(max(0.0, at - time.monotonic()))
-        await self._timeout.__aenter__()
-        self._arm_stop()
-
-    def _reschedule(self, when: float) -> None:
-        """Move the timer to loop time ``when``, the stop with it: the scope
-        moves its timer only through here."""
-        assert self._timeout is not None
-        self._timeout.reschedule(when)
-        self._arm_stop()
-
-    def _arm_stop(self) -> None:
-        """Set the stop when the timer fires: at the timer's time, scheduled
-        right after it (a time already past with ``call_soon``, as the
-        timer's ``reschedule`` does), so both run in the same turn, before
-        the task sees the cancellation."""
-        assert self._timeout is not None and self._stop is not None
-        if self._stop_handle is not None:
-            self._stop_handle.cancel()
-        when = self._timeout.when()
-        assert when is not None
-        loop = asyncio.get_running_loop()
-        stop = functools.partial(self._stop.set, StopCause.DEADLINE)
-        self._stop_handle = (
-            loop.call_soon(stop) if when <= loop.time() else loop.call_at(when, stop)
-        )
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: Any,
-    ) -> None:
-        timeout, self._timeout = self._timeout, None
-        retry_scope, self._retry_scope = self._retry_scope, None
-        stop_scope, self._stop_scope = self._stop_scope, None
-        stop_handle, self._stop_handle = self._stop_handle, None
-        window, self._window = self._window, None
-        if stop_handle is not None and not (timeout and timeout.expired()):
-            stop_handle.cancel()
-        if window is not None:
-            _DEADLINE_SCOPE.reset(window)
-        if stop_scope is not None:
-            stop_scope.__exit__(None, None, None)
-        if retry_scope is not None:
-            retry_scope.__exit__(None, None, None)
-        if timeout is None:
-            return
-        try:
-            await timeout.__aexit__(exc_type, exc, tb)
-        except TimeoutError as e:
-            if not timeout.expired():
-                raise
-            raise self._expired() from e
-        if isinstance(exc, Exception) and timeout.expired():
-            # The cancellation came back as another error (a layer that
-            # turned it into its own): still the deadline's doing.
-            raise self._expired() from exc
-
-    @contextmanager
-    def first_chunk_within(self, seconds: float) -> Iterator[None]:
-        """Bound the block (a stream's wait for its first chunk) to
-        ``seconds`` too: the deadline moves up while it runs, when that is
-        earlier, and back after it. No transient retry starts in it that
-        could not end by then either (``retry_deadline``): the model's error
-        is raised, not a first-chunk timeout after a backoff."""
-        timeout, at = self._timeout, self._deadline.at
-        now = time.monotonic()
-        if timeout is None or at is None or now + seconds >= at:
-            yield
-            return
-        loop = asyncio.get_running_loop()
-        self._reschedule(loop.time() + seconds)
-        self._first_chunk_seconds = seconds
-        try:
-            with retry_deadline(
-                now + seconds,
-                "the answer stream's first-chunk window "
-                "(search.model_timeout_seconds)",
-                window=True,
-            ):
-                yield
-        finally:
-            if not timeout.expired():
-                self._first_chunk_seconds = None
-                self._reschedule(loop.time() + max(0.0, at - time.monotonic()))
-
-    def _expired(self) -> QueryTimeoutError:
-        if self._first_chunk_seconds is not None:
-            limit: float | None = self._first_chunk_seconds
-            stated = limit
-            setting = "search.model_timeout_seconds"
-            what = "The answer stream sent no first chunk"
-        else:
-            limit = self._deadline.seconds
-            stated = self._deadline.stated
-            setting = self._deadline.setting
-            what = "The query did not finish"
-        assert limit is not None
-        message = (
-            f"{what} within {deadline_text(limit if stated is None else stated)} s"
-        )
-        throttled = _throttled_requests()
-        logger.warning(
-            "%s (%s); cancelled its calls in flight%s",
-            message,
-            setting,
-            _throttled_note(throttled),
-        )
-        return QueryTimeoutError(
-            f"{message} ({setting}); its calls in flight were cancelled"
-            f"{_throttled_note(throttled)}",
-            timeout_seconds=limit,
-        )
 
 
 def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFailedError:
@@ -5209,345 +4502,3 @@ def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFaile
     )
     error.__cause__ = first
     return error
-
-
-def _throttled_requests() -> int:
-    """The requests the provider throttled so far in the query's usage
-    scope (``throttled_requests``), 0 outside one."""
-    meter = usage.current_meter()
-    if meter is None:
-        return 0
-    return int(meter.snapshot().get("throttled_requests") or 0)
-
-
-def _throttled_note(throttled: int) -> str:
-    """What a passed deadline adds when the provider throttled the query's
-    requests: the backoff of those retries spent the time, so the cause is
-    the model's capacity (as ``resource_exhausted`` names it once the
-    retries end first), not a slow store or model."""
-    if not throttled:
-        return ""
-    return (
-        f", after {throttled} throttled model request"
-        f"{'' if throttled == 1 else 's'} (retry later, lower "
-        "search.max_concurrency, or raise the model's quota)"
-    )
-
-
-# The deadline scope of the query running in this context (None outside
-# one).
-_DEADLINE_SCOPE: contextvars.ContextVar[_DeadlineScope | None] = contextvars.ContextVar(
-    "kg_rag_deadline_scope", default=None
-)
-blank_in_shared_calls(_DEADLINE_SCOPE)
-
-
-def _first_chunk_window(seconds: float | None) -> AbstractContextManager[None]:
-    """The first-chunk bound of a stream (``_DeadlineScope.
-    first_chunk_within``) under the query's deadline; none without one."""
-    scope = _DEADLINE_SCOPE.get()
-    if scope is None or seconds is None:
-        return nullcontext()
-    return scope.first_chunk_within(seconds)
-
-
-class _LoopStoppedError(StoreConnectionError):
-    """A sync call was in flight when its chain's loop was stopped."""
-
-
-class _LoopRunner:
-    """One event loop on a daemon thread, started on first use.
-
-    Backs the chain's synchronous entry points: each call submits its
-    coroutine to this loop and blocks for the result, so every sync call
-    shares one loop (and the clients bound to it) and none needs a loop of
-    its own in the calling thread.
-    """
-
-    def __init__(self, io_workers: int | None = None) -> None:
-        self._io_workers = io_workers
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
-        # Calls in flight, and those stop() cancelled (so run() can tell a
-        # close from a cancellation inside the call).
-        self._pending: set[concurrent.futures.Future[Any]] = set()
-        self._stopped: set[concurrent.futures.Future[Any]] = set()
-
-    def _ensure_loop_locked(self) -> asyncio.AbstractEventLoop:
-        """The running loop, started first if needed (caller holds the lock)."""
-        if self._loop is None:
-            loop = asyncio.new_event_loop()
-            if self._io_workers is not None:
-                configure_event_loop(loop, self._io_workers)
-            thread = threading.Thread(
-                target=_run_loop, args=(loop,), name="graphrag-chain-loop", daemon=True
-            )
-            thread.start()
-            self._loop, self._thread = loop, thread
-        return self._loop
-
-    def run(
-        self,
-        awaitable: Awaitable[_T],
-        on_interrupt: Callable[[], Coroutine[Any, Any, None]] | None = None,
-    ) -> _T:
-        """Run ``awaitable`` on the loop and block for its result.
-
-        When the wait is interrupted (``Ctrl-C``), whenever that lands (the
-        call queued, running or just ended), the interrupt is raised at once
-        and the call is cancelled on the loop (see :class:`_LoopCall`).
-        ``on_interrupt``, when given, is then run on the loop (not waited
-        for) once the call has ended or was closed unrun: the cleanup a call
-        cancelled before it started, or one whose result was dropped, cannot
-        run itself.
-
-        Raises:
-            StoreConnectionError: :meth:`stop` closed the loop while the call
-                was in flight (the chain was closed under it).
-        """
-        # One lock hold from finding (or starting) the loop to registering the
-        # call: stop() cannot land in between, so a call is never submitted
-        # to a loop that has been stopped (where it would never finish).
-        with self._lock:
-            try:
-                loop = self._ensure_loop_locked()
-                if threading.current_thread() is self._thread:
-                    raise RuntimeError(
-                        "A synchronous GraphRAGChain method was called from the "
-                        "chain's own event loop; await the async variant instead."
-                    )
-            except BaseException:
-                # Refused, or no loop to run it on: closed unrun, not reported
-                # "never awaited" (the caller's ainvoke()/asearch() coroutine
-                # or a stream step).
-                _close_unrun(awaitable)
-                raise
-            # Built only now: its coroutine, left unsubmitted by a raise
-            # above, would be reported "never awaited".
-            call = _LoopCall(awaitable, on_interrupt)
-            future = asyncio.run_coroutine_threadsafe(call.run(), loop)
-            self._pending.add(future)
-        try:
-            return future.result()
-        except concurrent.futures.CancelledError:
-            if future in self._stopped:
-                raise _LoopStoppedError(
-                    "GraphRAGChain was closed while this call was in flight"
-                ) from None
-            raise
-        except BaseException as e:
-            if not _outcome_of(future, e):
-                # Interrupted (Ctrl-C) while it waits or as it returns: the
-                # interrupt is raised at once, the call cancelled on the loop
-                # (not left running there) and cleaned up there. Not only
-                # while the call is pending: a result it already produced is
-                # dropped all the same. The cleanup is submitted even if a
-                # second interrupt lands in the cancel.
-                try:
-                    future.cancel()
-                finally:
-                    self._submit(call.after_interrupt())
-            raise
-        finally:
-            with self._lock:
-                self._pending.discard(future)
-                self._stopped.discard(future)
-
-    def _submit(self, coroutine: Coroutine[Any, Any, None]) -> None:
-        """Run ``coroutine`` on the loop without waiting for it; closed
-        unrun when the loop has stopped (its tasks were cancelled then)."""
-        with self._lock:
-            loop = self._loop
-            if loop is not None:
-                asyncio.run_coroutine_threadsafe(coroutine, loop)
-                return
-        coroutine.close()
-
-    def stop(self) -> None:
-        """Stop and close the loop (idempotent; restarted on next use).
-
-        Calls still in flight are cancelled first: their callers raise
-        :class:`StoreConnectionError` instead of waiting forever on a loop
-        that no longer runs.
-        """
-        with self._lock:
-            loop, thread = self._loop, self._thread
-            self._loop = self._thread = None
-            pending, self._pending = self._pending, set()
-            self._stopped |= pending
-        if loop is None or thread is None:
-            return
-        # Wakes the waiting callers and cancels their tasks on the loop.
-        for future in pending:
-            future.cancel()
-        if thread is threading.current_thread():
-            # Stopping from inside the loop: _run_loop cancels the remaining
-            # tasks and closes the loop once run_forever returns.
-            loop.call_soon_threadsafe(loop.stop)
-            return
-        try:
-            asyncio.run_coroutine_threadsafe(_cancel_other_tasks(), loop).result(
-                timeout=_TEARDOWN_TIMEOUT_SECONDS
-            )
-        except Exception as e:  # noqa: BLE001 - teardown must never raise
-            logger.debug("Error cancelling the chain loop's tasks: %s", e)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=_TEARDOWN_TIMEOUT_SECONDS)
-
-
-def _run_loop(loop: asyncio.AbstractEventLoop) -> None:
-    """The loop thread: run ``loop`` until stopped, then end what is left on
-    it and close it, as ``asyncio.run`` does. A stop from inside the loop
-    returns before the tasks it cancelled have unwound; closing with them
-    pending would destroy them mid-flight."""
-    try:
-        loop.run_forever()
-    finally:
-        try:
-            loop.run_until_complete(_cancel_other_tasks())
-            loop.run_until_complete(loop.shutdown_asyncgens())
-        except Exception as e:  # noqa: BLE001 - teardown must never raise
-            logger.debug("Error ending the chain loop's tasks: %s", e)
-        finally:
-            loop.close()
-
-
-async def _cancel_other_tasks() -> None:
-    """Cancel every other task on the running loop and wait for them to end."""
-    current = asyncio.current_task()
-    tasks = [task for task in asyncio.all_tasks() if task is not current]
-    for task in tasks:
-        # Not twice: a second cancel would interrupt a task's own cleanup.
-        if not task.cancelling():
-            task.cancel()
-    if tasks:
-        await asyncio.wait(tasks, timeout=_TEARDOWN_TIMEOUT_SECONDS)
-
-
-def _outcome_of(future: concurrent.futures.Future[Any], error: BaseException) -> bool:
-    """Whether ``error`` is the call's own outcome (it raised it on the
-    loop), not an interrupt of the caller's wait."""
-    return (
-        future.done()
-        and not future.cancelled()
-        and future.exception(timeout=0) is error
-    )
-
-
-def _close_unrun(awaitable: Awaitable[Any]) -> None:
-    """Close ``awaitable`` that will never run (a coroutine or a stream step;
-    a no-op for one without ``close``, such as a future)."""
-    close = getattr(awaitable, "close", None)
-    if close is not None:
-        close()
-
-
-class _LoopCall(Generic[_T]):
-    """One awaitable run on a :class:`_LoopRunner` loop by a sync caller, and
-    its cleanup should that caller be interrupted.
-
-    A call cancelled once it started unwinds on its own (the cancellation is
-    raised inside it). A call cancelled before the loop picks it up never
-    runs on Python 3.13, whose asyncio then cancels its task before the
-    first step (3.11 and 3.12 cancel it after, inside the call): its
-    awaitable is left unawaited (a "never awaited" warning), and what it
-    would have ended (a stream suspended at its last item, still running its
-    query) is left running until the loop stops. :meth:`after_interrupt`
-    handles both cases and an interrupt that lands once the call has ended.
-    """
-
-    def __init__(
-        self,
-        awaitable: Awaitable[_T],
-        then: Callable[[], Coroutine[Any, Any, None]] | None = None,
-    ) -> None:
-        self._awaitable = awaitable
-        self._then = then
-        self._task: asyncio.Task[Any] | None = None
-        self._run = self._call()
-
-    def run(self) -> Coroutine[Any, Any, _T]:
-        """The call, to run once on the loop."""
-        return self._run
-
-    async def _call(self) -> _T:
-        self._task = asyncio.current_task()
-        return await self._awaitable
-
-    async def after_interrupt(self) -> None:
-        """After an interrupt, on the loop: close the call unrun if it never
-        started, else cancel it if it still runs and wait for it to end; then
-        run ``then``. Each part is a no-op once done, so running it again is
-        harmless."""
-        # Submitted after the call, so the loop has taken the call by now
-        # (asyncio runs the first steps of the two in that order): it
-        # started (and runs, is unwinding or ended) or never will.
-        if self._task is None:
-            # Closed unrun, not "never awaited".
-            self._run.close()
-            _close_unrun(self._awaitable)
-        else:
-            # Cancelled by the caller already, unless an interrupt stopped
-            # it first; not twice (that would interrupt its own cleanup).
-            if not self._task.done() and not self._task.cancelling():
-                self._task.cancel()
-            await asyncio.wait([self._task])
-        if self._then is None:
-            return
-        try:
-            await self._then()
-        except Exception as e:  # noqa: BLE001 - nobody waits for this cleanup
-            logger.debug("Error cleaning up an interrupted call: %s", e)
-
-
-async def _aclose_iterator(agen: AsyncIterator[Any]) -> None:
-    """Close ``agen`` (a no-op once it ended, or without ``aclose``)."""
-    aclose = getattr(agen, "aclose", None)
-    if aclose is not None:
-        await aclose()
-
-
-def _iterate_async_generator(
-    agen: AsyncIterator[_T], runner: _LoopRunner | None = None
-) -> Iterator[_T]:
-    """Consume an async iterator from sync code, one item at a time.
-
-    Each step runs on ``runner``'s loop (a private one when omitted), so it
-    never collides with an event loop already running in the caller's thread.
-    Closing the returned iterator early (``break``) closes the async iterator
-    on that loop.
-    """
-    owned = runner is None
-    loop_runner = runner if runner is not None else _LoopRunner()
-
-    def close() -> Coroutine[Any, Any, None]:
-        return _aclose_iterator(agen)
-
-    stopped = False
-    try:
-        while True:
-            try:
-                item = loop_runner.run(agen.__anext__(), on_interrupt=close)
-            except StopAsyncIteration:
-                return
-            except BaseException:
-                # The step ended the iterator: it raised from inside it, or
-                # it was cancelled (the chain closed, an interrupt), which
-                # ends the iterator as the step unwinds; an interrupt also
-                # closes it on the loop once the step has ended, as the step
-                # may have been cancelled before it started, or have ended
-                # with an item now dropped. An aclose here would only
-                # restart a stopped loop, or find the step still running.
-                stopped = True
-                raise
-            yield item
-    finally:
-        try:
-            if not stopped:
-                # An interrupted close is closed again on the loop (the
-                # first may have been cancelled before it started).
-                loop_runner.run(close(), on_interrupt=close)
-        finally:
-            if owned:
-                loop_runner.stop()

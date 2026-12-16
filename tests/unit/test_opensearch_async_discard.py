@@ -31,7 +31,7 @@ import pytest
 
 from unified_kg_rag.adapters.aws import opensearch
 from unified_kg_rag.adapters.aws.opensearch import OpenSearchClient
-from unified_kg_rag.application.retrieval.rag_chain import _LoopRunner
+from unified_kg_rag.application.retrieval.sync_bridge import _LoopRunner
 
 pytestmark = pytest.mark.unit
 

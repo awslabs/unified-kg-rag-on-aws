@@ -1469,7 +1469,7 @@ async def test_the_schema_is_resolved_once_and_its_error_returned(
 async def test_one_deadline_covers_the_slot_wait_and_the_work(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from unified_kg_rag.application.retrieval.rag_chain import _QueryDeadline
+    from unified_kg_rag.application.retrieval.deadline import _QueryDeadline
 
     release = asyncio.Event()
     working: list[int] = []

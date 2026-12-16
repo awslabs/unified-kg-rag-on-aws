@@ -9,7 +9,7 @@ import threading
 
 import pytest
 
-from unified_kg_rag.application.retrieval.rag_chain import _LoopRunner
+from unified_kg_rag.application.retrieval.sync_bridge import _LoopRunner
 from unified_kg_rag.shared.utils import event_loop
 
 pytestmark = pytest.mark.unit
