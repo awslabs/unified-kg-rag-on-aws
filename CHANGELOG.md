@@ -437,6 +437,11 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A read of the embedded graph store where nothing was ingested (`providers.graph.sqlite_path` pointing elsewhere, a
+  relative path from another directory) creates no file: it reads an empty graph, and a query's first such read warns
+  once with the resolved path ("No embedded graph store at '...' (providers.graph.sqlite_path; ...)"), as the embedded
+  vector store and the registry read. It created the database and its directory, with the schema, logged nothing and
+  expanded to no rows; an ingestion run still creates the file when it opens the store.
 - On `backend: local`, a query the embedded search engine could not answer under another writer's lock fails with the
   engine's own message, naming the database, the lock and `search.store_timeout_seconds` ("Embedded search engine:
   could not ...: the SQLite database '...' stayed locked by another writer ... (searching <index>)"), where it read

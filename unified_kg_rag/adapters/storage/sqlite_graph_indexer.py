@@ -131,8 +131,7 @@ class SQLiteGraphIndexer(GraphIndexer):
 
     def initialize(self) -> None:
         """Open the database (creating it and its schema)."""
-        with self.store.read("initialize the graph store"):
-            pass
+        self.store.connection  # noqa: B018 - opening creates the file
 
     def _entity_label(self, suffix: str | None) -> str:
         return self._get_label(self.neptune_config.entity_label_prefix, suffix)

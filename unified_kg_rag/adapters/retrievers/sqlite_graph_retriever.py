@@ -82,7 +82,8 @@ class SQLiteGraphRetriever(GraphExpansionRetriever):
         store: The store to read (e.g. shared with an indexer).
         """
         super().__init__(config, **kwargs)
-        self._store = store or SQLiteGraphStore.from_config(config)
+        # A query creates no store file where nothing was ingested.
+        self._store = store or SQLiteGraphStore.from_config(config, reader=True)
 
     def close(self) -> None:
         self._store.close()
