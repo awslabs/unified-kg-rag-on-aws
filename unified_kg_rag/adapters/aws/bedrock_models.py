@@ -271,51 +271,12 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # an account on the default mode gets "data retention mode 'default' is not
     # available for this model" on every call, so a selectable entry would fail
     # for most deployments.
-    LanguageModelId.CLAUDE_V3_HAIKU: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=4096,
-        supports_prompt_caching=True,
-    ),
-    LanguageModelId.CLAUDE_V3_SONNET: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=4096,
-    ),
-    LanguageModelId.CLAUDE_V3_OPUS: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=4096,
-        supports_prompt_caching=True,
-    ),
-    LanguageModelId.CLAUDE_V3_5_HAIKU: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=8192,
-        supports_prompt_caching=True,
-        min_cache_tokens=2048,
-    ),
     LanguageModelId.CLAUDE_V4_5_HAIKU: LanguageModelInfo(
         context_window_size=200000,
         max_output_tokens=64000,
         supports_prompt_caching=True,
         min_cache_tokens=4096,
         requires_inference_profile=True,
-    ),
-    LanguageModelId.CLAUDE_V3_5_SONNET: LanguageModelInfo(
-        context_window_size=200000, max_output_tokens=8192
-    ),
-    LanguageModelId.CLAUDE_V3_5_SONNET_V2: LanguageModelInfo(
-        context_window_size=200000, max_output_tokens=8192, supports_prompt_caching=True
-    ),
-    LanguageModelId.CLAUDE_V3_7_SONNET: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=64000,
-        supports_prompt_caching=True,
-        supports_thinking=True,
-    ),
-    LanguageModelId.CLAUDE_V4_SONNET: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=64000,
-        supports_prompt_caching=True,
-        supports_thinking=True,
-        supports_1m_context_window=True,
     ),
     LanguageModelId.CLAUDE_V4_5_SONNET: LanguageModelInfo(
         context_window_size=200000,
@@ -324,13 +285,6 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         supports_thinking=True,
         supports_1m_context_window=True,
         requires_inference_profile=True,
-    ),
-    LanguageModelId.CLAUDE_V4_OPUS: LanguageModelInfo(
-        context_window_size=200000,
-        max_output_tokens=64000,
-        supports_prompt_caching=True,
-        supports_thinking=True,
-        supports_1m_context_window=True,
     ),
     LanguageModelId.CLAUDE_V4_1_OPUS: LanguageModelInfo(
         context_window_size=200000,

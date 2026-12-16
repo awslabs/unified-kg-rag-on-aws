@@ -11,7 +11,8 @@ model tiers and per-role overrides, see
 
 Model-id keys accept any Bedrock model id, or an inference-profile id such as
 `us.anthropic.claude-sonnet-5-5` (used as-is). The models below have a curated
-capability record (as do the older Claude 3.x/4.x ids). Any other id still
+capability record (as do the older Claude 4.x ids Bedrock still serves: Haiku
+4.5, Sonnet 4.5, Opus 4.1 and Opus 4.5). Any other id still
 works: `anthropic.claude-*` ids get the request shape of their generation,
 `openai.gpt-*` ids the GPT shape, and other providers a conservative Converse
 request (no reasoning or sampling parameters, 32K window, 4K output), each with
@@ -155,7 +156,7 @@ end of each system prompt is marked as a cache checkpoint: a `cachePoint` block
 on the Converse API (every inference profile) and `cache_control` on
 InvokeModel. A system prompt shorter than the model's minimum checkpoint size
 (512 tokens on Claude Sonnet/Opus/Haiku 5.5 and Opus 5, 1024 on most others,
-2048 on Claude 3.5 Haiku, 4096 on Claude Haiku 4.5 and Opus 4.5-4.7) gets no marker, because Bedrock would accept
+4096 on Claude Haiku 4.5 and Opus 4.5-4.7) gets no marker, because Bedrock would accept
 it but cache nothing. Cache reads show up as `cache_read` in the response's
 `usage_metadata.input_token_details`, and cached input tokens do not count
 against the tokens-per-minute quota.

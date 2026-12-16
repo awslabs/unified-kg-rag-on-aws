@@ -20,6 +20,7 @@ from botocore.exceptions import ClientError, NoCredentialsError
 
 from tests.fixtures.fakes.boto import FakeBotoSession
 from unified_kg_rag.adapters.aws import bedrock as bedrock_mod
+from unified_kg_rag.adapters.aws import bedrock_models as bedrock_models_mod
 from unified_kg_rag.adapters.aws.bedrock import (
     BedrockCrossRegionModelHelper,
     BedrockEmbeddingModelFactory,
@@ -63,7 +64,7 @@ def _embed_factory(config: Config | None = None) -> BedrockEmbeddingModelFactory
 
 def test_language_get_model_info_known_model() -> None:
     factory = _lang_factory()
-    info = factory.get_model_info(LanguageModelId.CLAUDE_V4_SONNET)
+    info = factory.get_model_info(LanguageModelId.CLAUDE_V4_5_SONNET)
     assert info is not None
     assert info.context_window_size == 200000
     assert info.supports_thinking is True
@@ -71,13 +72,41 @@ def test_language_get_model_info_known_model() -> None:
     assert info.supports_prompt_caching is True
 
 
-def test_language_haiku_v3_no_thinking() -> None:
+def test_language_haiku_4_5_no_thinking() -> None:
     factory = _lang_factory()
-    info = factory.get_model_info(LanguageModelId.CLAUDE_V3_HAIKU)
+    info = factory.get_model_info(LanguageModelId.CLAUDE_V4_5_HAIKU)
     assert info is not None
     assert info.supports_thinking is False
     assert info.supports_prompt_caching is True
-    assert info.max_output_tokens == 4096
+    assert info.max_output_tokens == 64000
+
+
+@pytest.mark.parametrize(
+    ("model_id", "family_default"),
+    [
+        ("anthropic.claude-3-haiku-20240307-v1:0", "_CLAUDE_LEGACY_DEFAULT"),
+        ("anthropic.claude-3-sonnet-20240229-v1:0", "_CLAUDE_LEGACY_DEFAULT"),
+        ("anthropic.claude-3-opus-20240229-v1:0", "_CLAUDE_LEGACY_DEFAULT"),
+        ("anthropic.claude-3-5-haiku-20241022-v1:0", "_CLAUDE_LEGACY_DEFAULT"),
+        ("anthropic.claude-3-5-sonnet-20240620-v1:0", "_CLAUDE_LEGACY_DEFAULT"),
+        ("anthropic.claude-3-5-sonnet-20241022-v2:0", "_CLAUDE_LEGACY_DEFAULT"),
+        (
+            "anthropic.claude-3-7-sonnet-20250219-v1:0",
+            "_CLAUDE_BUDGET_THINKING_DEFAULT",
+        ),
+        ("anthropic.claude-sonnet-4-20250514-v1:0", "_CLAUDE_BUDGET_THINKING_DEFAULT"),
+        ("anthropic.claude-opus-4-20250514-v1:0", "_CLAUDE_BUDGET_THINKING_DEFAULT"),
+    ],
+)
+def test_a_retired_model_id_gets_its_family_default(
+    model_id: str, family_default: str
+) -> None:
+    # Bedrock no longer serves these (ResourceNotFoundException from
+    # GetFoundationModel in six regions), so the catalog holds no row and no
+    # LanguageModelId member for them; a config naming one still resolves.
+    assert model_id not in {m.value for m in LanguageModelId}
+    info = _lang_factory().get_model_info(model_id)
+    assert info is getattr(bedrock_models_mod, family_default)
 
 
 def test_embedding_get_model_info_dimensions() -> None:
@@ -332,7 +361,7 @@ def test_get_model_allows_on_demand_model_without_profile(mocker) -> None:
     mocker.patch.object(
         bedrock_mod.BedrockCrossRegionModelHelper,
         "get_cross_region_model_id",
-        return_value=LanguageModelId.CLAUDE_V3_HAIKU.value,
+        return_value=LanguageModelId.CLAUDE_V4_1_OPUS.value,
     )
     sentinel = object()
 
@@ -341,7 +370,7 @@ def test_get_model_allows_on_demand_model_without_profile(mocker) -> None:
             return sentinel
 
     mocker.patch.object(bedrock_mod, "ChatBedrock", _FakeChatBedrock)
-    assert factory.get_model(LanguageModelId.CLAUDE_V3_HAIKU) is sentinel
+    assert factory.get_model(LanguageModelId.CLAUDE_V4_1_OPUS) is sentinel
 
 
 class _Resolutions:
@@ -367,7 +396,7 @@ def _resolving(monkeypatch: pytest.MonkeyPatch, *answers: str) -> _Resolutions:
     return resolutions
 
 
-_ON_DEMAND = LanguageModelId.CLAUDE_V3_HAIKU.value
+_ON_DEMAND = LanguageModelId.CLAUDE_V4_1_OPUS.value
 
 
 @pytest.mark.parametrize(
@@ -386,7 +415,7 @@ def test_the_id_a_model_was_built_with_is_not_resolved_again(
     assert [factory.resolved_model_id(_ON_DEMAND) for _ in range(3)] == [resolved] * 3
     assert resolutions.calls == 1
     # Another model id is resolved on its own.
-    factory.resolved_model_id(LanguageModelId.CLAUDE_V4_SONNET)
+    factory.resolved_model_id(LanguageModelId.CLAUDE_V4_5_SONNET)
     assert resolutions.calls == 2
 
 
@@ -474,23 +503,23 @@ def test_converse_models_stream(mocker, caplog, model_id: LanguageModelId) -> No
 
 def test_build_cross_region_model_id_global() -> None:
     out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_SONNET, "us-east-1", is_global=True
+        LanguageModelId.CLAUDE_V4_5_SONNET, "us-east-1", is_global=True
     )
-    assert out == f"global.{LanguageModelId.CLAUDE_V4_SONNET.value}"
+    assert out == f"global.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
 
 
 def test_build_cross_region_model_id_apac_prefix() -> None:
     out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_SONNET, "ap-northeast-2"
+        LanguageModelId.CLAUDE_V4_5_SONNET, "ap-northeast-2"
     )
-    assert out == f"apac.{LanguageModelId.CLAUDE_V4_SONNET.value}"
+    assert out == f"apac.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
 
 
 def test_build_cross_region_model_id_us_prefix() -> None:
     out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_SONNET, "us-east-1"
+        LanguageModelId.CLAUDE_V4_5_SONNET, "us-east-1"
     )
-    assert out == f"us.{LanguageModelId.CLAUDE_V4_SONNET.value}"
+    assert out == f"us.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
 
 
 def test_is_cross_region_model_available_true() -> None:
@@ -551,9 +580,9 @@ def test_get_cross_region_model_id_falls_back_on_error(mocker) -> None:
         side_effect=RuntimeError("no sts"),
     )
     out = BedrockCrossRegionModelHelper.get_cross_region_model_id(
-        session, LanguageModelId.CLAUDE_V4_SONNET, "us-east-1"
+        session, LanguageModelId.CLAUDE_V4_5_SONNET, "us-east-1"
     )
-    assert out == LanguageModelId.CLAUDE_V4_SONNET.value
+    assert out == LanguageModelId.CLAUDE_V4_5_SONNET.value
 
 
 class _RaisingBedrockSession(FakeBotoSession):
@@ -596,7 +625,7 @@ def test_get_cross_region_model_id_surfaces_credential_errors(
     with pytest.raises(ModelConfigurationError, match="AWS credentials"):
         BedrockCrossRegionModelHelper.get_cross_region_model_id(
             _RaisingBedrockSession(exc),
-            LanguageModelId.CLAUDE_V4_SONNET,
+            LanguageModelId.CLAUDE_V4_5_SONNET,
             "us-east-1",
         )
 
@@ -642,10 +671,10 @@ def test_get_cross_region_model_id_falls_back_on_access_denied() -> None:
     BedrockCrossRegionModelHelper._profiles_by_region.clear()
     out = BedrockCrossRegionModelHelper.get_cross_region_model_id(
         _RaisingBedrockSession(_client_error("AccessDeniedException")),
-        LanguageModelId.CLAUDE_V4_SONNET,
+        LanguageModelId.CLAUDE_V4_5_SONNET,
         "us-east-1",
     )
-    assert out == LanguageModelId.CLAUDE_V4_SONNET.value
+    assert out == LanguageModelId.CLAUDE_V4_5_SONNET.value
 
 
 # --- get_assumed_role_boto_session ----------------------------------------
@@ -828,9 +857,9 @@ def test_get_model_keeps_sampling_params_for_supporting_model_invoke(
     monkeypatch, recorded_chat
 ) -> None:
     # Bare model id (no inference profile) -> ChatBedrock with model_kwargs.
-    _resolve_to(monkeypatch, LanguageModelId.CLAUDE_V4_SONNET.value)
+    _resolve_to(monkeypatch, LanguageModelId.CLAUDE_V4_1_OPUS.value)
     factory = _lang_factory()
-    factory.get_model(LanguageModelId.CLAUDE_V4_SONNET, temperature=0.2, top_k=7)
+    factory.get_model(LanguageModelId.CLAUDE_V4_1_OPUS, temperature=0.2, top_k=7)
 
     name, kwargs = recorded_chat[-1]
     assert name == "_FakeChatBedrock"
@@ -977,7 +1006,7 @@ def test_ingestion_effort_leaves_fast_tier_ingestion_calls_alone(
 
 
 def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
-    # Claude 4.5+ list "5 minutes, 1 hour"; Claude 3.x lists 5 minutes only.
+    # Claude 4.5+ list "5 minutes, 1 hour"; older Claude lists 5 minutes only.
     factory = _lang_factory()
     for model_id in (
         LanguageModelId.CLAUDE_V5_5_SONNET,
@@ -987,8 +1016,8 @@ def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
     ):
         assert factory.get_model_info(model_id).supports_1h_cache_ttl, model_id
     for model_id in (
-        LanguageModelId.CLAUDE_V3_7_SONNET,
-        LanguageModelId.CLAUDE_V4_SONNET,
+        LanguageModelId.CLAUDE_V4_1_OPUS,
+        "anthropic.claude-sonnet-4-20250514-v1:0",  # family default (3.7-4.5)
         LanguageModelId.GPT_V6_SOL,
     ):
         assert not factory.get_model_info(model_id).supports_1h_cache_ttl, model_id
@@ -999,7 +1028,7 @@ def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
     [
         # Converse (an inference profile) and InvokeModel (on-demand Claude).
         (f"global.{LanguageModelId.CLAUDE_V5_5_HAIKU.value}", None),
-        (LanguageModelId.CLAUDE_V3_7_SONNET.value, LanguageModelId.CLAUDE_V3_7_SONNET),
+        (LanguageModelId.CLAUDE_V4_1_OPUS.value, LanguageModelId.CLAUDE_V4_1_OPUS),
     ],
 )
 def test_query_models_stream_so_a_stopped_query_can_close_their_calls(

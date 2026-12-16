@@ -81,7 +81,7 @@ def test_converse_request_carries_a_cache_point(mocker: Any) -> None:
 
 
 def test_invoke_model_request_carries_cache_control(mocker: Any) -> None:
-    model = LanguageModelId.CLAUDE_V3_7_SONNET
+    model = LanguageModelId.CLAUDE_V4_1_OPUS
     llm, messages = _messages(mocker, model, model.value, GraphRefinementPrompt)
     assert type(llm).__name__ == "ChatBedrock"
     system, _ = _format_anthropic_messages(messages)
@@ -179,8 +179,8 @@ def test_ingestion_chain_never_gets_the_one_hour_ttl(mocker: Any) -> None:
 
 
 def test_model_without_one_hour_ttl_keeps_the_default(mocker: Any) -> None:
-    # Claude 3.7 Sonnet lists only the 5-minute TTL.
-    model = LanguageModelId.CLAUDE_V3_7_SONNET
+    # Claude Opus 4.1 lists only the 5-minute TTL.
+    model = LanguageModelId.CLAUDE_V4_1_OPUS
     system = _query_system(mocker, model, f"us.{model.value}", ttl="1h")
     assert system[-1] == _CACHE_POINT
 
@@ -188,6 +188,6 @@ def test_model_without_one_hour_ttl_keeps_the_default(mocker: Any) -> None:
 def test_invoke_model_path_sends_no_ttl(mocker: Any) -> None:
     # langchain-aws rewrites an InvokeModel cache_control to ephemeral, so
     # the TTL is not offered there; the request stays the 5-minute one.
-    model = LanguageModelId.CLAUDE_V3_7_SONNET
+    model = LanguageModelId.CLAUDE_V4_1_OPUS
     system = _query_system(mocker, model, model.value, ttl="1h")
     assert system[0]["cache_control"] == {"type": "ephemeral"}
