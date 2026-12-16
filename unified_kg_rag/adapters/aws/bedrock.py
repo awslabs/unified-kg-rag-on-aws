@@ -405,10 +405,14 @@ def _is_credential_error(exc: BaseException) -> bool:
 # Bedrock does not know, one it serves only through an inference profile, a
 # model past its end of life. Its message is matched, never shown.
 _MODEL_ID_VALIDATION = re.compile(
-    r"model identifier is invalid|on-demand throughput|inference profile"
-    r"|end of (its )?life|legacy",
+    r"model identifier is invalid|on-demand throughput|inference profile",
     re.IGNORECASE,
 )
+# A refusal of a model past its active life, as a ValidationException ("has
+# reached the end of its life") or a ResourceNotFoundException ("This Model is
+# marked by provider as Legacy and you have not been actively using the model
+# in the last 30 days"). Its message is matched, never shown.
+_MODEL_LIFECYCLE = re.compile(r"end of (its )?life|legacy", re.IGNORECASE)
 
 
 def bedrock_configuration_error(
@@ -418,8 +422,9 @@ def bedrock_configuration_error(
     naming its model, region and remedy when it is one of the model or the
     credentials (every call would meet it), else ``None``: no valid
     credentials, ``AccessDeniedException`` (no model access, or the role may
-    not invoke it), ``ResourceNotFoundException`` and a ``ValidationException``
-    of the model id (:data:`_MODEL_ID_VALIDATION`). The provider's message is
+    not invoke it), ``ResourceNotFoundException``, a ``ValidationException``
+    of the model id (:data:`_MODEL_ID_VALIDATION`) and either of a model past
+    its active life (:data:`_MODEL_LIFECYCLE`). The provider's message is
     never part of it (``error_name`` is)."""
     model = f"model '{model_id}'" if model_id else "the model"
     if _is_credential_error(exc):
@@ -433,7 +438,18 @@ def bedrock_configuration_error(
     if not isinstance(exc, ClientError):
         return None
     code = bedrock_error_code(exc.response.get("Error"))
-    if code == "AccessDeniedException":
+    message = str(exc.response.get("Error", {}).get("Message", ""))
+    if code in {
+        "ResourceNotFoundException",
+        "ValidationException",
+    } and _MODEL_LIFECYCLE.search(message):
+        remedy = (
+            "the provider marked the model Legacy or past its end of life, and "
+            "Bedrock refuses a Legacy model to an account that has not called "
+            "it in the last 30 days: choose an active model (models.*, "
+            "--llm-model)"
+        )
+    elif code == "AccessDeniedException":
         remedy = (
             f"enable access to it in the Amazon Bedrock console of region "
             f"'{region}' (Model access) and allow the role bedrock:InvokeModel "
@@ -444,9 +460,7 @@ def bedrock_configuration_error(
             f"check the model id (models.*, --llm-model) and that the model is "
             f"offered in region '{region}' (aws.bedrock.region_name)"
         )
-    elif code == "ValidationException" and _MODEL_ID_VALIDATION.search(
-        str(exc.response.get("Error", {}).get("Message", ""))
-    ):
+    elif code == "ValidationException" and _MODEL_ID_VALIDATION.search(message):
         remedy = (
             f"check the model id (models.*, --llm-model; a typo is refused "
             f"only here), name an inference profile for a model that needs "

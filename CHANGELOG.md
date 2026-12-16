@@ -375,6 +375,10 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A model the provider marked Legacy that Bedrock refuses to the account (`ResourceNotFoundException`: no call in the
+  last 30 days) is reported as such ("the provider marked the model Legacy or past its end of life ...: choose an
+  active model"), where the error said to check the model id and that the model is offered in the region, both of
+  which were right.
 - The Claude Sonnet 5 and Opus 5 capability records list their effort levels (`low` to `max`, as every sibling row),
   so an effort outside them is refused before the first call. The model guide says to price each inference profile a
   run uses: Amazon Bedrock bills a geographic profile (`us.`, `eu.`, `jp.`) about 10% above `global.`, which one
