@@ -437,6 +437,12 @@ Each name below warns and still works, and is removed in 0.5.0
 
 ### Fixed
 
+- A denied OpenSearch credential at the indexing client's connection check (`run-ingestion`'s store check and every
+  write) is reported as denied: `StoreAccessDeniedError` "Failed to connect to OpenSearch at <host>:<port>:
+  status=403, ..." naming the grants, error class `configuration` (exit 2), as the query path reports it. It read
+  "Failed to connect to OpenSearch." with no endpoint, class `store_unreachable` (exit 1), the same text as a refused
+  port or a cluster that did not answer, which now name `<host>:<port>` too (`StoreConnectionError`, and
+  `StoreTimeoutError` for no answer; class `store_unreachable` as before).
 - The container images upgrade login.defs and passwd to Debian's 1:4.17.5-0+deb13u1, which fixes CVE-2026-150246
   (HIGH): the pinned python:3.12-slim base still carries 1:4.17.4-2, and the image scan failed on it.
 - A query's `processing_time` (`RAGOutput.metadata`, `SearchOutput.metadata`) is measured on the monotonic clock, as
