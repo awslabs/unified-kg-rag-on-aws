@@ -87,6 +87,12 @@ From 0.4.0.
 
 ### Added
 
+- The CDK observability stack saves three Logs Insights queries over the task log group (free): `<prefix>/run-errors`
+  (the runs' ERROR records with their `pipeline_id`, `stage` and `error_class`), `<prefix>/query-outcomes` (the queries
+  by `outcome`, `error_class` and `strategy`, from their audit records) and `<prefix>/spend-per-day` (the queries' and
+  ingestion runs' model USD per day) ([Alarms](docs/operations.md#saved-log-queries)). The failure notification names
+  the first (`logs_insights_query`), and a failed stage's log record carries its `error_class` beside its `stage`:
+  why a run failed took a hand-written query.
 - `search.iterative_search.base: ppr`: `iterative` over HippoRAG 2's PageRank, which
   now reads a query's `entity_focus` (the bridge entities of each follow-up round) as extra entity seeds, picked as
   `local` picks its query entities. On a MuSiQue index of all four methodologies it answered at least as well as over
@@ -191,12 +197,6 @@ From 0.4.0.
   `context_index`, the index of the reported source it is in `retrieved_contexts`, which is in retrieval order, not
   marker order. An additive field; results saved before it read back with `citations: null`
   ([evaluation output](docs/reference/evaluation-output.md)).
-- The CDK observability stack saves three Logs Insights queries over the task log group (free): `<prefix>/run-errors`
-  (the runs' ERROR records with their `pipeline_id`, `stage` and `error_class`), `<prefix>/query-outcomes` (the queries
-  by `outcome`, `error_class` and `strategy`, from their audit records) and `<prefix>/spend-per-day` (the queries' and
-  ingestion runs' model USD per day) ([Alarms](docs/operations.md#saved-log-queries)). The failure notification names
-  the first (`logs_insights_query`), and a failed stage's log record carries its `error_class` beside its `stage`:
-  why a run failed took a hand-written query.
 
 ### Changed
 
