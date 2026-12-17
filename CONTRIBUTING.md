@@ -157,9 +157,10 @@ chaos-tests the embedded stores with fake models and gates on errors, event-loop
 only reports, no branch protection requires it ([Load testing](./docs/guides/load-testing.md)).
 `iac/` is a separate uv project; if you change it, also run `cd iac && uv sync && uv run cdk synth -c enable_cdk_nag=true && uv run pytest` (see [`iac/README.md`](./iac/README.md)).
 
-When a pull request changes `pyproject.toml` or `uv.lock`, the
+When a pull request changes `pyproject.toml` or `uv.lock` (or the check itself), the
 [`licenses`](./.github/workflows/licenses.yml) workflow also syncs every extra and fails on a copyleft,
-source-available or unlabeled license among the runtime dependencies. Reviewed exceptions are listed, each with its
+source-available or unlabeled license among the runtime dependencies; on any other pull request its jobs pass at once,
+so they report on every one. Reviewed exceptions are listed, each with its
 reason, in `.github/scripts/check_licenses.py`; add one only after reviewing the license. The `console-web` job runs
 the same check over the runtime npm dependencies the console's web client bundles, from the license fields of
 `console/web/package-lock.json`. It also runs `npm audit` over that lock and fails on an advisory at moderate or above
