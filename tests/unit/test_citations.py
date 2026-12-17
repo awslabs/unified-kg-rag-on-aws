@@ -90,6 +90,27 @@ def test_markers_are_read_in_every_answer_language(
     assert cited_markers(answer) == markers
 
 
+@pytest.mark.parametrize(
+    ("answer", "markers"),
+    [
+        # A range away from 1 is every number from its first to its last.
+        ("Vendor ships the gadgets [12-14].", [12, 13, 14]),
+        ("Buyer pays [30-31].", [30, 31]),
+        # The widest range read as every number in it spans 20 numbers
+        # (MAX_RANGE); one more and it names its two ends.
+        ("All of them [1-20].", list(range(1, 21))),
+        ("Too wide [1-21].", [1, 21]),
+        ("Too wide [100-120].", [100, 120]),
+    ],
+)
+def test_a_range_cites_every_number_up_to_twenty_of_them(
+    answer: str, markers: list[int]
+) -> None:
+    assert cited_markers(answer) == markers
+    scanner = CitationMarkerScanner()
+    assert scanner.feed(answer) + scanner.finish() == markers
+
+
 def test_markers_are_stripped_from_the_words_of_an_answer() -> None:
     assert strip_markers("Depot stores them [1, 2].") == "Depot stores them."
     assert strip_markers("倉庫［１］【2】は保管する") == "倉庫は保管する"
