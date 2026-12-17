@@ -190,8 +190,10 @@ with findings that cite nothing.
 ### Prompts without an override
 
 Every prompt has a `custom_prompts.*_system` / `*_human` override except
-the prompts of query translation (`TranslationPrompt`) and global search's
-community rating (`CommunityRelevancePrompt`), which are not overridable.
+the prompts of query translation (`TranslationPrompt`), global search's
+community rating (`CommunityRelevancePrompt`) and the output fixer's repair
+(`OutputRepairPrompt`, which repairs the answers of every prompt: tune the
+prompt it repairs), which are not overridable.
 The intelligent chunker's is `custom_prompts.text_chunking_*` and document
 translation's `custom_prompts.text_translation_*`.
 

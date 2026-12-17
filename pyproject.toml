@@ -59,17 +59,15 @@ dependencies = [
     # GHSA-qh6h-p6c9-ff54 (langchain-core path traversal), GHSA-gr75-jv2w-4656
     # (langchain loader path traversal), GHSA-fv5p-p927-qmxr (splitter SSRF) and
     # GHSA-2g6r-c272-w58r; none of them were backported to 0.3.x, so the old
-    # `<1.0.0` ceiling made them unreachable. langchain-classic supplies the
-    # legacy `langchain.*` modules that 1.x removed (evaluation, memory,
-    # OutputFixingParser) and is a direct import, so it is declared here.
-    # `langchain` itself is not imported (it only pulls in langgraph); the
-    # eval extra, whose ragas brings it in, declares its security floor.
+    # `<1.0.0` ceiling made them unreachable. `langchain` and
+    # langchain-classic are not imported (the output fixer is the package's
+    # own, adapters/llm/chain_factory.py); the eval extra, whose ragas brings
+    # them in, declares the security floor.
     # 1.8.1 is the first release that raises BedrockContextOverflowError (a
     # langchain-core ContextOverflowError) for a prompt longer than the model's
     # context; on older releases it is a plain ValidationException, which the
     # retrievers treat as fatal (store_errors.is_fatal_retrieval_error).
     "langchain-aws>=1.8.1,<2.0.0",
-    "langchain-classic>=1.0.0,<2.0.0",
     "langchain-core>=1.5.3,<2.0.0",
     "langchain-text-splitters>=1.1.2,<2.0.0",
     # Imported directly to warn when LangSmith tracing is on (shared/logging.py).

@@ -25,10 +25,9 @@ from collections.abc import (
 from contextlib import AbstractContextManager, aclosing
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from langchain_classic.output_parsers import OutputFixingParser
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import BaseMessage
-from langchain_core.output_parsers import BaseOutputParser
+from langchain_core.output_parsers import BaseOutputParser, StrOutputParser
 from langchain_core.prompts import (
     ChatPromptTemplate,
     HumanMessagePromptTemplate,
@@ -56,7 +55,7 @@ from unified_kg_rag.adapters.llm.retry import (
 )
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.domain.models import ModelPurpose, model_id_value
-from unified_kg_rag.domain.prompts import BasePrompt, ResolvedPrompt
+from unified_kg_rag.domain.prompts import BasePrompt, OutputRepairPrompt, ResolvedPrompt
 from unified_kg_rag.domain.prompts.delimiters import (
     delimiter_tags,
     neutralise_delimiters,
@@ -1039,11 +1038,14 @@ def with_transient_retry(
     )
 
 
-class XMLOutputFixingParser(OutputFixingParser[Any]):
-    """``OutputFixingParser`` that never asks the fixer to repair a blank answer
-    (the XML parsers' and the JSON parser's fixer). A list section the fixer
-    still answers with text only (``TextOnlySectionError``) is read as empty
-    and recorded instead of failing the item.
+class XMLOutputFixingParser(BaseOutputParser[Any]):
+    """``parser`` with one repair (the XML parsers' and the JSON parser's
+    output fixer): an answer it cannot read goes once to ``repair`` (the
+    fixing model behind ``OutputRepairPrompt``, :meth:`with_repair`) with
+    the parser's format instructions and the parse error, and the repaired
+    answer is read; a repair that still does not parse fails the item. A
+    list section the repair still answers with text only
+    (``TextOnlySectionError``) is read as empty and recorded instead.
 
     An empty or whitespace-only completion (e.g. a thinking-only response)
     carries nothing to repair, so a fixer could only invent the structure;
@@ -1051,11 +1053,37 @@ class XMLOutputFixingParser(OutputFixingParser[Any]):
     the batch retry treats as retryable.
     """
 
+    parser: Any
+    repair: Any
+
+    @classmethod
+    def with_repair(
+        cls, parser: BaseOutputParser[Any], llm: Runnable[Any, Any]
+    ) -> XMLOutputFixingParser:
+        """``parser`` repaired by ``llm`` (its answer read as text)."""
+        prompt = _build_chat_prompt(OutputRepairPrompt.resolve(), None)
+        return cls(parser=parser, repair=prompt | llm | StrOutputParser())
+
+    def _repair_inputs(self, completion: str, error: Exception) -> dict[str, str]:
+        try:
+            expected = str(self.parser.get_format_instructions())
+        except (NotImplementedError, AttributeError):
+            expected = "the format the task asked for"
+        return {
+            "format_instructions": expected,
+            "answer": completion,
+            "problem": f"{type(error).__name__}: {error}",
+        }
+
     def parse(self, completion: str) -> Any:
         if not completion.strip():
             return self.parser.parse(completion)
         try:
-            return super().parse(completion)
+            return self.parser.parse(completion)
+        except OutputParserException as error:
+            repaired = self.repair.invoke(self._repair_inputs(completion, error))
+        try:
+            return self.parser.parse(repaired)
         except TextOnlySectionError as e:
             return self._read_text_as_empty(e)
 
@@ -1063,9 +1091,20 @@ class XMLOutputFixingParser(OutputFixingParser[Any]):
         if not completion.strip():
             return await self.parser.aparse(completion)
         try:
-            return await super().aparse(completion)
+            return await self.parser.aparse(completion)
+        except OutputParserException as error:
+            repaired = await self.repair.ainvoke(self._repair_inputs(completion, error))
+        try:
+            return await self.parser.aparse(repaired)
         except TextOnlySectionError as e:
             return self._read_text_as_empty(e)
+
+    def get_format_instructions(self) -> str:
+        return str(self.parser.get_format_instructions())
+
+    @property
+    def _type(self) -> str:
+        return "xml_output_fixing"
 
     def _read_text_as_empty(self, error: TextOnlySectionError) -> Any:
         """The fixer's answer (``error.llm_output``) whose list section still
@@ -1169,11 +1208,11 @@ def _with_fixer(
     passes the checks every chain's does (``_checked_model``): a repair cut
     at the output limit, or stopped by the content filter, fails as the
     answer it repairs would, instead of parsing what came before the stop."""
-    fixer = XMLOutputFixingParser.from_llm(
-        parser=parser,
-        llm=_checked_model(fixing_llm, "OutputFixingParser", model_id, model_purpose),
+    fixer = XMLOutputFixingParser.with_repair(
+        parser,
+        _checked_model(fixing_llm, "OutputFixingParser", model_id, model_purpose),
     )
-    _serialize_once(*getattr(fixer.retry_chain, "steps", ()))
+    _serialize_once(*getattr(fixer.repair, "steps", ()))
     return fixer
 
 

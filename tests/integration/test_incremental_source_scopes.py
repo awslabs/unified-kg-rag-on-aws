@@ -82,7 +82,7 @@ class _Model:
                 "<findings><finding><summary>Central</summary>"
                 "<explanation>They trade.</explanation></finding></findings>"
             )
-        if not system:
+        if "The answer the program could not read" in human:
             # The output fixer (always on): it cannot repair what it is shown.
             return "still not the requested structure"
         raise AssertionError(f"unexpected prompt: {system[:80]!r}")

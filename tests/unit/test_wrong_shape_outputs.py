@@ -56,7 +56,7 @@ def _providers(config: Config, answer: str, fixed: str, calls: list[str]) -> Pro
     repair one (the output fixer's prompt), recording which was asked."""
 
     def respond(system: str, human: str) -> str:
-        repair = "did not satisfy the constraints" in system + human
+        repair = "The answer the program could not read" in human
         calls.append("fixer" if repair else "model")
         return fixed if repair else answer
 
