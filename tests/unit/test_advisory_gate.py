@@ -58,6 +58,8 @@ def test_every_run_but_a_pull_request_gates(event: str) -> None:
     [
         "uv.lock",
         "pyproject.toml",
+        "iac/uv.lock",
+        "iac/pyproject.toml",
         "docker/Dockerfile",
         "console/web/package-lock.json",
         "console/web/package.json",
@@ -76,7 +78,7 @@ def test_a_pull_request_changing_a_dependency_input_gates(path: str) -> None:
     [
         ["unified_kg_rag/application/cli/run_rag.py", "tests/unit/test_x.py"],
         ["console/web/src/App.tsx"],
-        ["docs/guides/console.md", "iac/uv.lock"],
+        ["docs/guides/console.md", "iac/app.py"],
         [],
     ],
 )

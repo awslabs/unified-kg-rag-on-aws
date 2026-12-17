@@ -42,6 +42,9 @@ def test_the_job_audits_the_lock_with_the_accepted_advisories() -> None:
     ]
     # Every extra, without the dev group, from the lock, hashed.
     assert "uv export --frozen --all-extras --no-dev" in run
+    # And the CDK app's lock, a uv project of its own.
+    assert "uv export --project iac --frozen --no-dev" in run
+    assert '--requirement "$RUNNER_TEMP/iac-requirements.txt"' in run
     assert "--disable-pip" in run and "--no-deps" not in run
     assert ".github/pip-audit-accepted.txt" in run
     # An entry past its date is not ignored: the advisory gates again.
