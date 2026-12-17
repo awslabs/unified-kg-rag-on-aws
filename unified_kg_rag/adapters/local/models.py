@@ -40,7 +40,7 @@ from unified_kg_rag.ports.model_factory import (
     ceiled_output_tokens,
     effective_max_output_tokens,
 )
-from unified_kg_rag.shared import ConfigurationError, get_logger, observability
+from unified_kg_rag.shared import ConfigurationError, get_logger, observability, usage
 from unified_kg_rag.shared.exceptions import ModelConfigurationError, class_names
 from unified_kg_rag.shared.extras import extra_hint
 from unified_kg_rag.shared.model_responses import (
@@ -146,12 +146,42 @@ async def _track_response(response: Any) -> None:
     track_response(response)
 
 
+def _count_response(role: str, model: str) -> Callable[[Any], None]:
+    """``response`` hook: one request sent to the model server under
+    ``role`` and ``model`` (``shared.usage`` ``sent_requests``), throttled
+    when the server answered HTTP 429 (``throttled_requests``), each resend
+    the client makes itself included, as Bedrock's are counted
+    (``adapters.aws.bedrock_throttles``)."""
+
+    def count(response: Any) -> None:
+        usage.record_request(
+            role, model, throttled=getattr(response, "status_code", None) == 429
+        )
+
+    return count
+
+
 # The async clients' hooks: every request (a resend the client makes
 # itself included) and its response are stop points of the query it is for.
 _ASYNC_EVENT_HOOKS: dict[str, list[Callable[[Any], Any]]] = {
     "request": [_stop_before_request],
     "response": [_track_response],
 }
+
+
+def _async_event_hooks(role: str, model: str) -> dict[str, list[Callable[[Any], Any]]]:
+    """``_ASYNC_EVENT_HOOKS`` with each response counted first, under
+    ``role`` and ``model`` (:func:`_count_response`): a response the stop
+    closes was a request sent all the same."""
+    count = _count_response(role, model)
+
+    async def count_response(response: Any) -> None:
+        count(response)
+
+    return {
+        "request": list(_ASYNC_EVENT_HOOKS["request"]),
+        "response": [count_response, *_ASYNC_EVENT_HOOKS["response"]],
+    }
 
 
 def _stop_before_sync_request(_request: Any) -> None:
@@ -162,26 +192,33 @@ def _stop_before_sync_request(_request: Any) -> None:
     _raise_if_stopped()
 
 
-_SYNC_EVENT_HOOKS: dict[str, list[Callable[[Any], Any]]] = {
-    "request": [_stop_before_sync_request],
-}
+def sync_event_hooks(role: str, model: str) -> dict[str, list[Callable[[Any], Any]]]:
+    """The sync clients' hooks: each request a stop point
+    (:func:`_stop_before_sync_request`), each response counted under
+    ``role`` and ``model`` (:func:`_count_response`)."""
+    return {
+        "request": [_stop_before_sync_request],
+        "response": [_count_response(role, model)],
+    }
 
 
-def openai_http_client(timeout: float, transport: Any = None) -> Any:
-    """``http_client`` (sync) for ``ChatOpenAI``: the OpenAI client's own
-    settings, but each request it sends, a resend included, a stop point
-    (:func:`_stop_before_sync_request`). ``transport`` as in
+def openai_http_client(
+    timeout: float, transport: Any = None, *, role: str, model: str
+) -> Any:
+    """``http_client`` (sync) for ``ChatOpenAI`` / ``OpenAIEmbeddings``: the
+    OpenAI client's own settings, but each request it sends, a resend
+    included, a stop point and counted under ``role`` and ``model``
+    (:func:`sync_event_hooks`). ``transport`` as in
     :func:`openai_http_async_client`."""
     httpx = importlib.import_module("httpx")
+    hooks = sync_event_hooks(role, model)
     if transport is not None:
-        return httpx.Client(
-            transport=transport, timeout=timeout, event_hooks=_SYNC_EVENT_HOOKS
-        )
+        return httpx.Client(transport=transport, timeout=timeout, event_hooks=hooks)
     return httpx.Client(
         timeout=timeout,
         follow_redirects=True,
         verify=tls_context(),
-        event_hooks=_SYNC_EVENT_HOOKS,
+        event_hooks=hooks,
     )
 
 
@@ -191,15 +228,18 @@ def ollama_client_kwargs(timeout: float) -> dict[str, Any]:
     return {"timeout": timeout, "verify": tls_context()}
 
 
-def ollama_async_client_kwargs(timeout: float | None = None) -> dict[str, Any]:
+def ollama_async_client_kwargs(
+    timeout: float | None = None, *, role: str, model: str
+) -> dict[str, Any]:
     """``async_client_kwargs`` for an Ollama model: no keep-alive connections,
     the shared TLS context, each request a stop point of its query and each
-    response closed at its query's end (``_ASYNC_EVENT_HOOKS``), and the
-    request ``timeout`` when one is given (a query call's)."""
+    response counted under ``role`` and ``model`` and closed at its query's
+    end (:func:`_async_event_hooks`), and the request ``timeout`` when one
+    is given (a query call's)."""
     kwargs: dict[str, Any] = {
         "limits": _no_keepalive_limits(),
         "verify": tls_context(),
-        "event_hooks": _ASYNC_EVENT_HOOKS,
+        "event_hooks": _async_event_hooks(role, model),
     }
     if timeout is not None:
         kwargs["timeout"] = timeout
@@ -283,7 +323,9 @@ def _per_loop_httpx_client_class() -> type:
     return PerLoopHttpxAsyncClient
 
 
-def openai_http_async_client(timeout: float, transport: Any = None) -> Any:
+def openai_http_async_client(
+    timeout: float, transport: Any = None, *, role: str, model: str
+) -> Any:
     """``http_async_client`` for ``ChatOpenAI`` / ``OpenAIEmbeddings``.
 
     Without one, a chat model uses langchain-openai's process-wide async
@@ -299,11 +341,14 @@ def openai_http_async_client(timeout: float, transport: Any = None) -> Any:
     (``shared.query_stop``, ``_stop_before_request``), so none is sent
     after the stop (the client's own backoff wait still runs to its end).
 
+    Each request is counted under ``role`` and ``model``, a throttled one
+    (HTTP 429) too (:func:`_count_response`).
+
     ``transport`` (tests: ``httpx.MockTransport``) opens no connection, so a
     plain client on it is returned.
     """
     httpx = importlib.import_module("httpx")
-    hooks = _ASYNC_EVENT_HOOKS
+    hooks = _async_event_hooks(role, model)
     if transport is not None:
         return httpx.AsyncClient(
             transport=transport, timeout=timeout, event_hooks=hooks
@@ -658,8 +703,12 @@ class OpenAICompatibleLanguageModelFactory(_LocalLanguageModelFactory):
         module = import_optional("langchain_openai", self.kind)
         timeout = self.request_timeout_seconds(purpose)
         extra: dict[str, Any] = {
-            "http_async_client": openai_http_async_client(timeout, self.transport),
-            "http_client": openai_http_client(timeout, self.transport),
+            "http_async_client": openai_http_async_client(
+                timeout, self.transport, role=purpose.value, model=model_id
+            ),
+            "http_client": openai_http_client(
+                timeout, self.transport, role=purpose.value, model=model_id
+            ),
         }
         model: BaseChatModel = _reasoning_chat_openai_class(module)(
             model=model_id,
@@ -772,8 +821,12 @@ class OllamaLanguageModelFactory(_LocalLanguageModelFactory):
                 num_predict=max_tokens,
                 num_ctx=self.settings.context_window_size,
                 client_kwargs=client_kwargs,
-                sync_client_kwargs={"event_hooks": _SYNC_EVENT_HOOKS},
-                async_client_kwargs=ollama_async_client_kwargs(async_timeout),
+                sync_client_kwargs={
+                    "event_hooks": sync_event_hooks(purpose.value, model_id)
+                },
+                async_client_kwargs=ollama_async_client_kwargs(
+                    async_timeout, role=purpose.value, model=model_id
+                ),
                 callbacks=callbacks,
                 **reasoning,
             )

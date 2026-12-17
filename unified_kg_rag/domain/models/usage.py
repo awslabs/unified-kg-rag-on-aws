@@ -57,10 +57,12 @@ class LLMUsageCounts(BaseModel):
     sent_requests: int = Field(
         default=0,
         description=(
-            "Requests sent to Bedrock, each attempt once (a call the SDK "
-            "resent inside counts each request), by every Bedrock runtime "
-            "client: the language, embedding and rerank models'. The "
-            "denominator of throttled_requests. Bedrock models only."
+            "Requests sent to the model provider, each attempt once (a call "
+            "the SDK resent inside counts each request): by every Bedrock "
+            "runtime client (the language, embedding and rerank models') "
+            "and every Ollama or OpenAI-compatible model client (the "
+            "language and embedding models'). The denominator of "
+            "throttled_requests."
         ),
     )
     throttled_requests: int = Field(
@@ -69,7 +71,7 @@ class LLMUsageCounts(BaseModel):
             "Of sent_requests, those the provider throttled (HTTP 429, "
             "Bedrock ThrottlingException): those the SDK resent inside a "
             "call (also in request_retries) and the last attempt of a call "
-            "that failed on it. Bedrock models only."
+            "that failed on it; a model server's HTTP 429 alike."
         ),
     )
     failed_calls: int = Field(

@@ -628,7 +628,9 @@ async def test_the_openai_client_sends_no_request_after_the_stop() -> None:
         sent.append(request)
         return httpx.Response(429)
 
-    client = openai_http_async_client(5.0, httpx.MockTransport(answer))
+    client = openai_http_async_client(
+        5.0, httpx.MockTransport(answer), role="query", model="m"
+    )
     stop = QueryStop()
     async with client:
         with query_stop_scope(stop):
@@ -716,8 +718,8 @@ def _model_client(kind: str) -> Any:
     )
 
     if kind == "openai":
-        return openai_http_async_client(5.0)
-    return httpx.AsyncClient(**ollama_async_client_kwargs(5.0))
+        return openai_http_async_client(5.0, role="query", model="m")
+    return httpx.AsyncClient(**ollama_async_client_kwargs(5.0, role="query", model="m"))
 
 
 @pytest.mark.parametrize("ended", ["reader stop", "query end"])

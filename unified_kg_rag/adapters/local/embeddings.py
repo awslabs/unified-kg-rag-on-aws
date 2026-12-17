@@ -38,6 +38,7 @@ from unified_kg_rag.adapters.local.models import (
     openai_http_async_client,
     per_loop_async_client,
     request_timeout,
+    sync_event_hooks,
     tls_context,
 )
 from unified_kg_rag.adapters.observability.usage_callback import (
@@ -242,6 +243,11 @@ class _LocalEmbeddingFactory:
         raise NotImplementedError
 
 
+# The usage role an embedding model's requests count under, as Bedrock's
+# (``shared.usage``: its embedding calls are recorded under it too).
+_ROLE = "embedding"
+
+
 class OpenAICompatibleEmbeddingFactory(_LocalEmbeddingFactory):
     """Embeddings from an OpenAI-compatible ``/v1/embeddings`` endpoint.
 
@@ -257,19 +263,25 @@ class OpenAICompatibleEmbeddingFactory(_LocalEmbeddingFactory):
         timeout = request_timeout(self.config, self.settings.timeout_seconds, purpose)
         extra: dict[str, Any] = {
             # One async client per event loop (see openai_http_async_client).
-            "http_async_client": openai_http_async_client(timeout, self.transport)
+            "http_async_client": openai_http_async_client(
+                timeout, self.transport, role=_ROLE, model=model_id
+            )
         }
         if self.transport is not None:
             httpx = importlib.import_module("httpx")
             extra["http_client"] = httpx.Client(
-                transport=self.transport, timeout=timeout
+                transport=self.transport,
+                timeout=timeout,
+                event_hooks=sync_event_hooks(_ROLE, model_id),
             )
         else:
             # The OpenAI client's own sync client, on the shared TLS context
             # (it builds one per model otherwise).
             openai = importlib.import_module("openai")
             extra["http_client"] = openai.DefaultHttpxClient(
-                timeout=timeout, verify=tls_context()
+                timeout=timeout,
+                verify=tls_context(),
+                event_hooks=sync_event_hooks(_ROLE, model_id),
             )
         embeddings: Embeddings = module.OpenAIEmbeddings(
             model=model_id,
@@ -310,7 +322,10 @@ class OllamaEmbeddingFactory(_LocalEmbeddingFactory):
                 model=model_id,
                 base_url=self.settings.base_url,
                 client_kwargs=client_kwargs,
-                async_client_kwargs=ollama_async_client_kwargs(async_timeout),
+                sync_client_kwargs={"event_hooks": sync_event_hooks(_ROLE, model_id)},
+                async_client_kwargs=ollama_async_client_kwargs(
+                    async_timeout, role=_ROLE, model=model_id
+                ),
             )
             return built
 

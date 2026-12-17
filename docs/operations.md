@@ -1678,7 +1678,8 @@ disconnects, a caller's timeout around `astream`) and for a cancelled
 `ainvoke` (an MCP client that disconnects over streamable HTTP mid-call, a
 task cancelled by its host); one cancelled after its deadline passed (the
 MCP server's backstop) is a timeout. `query_throttled_requests` counts
-the requests Bedrock throttled for the query, which tells a query slowed by
+the requests Bedrock (or a model server, HTTP 429) throttled for the query,
+which tells a query slowed by
 throttling apart. `query_input_tokens` and `query_output_tokens` are its
 usage's language-model tokens, and `query_cost_usd` its USD
 (`metadata["cost_usd"]`) when `models.prices` prices every language model and
@@ -1743,7 +1744,7 @@ same counts in `token_usage`:
 | `llm_calls_<stage>` | Model calls that returned (retries included, failed calls not) |
 | `llm_input_tokens_<stage>` | Input tokens the responses reported, prompt-cache reads and writes included |
 | `llm_output_tokens_<stage>` | Output tokens the responses reported |
-| `llm_throttles_<stage>` | Requests Bedrock throttled (HTTP 429), each attempt once: resent inside a call or the last attempt of a failed one; the language, embedding and rerank models' alike |
+| `llm_throttles_<stage>` | Requests Bedrock throttled (HTTP 429), each attempt once: resent inside a call or the last attempt of a failed one; the language, embedding and rerank models' alike (and an Ollama or OpenAI-compatible server's HTTP 429s) |
 | `llm_throttles`, `llm_requests` | The throttled requests and every request sent to Bedrock (each attempt once, the embedding and rerank models' too: `sent_requests` in `token_usage`), summed over the stages: `BedrockThrottling` reads their ratio |
 | `llm_cost_usd` | The USD the stage's model calls cost at `models.prices` (`usage_cost_usd`), only when every model it called has a price, summed over the stages by the "LLM cost" widget: the counterpart of `processing.max_run_usd` |
 | `llm_cache_hits` | Responses the run's LLM response cache served instead of a call (a resumed stage), chunk-boundary and community report answers the extraction store served, and description summaries a full build took from their stored copies, summed over the stages |
