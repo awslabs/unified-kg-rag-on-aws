@@ -188,3 +188,97 @@ def test_main_is_scanned_daily_in_a_concurrency_group_of_its_own(
     assert (
         "github.event_name == 'schedule' && 'schedule'" in data["concurrency"]["group"]
     )
+
+
+@pytest.mark.parametrize(
+    ("changed", "runs"),
+    [
+        (["uv.lock"], True),
+        (["docs/index.md", "pyproject.toml"], True),
+        ([".github/scripts/check_licenses.py"], True),
+        ([".github/workflows/licenses.yml"], True),
+        # A dependency input the licence check does not read.
+        (["console/web/package-lock.json", ".github/pip-audit-accepted.txt"], False),
+        (["unified_kg_rag/application/cli/run_rag.py"], False),
+        ([], False),
+    ],
+)
+def test_the_licence_check_runs_when_a_licence_input_changes(
+    changed: list[str], runs: bool
+) -> None:
+    gate = _gate()
+    assert gate.gates("pull_request", changed, gate.LICENSE_INPUTS) is runs
+    # Every other run, and an unknown diff, runs it.
+    assert gate.gates("push", changed, gate.LICENSE_INPUTS) is True
+    assert gate.gates("pull_request", None, gate.LICENSE_INPUTS) is True
+
+
+def test_it_writes_the_licence_gate_from_the_pull_requests_diff(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "ci@example.com")
+    _git(repo, "config", "user.name", "CI")
+    (repo / ".trivyignore.yaml").write_text("a\n")
+    (repo / "uv.lock").write_text("lock\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    # A dependency input of the advisory scans, not of the licence check.
+    (repo / ".trivyignore.yaml").write_text("b\n")
+    _git(repo, "commit", "-q", "-am", "scan")
+    scan = _git(repo, "rev-parse", "HEAD")
+    (repo / "uv.lock").write_text("bumped\n")
+    _git(repo, "commit", "-q", "-am", "bump")
+    bump = _git(repo, "rev-parse", "HEAD")
+
+    def gate(*args: str, **env: str) -> tuple[str, str]:
+        output = tmp_path / f"out-{len(list(tmp_path.iterdir()))}"
+        result = subprocess.run(  # nosec B603 - this interpreter, the script
+            [sys.executable, str(SCRIPT), *args],
+            cwd=repo,
+            env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(output), **env},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return output.read_text(encoding="utf-8"), result.stdout
+
+    pr = {"EVENT_NAME": "pull_request", "BASE_SHA": base}
+    assert gate(**pr, HEAD_SHA=scan)[0] == "gate=true\n"
+    written, said = gate("--inputs", "licenses", **pr, HEAD_SHA=scan)
+    assert written == "gate=false\n"
+    assert said.startswith("The licence check is skipped")
+    written, said = gate("--inputs", "licenses", **pr, HEAD_SHA=bump)
+    assert written == "gate=true\n"
+    assert "changes a licence input" in said
+    assert gate("--inputs", "licenses", EVENT_NAME="push")[0] == "gate=true\n"
+
+
+def test_the_licence_job_reports_on_every_pull_request() -> None:
+    # A required check: no path filter on pull requests, and the job always
+    # runs; only the steps after the gate are conditional.
+    data = _workflow("licenses.yml")
+    triggers = data.get("on", data.get(True))
+    assert triggers["pull_request"] is None
+    gate = _gate()
+    # A push to main runs the check whenever a licence input changed.
+    assert triggers["push"]["branches"] == ["main"]
+    assert sorted(triggers["push"]["paths"]) == sorted(gate.LICENSE_INPUTS)
+    job = data["jobs"]["licenses"]
+    assert "if" not in job
+    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12", "3.13"]
+    steps = job["steps"]
+    assert steps[0]["with"]["fetch-depth"] == 0
+    assert steps[1]["id"] == "gate"
+    assert steps[1]["run"].endswith("advisory_gate.py --inputs licenses")
+    assert steps[1]["env"] == {
+        "EVENT_NAME": "${{ github.event_name }}",
+        "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+        "HEAD_SHA": "${{ github.event.pull_request.head.sha }}",
+    }
+    assert all(s["if"] == "steps.gate.outputs.gate == 'true'" for s in steps[2:])
+    assert "check_licenses.py" in steps[-1]["run"]
+    assert not [s for s in steps if "continue-on-error" in s]

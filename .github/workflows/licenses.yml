@@ -1,15 +1,22 @@
 name: licenses
 
-# Dependency license check (every extra's runtime dependencies). Runs only when
-# the dependency set changes: syncing every extra pulls the CUDA build of torch
-# from the [cross-encoder] extra, which is too heavy for every PR.
+# Dependency license check (every extra's runtime dependencies). Syncing every
+# extra pulls the CUDA build of torch from the [cross-encoder] extra, which is
+# too heavy for every PR, yet a required check must report on every PR: the
+# job runs on each one and its first step decides whether the dependency
+# licence inputs changed (.github/scripts/advisory_gate.py --inputs licenses).
+# When they did not, the job passes without syncing.
 
 on:
   push:
     branches: [main]
-    paths: [pyproject.toml, uv.lock, .github/scripts/check_licenses.py, .github/workflows/licenses.yml]
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .github/scripts/check_licenses.py
+      - .github/scripts/advisory_gate.py
+      - .github/workflows/licenses.yml
   pull_request:
-    paths: [pyproject.toml, uv.lock, .github/scripts/check_licenses.py, .github/workflows/licenses.yml]
 
 permissions:
   contents: read
@@ -20,7 +27,8 @@ jobs:
     # runtime dependencies of every extra (dev tools are not redistributed).
     # Reviewed exceptions are listed in .github/scripts/check_licenses.py.
     # On every supported Python: environment markers can install a different
-    # package set per interpreter.
+    # package set per interpreter. A required check (licenses (3.11),
+    # licenses (3.12), licenses (3.13)): it reports on every pull request.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -29,17 +37,35 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The gate step diffs the pull request against its base.
+          fetch-depth: 0
+
+      - name: Do the dependency licences change?
+        # Always on a push to main (the path filter above), and on a pull
+        # request that changes a licence input; any other pull request
+        # passes here (advisory_gate.py --inputs licenses).
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/advisory_gate.py --inputs licenses
 
       - name: Install uv
+        if: steps.gate.outputs.gate == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.24"
           python-version: ${{ matrix.python-version }}
 
       - name: Sync every extra
+        if: steps.gate.outputs.gate == 'true'
         run: uv sync --locked --all-extras --no-dev --no-install-project
 
       - name: Check dependency licenses
+        if: steps.gate.outputs.gate == 'true'
         # shell: bash adds pipefail, so a pip-licenses failure fails the step.
         # pip-licenses and its own dependencies resolve as of the date, as in
         # the release SBOM step; move it when bumping pip-licenses.

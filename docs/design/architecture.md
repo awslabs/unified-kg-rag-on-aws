@@ -589,9 +589,11 @@ by default**.
   `test-isolation (integration-property)`, `golden-metrics`,
   `console-web`, `console-smoke`, `console-wheel`, `iac`, `docker`,
   `docker-unstructured`, `ash-scan`, `pip-audit`, `gitleaks` and `changelog`. Every other job reports without blocking a
-  merge. `licenses` is not required: its workflow runs only when a pull
-  request changes the dependency set (a path filter), and a required check
-  that never reports would block every other pull request. `console-smoke`
+  merge. `licenses (3.11)`, `licenses (3.12)` and `licenses (3.13)` report
+  on every pull request so they can be required: a first step decides
+  whether the pull request changes a licence input (`pyproject.toml`,
+  `uv.lock`, the check's script or workflow) and the job passes without
+  syncing when it does not (`advisory_gate.py --inputs licenses`). `console-smoke`
   runs on every pull request and passes at once when the change touches
   only docs, IaC or Markdown, so it always reports. The advisory scans
   (`pip-audit`, `console-web`'s `npm audit`, the Trivy scans of `docker` and
@@ -606,7 +608,7 @@ by default**.
   | `quality` | pull requests, pushes to `main`, daily | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process, in two shards: `unit` and `integration-property`), `coverage-combined` (informational), `quarantine` (the quarantined flaky tests, reported in the job summary; not required), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `console-wheel`* (a wheel built with the console's web client, installed in a clean environment: `run-console --backend local` serves it), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
   | `security` | pull requests, pushes to `main`, daily | `ash-scan`* (ASH; fails on an unsuppressed finding at MEDIUM or above, suppressions in `.ash/.ash.yaml`), `pip-audit`* (known vulnerabilities of the locked runtime dependencies), `gitleaks`* (secrets in the tree and the pushed or proposed commits) |
   | `changelog` | pull requests (and a label added or removed) | `changelog`* (`towncrier check`: the pull request adds a `changelog.d/` fragment; skipped, and so passing, with the `skip-changelog` label) |
-  | `licenses` | pull requests and pushes that change `pyproject.toml` or `uv.lock` | `licenses` (3.11, 3.12 and 3.13; copyleft, source-available or unlabeled runtime licenses; not required, as it runs only on those changes) |
+  | `licenses` | pull requests, pushes to `main` that change a licence input | `licenses` (3.11, 3.12 and 3.13; copyleft, source-available or unlabeled runtime licenses; syncs and checks only when the pull request changes `pyproject.toml`, `uv.lock` or the check itself, and passes at once otherwise) |
   | `fidelity` | weekly, on demand | `parity`: the parity tests and recorded answers against the original HippoRAG 2, RAPTOR, MS GraphRAG, LightRAG and BenchmarkQED at pinned commits and versions; fails on a skipped test |
   | `hypothesis-explore` | weekly, on demand | the property tests from a fresh seed with a larger example budget |
   | `pin-freshness` | weekly, on demand | the pins Dependabot does not move (`scripts/check_pins.py`) and a Trivy scan of the image with the opt-in extras; files or updates an issue |
