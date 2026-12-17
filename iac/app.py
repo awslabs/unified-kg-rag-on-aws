@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from iac.config import DeploymentConfig  # noqa: E402
 from iac.stacks.compute_stack import ComputeStack  # noqa: E402
 from iac.stacks.guardrail_stack import GuardrailStack  # noqa: E402
+from iac.stacks.lambda_log_groups import own_lambda_log_groups  # noqa: E402
 from iac.stacks.networking_stack import NetworkingStack  # noqa: E402
 from iac.stacks.observability_stack import ObservabilityStack  # noqa: E402
 from iac.stacks.orchestration_stack import OrchestrationStack  # noqa: E402
@@ -129,6 +130,20 @@ ObservabilityStack(
     orchestration=orchestration,
     storage=storage,
     env=env,
+)
+
+# The Lambda functions CDK adds as custom-resource handlers log to groups the
+# stacks own (retention, the CMK, the removal policy), not to the never-expiring
+# /aws/lambda/<function> groups Lambda would create and cdk destroy would leave.
+own_lambda_log_groups(
+    app,
+    retention_days=config.log_retention_days,
+    removal_policy=(
+        cdk.RemovalPolicy.DESTROY
+        if config.removal_destroy
+        else cdk.RemovalPolicy.RETAIN
+    ),
+    kms_key=kms_key,
 )
 
 # Tag everything for cost allocation / ownership / governance. These propagate

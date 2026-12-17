@@ -79,6 +79,72 @@ def _synth_errors(context: dict[str, Any], outdir: Path) -> list[str]:
     return errors
 
 
+def _denies_recreating(resources: dict[str, Any], role: Any, group_id: str) -> bool:
+    """Whether the role ``role`` (a function's ``Role`` property) is denied
+    ``logs:CreateLogGroup`` on the group ``group_id`` in a policy inline in the
+    role (which lasts as long as the role: a late log delivery after the
+    group's deletion must not create it again, outside the stack)."""
+    if not (isinstance(role, dict) and "Fn::GetAtt" in role):
+        return False
+    target = resources.get(role["Fn::GetAtt"][0], {})
+    if target.get("Type") != "AWS::IAM::Role":
+        return False
+    for policy in target["Properties"].get("Policies") or []:
+        for statement in policy["PolicyDocument"]["Statement"]:
+            actions = statement.get("Action")
+            arns = statement.get("Resource")
+            if (
+                statement.get("Effect") == "Deny"
+                and "logs:CreateLogGroup"
+                in ([actions] if isinstance(actions, str) else actions or [])
+                and {"Fn::GetAtt": [group_id, "Arn"]}
+                in (arns if isinstance(arns, list) else [arns])
+                and json.dumps({"Ref": group_id}) in json.dumps(arns)
+            ):
+                return True
+    return False
+
+
+def _unowned_log_problems(template: dict[str, Any], *, use_cmk: bool) -> list[str]:
+    """What in one synthesized template would log to a group the stack does
+    not own, or own a group without the retention (and, with ``use_cmk``,
+    the key): an empty list when every Lambda function names a log group of
+    the same template and every log group has both."""
+    resources: dict[str, Any] = template["Resources"]
+    problems = []
+    for logical_id, resource in resources.items():
+        props = resource.get("Properties", {})
+        if resource["Type"] == "AWS::Lambda::Function":
+            ref = props.get("LoggingConfig", {}).get("LogGroup", {})
+            target = (
+                resources.get(ref.get("Ref", "")) if isinstance(ref, dict) else None
+            )
+            if target is None or target["Type"] != "AWS::Logs::LogGroup":
+                problems.append(f"{logical_id}: no stack-owned log group ({ref!r})")
+            elif not _denies_recreating(resources, props["Role"], ref["Ref"]):
+                problems.append(
+                    f"{logical_id}: its role may create {ref['Ref']} again after"
+                    " a teardown deleted it"
+                )
+        elif resource["Type"] == "AWS::Logs::LogGroup":
+            if "RetentionInDays" not in props:
+                problems.append(f"{logical_id}: log group kept forever")
+            if use_cmk and "KmsKeyId" not in props:
+                problems.append(f"{logical_id}: log group without the CMK")
+        elif resource["Type"] == "AWS::ECS::Cluster":
+            name = props["ClusterName"]
+            wanted = f"/aws/ecs/containerinsights/{name}/performance"
+            groups = [
+                group_id
+                for group_id, group in resources.items()
+                if group["Type"] == "AWS::Logs::LogGroup"
+                and group["Properties"].get("LogGroupName") == wanted
+            ]
+            if not groups or not set(groups) <= set(resource.get("DependsOn", [])):
+                problems.append(f"{logical_id}: no {wanted} created before it")
+    return problems
+
+
 _TRACING = {"enable_cloudwatch_tracing": "true"}
 _NORI = {"opensearch_nori_package": "true"}
 # Scoped model ARNs as iac/README.md documents them: a `*` region, since
@@ -132,6 +198,14 @@ def test_concrete_account_synth_has_no_nag_errors(
     context: dict[str, Any], tmp_path: Path
 ) -> None:
     assert _synth_errors(context, tmp_path) == []
+    # Every shape owns every log group its resources write to, so cdk destroy
+    # leaves none behind (iac/README.md "Teardown").
+    use_cmk = context.get("use_cmk") == "true"
+    for template in sorted(tmp_path.glob("*.template.json")):
+        problems = _unowned_log_problems(
+            json.loads(template.read_text()), use_cmk=use_cmk
+        )
+        assert problems == [], template.name
 
 
 def _cdk_json_context() -> dict[str, Any]:

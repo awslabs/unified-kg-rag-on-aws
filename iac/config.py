@@ -126,6 +126,7 @@ cannot leave its setting at the default:
   flow_log_retention_days 731         flow-log log group retention (a CloudWatch
                                        Logs retention value, e.g. 30/90/365/731)
   log_retention_days  30               retention of the task, pipeline,
+                                       Container Insights performance,
                                        OpenSearch application and custom-
                                        resource log groups (a CloudWatch Logs
                                        retention value)

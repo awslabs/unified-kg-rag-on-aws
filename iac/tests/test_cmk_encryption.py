@@ -119,9 +119,11 @@ def test_every_log_group_uses_cmk_only_when_enabled(use_cmk: bool, audit: bool) 
         .find_resources("AWS::Logs::LogGroup")
         .items()
     }
-    # Flow logs, the task and pipeline groups, the OpenSearch app logs and
-    # (neptune_audit_log) the Neptune audit export.
-    assert len(log_groups) == 4 + audit, sorted(log_groups)
+    # Flow logs, the task, Container Insights performance and pipeline
+    # groups, the OpenSearch app logs and (neptune_audit_log) the Neptune
+    # audit export. The CDK-provided Lambda functions' groups are added by the
+    # app (test_lambda_log_groups.py, test_app_nag.py).
+    assert len(log_groups) == 5 + audit, sorted(log_groups)
     for name, resource in log_groups.items():
         key = resource["Properties"].get("KmsKeyId")
         if use_cmk:
