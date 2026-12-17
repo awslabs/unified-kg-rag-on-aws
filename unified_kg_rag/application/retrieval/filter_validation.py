@@ -263,10 +263,23 @@ def validate_filter_keys(
     declared = union_filter_fields(s for s in schemas if s is not None)
     unknown = sorted(key for key in filters if not declared.declares(key))
     if unknown:
+        # A document's own filters and the path filters (file, folder) are
+        # matched as attr_<key>: name that spelling for a bare one.
+        meant = [
+            ATTRIBUTE_KEY_PREFIX + key
+            for key in unknown
+            if "." not in key and declared.declares(ATTRIBUTE_KEY_PREFIX + key)
+        ]
+        hint = (
+            f" Did you mean {', '.join(meant)}? A document filter (such as "
+            "the path filters file and folder) is matched as attr_<key>."
+            if meant
+            else ""
+        )
         raise InvalidFilterError(
             f"Unknown filter key(s): {', '.join(unknown)}. No index this "
             "search strategy reads has these fields, so the filter would "
-            f"be ignored. Filterable keys: {', '.join(declared.describe())}."
+            f"be ignored. Filterable keys: {', '.join(declared.describe())}." + hint
         )
 
 

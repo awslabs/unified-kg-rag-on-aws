@@ -659,6 +659,21 @@ def test_chain_rejects_key_no_retriever_declares(config: Config) -> None:
     assert "Unknown filter key(s): category, entity_type." in message
     # The error lists what is filterable.
     assert "attr_<key>" in message and "community_id" in message
+    # A bare document filter key is named in its attr_ spelling.
+    assert "Did you mean attr_category, attr_entity_type?" in message
+
+
+def test_a_bare_path_filter_key_is_named_in_its_attr_spelling(config: Config) -> None:
+    retrievers = [_retriever(config, _FakeOpenSearchClient()), _neptune(config)]
+    with pytest.raises(InvalidFilterError) as exc:
+        filter_validation.validate_filter_keys({"file": "plan.md"}, retrievers)
+    assert "Did you mean attr_file?" in str(exc.value)
+    # A key already prefixed (or dotted) gets no guess.
+    with pytest.raises(InvalidFilterError) as exc:
+        filter_validation.validate_filter_keys(
+            {"attributes.filters": "x"}, [_neptune(config)]
+        )
+    assert "Did you mean" not in str(exc.value)
 
 
 def test_chain_scopes_validation_to_the_strategy_retrievers(config: Config) -> None:
