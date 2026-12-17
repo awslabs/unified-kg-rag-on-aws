@@ -524,8 +524,18 @@ def match_fold(text: str, *, keep_case: bool = False) -> str:
     tatweel, Hebrew points: ``drop_optional_marks``). :func:`entity_key`
     builds on it, and the evaluation's answer normalization reads it, so a
     name and an answer that differ only so are one. Turkish dotted and
-    dotless I casefold as in any other language ("I" is "i")."""
+    dotless I casefold as in any other language ("I" is "i"), and the
+    dotted capital "İ" as "i" (casefold writes "i" and a combining dot
+    above, which a soft-dotted letter does not need: ``_REDUNDANT_DOT``), so
+    "İZMİR", "İzmir" and "Izmir" are one, as Lucene's lowercase reads them;
+    the dotless "ı" stays its own letter."""
     return drop_optional_marks(_fold_case_and_digits(text, keep_case=keep_case))
+
+
+# A combining dot above after a soft-dotted letter (i, j), whose own dot it
+# repeats: what casefold leaves of the Turkish dotted capital "İ" (U+0130),
+# "i" + U+0307 (Unicode SpecialCasing; the Soft_Dotted property).
+_REDUNDANT_DOT = re.compile("(?<=[ij])\u0307")
 
 
 def _fold_case_and_digits(text: str, *, keep_case: bool = False) -> str:
@@ -535,6 +545,8 @@ def _fold_case_and_digits(text: str, *, keep_case: bool = False) -> str:
         # Normalized again after casefolding, which can leave a decomposed
         # sequence ("ß" + U+0301 folds to "ss" + U+0301).
         folded = unicodedata.normalize("NFKC", folded.casefold())
+        if "\u0307" in folded:
+            folded = _REDUNDANT_DOT.sub("", folded)
     return ascii_digits(folded)
 
 

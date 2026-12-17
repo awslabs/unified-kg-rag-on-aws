@@ -931,7 +931,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
   is SQuAD v1.1's after the fold entity names key by (`match_fold`: the invisible format characters dropped,
   `Micro\u00adsoft` is `Microsoft`; NFKC; the decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are
   `1815`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
-  `STRASSE`),
+  `STRASSE` and `İZMİR` is `İzmir` (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
   punctuation and English articles removed, whitespace collapsed; for an
   answer in German, Spanish, French, Italian or Portuguese that
   language's articles too, every French and

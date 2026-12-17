@@ -380,7 +380,8 @@ the value a store request's `suffix`.
 - Ids hash `entity_key(name)` (`shared/utils/common.py`): the invisible
   format characters dropped (`INVISIBLE_FORMAT_CHARS`: soft hyphen,
   zero-width space, direction marks; not the joiners) and what is typed for
-  an apostrophe read as one (`APOSTROPHE_STAND_INS`: ´ ʼ ′), NFKC, casefold,
+  an apostrophe read as one (`APOSTROPHE_STAND_INS`: ´ ʼ ′), NFKC, casefold
+  (the Turkish dotted capital `İ` as `i`, the dotless `ı` kept),
   the quote marks of every script (`QUOTE_MARKS`: Unicode's initial, final
   and other quotation marks, corner brackets, CJK title marks and the Hebrew
   geresh and gershayim), apostrophes and commas dropped, Arabic short vowels

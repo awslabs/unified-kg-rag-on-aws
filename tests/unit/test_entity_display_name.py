@@ -107,6 +107,14 @@ def _entity(processor: BaseProcessor, unit: TextUnit, name: str) -> Entity:
         ("漢・》漢", "漢漢"),
         # A dot beside another stays: the katakana one is in the Kana block.
         ("가・·漢", "가・·漢"),
+        # The Turkish dotted capital "İ" folds to "i" in every case (lp1
+        # L7-1: casefold wrote "i" + U+0307, so "İzmir" and "İZMİR" keyed
+        # apart); the dotless "ı" stays its own letter.
+        ("İzmir", "izmir"),
+        ("İZMİR", "izmir"),
+        ("Izmir", "izmir"),
+        ("ANKARA ÜNİVERSİTESİ", "ankara üniversitesi"),
+        ("ıstanbul", "ıstanbul"),
     ],
 )
 def test_entity_key(name: str, key: str) -> None:
