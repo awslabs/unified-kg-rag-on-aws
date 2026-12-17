@@ -4,12 +4,14 @@
 
 from __future__ import annotations
 
+import inspect
 import random
 import time
 
 import pytest
 
 from unified_kg_rag.domain.models import GraphEdge
+from unified_kg_rag.domain.models.config import PPRSearchConfig
 from unified_kg_rag.domain.retrieval.ppr import (
     PassageGraph,
     cap_edges_per_vertex,
@@ -229,3 +231,20 @@ def test_ranking_passages_grows_linearly_with_the_graph() -> None:
     small = _ranking_seconds(5_000, runs=3, cap=float("inf"))
     large = _ranking_seconds(20_000, runs=3, cap=_SCALING_BOUND * small)
     assert large / small < _SCALING_BOUND, f"{small:.2f} s -> {large:.2f} s"
+
+
+def test_the_functions_default_to_the_configured_hipporag_values() -> None:
+    """One definition of HippoRAG 2's defaults: a direct caller that passes
+    none runs with what search.ppr_search sets."""
+    config = PPRSearchConfig()
+    pagerank = inspect.signature(personalized_pagerank).parameters
+    assert pagerank["damping"].default == config.damping
+    assert pagerank["max_iterations"].default == config.max_iterations
+    assert pagerank["tolerance"].default == config.tolerance
+    ranking = inspect.signature(PassageGraph.rank_passages).parameters
+    assert ranking["damping"].default == config.damping
+    assert ranking["max_iterations"].default == config.max_iterations
+    assert ranking["tolerance"].default == config.tolerance
+    assert inspect.signature(seed_weights).parameters["link_top_k"].default == (
+        config.link_top_k
+    )
