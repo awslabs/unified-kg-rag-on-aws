@@ -150,7 +150,7 @@ def _npm_lock() -> dict:
             "node_modules/react": {
                 "version": "19.3.1",
                 "resolved": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
-                "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",
+                "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",  # pragma: allowlist secret
                 "license": "MIT",
             },
             "node_modules/@fontsource/jetbrains-mono": {
