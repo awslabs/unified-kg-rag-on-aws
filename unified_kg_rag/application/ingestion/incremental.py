@@ -201,6 +201,30 @@ def artifact_owners(
 # batches of _PROBE_DOCUMENTS until that many with text units are found.
 _PROBE_DOCUMENTS = 20
 _PROBE_UNITS = 100
+_STORES_LOST = "doc-status registry lists indexed documents of this namespace whose"
+_STORES_LOST_ADVICE = (
+    "Re-run with indexing.reset: true to rebuild the stores and the "
+    "registry, or delete the registry's records of this namespace."
+)
+
+
+def _probed_units(
+    documents: Mapping[str, list[str]], probed: Collection[str]
+) -> dict[str, set[str]]:
+    """``{doc id: its text units among ``probed``}`` of the ``documents``
+    with any (a probe takes the first units of the namespace only)."""
+    wanted = set(probed)
+    return {
+        doc_id: kept
+        for doc_id, doc_units in documents.items()
+        if (kept := wanted.intersection(doc_units))
+    }
+
+
+def _cited_units(found: Mapping[str, list[str]]) -> set[str]:
+    """The text units the items of ``found`` (``{id: text units}``) cite."""
+    return {unit for units in found.values() for unit in units}
+
 
 _EXTRACTION_FAILED = "extraction failed on some text units"
 _QUARANTINED_INFO = (
@@ -391,6 +415,9 @@ class IncrementalIndexer:
         self._in_flight: set[str] = set()
         # Community drift of the last commit (None without communities).
         self.community_drift: CommunityDrift | None = None
+        # The unchanged documents check_graph_holds_registry probed, by
+        # suffix: probed again before the commit (check_stores_still_hold).
+        self._held_probes: dict[str, dict[str, set[str]]] = {}
         # The documents the last commit recorded FAILED, and those of them
         # failing again for an error not their own (warn_retrying).
         self.recorded_failed_doc_ids: list[str] = []
@@ -413,36 +440,36 @@ class IncrementalIndexer:
         and the entities citing them in the graph store
         (``GraphIndexer.find_ids_citing``) against those the vector store
         holds; when a store holds none, raises :class:`DataProcessingError`.
-        A backend that cannot tell skips its probe. The reverse, a registry
-        that lost the namespace's documents over stores that hold them, is
-        refused before the run's first model call
+        A backend that cannot tell skips its probe. The unchanged documents
+        the graph cites are probed again before the commit
+        (:meth:`check_stores_still_hold`), which refuses the loss of any.
+        The reverse, a registry that lost the namespace's documents over
+        stores that hold them, is refused before the run's first model call
         (:func:`check_registry_holds_stores`).
         """
+        self._held_probes = {}
         stored = [*delta.unchanged, *delta.changed]
-        text_unit_ids: dict[str, list[str]] = defaultdict(list)
+        units: dict[str, dict[str, list[str]]] = defaultdict(dict)
         probed = 0
         for start in range(0, len(stored), _PROBE_DOCUMENTS):
             batch = stored[start : start + _PROBE_DOCUMENTS]
             for record in self.doc_status.get_many(batch).values():
                 if record.status is not DocStatus.PROCESSED or not record.text_unit_ids:
                     continue
-                text_unit_ids[record.suffix].extend(record.text_unit_ids)
+                units[record.suffix][record.doc_id] = list(record.text_unit_ids)
                 probed += 1
             if probed >= _PROBE_DOCUMENTS:
                 break
         probes = {
-            suffix: sorted(set(ids))[:_PROBE_UNITS]
-            for suffix, ids in text_unit_ids.items()
+            suffix: sorted({u for ids in documents.values() for u in ids})[
+                :_PROBE_UNITS
+            ]
+            for suffix, documents in units.items()
         }
         if not probes:
             return
         graph = self.indexing_manager.graph_indexer
         vector = self.indexing_manager.vector_indexer
-        lost = "doc-status registry lists indexed documents of this namespace whose"
-        advice = (
-            "Re-run with indexing.reset: true to rebuild the stores and the "
-            "registry, or delete the registry's records of this namespace."
-        )
         found_units = [
             vector.read_text_unit_ids(ids, suffix=suffix)
             for suffix, ids in probes.items()
@@ -450,14 +477,16 @@ class IncrementalIndexer:
         if all(found is not None and not found for found in found_units):
             raise with_own_text(
                 DataProcessingError(
-                    f"The {lost} text units the vector store does not hold (its "
-                    "database file was deleted or moved, providers.vector."
-                    f"sqlite_path changed, or its indices were deleted). {advice}"
+                    f"The {_STORES_LOST} text units the vector store does not "
+                    "hold (its database file was deleted or moved, providers."
+                    "vector.sqlite_path changed, or its indices were deleted). "
+                    f"{_STORES_LOST_ADVICE}"
                 )
             )
         # The documents probed may state no entity (cover pages): the graph
         # lost them only if the vector store holds entities citing them.
         opensearch = self.indexing_manager.config.indexing.opensearch
+        unchanged = set(delta.unchanged)
         lost_graph = []
         for suffix, ids in probes.items():
             in_graph = graph.find_ids_citing(ids, suffix=suffix)
@@ -470,12 +499,60 @@ class IncrementalIndexer:
                     )
                 )
             )
+            # The run writes nothing that drops an unchanged document's text
+            # units from an item: what the graph cites of them now, it cites
+            # at the commit too.
+            cited = _cited_units(in_graph or {})
+            if held := {
+                doc_id: doc_units
+                for doc_id, doc_units in _probed_units(units[suffix], ids).items()
+                if doc_id in unchanged and cited.intersection(doc_units)
+            }:
+                self._held_probes[suffix] = held
         if all(lost_graph):
             raise with_own_text(
                 DataProcessingError(
-                    f"The {lost} entities the graph store does not hold (an "
-                    "in-memory Gremlin Server loses its graph on restart). "
-                    f"{advice}"
+                    f"The {_STORES_LOST} entities the graph store does not hold "
+                    "(an in-memory Gremlin Server loses its graph on restart). "
+                    f"{_STORES_LOST_ADVICE}"
+                )
+            )
+
+    def check_stores_still_hold(self) -> None:
+        """Raise before the registry commit when the graph store lost, during
+        the run, entities of the unchanged documents
+        :meth:`check_graph_holds_registry` found it citing.
+
+        An in-memory Gremlin Server restarted while the run writes
+        reconnects to an empty graph and takes the delta's writes; committing
+        would record every document indexed over a graph holding only the
+        delta, and every later run would call them unchanged. Nothing the run
+        writes or removes drops an unchanged document's text units from an
+        item, so a probed document the graph no longer cites was lost. The
+        new and changed documents stay PENDING (the write-ahead) and the
+        unchanged ones as they were.
+        """
+        graph = self.indexing_manager.graph_indexer
+        gone: list[str] = []
+        for suffix, documents in sorted(self._held_probes.items()):
+            ids = sorted(set().union(*documents.values()))
+            in_graph = graph.find_ids_citing(ids, suffix=suffix)
+            if in_graph is None:
+                continue
+            cited = _cited_units(in_graph)
+            gone.extend(
+                doc_id
+                for doc_id, doc_units in documents.items()
+                if not cited.intersection(doc_units)
+            )
+        if gone:
+            raise with_own_text(
+                DataProcessingError(
+                    f"The {_STORES_LOST} entities the graph store lost while "
+                    "this run wrote (an in-memory Gremlin Server loses its graph "
+                    f"on restart): {len(gone)} of the unchanged documents "
+                    "probed; the run's delta is not committed. "
+                    f"{_STORES_LOST_ADVICE}"
                 )
             )
 
@@ -860,6 +937,10 @@ class IncrementalIndexer:
         self.community_drift = self._measure_drift(
             entities, communities, unclustered_entities
         )
+        # The stores may have lost what the run did not write since the
+        # first check (a graph server restarted mid-run): the last read
+        # before the registry records every document indexed.
+        self.check_stores_still_hold()
         if self.record(
             lineages,
             fingerprints,

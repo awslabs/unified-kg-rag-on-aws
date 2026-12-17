@@ -299,6 +299,54 @@ def test_a_graph_that_lost_the_registrys_documents_fails_fast(harness) -> None:
         inc.check_graph_holds_registry(delta)
 
 
+def test_a_graph_lost_while_the_run_writes_stops_the_commit(harness) -> None:
+    # An in-memory Gremlin Server restarted after the run's check: the run
+    # writes its delta into the empty graph, and the commit must not record
+    # the unchanged document as indexed over it.
+    inc, store, graph, vector = harness
+    a, b = _doc("/a.txt", "x"), _doc("/b.txt", "y")
+    tu_a, ent_a = _artifacts_for(a, ["e-a"])
+    tu_b, ent_b = _artifacts_for(b, ["e-b"])
+    _commit(inc, [a, b], tu_a + tu_b, ent_a + ent_b)
+    before = {r.doc_id: r for r in all_records(store)}
+    c = _doc("/c.txt", "z")
+    tu_c, ent_c = _artifacts_for(c, ["e-c"])
+    delta, _ = detect_delta([a, b, c], store)
+    inc.check_graph_holds_registry(delta)
+
+    graph.clear(["default"])
+    with pytest.raises(DataProcessingError, match="lost while this run wrote"):
+        _commit(inc, [a, b, c], tu_c, ent_c)
+    assert {r.doc_id: r for r in all_records(store)} == before
+    assert graph.ids("entities") == {"e-c"}
+    # The next run stops before it writes: the vector store still holds
+    # the entities the graph lost.
+    with pytest.raises(DataProcessingError, match="graph store does not hold"):
+        inc.check_graph_holds_registry(detect_delta([a, b, c], store)[0])
+    assert vector.ids("entities") >= {"e-a", "e-b"}
+
+
+def test_a_commit_after_the_check_keeps_the_graph_it_found(harness) -> None:
+    # The run's own writes and removals never drop an unchanged document's
+    # text units: the commit goes through, and the check before it reads
+    # only the documents the first one found.
+    inc, store, graph, _ = harness
+    a, b = _doc("/a.txt", "x"), _doc("/b.txt", "y")
+    tu_a, ent_a = _artifacts_for(a, ["e-shared"])
+    tu_b, ent_b = _artifacts_for(b, ["e-b"])
+    _commit(inc, [a, b], tu_a + tu_b, ent_a + ent_b)
+    c = _doc("/c.txt", "z")
+    tu_c, _ = _artifacts_for(c, [])
+    shared = Entity(id="e-shared", name="e-shared", text_unit_ids=[tu_c[0].id])
+    delta, _ = detect_delta([a, b, c], store)
+    inc.check_graph_holds_registry(delta)
+    _commit(inc, [a, b, c], tu_c, [shared])
+    assert {r.doc_id for r in all_records(store)} == {
+        compute_doc_id(p) for p in ("/a.txt", "/b.txt", "/c.txt")
+    }
+    assert graph.ids("entities") == {"e-shared", "e-b"}
+
+
 def test_a_vector_store_that_lost_the_registrys_documents_fails_fast(
     harness,
 ) -> None:
