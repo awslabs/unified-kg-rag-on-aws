@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -64,3 +65,35 @@ def test_each_accepted_advisory_names_its_package_and_reason() -> None:
         assert package and len(reason) > 40, line
         ids.append(advisory)
     assert len(ids) == len(set(ids))
+
+
+def _locked(lock: Path) -> dict[str, tuple[str, set[str]]]:
+    """Each package of a uv lock: its version and the packages depending on it."""
+    packages = tomllib.loads(lock.read_text(encoding="utf-8"))["package"]
+    found: dict[str, tuple[str, set[str]]] = {
+        p["name"]: (p.get("version", ""), set()) for p in packages
+    }
+    for package in packages:
+        names = [d["name"] for d in package.get("dependencies", [])]
+        for extra in package.get("optional-dependencies", {}).values():
+            names += [d["name"] for d in extra]
+        for name in names:
+            found[name][1].add(package["name"])
+    return found
+
+
+def test_each_accepted_advisory_names_the_locked_version_and_dependents() -> None:
+    # The reason says how the package reaches the runtime: when the lock
+    # changes the path (orjson moved from langsmith to langgraph-sdk), the
+    # reason no longer holds and must be re-read.
+    locked = _locked(REPO_ROOT / "uv.lock")
+    for line in _entries():
+        _, _, package, version, reason = line.split(" ", 4)
+        assert package in locked, line
+        locked_version, dependents = locked[package]
+        assert version == locked_version, line
+        root = "unified-kg-rag-on-aws"
+        for dependent in sorted(dependents - {root}):
+            assert re.search(
+                rf"\b{re.escape(dependent)}\b", reason
+            ), f"{package}: the reason does not name {dependent}, which depends on it"
