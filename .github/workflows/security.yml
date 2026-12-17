@@ -88,7 +88,8 @@ jobs:
 
   pip-audit:
     # Every locked runtime dependency, of every extra (the dev group is not
-    # shipped), against the PyPI vulnerability service (pip-audit's default;
+    # shipped), and the CDK app's (iac/uv.lock, run by a deployer with deploy
+    # credentials), against the PyPI vulnerability service (pip-audit's default;
     # PyPI serves the PyPA advisory database, which OSV mirrors). A known
     # vulnerability fails the job unless .github/pip-audit-accepted.txt lists
     # its id, until a date, with the reason it does not apply; past the date
@@ -131,6 +132,8 @@ jobs:
         run: |
           uv export --frozen --all-extras --no-dev --no-emit-project \
             --format requirements-txt --output-file "$RUNNER_TEMP/requirements.txt"
+          uv export --project iac --frozen --no-dev --no-emit-project \
+            --format requirements-txt --output-file "$RUNNER_TEMP/iac-requirements.txt"
           ignores=()
           today=$(date -u +%F)
           while read -r id until _; do
@@ -144,7 +147,8 @@ jobs:
             fi
           done < <(grep -E '^[A-Z]+-[0-9A-Za-z-]+ ' .github/pip-audit-accepted.txt)
           uvx --exclude-newer 2026-11-01T00:00:00Z pip-audit==2.10.1 \
-            --requirement "$RUNNER_TEMP/requirements.txt" --disable-pip \
+            --requirement "$RUNNER_TEMP/requirements.txt" \
+            --requirement "$RUNNER_TEMP/iac-requirements.txt" --disable-pip \
             --progress-spinner off "${ignores[@]}"
 
       - name: Report the advisory this pull request does not gate on

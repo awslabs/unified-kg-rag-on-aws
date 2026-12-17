@@ -41,6 +41,8 @@ from pathlib import Path
 DEPENDENCY_INPUTS = (
     "pyproject.toml",
     "uv.lock",
+    "iac/pyproject.toml",
+    "iac/uv.lock",
     "docker/",
     "console/web/package.json",
     "console/web/package-lock.json",
