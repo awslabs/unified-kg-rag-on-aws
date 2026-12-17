@@ -713,16 +713,11 @@ class PPRSearchConfig(ConfigSection):
             "How the facts (relationships-index hits) are searched, for the "
             "ppr strategy and local's ppr_seed_relationships: vector (the "
             "default: kNN of the question against the relationship "
-            "descriptions, HippoRAG 2's dense query-to-fact similarity), "
-            "lexical, hybrid, or null for the request's search_type; on "
-            "multi-hop questions the three retrieved alike "
-            "(docs/concepts/defaults-and-evidence.md#the-ppr-strategy). The "
-            "passage seeds always use the request's (BM25 + vector by "
-            "default)."
+            "descriptions, HippoRAG 2's), lexical, hybrid, or null for the "
+            "request's search_type; on multi-hop questions the three retrieve "
+            "alike. The passage seeds use the request's (BM25 + vector)."
         ),
-        json_schema_extra=evidence(
-            "upstream", "HippoRAG 2's dense query-to-fact similarity"
-        ),
+        json_schema_extra=evidence("upstream", "HippoRAG 2's query-to-fact kNN"),
     )
     link_top_k: int = Field(
         default=5,
