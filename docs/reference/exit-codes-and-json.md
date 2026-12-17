@@ -32,7 +32,9 @@ Exit code `2` covers:
   ([methodology profiles](../concepts/overview.md#methodology-profiles));
   a missing or invalid input (a `run-eval` dataset, a `run-visualization`
   data file, a `prepare-benchmark` data file); a `run-visualization`
-  namespace that holds no graph.
+  namespace that holds no graph; a `run-rag` (or Python API) question that
+  alone fills the answer's context budget ("The question alone is N tokens"),
+  refused before any model call.
 - **Configuration**, all before any work: an invalid config file or
   override, an unset store endpoint, or a missing extra the selected
   providers need (`local`).
