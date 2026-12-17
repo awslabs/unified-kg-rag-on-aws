@@ -54,7 +54,9 @@ processing:
 
 - A type is `"LABEL: description"` (the description is optional) or a
   `{label, description, iri}` mapping; `iri` names the ontology class (entity
-  type) or property (relationship type) it maps to. A pattern is
+  type) or property (relationship type) it maps to. Labels and descriptions
+  are read by the model as instructions
+  ([Prompt inputs](../../SECURITY.md#prompt-inputs)). A pattern is
   `"SOURCE -RELATION-> TARGET"` or a `{source_type, relation, target_type}`
   mapping, and must name declared types. A misspelled mapping key fails the
   load.

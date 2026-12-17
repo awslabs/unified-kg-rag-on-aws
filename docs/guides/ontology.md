@@ -57,6 +57,10 @@ processing:
   shows what a selection maps to; a selection over a cap fails the load
   and says what to narrow
   ([Prompt budget and caps](../reference/ontology-mapping.md#prompt-budget-and-caps)).
+- The labels and descriptions read become extraction instructions: they
+  enter the prompt as written, outside the fence that holds the corpus
+  text. Review a third-party ontology (a downloaded vocabulary) as you
+  would a prompt ([Prompt inputs](../../SECURITY.md#prompt-inputs)).
 
 ## A versioned ontology from an ontology tool
 

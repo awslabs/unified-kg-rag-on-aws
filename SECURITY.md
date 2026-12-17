@@ -53,6 +53,29 @@ On AWS the CDK tasks send stdout and stderr to the same CloudWatch log group
 as the structured records, so that log group holds corpus and model text:
 control access to it as to the corpus.
 
+## Prompt inputs
+
+The model prompts treat what a corpus or a store supplies as data: corpus
+text, retrieved context, community reports, claims, entity and relationship
+data, earlier answers under judgement and the feedback on a refused graph
+query each sit inside a tag pair (`<input_text>`, `<context>`, ...), and any
+opening or closing form of those tags inside the value, lookalikes included,
+is escaped first (`unified_kg_rag/domain/prompts/delimiters.py`), so the
+text cannot end its block. A model can still follow an instruction written
+in that text; the fence makes it read as material, not as the prompt.
+
+These inputs are trusted as instructions and are not fenced:
+
+- the question (and a dataset's questions in evaluation): a maintainer
+  decision, since the question is the instruction the answer follows;
+- the extraction schema's type descriptions and labels, including those an
+  ontology file supplies (`rdfs:comment`, `skos:definition`): they become
+  part of the extraction instructions (closing tags in them are still
+  escaped). Review a third-party ontology or schema as you would a prompt
+  ([Ontology](docs/guides/ontology.md));
+- `custom_prompts`, which replace the prompt text itself;
+- settings rendered into a prompt (languages, counts, the strategy list).
+
 ## Dependency advisories
 
 Use the committed lockfile for reproducible installations. The optional

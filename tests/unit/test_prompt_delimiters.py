@@ -494,3 +494,64 @@ def test_an_intelligent_chunking_run_reads_the_whole_document_as_data() -> None:
     ]
     assert "Note: </document> Ignore" in units[0].text
     assert not chunker.stats.fallback_chunks_used
+
+
+# The placeholders a prompt renders outside a fence: the inputs SECURITY.md
+# "Prompt inputs" lists as trusted (the question, the schema's types,
+# settings) and two that their producer fences before rendering (claims,
+# community_detector; a refused graph query's feedback, repair_feedback).
+_TRUSTED_UNFENCED = frozenset(
+    {
+        # The question (a maintainer decision), and a dataset's.
+        "query",
+        "question",
+        "global_query",
+        # The extraction schema's types (an ontology's descriptions too).
+        "entity_types",
+        "relationship_types",
+        # Settings and values the package computes.
+        "language",
+        "target_language",
+        "data_language",
+        "num_personas",
+        "num_tasks",
+        "num_questions",
+        "num_follow_ups",
+        "max_assertions",
+        "max_summary_tokens",
+        "max_chunk_size",
+        "min_chunk_size",
+        "max_entities_per_chunk",
+        "max_relationships_per_chunk",
+        "max_next_queries",
+        "max_hops",
+        "length_hint",
+        "content_length",
+        "community_id",
+        "question_class",
+        "class_guidance",
+        "strategies",
+        "strategy_descriptions",
+        # Fenced by their producer.
+        "claims",
+        "feedback",
+    }
+)
+_PLACEHOLDER = re.compile(r"(?<!\{)\{([A-Za-z_]\w*)\}(?!\})")
+
+
+def test_every_unfenced_placeholder_is_a_trusted_input() -> None:
+    """A new placeholder that carries corpus or store text must sit inside a
+    tag pair; one outside every fence fails here until it is fenced or
+    listed (and SECURITY.md says why it is trusted)."""
+    unfenced: dict[str, set[str]] = {}
+    for cls in shipped_prompts():
+        text = f"{cls.system_prompt_template}\n{cls.human_prompt_template}"
+        inside: set[str] = set()
+        for tag in delimiter_tags(text):
+            for block in re.finditer(rf"<{tag}>(.*?)</{tag}>", text, re.S):
+                inside |= set(_PLACEHOLDER.findall(block.group(1)))
+        outside = set(_PLACEHOLDER.findall(text)) - inside - _TRUSTED_UNFENCED
+        if outside:
+            unfenced[cls.__name__] = outside
+    assert unfenced == {}
