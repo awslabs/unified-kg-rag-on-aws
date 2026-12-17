@@ -1118,6 +1118,23 @@ class IngestionPipelineRunner:
                 )
                 + ".[/dim]"
             )
+            # A row on another model than its output rate's: that model's
+            # output is another amount (Haiku 5.5 wrote about twice Sonnet's).
+            elsewhere = sorted(
+                {
+                    (stage.output_rate_model, stage.model)
+                    for stage in estimate.stages
+                    if stage.output_rate_model
+                    and stage.output_rate_model not in stage.model
+                }
+            )
+            for measured, model in elsewhere:
+                console.print(
+                    f"[yellow]Output tokens of the {markup_safe(model)} rows are at the "
+                    f"rates measured on {markup_safe(measured)}; another model writes "
+                    "another amount (Haiku 5.5 wrote 1.8 to 2.4 times Sonnet 5.5's)."
+                    "[/yellow]"
+                )
             if estimate.unpriced_models:
                 console.print(
                     "[yellow]No USD for "

@@ -3257,6 +3257,34 @@ def test_run_ingestion_estimate_table_keeps_model_ids_whole_at_80_columns(
     assert "\u2026" not in printed
 
 
+@pytest.mark.parametrize("tier", ["fast", "default"])
+def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tier: str
+) -> None:
+    # lp1 L6-1: the output rates are Sonnet 5.5's; a Haiku build was
+    # estimated 43% low with nothing on screen saying so.
+    import io
+
+    from rich.console import Console
+
+    out = io.StringIO()
+    monkeypatch.setattr(run_ingestion_pipeline, "console", Console(file=out, width=200))
+    config = Config()
+    config.processing.chunking.chunker_type = "simple"  # type: ignore[assignment]
+    config.models.default = config.tier_model_id(tier)
+    monkeypatch.setattr(run_ingestion_pipeline, "load_cli_config", lambda _args: config)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "contract.txt").write_text("Vendor supplies widgets to Buyer. " * 20)
+    monkeypatch.setattr(
+        sys, "argv", ["run-ingestion", "--source-directory", str(src), "--estimate"]
+    )
+    run_ingestion_pipeline.main()
+    printed = " ".join(out.getvalue().split())
+    noted = "rates measured on anthropic.claude-sonnet-5-5" in printed
+    assert noted is (tier == "fast"), printed
+
+
 def test_a_budget_stop_prints_the_pipeline_id_to_resume_with(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
