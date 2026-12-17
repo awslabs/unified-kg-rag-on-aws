@@ -708,6 +708,23 @@ def _value(value: Any) -> str:
     return str(value)
 
 
+# What XML 1.0 does not allow in a document, even escaped: the C0 controls
+# but tab, line feed and carriage return (a form feed, pdftotext's page
+# break, reaches names and descriptions), lone surrogates, U+FFFE, U+FFFF.
+_XML_ILLEGAL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _xml_text(value: str) -> str:
+    """``value`` escaped as XML character data, each character XML 1.0
+    forbids replaced with U+FFFD, so the file stays well-formed."""
+    return escape(_XML_ILLEGAL.sub("\ufffd", value))
+
+
+def _xml_attr(value: str) -> str:
+    """``value`` as a quoted XML attribute (:func:`_xml_text`'s rule)."""
+    return quoteattr(_XML_ILLEGAL.sub("\ufffd", value))
+
+
 class _GraphML(_Writer):
     def __init__(self, out: IO[str]) -> None:
         self.out = out
@@ -726,7 +743,7 @@ class _GraphML(_Writer):
 
     def _data(self, prefix: str, values: dict[str, Any]) -> str:
         return "".join(
-            f'<data key="{prefix}_{name}">{escape(_value(value))}</data>'
+            f'<data key="{prefix}_{name}">{_xml_text(_value(value))}</data>'
             for name, value in values.items()
             if value not in (None, "", [])
         )
@@ -746,7 +763,7 @@ class _GraphML(_Writer):
                     "documents": documents,
                 },
             )
-            self.out.write(f"    <node id={quoteattr(str(item['id']))}>{data}</node>\n")
+            self.out.write(f"    <node id={_xml_attr(str(item['id']))}>{data}</node>\n")
         elif kind == SectionType.RELATIONSHIP:
             data = self._data(
                 "e",
@@ -760,9 +777,9 @@ class _GraphML(_Writer):
                 },
             )
             self.out.write(
-                f"    <edge id={quoteattr(str(item['id']))} "
-                f"source={quoteattr(str(item.get('source_id')))} "
-                f"target={quoteattr(str(item.get('target_id')))}>{data}</edge>\n"
+                f"    <edge id={_xml_attr(str(item['id']))} "
+                f"source={_xml_attr(str(item.get('source_id')))} "
+                f"target={_xml_attr(str(item.get('target_id')))}>{data}</edge>\n"
             )
         elif kind == SectionType.COMMUNITY:
             community = str(item.get("community_id") or item["id"])
@@ -779,11 +796,11 @@ class _GraphML(_Writer):
                     "documents": documents,
                 },
             )
-            self.out.write(f"    <node id={quoteattr(node)}>{data}</node>\n")
+            self.out.write(f"    <node id={_xml_attr(node)}>{data}</node>\n")
             if (parent := item.get("parent_community_id")) not in (None, ""):
                 self.out.write(
-                    f"    <edge source={quoteattr(f'community:{parent}')} "
-                    f"target={quoteattr(node)}>"
+                    f"    <edge source={_xml_attr(f'community:{parent}')} "
+                    f"target={_xml_attr(node)}>"
                     '<data key="e_type">parent_of</data></edge>\n'
                 )
 
