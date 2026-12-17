@@ -24,7 +24,9 @@ def _export(*items: tuple[SectionType, dict]) -> ET.Element:
     for kind, item in items:
         writer.item(kind, item, ["contracts/a.txt"])
     writer.end()
-    return ET.fromstring(out.getvalue().encode())
+    return ET.fromstring(
+        out.getvalue().encode()
+    )  # nosec B314 - the export just written
 
 
 def test_control_characters_xml_forbids_are_replaced() -> None:
