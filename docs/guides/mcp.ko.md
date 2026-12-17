@@ -198,7 +198,9 @@ id, 시드 그래프의 계보 유닛)나 호출의 `filters`가 제외한 청�
 `--transport streamable-http`는 `http://127.0.0.1:8000/mcp`에서 상태 없는(stateless)
 엔드포인트를 제공합니다(POST만 받으며 GET과 DELETE에는 405). `GET /ping`은 호스트의 상태 확인(health
 check)에 다른 어떤 검사보다 먼저 200 `{"status": "Healthy"}`로 답합니다(AgentCore Runtime의 상태
-확인에는 호출자 헤더가 없습니다). 어떤 루프백 주소든 그 주소나
+확인에는 호출자 헤더가 없습니다). `--trusted-identity-header`를 쓰면 본문이 메서드 `ping`(params
+없음)인 JSON-RPC 요청 하나인 `POST /mcp`도 AgentCore의 MCP 상태 확인 ping처럼 헤더 없이 처리하며,
+ping이 든 배치를 포함한 다른 모든 요청에는 여전히 헤더가 필요합니다(401). 어떤 루프백 주소든 그 주소나
 루프백 이름을 가리키는 `Host`와 `Origin`만 받으므로 웹 페이지가 DNS 리바인딩으로 접근할 수
 없습니다(다른 `Host`는 421, 다른 `Origin`은 403). 답변을 받기 전에 연결을 끊은 클라이언트의
 호출은 취소되어 호출 슬롯(`mcp.max_concurrent_calls`)을 반납하고, 멈춘 질의로 기록됩니다(질의

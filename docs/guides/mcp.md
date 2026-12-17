@@ -224,7 +224,10 @@ screened by the input guardrail like the query. All keys: [Configuration referen
 `http://127.0.0.1:8000/mcp` (POST only; a GET or DELETE gets 405), and
 `GET /ping` answers 200 `{"status": "Healthy"}` for a host's health check,
 before any other check (AgentCore Runtime's health checks carry no caller's
-header). On any
+header). With `--trusted-identity-header`, a `POST /mcp` whose body is one
+JSON-RPC request of the method `ping` (no params) is served without the
+header too, as AgentCore's MCP health ping is; every other request, a batch
+that holds a ping included, still needs it (401). On any
 loopback address the server accepts only a `Host` and an `Origin` naming
 that address or a loopback name, so a web page cannot reach it through DNS
 rebinding (421 for a foreign `Host`, 403 for a foreign `Origin`). A client
