@@ -154,7 +154,7 @@ class GlobalSearchConfig(ConfigSection):
         "The reports the points cite follow them in the context. MS "
         "GraphRAG's reduce packs the key points into data_max_tokens, 12000. "
         "On 50 sensemaking questions the ranked points held 909-9,249 "
-        "tokens (median 4,430): 8,000 dropped the lowest-scored points of 6 "
+        "tokens (median 4,392.5): 8,000 dropped the lowest-scored points of 6 "
         "of them, 12,000 none (docs/concepts/defaults-and-evidence.md"
         "#global-reduce-budget).",
         json_schema_extra=evidence(
@@ -713,10 +713,15 @@ class PPRSearchConfig(ConfigSection):
             "How the facts (relationships-index hits) are searched, for the "
             "ppr strategy and local's ppr_seed_relationships: vector (the "
             "default: kNN of the question against the relationship "
-            "descriptions, HippoRAG 2's query-to-fact similarity and the "
-            "measured setting), lexical, hybrid, or null for the request's "
-            "search_type. The passage seeds always use the request's (BM25 + "
-            "vector by default)."
+            "descriptions, HippoRAG 2's dense query-to-fact similarity), "
+            "lexical, hybrid, or null for the request's search_type; on "
+            "multi-hop questions the three retrieved alike "
+            "(docs/concepts/defaults-and-evidence.md#the-ppr-strategy). The "
+            "passage seeds always use the request's (BM25 + vector by "
+            "default)."
+        ),
+        json_schema_extra=evidence(
+            "upstream", "HippoRAG 2's dense query-to-fact similarity"
         ),
     )
     link_top_k: int = Field(
