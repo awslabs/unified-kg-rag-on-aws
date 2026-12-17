@@ -115,7 +115,9 @@ The export's `counts`, `truncated` and `missing` (in `run-describe
 - **GraphML** (`graphml`): the entities as nodes and the relationships as
   edges, the communities as nodes (`kind: community`) linked to their
   parent by `parent_of` edges; type, description, rank, weight, IRIs, text
-  unit ids and documents as attributes (lists as JSON strings).
+  unit ids and documents as attributes (lists as JSON strings). A control
+  character XML 1.0 does not allow (a form feed from a PDF's page break, for
+  example) is written as U+FFFD, so the file always parses.
 - **N-Quads** (`nquads`): the entities and relationships as RDF statements
   (an entity's `rdf:type`, `rdfs:label` for its name and `rdfs:comment` for
   its description; a relationship as `source predicate target`), each in
