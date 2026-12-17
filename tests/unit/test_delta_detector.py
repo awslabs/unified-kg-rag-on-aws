@@ -340,6 +340,40 @@ class TestRegistryHeld:
         )
         assert self._diff(other, "a").registry_held is True
 
+    def test_an_unchanged_document_holds_beside_an_uncommitted_change(
+        self,
+    ) -> None:
+        # A run that died left only its PENDING attempt record for the
+        # changed b: the committed unchanged a still holds the namespace, so
+        # the next run is incremental, not a full build.
+        store = FakeDocStatusStore()
+        a, b = _doc("/a.txt", "a"), _doc("/b.txt", "b")
+        store.put(
+            DocStatusRecord(
+                doc_id=document_doc_id(a),
+                content_hash=compute_content_hash(a),
+                status=DocStatus.PROCESSED,
+                scope="ns#src",
+                text_unit_ids=["tu-a"],
+                extraction_fingerprint="fp",
+            )
+        )
+        store.put(
+            DocStatusRecord(
+                doc_id=document_doc_id(b),
+                content_hash="older",
+                status=DocStatus.PENDING,
+                scope="ns#src",
+            )
+        )
+        delta = self._diff(store, "a", "b")
+        assert (delta.unchanged, delta.changed) == (
+            [document_doc_id(a)],
+            [document_doc_id(b)],
+        )
+        assert delta.registry_held is True
+        assert not namespace_was_empty(delta)
+
     def test_a_bare_diff_reads_the_lists(self) -> None:
         assert namespace_was_empty(DocumentDelta(new=["a"]))
         assert not namespace_was_empty(DocumentDelta(new=["a"], stored_scopes=["s"]))
