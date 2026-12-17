@@ -87,8 +87,6 @@ ALLOWED: dict[str, str] = {
         "domain/ingestion/summary_tree.py:_EM_TOL",
         "domain/ingestion/summary_tree.py:_UPSTREAM_MAX_CLUSTERS",
         "domain/prompts/retrieval.py:RELEVANCE_RATING_MAX",
-        "domain/retrieval/ppr.py:DEFAULT_DAMPING",
-        "domain/retrieval/ppr.py:DEFAULT_LINK_TOP_K",
         "evaluation/benchmarks/autoq.py:RRF_K",
         "evaluation/benchmarks/autoq.py:RRF_SCORE_WEIGHT",
         "evaluation/benchmarks/autoq.py:RRF_SOURCE_WEIGHT",

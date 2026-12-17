@@ -30,10 +30,15 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from unified_kg_rag.domain.models import GraphEdge
+from unified_kg_rag.domain.models.config import PPRSearchConfig
 
-# The defaults HippoRAG 2 runs with (its ``BaseConfig``).
-DEFAULT_DAMPING = 0.5
-DEFAULT_LINK_TOP_K = 5
+# The defaults of search.ppr_search, the one place they are set (with their
+# evidence: HippoRAG 2's BaseConfig), for a caller that passes none.
+_DEFAULTS = PPRSearchConfig.model_fields
+DEFAULT_DAMPING: float = _DEFAULTS["damping"].default
+DEFAULT_LINK_TOP_K: int = _DEFAULTS["link_top_k"].default
+DEFAULT_MAX_ITERATIONS: int = _DEFAULTS["max_iterations"].default
+DEFAULT_TOLERANCE: float = _DEFAULTS["tolerance"].default
 
 
 class PPRResult(BaseModel):
@@ -52,8 +57,8 @@ def personalized_pagerank(
     reset: Mapping[str, float],
     *,
     damping: float = DEFAULT_DAMPING,
-    max_iterations: int = 30,
-    tolerance: float = 1e-6,
+    max_iterations: int = DEFAULT_MAX_ITERATIONS,
+    tolerance: float = DEFAULT_TOLERANCE,
 ) -> PPRResult:
     """The PPR of ``reset`` over the undirected graph ``nodes`` / ``edges``.
 
@@ -282,8 +287,8 @@ class PassageGraph:
         passage_reset: Mapping[str, float],
         *,
         damping: float = DEFAULT_DAMPING,
-        max_iterations: int = 30,
-        tolerance: float = 1e-6,
+        max_iterations: int = DEFAULT_MAX_ITERATIONS,
+        tolerance: float = DEFAULT_TOLERANCE,
         tie_order: Sequence[str] = (),
     ) -> tuple[list[tuple[str, float]], PPRResult | None]:
         """The passages by PPR score (best first; equal scores in
