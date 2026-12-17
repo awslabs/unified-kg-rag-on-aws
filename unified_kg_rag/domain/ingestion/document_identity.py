@@ -54,8 +54,7 @@ from unified_kg_rag.domain.models.config import Constants
 from unified_kg_rag.domain.retrieval.source_fields import (
     FILE_FILTER_KEY,
     FOLDER_FILTER_KEY,
-    PATH_FILTER_KEYS,
-    path_filter_value,
+    document_filter_value,
     safe_relative_path,
 )
 from unified_kg_rag.domain.retrieval.store_names import namespace_suffix
@@ -166,7 +165,7 @@ def path_filters(relative_path: str) -> dict[str, str | list[str]]:
     is the path itself, ``folder`` each folder that holds it, outermost
     first (``a/b/c.txt``: ``["a", "a/b"]``), so ``attr_folder: a`` matches
     every document below ``a``. A document at the corpus root has no
-    ``folder``. Both are NFC (:func:`path_filter_value`); the relative path
+    ``folder``. Both are NFC (:func:`document_filter_value`); the relative path
     the document's identity derives from is kept as given.
 
     Example:
@@ -175,7 +174,7 @@ def path_filters(relative_path: str) -> dict[str, str | list[str]]:
         >>> path_filters("notes.txt")
         {'file': 'notes.txt'}
     """
-    path = path_filter_value(relative_path)
+    path = document_filter_value(relative_path)
     parts = PurePosixPath(path).parts[:-1]
     folders = ["/".join(parts[: i + 1]) for i in range(len(parts))]
     filters: dict[str, str | list[str]] = {FILE_FILTER_KEY: path}
@@ -189,15 +188,15 @@ def stamp_path_filters(
 ) -> None:
     """Add :func:`path_filters` of ``document``'s ``relative_path`` to its
     ``filters`` metadata, in place (a new dict: the metadata's may be
-    shared), keeping a key its filters already give, in NFC as a stamped
-    one (:func:`path_filter_value`). No stamp for a path that is not
+    shared), keeping a key its filters already give, each text value in NFC
+    as a stamped one (:func:`document_filter_value`). No stamp for a path that is not
     relative to the corpus root (``safe_relative_path``: a document parsed
     outside the pipeline names where it lived); ``under_root`` (the corpus
     walk's own path) reads a first folder named like a drive (``x:``) as a
     folder."""
     key = Constants.FILTERS.value
     given = document.metadata.get(key)
-    given = _nfc_path_filters(given) if isinstance(given, dict) else {}
+    given = _nfc_filters(given) if isinstance(given, dict) else {}
     relative = safe_relative_path(relative_path, under_root=under_root)
     if relative is None:
         if given:
@@ -206,21 +205,18 @@ def stamp_path_filters(
     document.metadata[key] = {**path_filters(relative), **given}
 
 
-def _nfc_path_filters(filters: dict[str, Any]) -> dict[str, Any]:
-    """``filters`` (a new dict) with the text values of its path filter
-    keys in NFC."""
+def _nfc_filters(filters: dict[str, Any]) -> dict[str, Any]:
+    """``filters`` (a new dict) with each text value, in a list too, in NFC
+    (:func:`document_filter_value`)."""
 
     def nfc(value: Any) -> Any:
         if isinstance(value, str):
-            return path_filter_value(value)
+            return document_filter_value(value)
         if isinstance(value, list):
             return [nfc(item) for item in value]
         return value
 
-    return {
-        name: nfc(value) if name in PATH_FILTER_KEYS else value
-        for name, value in filters.items()
-    }
+    return {name: nfc(value) for name, value in filters.items()}
 
 
 def compute_document_id(source_key: str, content_hash: str) -> str:

@@ -161,17 +161,38 @@ def test_the_stamped_path_filters_are_nfc_and_the_identity_path_as_given() -> No
     assert document.metadata["relative_path"] == f"{_NFD_FOLDER}/memo.txt"
 
 
-@pytest.mark.parametrize("key", ["attr_folder", "attributes.filters.folder"])
-def test_a_path_filter_value_matches_its_nfc_form(key: str) -> None:
+@pytest.mark.parametrize(
+    "key", ["attr_folder", "attributes.filters.folder", "attr_category"]
+)
+def test_a_document_filter_value_matches_its_nfc_form(key: str) -> None:
     assert typed_filter_values({key: _NFD_FOLDER}) == {key: [_NFD_FOLDER, "서류"]}
     assert typed_filter_values({key: [_NFD_FOLDER, "a"]}) == {
         key: [_NFD_FOLDER, "서류", "a"]
     }
     # Already NFC: as given.
     assert typed_filter_values({key: "서류"}) == {key: "서류"}
-    # Another document key is compared as written.
-    assert typed_filter_values({"attr_region": _NFD_FOLDER}) == {
-        "attr_region": _NFD_FOLDER
+    # A field that is no document filter is compared as written.
+    assert typed_filter_values({"attributes.role": _NFD_FOLDER}) == {
+        "attributes.role": _NFD_FOLDER
+    }
+
+
+def test_a_documents_own_filter_values_are_stored_in_nfc() -> None:
+    # Metadata taken from a macOS file name or an NFD metadata file: stored
+    # composed, as the stamped path filters are, so the value a user types
+    # matches it.
+    document = _document("memo.txt")
+    document.metadata["filters"] = {
+        "category": _NFD_FOLDER,
+        "tags": [_NFD_FOLDER, "a"],
+        "year": 2024,
+    }
+    assign_document_identity(document, "/corpus")
+    assert document.metadata["filters"] == {
+        "file": "memo.txt",
+        "category": "서류",
+        "tags": ["서류", "a"],
+        "year": 2024,
     }
 
 
@@ -349,8 +370,8 @@ def test_a_documents_own_path_filters_are_nfc_too() -> None:
     assert given.metadata["filters"] == {
         "file": ["서류", 3],
         "folder": "서류",
-        # Another document key is kept as written.
-        "region": _NFD_FOLDER,
+        # Every other document key's text too (L7-3).
+        "region": "서류",
     }
     # Also where no path is stamped.
     outside = _document("b.txt", filters={"folder": _NFD_FOLDER})

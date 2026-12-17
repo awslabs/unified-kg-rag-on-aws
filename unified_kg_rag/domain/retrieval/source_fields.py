@@ -134,11 +134,12 @@ PATH_FILTER_KEYS: tuple[str, ...] = (FILE_FILTER_KEY, FOLDER_FILTER_KEY)
 WALKED_DRIVE_FOLDER_KEY = "walked_drive_folder"
 
 
-def path_filter_value(value: str) -> str:
-    """A path filter's value in the one form ingestion stamps it and a query
-    compares it in: NFC. A file system may give a name decomposed (NFD
-    Hangul from macOS or an archive tool) while a user types it composed,
-    and the stores compare values as written."""
+def document_filter_value(value: str) -> str:
+    """A document filter's text value (a path filter's or one the
+    document's own filters give) in the one form ingestion stores it and a
+    query compares it in: NFC. A file system or a metadata file may give a
+    name decomposed (NFD Hangul from macOS or an archive tool) while a user
+    types it composed, and the stores compare values as written."""
     return unicodedata.normalize("NFC", value)
 
 
@@ -188,7 +189,7 @@ def relative_path(metadata: Mapping[str, Any]) -> str | None:
     filters = attributes.get("filters")
     stamped = filters.get(FILE_FILTER_KEY) if isinstance(filters, Mapping) else None
     walked = safe_relative_path(value, under_root=True)
-    if walked is not None and stamped == path_filter_value(walked):
+    if walked is not None and stamped == document_filter_value(walked):
         return walked
     return None
 

@@ -51,8 +51,7 @@ from unified_kg_rag.domain.ingestion.seed_graph import (
 )
 from unified_kg_rag.domain.models import Constants
 from unified_kg_rag.domain.retrieval.source_fields import (
-    PATH_FILTER_KEYS,
-    path_filter_value,
+    document_filter_value,
 )
 from unified_kg_rag.shared.exceptions import InvalidFilterError
 
@@ -573,15 +572,6 @@ def _with_form(value: Any, form: Callable[[str], str]) -> Any:
     return value
 
 
-# The path filter keys of a query: ``attr_<key>`` and
-# ``attributes.filters.<key>`` of each key ingestion stamps.
-_PATH_FILTER_QUERY_KEYS = frozenset(
-    prefix + key
-    for prefix in (ATTRIBUTE_KEY_PREFIX, DOCUMENT_FILTERS_PREFIX)
-    for key in PATH_FILTER_KEYS
-)
-
-
 def source_kinds_values(value: Any) -> list[str]:
     """The kinds a typed ``source_kinds`` filter value names, in order."""
     return list(value) if isinstance(value, list) else [value]
@@ -633,9 +623,10 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
     an integer one no fractional number (``2.0`` becomes ``2``). A
     ``source_kinds`` value (or each value of a list) is a source kind, in
     lower case, and a string of a field ingestion stores lowercase
-    (``_LOWERCASE_FIELDS``) matches its lowercase form too, and a path
-    filter's (``attr_file``, ``attr_folder``) the NFC form ingestion stamps
-    (``path_filter_value``). Values of other fields are unchanged.
+    (``_LOWERCASE_FIELDS``) matches its lowercase form too, and a document
+    filter's (``attr_<key>``, ``attributes.filters.<key>``: the path filters
+    and a document's own) the NFC form ingestion stores
+    (``document_filter_value``). Values of other fields are unchanged.
 
     Raises:
         InvalidFilterError: A value is not a value of its field's type.
@@ -653,8 +644,8 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
             )
         elif key in _LOWERCASE_FIELDS:
             typed[key] = _with_form(value, str.lower)
-        elif key in _PATH_FILTER_QUERY_KEYS:
-            typed[key] = _with_form(value, path_filter_value)
+        elif kind is FieldKind.DOCUMENT:
+            typed[key] = _with_form(value, document_filter_value)
         elif kind not in _TYPED:
             typed[key] = value
         elif isinstance(value, list):
