@@ -104,7 +104,7 @@ def test_a_component_without_a_licence_is_reported_by_why(
     not_installed, unlabeled = err.splitlines()
     assert not_installed.startswith("not installed in the synced environment")
     assert not_installed.endswith(": pywin32 312")
-    reason = sbom_licenses._check_licenses().ALLOWED["cuda-"]
+    reason = sbom_licenses._check_licenses().review_reason("cuda-toolkit")
     assert unlabeled == (
         "installed, without licence metadata (no licence): "
         "unlabeled-pkg 1.0 (no licence review in .github/scripts/check_licenses.py), "

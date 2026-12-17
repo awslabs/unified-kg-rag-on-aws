@@ -96,3 +96,67 @@ def test_the_console_lockfile_passes_and_ci_checks_it() -> None:
         "python3 ../../.github/scripts/check_licenses.py --npm-lock package-lock.json"
         in runs
     )
+
+
+def _check(packages: list[dict[str, str]], monkeypatch: pytest.MonkeyPatch) -> int:
+    import io
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(packages)))
+    return int(check_licenses.main([]))
+
+
+# What pip-licenses 5.5.5 reports for the reviewed packages uv.lock pins
+# (read from their Linux x86_64 wheels' METADATA): each passes.
+_REVIEWED = [
+    ("certifi", "Mozilla Public License 2.0 (MPL 2.0)"),
+    ("orjson", "MPL-2.0 AND (Apache-2.0 OR MIT)"),
+    ("meteorjson", "MPL-2.0 AND (Apache-2.0 OR MIT)"),
+    ("tqdm", "MPL-2.0 AND MIT"),
+    ("nvidia-cublas", "LicenseRef-NVIDIA-Proprietary"),
+    ("nvidia-cuda-cupti", "Other/Proprietary License"),
+    ("nvidia-cusparselt-cu13", "NVIDIA Proprietary Software"),
+    ("cuda-toolkit", "UNKNOWN"),
+]
+
+
+@pytest.mark.parametrize(("name", "license_"), _REVIEWED)
+def test_a_reviewed_package_under_its_reviewed_licence_passes(
+    name: str, license_: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = {"Name": name, "Version": "1", "License": license_}
+    assert _check([package], monkeypatch) == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "license_"),
+    [
+        # A relicence of an allowed package.
+        ("meteorjson", "GPL-3.0-only"),
+        ("certifi", "MPL-2.0 AND GPL-2.0"),
+        # A new package under an allowed prefix.
+        ("cuda-anything", "AGPL-3.0"),
+        ("nvidia-new", "UNKNOWN"),
+        # Unlabeled, under a name reviewed with a licence.
+        ("tqdm", "UNKNOWN"),
+    ],
+)
+def test_an_allowed_name_under_another_licence_fails(
+    name: str,
+    license_: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    package = {"Name": name, "Version": "9.9", "License": license_}
+    assert _check([package], monkeypatch) == 1
+    out = capsys.readouterr().out
+    assert f"DENIED {name} 9.9: {license_} (reviewed only as: " in out
+
+
+def test_every_review_names_its_licences_and_reason() -> None:
+    for key, entry in check_licenses.ALLOWED.items():
+        assert entry.licenses, key
+        assert entry.reason, key
+    assert check_licenses.review_reason("nvidia-cufft") == (
+        check_licenses.ALLOWED["nvidia-"].reason
+    )
+    assert check_licenses.review_reason("other") is None
