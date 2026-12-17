@@ -793,7 +793,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   attached unit symbol (`5` matches `5km`, `130` matches `130TW`), but not
   with a magnitude or an ordinal (`5k`, `5bn`, `3rd`). Unit symbols are
   case-sensitive, as the SI writes them: `5m` is metres, `5M` five million,
-  `4G` no unit, and a sum of money's letters are its magnitude (`$5m`). The support after that line is not read: it quotes the
+  `4G` no unit, and a sum of money's letters are its magnitude (`$5m`). A
+  unit symbol matches glued to its number or spaced from it, either way round
+  (`8,848.86m` matches `8,848.86 m`, `5 kg` matches `5kg`, also before a Korean
+  particle: `8,848.86 m이다`), as `%` and the Korean units do. The support after that line is not read: it quotes the
   context, which names the gold beside a wrong answer (11 of 72 hits on a
   3B local model's answers came from it). A yes/no gold is read the same
   way. A possessive is read as its word (`Depot` matches `Depot's`;

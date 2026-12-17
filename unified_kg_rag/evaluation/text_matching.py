@@ -717,6 +717,41 @@ def _compact_window_matches(expected: str, actual: list[str]) -> bool:
     return False
 
 
+def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list[str]]:
+    """``tokens`` (and ``written``, the same tokens as written) with a bare
+    number and a unit symbol written apart after it read as one token
+    ("8848.86 m" as "8848.86m", "5 km" as "5km", "−40 °C" as "-40°c"), so
+    the spacing between a number and its unit is ignored on both sides as it
+    is for "%" and the Korean units. The symbol is read as written
+    (``_unit_symbol_end``: case-sensitive, "5 M" is no unit) and may carry
+    Hangul particles ("8848.86 m이다"); a sum of money's letters are its
+    magnitude (``_after_money``), not a unit."""
+    if len(tokens) != len(written):
+        return tokens, written
+    glued: list[str] = []
+    glued_written: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token, as_written = tokens[index], written[index]
+        if (
+            index + 1 < len(tokens)
+            and _NUMBER.fullmatch(token)
+            and not token.endswith("%")
+            and not _after_money(as_written)
+        ):
+            unit = written[index + 1]
+            end = _unit_symbol_end(unit, 0)
+            if end is not None and all(is_hangul_syllable(ch) for ch in unit[end:]):
+                glued.append(token + tokens[index + 1])
+                glued_written.append(as_written + unit)
+                index += 2
+                continue
+        glued.append(token)
+        glued_written.append(as_written)
+        index += 1
+    return glued, glued_written
+
+
 def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     """True if ``phrase`` appears in ``text`` after normalization
     (``normalize_answer`` in ``language``, a bracket or a quotation mark
@@ -774,12 +809,17 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     if not expected:
         return False
     actual = _contained_form(text, language).split()
-    # As written, for a unit symbol after a number (case-sensitive).
-    written = (
-        _written_tokens(text, language, enclosing_breaks=True)
-        if any(_NUMBER.fullmatch(e) for e in expected)
-        else actual
-    )
+    # As written, for a unit symbol after a number (case-sensitive), which
+    # matches glued to the number or spaced from it (``_glued_units``).
+    if any(_NUMBER.match(e) for e in expected):
+        expected, _ = _glued_units(
+            expected, _written_tokens(phrase, language, enclosing_breaks=True)
+        )
+        actual, written = _glued_units(
+            actual, _written_tokens(text, language, enclosing_breaks=True)
+        )
+    else:
+        written = actual
     window = len(expected)
     if any(
         all(
