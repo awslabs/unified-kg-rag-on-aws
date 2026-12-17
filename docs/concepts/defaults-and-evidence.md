@@ -28,6 +28,12 @@ excludes zero, which is weaker evidence
 means not significant. A difference that is not significant kept the
 existing default.
 
+**Which metric decides.** Since 2026-12-16 a default is decided on
+`answer_contains` and the retrieval metrics, with exact match and token F1
+on extracted spans kept for comparison with papers
+(the [evaluation guide](../guides/evaluate.md)). A row measured before
+that may rest on exact match or token F1 alone; such a row says so.
+
 ## How the measurements were run
 
 One real-model evaluation in November 2026 (package at commit `f04ee50d`)
@@ -130,16 +136,16 @@ ships no price table, because one would go stale.
 | `search.fusion.diversity_lambda` | 0.5 | 0.7 and 1.0 n.s. on `mix` ([LightRAG chunk picking and MMR diversity](#lightrag-chunk-picking-and-mmr-diversity)) |
 | `search.abstention.mode` | `off` | `mark` against `off` on 100 answerable and 100 unanswerable multi-hop questions: EM -12 points [-20, -5] on `local`, -10 [-18, -3] on `mix`, for decline recall +8 [+3, +13] over the declines the model already writes in prose. Machine-readable declines, so opt-in ([Declines and abstention](#declines-and-abstention)) |
 | `search.abstention.on_insufficient` | `hedge` | `abstain` with `iterative`: decline precision -9.0 points, token F1 -13.8 [-21.7, -6.0]; the controller flagged 45% of the answerable questions insufficient ([Declines and abstention](#declines-and-abstention)) |
-| `search.local_search.report_selection` | `similarity` | `membership` (MS GraphRAG local's membership, over leaf communities rather than upstream's `community_level` cut) scored EM -4.0 and token F1 -4.1 points, both significant ([Local report selection](#local-report-selection)) |
+| `search.local_search.report_selection` | `similarity` | `membership` (MS GraphRAG local's membership, over leaf communities rather than upstream's `community_level` cut) scored EM -4.0 and token F1 -4.1 points, both significant (exact match and token F1 only: measured before `answer_contains` decided, and no `answer_contains` or retrieval number of that run is kept) ([Local report selection](#local-report-selection)) |
 | `search.local_search.text_unit_ranking` | `ppr` | Against `support` on 200 MuSiQue questions, two repeats: recall@5 +6.1 [+2.9, +9.4] and supporting paragraphs in the context +12 to +13 points; answers no worse (`answer_contains` +3.5 [+0.5, +6.75], borderline after a multiplicity correction; EM and token F1 n.s.); +0.10 s retrieval a query ([Local PPR ranking](#local-ppr-ranking)) |
 | `search.local_search.entity_frequency_threshold` | 20 | Without the cut, recall@5 -1.75 points [-3.12, -0.50] and supporting paragraphs in the context -2.42 [-3.96, -1.04], both significant; +3.08 s per answer, run separately (see *Latency* in [How the measurements were run](#how-the-measurements-were-run)) ([Retrieval switches](#retrieval-switches)) |
-| `search.auto_routable_strategies` | `local`, `mix`, `global`, `iterative` | `iterative` over `mix` against `mix` on multi-hop questions: `answer_contains` +12.5 points [+7.5, +18.0], token F1 +5.2 [+0.2, +10.1], last hop in the context +21.5; p95 11.1 s to 27.4 s. It cost +$0.0099 a query over `mix` (+18%) in the baselines of 2026-11-07, not the +$0.002 of that first run. `decompose` was no better than the loop, so it stays off ([Iterative follow-up rounds](#iterative-follow-up-rounds)) |
+| `search.auto_routable_strategies` | `local`, `mix`, `global`, `iterative` | `iterative` over `mix` against `mix` on multi-hop questions: `answer_contains` +12.5 points [+7.5, +18.0], token F1 +5.2 [+0.2, +10.1], last hop in the context +21.5; p95 11.1 s to 27.4 s. It cost +$0.0099 a query over `mix` (+18%) in the baselines of 2026-11-07, not the +$0.002 of that first run. These runs, and the `auto` routing run, used `iterative` over `mix`, the base before 2026-12-16; over the `ppr` base, the default since, `iterative` costs about $0.021 a query against $0.069 over `mix` ([A ppr base](#a-ppr-base)). `decompose` was no better than the loop, so it stays off ([Iterative follow-up rounds](#iterative-follow-up-rounds)) |
 | `indexing.methodologies` | `[graphrag, lightrag]` (no `raptor`); `tree` is not in `search.auto_routable_strategies` (adding it loads with a WARNING citing this) | `tree` against `naive` on 100 MuSiQue questions, one repeat, on a namespace that also held the graph (so `tree` fused its graph signal too): `answer_contains` +8.0 points [+3.0, +14.0], EM +9.0 [+2.0, +16.0], token F1 +7.5 [+1.1, +14.1], recall@5 -0.6 n.s., +1.2 s and +$0.0060 a query; `mix` and `local` scored +19 and +18 points of `answer_contains` over `naive` on the same questions. A `[raptor]`-only namespace was not measured. One repeat on one corpus, so opt-in. On sensemaking questions, with the comprehensive answer, `mix`, which needs no community reports (`[lightrag]`; regenerating that index's community reports alone cost about a quarter of its build), answered at least as well as `global` ([RAPTOR summary tree](#raptor-summary-tree), [Sensemaking strategies](#sensemaking-strategies)) |
 | `aws.bedrock.ingestion_effort` | `null` (`default_effort`, `high`) | `low` on a 109-document slice: ingestion cost -19%, answers n.s. on 30 questions ([Ingestion effort](#ingestion-effort)) |
 | `search.model_timeout_seconds`, `search.query_timeout_seconds` | 90 s, 180 s | From the query times of the package's real-AWS evaluation runs ([Query deadlines and model timeouts](#query-deadlines-and-model-timeouts)) |
 | `search.citations.enabled`, `search.citations.strategies` | `true`; `{global: false, drift: false}` | Against off on 200 MuSiQue questions, two repeats, interleaved: `local` and `mix` answers n.s. (`answer_contains` -0.75 [-2.5, +0.75] adjusted, and 0.0), citation precision 0.75 and 0.82, recall 0.88 and 0.85. On 50 sensemaking questions the answers without citations won comprehensiveness 0.617 [0.540, 0.695] 95% (`global`, Holm p 0.037) and 0.642 [0.573, 0.708] 95% (`drift`, Holm p 0.002) with the differential judge, averaged over both answer orders, and `global` 0.742 (Holm p 0.002) with `run-eval`'s split on 2026-11-08; a "cite where possible" instruction for them won no comprehensiveness back and cost `global` directness ([Citations](#citations)) |
 | `search.iterative_search.max_rounds` | 2 | 3 against 2: `answer_contains` +1.5 [-0.5, +3.75] adjusted, n.s., +2.7 s and +$0.0024 a query; 44% of questions still stop at the cap ([Iterative settings](#iterative-settings)) |
-| `search.iterative_search.base` | `ppr` | Against `mix` on 70 answerable MuSiQue questions, two repeats: `answer_contains` +4.3 [-1.4, +10.0], exact match +7.9 [+2.1, +15.0], -70% cost a query ([A ppr base](#a-ppr-base)) |
+| `search.iterative_search.base` | `ppr` | Against `mix` on 70 answerable MuSiQue questions, two repeats, `run-eval` on the shipped code: `answer_contains` +7.9 [+2.1, +15.0], Holm p 0.024 (tune +7.8, test +7.9 [-1.3, +17.1]); exact match and token F1 n.s.; -70% cost a query (Holm p 0.0025). The prototype run that set the default gave `answer_contains` +4.3 [-1.4, +10.0] n.s. ([A ppr base](#a-ppr-base)) |
 | `search.token_manager.max_context_tokens` | 30000 | 12000 against 30000: `mix` -40% cost a query, `answer_contains` -2.25 [-5.75, +0.75] adjusted, n.s., citation precision -3.4 [-6.0, -1.1] adjusted; `local` -13% cost, n.s. ([Iterative settings](#iterative-settings)) |
 | `aws.bedrock.default_effort` | `high` | `medium` against `high`: about 2 s faster and -4% cost a query, `answer_contains` n.s., token F1 -3.6 and -4.4 (their 95% intervals exclude zero; Holm p 0.50 and 0.41, n.s.) ([Iterative settings](#iterative-settings)) |
 | `search.hybrid.lexical_weight`, `vector_weight` | 0.5, 0.5 | With the default reranker 0.3 and 0.7 moved no strategy's recall@5 by more than 2.7 points; without one, a lexical weight of 0.1-0.3 raised `naive` +4 to +5 and `ppr` +7 to +8 recall@5 and lowered `local` -3.1 ([Hybrid weights](#hybrid-weights)) |
@@ -206,7 +212,7 @@ of `global`'s map phase that its answer reads. A run in December 2026
 (package at commit `87529835`) instrumented the packing on the 50
 sensemaking questions of the MuSiQue index of the [Hybrid
 weights](#hybrid-weights) run, map calls only: the ranked points totalled
-909 to 9,249 tokens (median 4,430). The 8,000 budget dropped the
+909 to 9,249 tokens (median 4,392.5). The 8,000 budget dropped the
 lowest-scored 4 to 18 points of 6 of the 50 queries (at most about 1,300
 tokens); MS GraphRAG's 12,000 (`data_max_tokens`) keeps every point of all
 50, at no extra answer input in 88% of the queries and at most 1,300
@@ -540,6 +546,15 @@ than retrieval. It changed two settings at once, so it cannot say which one
 moved the scores; it needs a repeat, one setting at a time, before any
 default changes.
 
+**Fact search.** `search.ppr_search.fact_search_type` (`vector`, HippoRAG 2's
+dense query-to-fact similarity) searches the facts that seed the PageRank
+by kNN alone. Retrieval only on the shipped code (2026-12-17, `ppr`, the 70
+answerable questions of the MuSiQue index of 1,895 paragraphs, recall@5 by
+file), against `vector`: `hybrid` -0.7 [-2.9, +1.0], `lexical` +0.1 [-2.3,
++2.3], `vector` again 0.0 [0.0, 0.0]. The single-signal fact search costs
+nothing measurable here; the passages that seed the walk beside the facts
+are searched hybrid, as every strategy's.
+
 ## Iterative follow-up rounds
 
 `iterative` (§6.3 of the [Design Doc](../design/retrieval-graphrag-lightrag.md#63-iterative-bridge-follow-up-iterative_searchpy-opt-in))
@@ -589,7 +604,8 @@ repeated the comparison and measured the routing:
   wins, 0 losses). p50 8.0 s to 15.3 s, p95 12.6 s to 26.3 s; +$0.0016 a
   query. No round reran `mix` without keywords; the controller stopped after round
   0 on 61 questions, after one follow-up round on 44 and after two on 95.
-- **`auto` on the 200 MuSiQue questions** (two routing passes): 191 and 193
+- **`auto` on the 200 MuSiQue questions** (two routing passes, `iterative`
+  over `mix`, the base then): 191 and 193
   routed to `iterative`, the rest to `local`. Each question answered by the
   strategy it was routed to, against `mix`: `answer_contains` +12.0 [+7.0,
   +17.0]. The router added
@@ -634,13 +650,13 @@ December 2026 (a prototype of this base at commit `87529835`) measured it on
 the MuSiQue index of 1,895 paragraphs built with all four methodologies,
 on its 70 answerable questions (32 tune, 38 test), two independent repeats
 pooled per question, Claude Sonnet 5.5 answers and Cohere Rerank 3.5,
-bootstrap 95% intervals:
+bootstrap 95% intervals of a scratch script (no Holm family):
 
 | Metric | `iterative` over `mix` | `iterative` over `ppr` | Difference [95%] |
 |---|---|---|---|
 | `answer_contains` | 0.786 | 0.829 | +4.3 [-1.4, +10.0] (tune +0.0, test +7.9) |
-| Exact match | 0.457 | 0.536 | +7.9 [+2.1, +15.0] |
-| Token F1 | 0.599 | 0.635 | +3.7 [-2.0, +9.5] |
+| Exact match | 0.457 | 0.536 | +7.9 [+2.1, +15.0] (descriptive) |
+| Token F1 | 0.599 | 0.635 | +3.7 [-2.0, +9.5] (descriptive) |
 | Cost a query | $0.0694 | $0.0210 | -70% |
 | Input tokens a query | 87-89k | 19-20k | -67k |
 | Latency p50 | 18.8-19.2 s | 16.3-19.6 s | -2.7 to +1.5 s, run to run |
@@ -656,7 +672,32 @@ namespace that holds `hipporag` (a query on one that does not is refused
 before any model call; `hipporag` requires exactly the artifacts `lightrag`
 does, so a namespace that serves `iterative` over `mix` serves it over
 `ppr` too). On these numbers `ppr` became the default base (maintainer
-decision, 2026-12-16).
+decision, 2026-12-16), on the pooled 70 questions (the tune half alone gave
+`answer_contains` +0.0 [-4.7, +4.7]).
+
+`run-eval`'s own paired comparison over the four records of that run
+(`--from-results --pool-runs`, twice, identical) reads them as: `answer_contains`
++4.3 [-1.4, +10.7], Holm p 0.232; exact match +7.9 [+1.4, +14.3], Holm p
+0.241; token F1 +3.7, Holm p 0.924: no difference is significant by this
+page's rule. A replication on the shipped code (2026-12-17, the same 70
+questions, two repeats interleaved, `iterative` with its default `ppr` base
+against `iterative` with `base: mix`, `run-eval`'s paired comparison):
+
+| Metric | over `mix` | over `ppr` | Difference [95%], Holm p |
+|---|---|---|---|
+| `answer_contains` (primary) | 0.743 | 0.821 | +7.9 [+2.1, +15.0], 0.024 (tune +7.8 [+1.6, +15.6], test +7.9 [-1.3, +17.1]) |
+| Exact match | 0.500 | 0.536 | +3.6 [-3.6, +10.7], 1 |
+| Token F1 | 0.601 | 0.655 | +5.4 [-1.7, +12.3], 1 |
+| Cost a query | $0.0694 | $0.0212 | -70%, 0.0025 |
+| Latency p50 | 18.7 s | 15.4 s | -2.3 s mean, 0.0025 |
+
+The shipped base answered as the prototype did (0.821 against its 0.829),
+so the default rests on a significant `answer_contains` gain at 30% of the
+cost; exact match and token F1 are descriptive here, as everywhere on this
+page since 2026-12-16. On 300 ko/ja/zh questions (150 in the index's own
+languages, 150 English questions on them; one repeat) the same pair moved
+`answer_contains` -1.0 [-4.0, +2.0], Holm p 0.65, at -59% cost: no
+regression found (the run detects 4.3 points).
 
 ## RAPTOR summary tree
 
@@ -1221,6 +1262,20 @@ and the order of every intermediate search that is never reranked (`ppr`'s
 seeds, `local`'s entity lookups, `iterative`'s follow-up text searches). So
 the defaults stay 0.5 each; a per-index weight (text units leaning to the
 vector side) is the measured option, not built.
+
+What these numbers measure: `chain.asearch` returns the search output cut
+to `top_k` (10), each score group keeping its share, not the context the
+answer reads. For `naive`, `ppr` and `tree` the two are the same text
+units; for `mix` the cut output held 1.0 text unit, 3.2 entities and 5.8
+relationships a query (70 questions, two runs), where its answer read about
+20 text units and some 250 graph records. So the reranker (text only) had
+one passage to move in `mix`'s row: on the shipped code, `mix`'s recall@5
+on `asearch` with the rerank off was +1.9 [-3.0, +6.7] against on, where
+the answer-side [Reranking](#reranking) run, which reads the answer's
+sources, gives -25.4 points. The `mix` row says nothing about what `mix`
+answers from, nor the conclusion "the weights do not matter with a
+reranker" for it; measuring it needs the answer's sources (`run-eval
+--evaluators retrieval`) or `top_k` at the context's size.
 
 ## Dynamic community selection
 
