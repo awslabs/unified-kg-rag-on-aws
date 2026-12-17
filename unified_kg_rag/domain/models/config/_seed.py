@@ -230,9 +230,14 @@ class SeedGraphConfig(ConfigSection):
             )
         return value
 
-    @field_validator("filters")
+    # Before the field's own validation: with allow_inf_nan off, a float
+    # branch of the value union would otherwise refuse nan first, with
+    # pydantic's generic union message instead of this one.
+    @field_validator("filters", mode="before")
     @classmethod
-    def _check_filters(cls, value: dict[str, Any]) -> dict[str, Any]:
+    def _check_filters(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
         if SEED_GRAPH_FILTER_KEY in value:
             raise ValueError(
                 f"'{SEED_GRAPH_FILTER_KEY}' is reserved: every item of a seed "
