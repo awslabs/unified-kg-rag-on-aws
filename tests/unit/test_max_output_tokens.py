@@ -42,6 +42,7 @@ from unified_kg_rag.domain.prompts.graph_extraction import (
     GraphRefinementPrompt,
 )
 from unified_kg_rag.ports.model_factory import effective_max_output_tokens
+from unified_kg_rag.shared.utils.scripts import SYMBOL_CHARS_PER_TOKEN
 
 pytestmark = pytest.mark.unit
 
@@ -211,10 +212,11 @@ def test_floors_scale_with_the_configured_limits() -> None:
         },
     )
     assert GraphExtractionPrompt.output_floor(config) == 400 * 150
-    # 20000 characters of the costliest script of the table (Odia, 37/12
-    # tokens a character) at 1.35 tokens per estimated token.
+    # 20000 characters of the costliest rate of the table (emoji and other
+    # symbols, measured above every script's) at 1.35 tokens per estimated
+    # token.
     assert TextTranslationPrompt.output_floor(config) == (
-        int(math.ceil(20000 * 37 / 12) * 1.35)
+        int(math.ceil(20000 / SYMBOL_CHARS_PER_TOKEN) * 1.35)
     )
     assert CommunityReportPrompt.output_floor(config) == 4700
 

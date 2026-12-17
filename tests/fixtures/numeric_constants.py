@@ -346,6 +346,7 @@ ALLOWED: dict[str, str] = {
         "domain/prompts/graph_extraction.py:REPORT_HEADER_TOKENS",
         "shared/utils/scripts.py:LATIN_CHARS_PER_TOKEN",
         "shared/utils/scripts.py:UNMEASURED_CHARS_PER_TOKEN",
+        "shared/utils/scripts.py:SYMBOL_CHARS_PER_TOKEN",
         "domain/models/provider_config.py:LOCAL_MAX_CONTEXT_TOKENS",
         "ports/model_factory.py:CEILING_ANSWER_TOKENS",
         "adapters/aws/bedrock.py:_MAX_BUFFER_DIVISOR",

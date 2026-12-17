@@ -45,6 +45,7 @@ __all__ = [
     "QUOTE_MARKS",
     "SCRIPTS",
     "SPACELESS_SCRIPT_LETTERS",
+    "SYMBOL_CHARS_PER_TOKEN",
     "UNMEASURED_CHARS_PER_TOKEN",
     "Script",
     "ScriptCounts",
@@ -95,6 +96,15 @@ LATIN_CHARS_PER_TOKEN = 4
 # unmeasured script is counted as dear as any measured one, so the estimate
 # does not count it under a tokenizer, as the Latin rate did (2.6-8.4x).
 UNMEASURED_CHARS_PER_TOKEN = 12 / 37
+# Characters per token of a symbol of no script of the table above Latin-1
+# (Unicode category S: emoji and their skin-tone modifiers, math operators,
+# arrows, shapes, box drawing, dingbats): the fewest twelfths that put every
+# symbol-dense window's estimate at or over Claude Haiku 5.5's, Titan Text
+# Embeddings v2's and Cohere Embed v4's counts (an emoji ZWJ window's
+# Claude count binds; tests/fixtures/script_token_rates.py SYMBOL_WINDOWS,
+# docs/concepts/defaults-and-evidence.md#token-estimate). At the Latin rate
+# emoji and math text were estimated at a tenth of Claude's count.
+SYMBOL_CHARS_PER_TOKEN = 12 / 39
 
 
 @dataclass(frozen=True)

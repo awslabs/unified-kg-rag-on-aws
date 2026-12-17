@@ -93,6 +93,7 @@ from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     LATIN_CHARS_PER_TOKEN,
     SCRIPTS,
+    SYMBOL_CHARS_PER_TOKEN,
     UNMEASURED_CHARS_PER_TOKEN,
 )
 
@@ -776,13 +777,17 @@ def _digest(payload: Any) -> str:
 # token_rates_digest() of the token-rate tables every record key so far was
 # written with: such a key leaves the digest out (token_rates_input), so it
 # stays the key it was, and any change to the tables re-keys what they shape.
-_TOKEN_RATES_BASELINE = "b15caea779d1"  # pragma: allowlist secret
+# Moved with the symbol rate (0.5.0), which changes estimates only of text
+# with emoji or other symbols: re-keying every corpus's grounded
+# extractions, tree summaries and local vectors for it would re-run model
+# calls on text it leaves as it was (the tables before it: b15caea779d1).
+_TOKEN_RATES_BASELINE = "0fbdad946e48"  # pragma: allowlist secret
 
 
 def token_rates_digest() -> str:
     """Digest of the local token estimate's rate tables
     (``shared.utils.scripts``: each script's letters, spacing and
-    characters per token, the Latin and unmeasured rates, the dense
+    characters per token, the Latin, unmeasured and symbol rates, the dense
     ranges), which set lengths no setting shows: an entity-grounding span's
     length, the summary tree's length hint and where a local embedding
     model's input is cut."""
@@ -799,6 +804,7 @@ def token_rates_digest() -> str:
             ],
             "latin": LATIN_CHARS_PER_TOKEN,
             "unmeasured": UNMEASURED_CHARS_PER_TOKEN,
+            "symbols": SYMBOL_CHARS_PER_TOKEN,
             "dense": DENSE_SCRIPT_TOKEN_RANGES,
         }
     )

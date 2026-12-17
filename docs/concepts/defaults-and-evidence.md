@@ -1389,6 +1389,37 @@ windows). A script no tokenizer was measured on (the Tai scripts) and a
 letter or mark of no script of the table count at Odia's rate, the
 costliest measured, not at the Latin one.
 
+Symbols of no script above Latin-1 (Unicode category S: emoji and their
+skin-tone modifiers, math operators, arrows, shapes, box drawing) were
+counted at the Latin rate too, a tenth to a quarter of what the three
+tokenizers counted. On 2026-12-17 they counted 2,000-character windows of
+symbol-dense text the same way (`SYMBOL_WINDOWS` in
+`tests/fixtures/script_token_rates.py`, only windows whose symbols are at
+least half their characters, so the other characters' error is not read as
+the symbols'), and symbols now cost 39 twelfths of a token each, the fewest
+that put every window at or over all three counts. Estimate / count after
+(before), with three mixed windows measured beside them and not used for
+the rate:
+
+| Window | Symbols | Claude | Titan | Cohere |
+|---|---|---|---|---|
+| Emoji, 3 a word | 1,500 | 1.12 (0.11) | 1.26 (0.13) | 2.13 (0.21) |
+| Emoji ZWJ sequences, flags, skin tones | 1,077 | 1.00 (0.22) | 1.18 (0.26) | 1.69 (0.38) |
+| Math operators, no spaces | 1,800 | 1.55 (0.13) | 1.64 (0.14) | 2.95 (0.25) |
+| Shapes and box drawing | 1,192 | 1.29 (0.24) | 2.26 (0.42) | 2.49 (0.46) |
+| English chat with emoji (mixed) | 90 | 0.84 (0.56) | 1.27 (0.84) | 1.27 (0.84) |
+| Korean chat with emoji (mixed) | 138 | 0.80 (0.62) | 0.92 (0.71) | 1.14 (0.88) |
+| Math notation with Greek and ASCII (mixed) | 580 | 0.77 (0.21) | 1.37 (0.37) | 1.38 (0.38) |
+
+In the mixed windows the rest of the text is what Claude counts over the
+estimate (its tokenizer splits short words, ASCII operators and Greek
+letters finer), which the budget's 1.3 multiplier and per-language rate
+cover for the models without CountTokens. The Latin-1 Supplement's symbols
+(°, ±, ×, ©) go with Latin text and keep the base rate. The rate changes no
+stored key: the cache keys' token-rate baseline moved with it, so a corpus
+without such symbols keeps every grounded extraction, tree summary and
+local vector, and one with them keeps those built before.
+
 ## Fixed values in code
 
 A number that changes what is retrieved, extracted or answered is a

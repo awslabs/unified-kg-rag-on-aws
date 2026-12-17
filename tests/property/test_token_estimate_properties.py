@@ -36,6 +36,7 @@ from unified_kg_rag.adapters.llm.token_estimate import (
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     SCRIPTS,
+    SYMBOL_CHARS_PER_TOKEN,
     UNMEASURED_CHARS_PER_TOKEN,
     script_of,
 )
@@ -59,6 +60,8 @@ def _reference_units(text: str) -> int:
             units += round(12 / script.chars_per_token)
         elif unicodedata.category(ch)[0] in "LM":
             units += round(12 / UNMEASURED_CHARS_PER_TOKEN)
+        elif unicodedata.category(ch)[0] == "S" and ord(ch) > 0xFF:
+            units += round(12 / SYMBOL_CHARS_PER_TOKEN)
         else:
             units += 3
     return units
@@ -128,7 +131,7 @@ def test_estimate_counts_each_block_edge() -> None:
 
 def _class_by_class_units(text: str) -> int:
     """``token_units`` as it was: one scan of ``text`` per cost class, one
-    more for the letters and marks of no listed script."""
+    more for the letters, marks and symbols of no listed script."""
     units = token_estimate._BASE_UNITS * len(text)
     if text.isascii():
         return units
@@ -137,6 +140,9 @@ def _class_by_class_units(text: str) -> int:
     unlisted = token_estimate._UNLISTED.findall(text)
     units += token_estimate._UNLISTED_EXTRA * sum(
         unicodedata.category(ch)[0] in "LM" for ch in unlisted
+    )
+    units += token_estimate._SYMBOL_EXTRA * sum(
+        unicodedata.category(ch)[0] == "S" and ch > "\xff" for ch in unlisted
     )
     return units
 
