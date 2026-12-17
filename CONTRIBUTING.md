@@ -160,8 +160,9 @@ only reports, no branch protection requires it ([Load testing](./docs/guides/loa
 When a pull request changes `pyproject.toml` or `uv.lock` (or the check itself), the
 [`licenses`](./.github/workflows/licenses.yml) workflow also syncs every extra and fails on a copyleft,
 source-available or unlabeled license among the runtime dependencies; on any other pull request its jobs pass at once,
-so they report on every one. Reviewed exceptions are listed, each with its
-reason, in `.github/scripts/check_licenses.py`; add one only after reviewing the license. The `console-web` job runs
+so they report on every one. Reviewed exceptions are listed, each with the licence strings reviewed and its reason, in
+`.github/scripts/check_licenses.py`: an allowed name (or prefix) reported under another licence fails until that
+licence is reviewed too; add or widen one only after reviewing the license. The `console-web` job runs
 the same check over the runtime npm dependencies the console's web client bundles, from the license fields of
 `console/web/package-lock.json`. It also runs `npm audit` over that lock and fails on an advisory at moderate or above
 that [`.github/npm-audit-accepted.txt`](./.github/npm-audit-accepted.txt) does not list in the same way as the
