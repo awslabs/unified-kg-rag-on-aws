@@ -44,7 +44,12 @@ output file that exists) to fix, not failures to retry; a
  :class:`UsageLimitExceededError` one whose model call would pass its call
  or input-token limit (``QueryLimits``), a
  :class:`ModelError` a model call that failed (a :class:`LanguageModelError`,
- an :class:`EmbeddingModelError` or a :class:`RerankModelError`), an
+ among them an :class:`LLMContentFilteredError` the provider's content filter
+ stopped and a :class:`ModelCapacityError` a provider out of capacity, an
+ :class:`EmbeddingModelError` or a :class:`RerankModelError`; a
+ :class:`ModelConfigurationError` is a model or credentials the provider
+ refuses, a :class:`ConfigurationError` too), a :class:`RetrievalFailedError`
+ a query every store search of which failed, an
 :class:`IndexNotFoundError` a suffix with no index (not ingested,
 or a typo), and a :class:`ConfirmationDeclinedError` (a
 :class:`PipelineExecutionError`) an ingestion run that stopped before it
@@ -140,8 +145,12 @@ _EXPORTS: dict[str, str] = {
     "UsageLimitExceededError": "unified_kg_rag.shared.exceptions",
     "ModelError": "unified_kg_rag.shared.exceptions",
     "LanguageModelError": "unified_kg_rag.shared.exceptions",
+    "LLMContentFilteredError": "unified_kg_rag.shared.exceptions",
+    "ModelCapacityError": "unified_kg_rag.shared.exceptions",
+    "ModelConfigurationError": "unified_kg_rag.shared.exceptions",
     "EmbeddingModelError": "unified_kg_rag.shared.exceptions",
     "RerankModelError": "unified_kg_rag.shared.exceptions",
+    "RetrievalFailedError": "unified_kg_rag.shared.exceptions",
     "ErrorClass": "unified_kg_rag.shared.exceptions",
     "classify_error": "unified_kg_rag.shared.exceptions",
     "PipelineInterrupted": "unified_kg_rag.shared.exceptions",
@@ -310,8 +319,12 @@ __all__ = [
     "UsageLimitExceededError",
     "ModelError",
     "LanguageModelError",
+    "LLMContentFilteredError",
+    "ModelCapacityError",
+    "ModelConfigurationError",
     "EmbeddingModelError",
     "RerankModelError",
+    "RetrievalFailedError",
     "ErrorClass",
     "classify_error",
     "PipelineInterrupted",
@@ -553,7 +566,10 @@ if TYPE_CHECKING:
         InvalidArgumentError,
         InvalidFilterError,
         LanguageModelError,
+        LLMContentFilteredError,
         MethodologyNotIndexedError,
+        ModelCapacityError,
+        ModelConfigurationError,
         ModelError,
         ModelUnreachableError,
         NamespaceLeaseError,
@@ -561,6 +577,7 @@ if TYPE_CHECKING:
         PipelineInterrupted,
         QueryTimeoutError,
         RerankModelError,
+        RetrievalFailedError,
         RunBudgetExhausted,
         SchemaSourceError,
         SeedGraphError,
