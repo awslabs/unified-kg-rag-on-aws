@@ -247,6 +247,59 @@ test("a source's passage links are 24 px targets", async ({ page, baseURL }) => 
   expect(violations).toEqual([]);
 });
 
+// A long unbroken token (an underscore file name, an id, a URL-like entity
+// name) in a citation chip, a source title or excerpt, a question or the
+// graph's trail banner widened the page past the viewport: 25 px at
+// 390x844 for a 60-character file name, 622 px at 1280x800 for a
+// 300-character token (lp1 L9-1). Each is written into the rendered answer
+// and banner, which must still fit the window.
+const LONG_FILE = "2024_annual_supply_chain_risk_assessment_report_final_v3.txt";
+const LONG_TOKEN = "x".repeat(300);
+async function pageOverflow(page: import("@playwright/test").Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+}
+async function writeInto(page: import("@playwright/test").Page, selectors: string[], text: string) {
+  await page.evaluate(
+    ({ selectors, text }) => {
+      for (const selector of selectors) {
+        for (const element of document.querySelectorAll(selector)) element.textContent = text;
+      }
+    },
+    { selectors, text },
+  );
+}
+test("a long unbroken token wraps instead of widening the Ask and Graph pages", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+  const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  await page.goto(token ? `/ask?token=${encodeURIComponent(token)}` : "/ask");
+  await page.getByLabel("Question").fill("Who carries the lidar units to Kestrel Depot?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".answer-meta").first()).toBeVisible({ timeout: 60_000 });
+  await page.locator(".answer-text .cite-link").first().click();
+  await expect(page.locator(".source.open")).toBeVisible();
+  const answerParts = [".question", ".citation-label", ".source-title", ".source.open .source-excerpt"];
+  for (const [viewport, text] of <[{ width: number; height: number }, string][]>[
+    [{ width: 390, height: 844 }, LONG_FILE],
+    [{ width: 390, height: 844 }, LONG_TOKEN],
+    [{ width: 1280, height: 800 }, LONG_TOKEN],
+  ]) {
+    await page.setViewportSize(viewport);
+    await writeInto(page, answerParts, text);
+    expect(await pageOverflow(page), `${viewport.width}px, ${text.length} characters`).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('.source[data-kind="entity"] > button').first().click();
+  await page.getByRole("button", { name: "Show in the graph" }).click();
+  await expect(page.locator(".trail-banner")).toContainText("From your question");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await writeInto(page, [".trail-banner > span:not(.dot):not(.seg)"], LONG_TOKEN);
+    expect(await pageOverflow(page), `graph at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 // The composer's "Search strategy" and "Options" toggles were 20 px high
 // and passed axe's target-size only on their spacing: 24 px targets in
 // every locale, at the narrowest width, before and after an answer.

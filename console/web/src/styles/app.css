@@ -1327,19 +1327,25 @@ details > summary::marker {
   background: var(--trace-wash);
 }
 
+/* One column that may shrink below its content's widest word: a long
+ * unbroken token (an underscore file name, an id) wraps instead of widening
+ * the conversation past the viewport. */
 .thread {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   align-content: start;
 }
 .turn {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 /* The question: the asker's bubble, at the right. */
 .question {
   justify-self: end;
   max-width: 85%;
+  overflow-wrap: anywhere;
   padding: 10px 14px;
   border: 1px solid var(--rule-strong);
   border-radius: var(--radius) var(--radius) 2px var(--radius);
@@ -1456,6 +1462,8 @@ button.cite-link:hover {
   display: inline-flex;
   align-items: baseline;
   max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 2px 10px;
   border: 1px solid var(--cobalt);
   border-radius: var(--radius-pill);
@@ -1467,6 +1475,7 @@ button.cite-link:hover {
   opacity: 0.85;
 }
 .citation-link {
+  min-width: 0;
   text-align: left;
   text-decoration: none;
   color: inherit;
@@ -1703,6 +1712,7 @@ button.cite-link:hover {
 .source-title {
   font-weight: var(--weight-strong);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .source-kind {
   font-size: var(--text-xs);
@@ -1710,6 +1720,7 @@ button.cite-link:hover {
 }
 .source-excerpt {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
   line-height: 1.6;
   color: var(--ink);
@@ -2022,6 +2033,7 @@ button.cite-link:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  overflow-wrap: anywhere;
   gap: 6px 10px;
   padding: var(--space-2) var(--space-4);
   margin-bottom: var(--space-4);
@@ -2041,6 +2053,9 @@ button.cite-link:hover {
   width: 18px;
   height: 2px;
   background: var(--cobalt);
+}
+.trail-banner > span {
+  min-width: 0;
 }
 /* Narrow screens: the trail banner stands as a short vertical trace (a
  * station per step) instead of a wrapped line of dots and dashes. */
