@@ -849,6 +849,29 @@ class NeptuneIndexer(GraphIndexer):
             raise AWSServiceError.caused_by("Neptune holds_any_item failed", e) from e
         return bool(found)
 
+    def count_communities(self, suffix: str | None = None) -> int:
+        """The vertices of the suffix's community label (see the port): one
+        count read.
+
+        Raises:
+            AWSServiceError: The read failed.
+        """
+        label = self._label(self.neptune_config.community_label_prefix, suffix)
+        try:
+            found = self._execute_with_retries(
+                lambda g: g.V().hasLabel(label).count(),
+                "count_communities",
+                results=True,
+                fenced=False,
+            )
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:
+            raise AWSServiceError.caused_by(
+                "Neptune count_communities failed", e
+            ) from e
+        return int(found[0]) if found else 0
+
     def holds_any_relationship(self, suffix: str | None = None) -> bool:
         """Whether the label holds an edge between two of its vertices (see
         the port; an older build's MemberOf edges lead to communities): one

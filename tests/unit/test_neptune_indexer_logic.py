@@ -931,6 +931,23 @@ def test_a_failed_rebuild_drops_nothing(indexer, mocker) -> None:
     drops.assert_not_called()
 
 
+def test_count_communities_counts_the_community_label(indexer, mocker) -> None:
+    execute = mocker.patch.object(indexer, "_execute_with_retries", return_value=[3])
+    assert indexer.count_communities("ns") == 3
+    calls: list = []
+    execute.call_args.args[0](RecordingTraversal(calls, with_args=True))
+    assert calls == [("V", ()), ("hasLabel", ("Community-ns",)), ("count", ())]
+    assert execute.call_args.kwargs == {"results": True, "fenced": False}
+    execute.return_value = []
+    assert indexer.count_communities("ns") == 0
+    execute.side_effect = RuntimeError("timeout")
+    with pytest.raises(AWSServiceError, match="count_communities"):
+        indexer.count_communities("ns")
+    execute.side_effect = NamespaceLeaseError("lease lost")
+    with pytest.raises(NamespaceLeaseError):
+        indexer.count_communities("ns")
+
+
 def test_holds_any_relationship_reads_one_edge_of_the_label(indexer, mocker) -> None:
     execute = mocker.patch.object(indexer, "_execute_with_retries", return_value=[])
     assert indexer.holds_any_relationship("ns") is False

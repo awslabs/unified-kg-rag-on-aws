@@ -494,6 +494,19 @@ class GraphIndexer(BaseIndexer, SchemaAnnotationStore):
         """
         return None
 
+    def count_communities(self, suffix: str | None = None) -> int | None:
+        """How many community vertices (all levels) ``suffix`` stores.
+
+        An incremental commit records it as the suffix's
+        ``communities_now``: a recount, which a run that died after its
+        writes, a delta community written under a stored id or a removal of
+        an uncounted run's communities cannot move off the store. Default
+        returns ``None``: the backend cannot tell (the commit then adds its
+        appended communities and subtracts its deleted ones); adapters that
+        override it raise when the read fails.
+        """
+        return None
+
     def read_community_children(
         self, ids: list[str], suffix: str | None = None
     ) -> dict[str, list[str]] | None:

@@ -178,6 +178,16 @@ class _Namespace:
                 record.get("answer_fingerprints") is not None,
                 record.get("communities") is not None,
             ),
+            # The counters a rebuild recommendation reads: a recovered run
+            # counts the communities the stores hold, as the run never killed.
+            "community_counters": {
+                key: (record.get("communities") or {}).get(key)
+                for key in (
+                    "communities_at_clustering",
+                    "communities_now",
+                    "runs_since",
+                )
+            },
             **nv._read_state(self.config, self.providers),
             "text_units": sorted(
                 hit["_source"]["text"]

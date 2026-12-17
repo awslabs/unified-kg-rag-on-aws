@@ -132,6 +132,27 @@ def test_communities_now_never_goes_negative() -> None:
     assert counters is not None and counters.communities_now == 0
 
 
+def test_a_commit_that_recounted_records_the_stored_communities() -> None:
+    # A run killed after its removal deleted communities no commit counted,
+    # recovered under a new id: it deletes them again and writes them
+    # again. Added minus deleted says nothing changed; the recount says what
+    # the store holds.
+    record = _delta("a", 2, deleted=2).model_copy(
+        update={
+            "community_change": CommunityChange(
+                commit="a", added=2, deleted=2, stored=12
+            )
+        }
+    )
+    counters = record.over(_stored(_full(10))).communities
+    assert counters is not None
+    assert (counters.communities_now, counters.runs_since) == (12, 1)
+    # Counted once per commit, as the sum.
+    assert record.over(_stored(record.over(_stored(_full(10))))).communities == (
+        counters
+    )
+
+
 def _counters(at: int, now: int, runs: int) -> CommunityCounters:
     return CommunityCounters(
         clustered_at=_AT,
