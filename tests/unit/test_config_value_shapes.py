@@ -98,3 +98,62 @@ def test_an_env_null_on_a_key_that_takes_no_none_stays_text(
     config = get_config(_write(tmp_path, {}))
     assert config.processing.document_parsing.source_directory == "null"
     assert config.processing.document_parsing.namespace is None
+
+
+def _float_leaves(model: object, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    from pydantic import BaseModel
+
+    found: list[tuple[str, ...]] = []
+    for name in type(model).model_fields:  # type: ignore[attr-defined]
+        value = getattr(model, name)
+        if isinstance(value, BaseModel):
+            found += _float_leaves(value, (*path, name))
+        elif isinstance(value, float):
+            found.append((*path, name))
+    return found
+
+
+@pytest.mark.parametrize("text", [".inf", "-.inf", ".nan"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        # Each loaded and then failed every query as an unexpected error.
+        "search.local_search.type_quota.text_multiplier",
+        "search.token_manager.type_budgets.text",
+        "search.ppr_search.passage_node_weight",
+        # Read as "no limit" by luck: null is the documented no-limit.
+        "processing.max_run_usd",
+    ],
+)
+def test_a_number_setting_refuses_infinity_and_nan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str, text: str
+) -> None:
+    *sections, leaf = key.split(".")
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "".join(f"{'  ' * depth}{name}:\n" for depth, name in enumerate(sections))
+        + f"{'  ' * len(sections)}{leaf}: {text}\n"
+    )
+    with pytest.raises(ConfigurationError, match=f"{key}: Input should be a finite"):
+        get_config(path)
+    variable = "UKR__" + "__".join(part.upper() for part in key.split("."))
+    monkeypatch.setenv(variable, text.lstrip(".").replace("-.", "-"))
+    with pytest.raises(ConfigurationError, match=variable):
+        get_config(None)
+
+
+def test_no_float_setting_takes_infinity() -> None:
+    from pydantic import ValidationError
+
+    from unified_kg_rag.domain.models import Config
+
+    leaves = _float_leaves(Config())
+    assert len(leaves) > 40
+    for path in leaves:
+        data: dict = {}
+        cursor = data
+        for name in path[:-1]:
+            cursor = cursor.setdefault(name, {})
+        cursor[path[-1]] = float("inf")
+        with pytest.raises(ValidationError, match="finite number"):
+            Config.model_validate(data)

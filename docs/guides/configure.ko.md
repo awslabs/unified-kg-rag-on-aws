@@ -44,7 +44,9 @@ run-ingestion --config-path config.yaml --show-config --origin
 # search.reranking.top_k = 7  (env UKR__SEARCH__RERANKING__TOP_K)
 ```
 
-파일은 읽을 때 검증합니다. 타입이나 값이 틀린 경우(`Configuration validation error: ...`),
+파일은 읽을 때 검증합니다. 타입이나 값이 틀린 경우(`Configuration validation error: ...`. 숫자
+설정은 유한한 값이어야 하므로 `.inf`, `.nan`과 `UKR__` 변수의 `inf`는 거부하며, 선택 한도를
+없애려면 `null`을 씁니다),
 올바른 YAML이 아닌 파일, 존재하지 않는 `--config-path` 파일, 알 수 없는 키(파일이나
 `UKR__` 변수)는 사용법 오류(종료 코드 2)입니다. 철자가 틀린 키는 아무 표시 없이 설정을
 기본값으로 남기므로 알 수 없는 키를 거부하며(Python의 `Config.model_validate`도 거부합니다),

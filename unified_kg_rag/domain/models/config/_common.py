@@ -12,9 +12,13 @@ from pydantic_core import PydanticCustomError
 class _AssignmentChecked(BaseModel):
     """A model whose assignment is validated against its field and the
     model's own checks, the old value kept when they refuse the new one:
-    the base of ``Config`` and of every section (:class:`ConfigSection`)."""
+    the base of ``Config`` and of every section (:class:`ConfigSection`).
+    A number setting is finite: ``inf`` and ``nan`` (``.inf`` in YAML,
+    ``UKR__...=inf``) are refused at load, not read as "no limit" by some
+    settings and crash a query in others (an unset optional limit is
+    ``null``)."""
 
-    model_config = ConfigDict(validate_assignment=True)
+    model_config = ConfigDict(validate_assignment=True, allow_inf_nan=False)
 
     def __setattr__(self, name: str, value: Any) -> None:
         before = self.__dict__.get(name)
@@ -37,7 +41,9 @@ class ConfigSection(_AssignmentChecked):
     validators) run on a whole config: change one with
     :meth:`Config.updated`."""
 
-    model_config = ConfigDict(validate_assignment=True, extra="forbid")
+    model_config = ConfigDict(
+        validate_assignment=True, extra="forbid", allow_inf_nan=False
+    )
 
     def __setattr__(self, name: str, value: Any) -> None:
         if name in type(self).model_fields or name.startswith("_"):
