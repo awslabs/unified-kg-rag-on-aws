@@ -181,6 +181,38 @@ class TestSpacelessScriptsAndUnitExponents:
         assert phrase_in_text(phrase, text) is expected
 
     @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # A unit symbol matches glued to its number or spaced from it,
+            # on either side, as "%" and the Korean units do (L7-5).
+            ("8,848.86m", "It is 8,848.86 m tall.", "en", True),
+            ("8,848.86 m", "It is 8,848.86m tall.", "en", True),
+            ("5km", "about 5 km away", "en", True),
+            ("5 km", "about 5km away", "en", True),
+            ("130TW", "130 TW of power", "en", True),
+            ("5 kg", "It weighs 5kg.", "en", True),
+            ("−40 °C", "It fell to -40°C.", "en", True),
+            ("-40°C", "It fell to −40 °C.", "en", True),
+            # The spaced unit may carry a Korean particle.
+            ("8,848.86m", "높이는 8,848.86 m이다.", "ko", True),
+            # A bare gold number still matches a spaced unit.
+            ("5", "about 5 km away", "en", True),
+            # Read as written: "5 M" is five million, no unit.
+            ("5m", "5 M", "en", False),
+            ("5 m", "5 M dollars", "en", False),
+            # A longer letter run or another exponent is another symbol.
+            ("5km", "5 kmh", "en", False),
+            ("5km", "5 km2", "en", False),
+            # A sum of money's letters are its magnitude.
+            ("5m", "$5 m", "en", False),
+        ],
+    )
+    def test_unit_symbol_spacing(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
         ("answer", "gold", "f1"),
         [
             # A Korean unit and a particle of the closed class after a
