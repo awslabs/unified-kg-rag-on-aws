@@ -39,7 +39,9 @@ masked, and exits 0 without running. With `--origin` it prints each setting a
 layer sets or that is not at its default, with the layer its value comes from:
 `flag`, `env <variable>`, `file <path>`, `preset backend=<backend>`, or
 `derived` (a path resolved against the file's directory). `--output-format
-json` prints the same as JSON where the command takes it.
+json` prints the same as JSON where the command takes it: `config` (with
+`--origin`, `settings`, a list of `key`, `value` and `origin`) in the
+document every CLI prints, with `version`, `status` and `exit_code`.
 
 ```bash
 run-ingestion --config-path config.yaml --show-config --origin
