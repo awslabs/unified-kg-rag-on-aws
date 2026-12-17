@@ -180,8 +180,13 @@ the stores only. `run-describe` prints them
   them), `InvalidFilterError`, `InvalidArgumentError` (an invalid query
   input or tool argument, an output file that exists), `IndexNotFoundError`, `StoreConnectionError`,
   `QueryTimeoutError`, `NamespaceLeaseError`, `DocumentNotFoundError`,
-  `ModelError` (a model call that failed: `LanguageModelError`,
-  `EmbeddingModelError` or `RerankModelError`), `PipelineExecutionError` and
+  `ModelError` (a model call that failed: `LanguageModelError`, among them
+  `LLMContentFilteredError`, the provider's content filter stopped it, and
+  `ModelCapacityError`, the provider is out of capacity; `EmbeddingModelError`
+  or `RerankModelError`), `ModelConfigurationError` (a model or credentials
+  the provider refuses; also a `ConfigurationError`), `RetrievalFailedError`
+  (every store search of a query failed: not a `StoreConnectionError`, so
+  catch it apart to retry), `PipelineExecutionError` and
   `PipelineInterrupted` (a `KeyboardInterrupt`); all but the last are
   `GraphRAGException`s. `DataIngestionPipeline(...)` raises `SeedGraphError`
   (a `ConfigurationError`) for a seed graph it cannot import.
