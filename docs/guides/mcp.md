@@ -221,7 +221,10 @@ screened by the input guardrail like the query. All keys: [Configuration referen
 ## HTTP and remote deployment
 
 `--transport streamable-http` serves a stateless endpoint at
-`http://127.0.0.1:8000/mcp` (POST only; a GET or DELETE gets 405). On any
+`http://127.0.0.1:8000/mcp` (POST only; a GET or DELETE gets 405), and
+`GET /ping` answers 200 `{"status": "Healthy"}` for a host's health check,
+before any other check (AgentCore Runtime's health checks carry no caller's
+header). On any
 loopback address the server accepts only a `Host` and an `Origin` naming
 that address or a loopback name, so a web page cannot reach it through DNS
 rebinding (421 for a foreign `Host`, 403 for a foreign `Origin`). A client
@@ -338,8 +341,31 @@ delay (unless `deregistration_delay.connection_termination.enabled`).
 
 An ECS service running the server behind an internal ALB that
 authenticates with Amazon Cognito has run on AWS (the identity header, a
-stop with a call in flight, the spans and the metrics); AgentCore Runtime
-has not.
+stop with a call in flight, the spans and the metrics). So has AgentCore
+Runtime (`serverProtocol: MCP`) with its default IAM inbound
+authorization: an unsigned or wrongly signed request gets AgentCore's 403
+and never reaches the server, and SigV4-signed `tools/list` and `kg_answer`
+calls are answered. Three things differ there:
+
+- **No verified identity.** AgentCore forwards the headers its
+  `requestHeaderAllowlist` names (`X-Amzn-Bedrock-AgentCore-Runtime-Custom-*`)
+  as the client sent them and adds none naming the caller it authenticated.
+  A trusted identity header there is therefore **not a verified identity**:
+  every client allowed to invoke the runtime can name any user in it. Use
+  it at most to label calls among clients you trust, never for access
+  control or for an audit of who asked.
+- **The image's own command.** AgentCore runs the image's `CMD` and has no
+  command override, while the data-plane image's `CMD` is
+  `run-ingestion --help`. Build the MCP image with `CMD ["run-mcp-server",
+  "--transport", "streamable-http", "--host", "0.0.0.0", "--allow-remote"]`
+  (plus your `--config-path` or the `UKR__` settings in the runtime's
+  environment): AgentCore calls `0.0.0.0:8000/mcp`, the server's default
+  port and path.
+- **Its log groups.** AgentCore writes the container's output to
+  `/aws/bedrock-agentcore/runtimes/<runtime id>-DEFAULT`, which it creates
+  with no retention and no KMS key and which deleting the runtime leaves:
+  set a retention (`aws logs put-retention-policy`) and delete the group
+  with the runtime.
 
 A host application can mount the server itself. `build_mcp_app` returns
 the stateless ASGI application; `allowed_hosts` (the `Host` values the

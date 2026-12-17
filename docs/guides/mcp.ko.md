@@ -196,7 +196,9 @@ id, 시드 그래프의 계보 유닛)나 호출의 `filters`가 제외한 청�
 ## HTTP와 원격 배포
 
 `--transport streamable-http`는 `http://127.0.0.1:8000/mcp`에서 상태 없는(stateless)
-엔드포인트를 제공합니다(POST만 받으며 GET과 DELETE에는 405). 어떤 루프백 주소든 그 주소나
+엔드포인트를 제공합니다(POST만 받으며 GET과 DELETE에는 405). `GET /ping`은 호스트의 상태 확인(health
+check)에 다른 어떤 검사보다 먼저 200 `{"status": "Healthy"}`로 답합니다(AgentCore Runtime의 상태
+확인에는 호출자 헤더가 없습니다). 어떤 루프백 주소든 그 주소나
 루프백 이름을 가리키는 `Host`와 `Origin`만 받으므로 웹 페이지가 DNS 리바인딩으로 접근할 수
 없습니다(다른 `Host`는 421, 다른 `Origin`은 403). 답변을 받기 전에 연결을 끊은 클라이언트의
 호출은 취소되어 호출 슬롯(`mcp.max_concurrent_calls`)을 반납하고, 멈춘 질의로 기록됩니다(질의
@@ -293,8 +295,26 @@ ALB의 `502`를 받고, 서버는 끊긴 호출이 아니라 클라이언트가 
 (`deregistration_delay.connection_termination.enabled`를 켜지 않은 경우)를 거칠 때 적용됩니다.
 
 Amazon Cognito로 인증하는 내부 ALB 뒤에서 이 서버를 실행하는 ECS 서비스는 AWS에서 실행해
-보았습니다(신원 헤더, 처리 중인 호출이 있을 때의 중지, 스팬과 지표). AgentCore Runtime은 아직
-검증하지 않았습니다.
+보았습니다(신원 헤더, 처리 중인 호출이 있을 때의 중지, 스팬과 지표). 기본 IAM 인바운드 인증을 쓰는
+AgentCore Runtime(`serverProtocol: MCP`)에서도 실행해 보았습니다. 서명이 없거나 잘못된 요청은
+AgentCore가 403으로 거부해 서버에 닿지 않고, SigV4로 서명한 `tools/list`와 `kg_answer` 호출은
+답을 받습니다. 그곳에서는 세 가지가 다릅니다.
+
+- **검증된 신원이 없습니다.** AgentCore는 `requestHeaderAllowlist`에 지정한 헤더
+  (`X-Amzn-Bedrock-AgentCore-Runtime-Custom-*`)를 클라이언트가 보낸 그대로 전달할 뿐, 자신이
+  인증한 호출자를 밝히는 헤더는 넣지 않습니다. 따라서 그곳의 신뢰 신원 헤더는 **검증된 신원이
+  아닙니다**. 런타임을 호출할 수 있는 클라이언트라면 누구든 그 헤더에 아무 사용자나 적을 수
+  있습니다. 신뢰하는 클라이언트들 사이에서 호출을 구분하는 표시로만 쓰고, 접근 제어나 누가
+  물었는지에 대한 감사에는 쓰지 마세요.
+- **이미지 자체의 명령.** AgentCore는 이미지의 `CMD`를 실행하며 명령을 바꿀 수 없는데, 데이터
+  플레인 이미지의 `CMD`는 `run-ingestion --help`입니다. MCP 이미지는 `CMD ["run-mcp-server",
+  "--transport", "streamable-http", "--host", "0.0.0.0", "--allow-remote"]`로 빌드하세요
+  (`--config-path`를 더하거나 런타임 환경 변수에 `UKR__` 설정을 둡니다). AgentCore는 서버의
+  기본 포트와 경로인 `0.0.0.0:8000/mcp`를 호출합니다.
+- **AgentCore의 로그 그룹.** AgentCore는 컨테이너 출력을
+  `/aws/bedrock-agentcore/runtimes/<runtime id>-DEFAULT`에 쓰는데, 이 그룹은 보존 기간과 KMS 키
+  없이 만들어지고 런타임을 삭제해도 남습니다. 보존 기간을 설정하고(`aws logs put-retention-policy`)
+  런타임과 함께 삭제하세요.
 
 호스트 애플리케이션이 서버를 직접 마운트할 수도 있습니다. `build_mcp_app`은 상태 없는
 ASGI 애플리케이션을 돌려줍니다. `allowed_hosts`(프록시가 전달하는 `Host` 값)를 주면

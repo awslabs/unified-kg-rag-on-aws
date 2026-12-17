@@ -84,8 +84,9 @@ process and owns its lifetime, there is no listening socket, and stdout
 carries only protocol messages (the banner and the logs go to stderr).
 Streamable HTTP (`--transport streamable-http`) is stateless (no session,
 every call stands alone, so only POST is served: a GET, which would hold
-an event stream open, and a DELETE get 405) and binds `127.0.0.1:8000` by
-default. On any loopback address (all of `127.0.0.0/8`, `::1`,
+an event stream open, and a DELETE get 405; `GET /ping` answers 200
+before any other check, for a host's health check) and binds
+`127.0.0.1:8000` by default. On any loopback address (all of `127.0.0.0/8`, `::1`,
 `localhost`) the server passes the SDK explicit `Host` and `Origin`
 allowlists naming that address and the loopback names, so a web page cannot
 reach it through DNS rebinding: a foreign `Host` gets 421 and a foreign

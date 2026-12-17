@@ -183,6 +183,43 @@ def _post_only(app: Any, path: str) -> Any:
     return guarded
 
 
+# The health-check path and answer of an Amazon Bedrock AgentCore Runtime
+# container.
+HEALTH_PATH = "/ping"
+_HEALTHY = json.dumps({"status": "Healthy"}).encode()
+
+
+def _health_check(app: Any) -> Any:
+    """``app`` answering ``GET /ping`` itself with 200 and
+    ``{"status": "Healthy"}``, before any other check: the health checks of
+    a host such as AgentCore Runtime carry no caller's header, so a server
+    with a trusted identity header refused them (401) and the host took it
+    for unhealthy. Only that path and method: everything else, the MCP
+    endpoint included, goes through ``app``'s checks."""
+
+    async def checked(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if (
+            scope.get("type") == "http"
+            and scope.get("method") == "GET"
+            and scope.get("path") == HEALTH_PATH
+        ):
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(_HEALTHY)).encode()),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": _HEALTHY})
+            return
+        await app(scope, receive, send)
+
+    return checked
+
+
 # The JSON-RPC error code of a call the server's shutdown cut (JSON-RPC
 # 2.0 leaves -32000 to -32099 to the server's own errors).
 SHUTDOWN_ERROR_CODE = -32000
@@ -312,7 +349,9 @@ def build_mcp_app(
     ``"127.0.0.1:*"``) turns the SDK's ``Host``/``Origin`` checks on, with
     ``allowed_origins`` (default: ``http://`` and ``https://`` of each
     host); without it they are off, as behind a proxy that forwards its own
-    ``Host``. Only POST reaches the server (405 otherwise). Run the
+    ``Host``. Only POST reaches the server (405 otherwise), and ``GET
+    /ping`` answers 200 ``{"status": "Healthy"}`` before every check, for a
+    host's health check (AgentCore Runtime's). Run the
     application's lifespan (any ASGI server does); the caller closes the
     chain.
 
@@ -331,7 +370,7 @@ def build_mcp_app(
         served = TrustedIdentity(
             served, header=trusted_identity_header, refuse=unauthorized
         )
-    return _post_only(served, path)
+    return _health_check(_post_only(served, path))
 
 
 def mcp_extra_error() -> str | None:
