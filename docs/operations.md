@@ -639,9 +639,16 @@ it with the CLI and CloudFormation sees no change:
    --engine-version <target> --allow-major-version-upgrade
    --apply-immediately`. Every instance restarts; the cluster is
    unavailable until the upgrade ends (typically minutes, longer for a large
-   graph), so queries fail meanwhile. Without `neptune_audit_log` the
-   cluster uses the default parameter groups, which follow the new engine
-   family. With it, the cluster has a custom cluster parameter group, and
+   graph), so queries fail meanwhile. Neptune first takes a snapshot of
+   its own, `preupgrade-<cluster>-<from>-to-<to>-...` (`aws neptune
+   describe-db-cluster-snapshots --db-cluster-identifier <cluster>
+   --snapshot-type manual`). Like the one of step 3, it is a manual
+   snapshot: it bills for its storage until you delete it, and
+   `cdk destroy` leaves it. Delete it once step 5 passes (`aws neptune
+   delete-db-cluster-snapshot --db-cluster-snapshot-identifier <name>`),
+   and the one of step 3 when you no longer need the way back. Without
+   `neptune_audit_log` the cluster uses the default parameter groups,
+   which follow the new engine family. With it, the cluster has a custom cluster parameter group, and
    the command must name a new one, or Neptune refuses it
    (`InvalidParameterCombination`). Create a cluster parameter group of the
    target's family with `neptune_enable_audit_log` set to `1`, and add
