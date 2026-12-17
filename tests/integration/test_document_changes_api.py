@@ -1341,6 +1341,43 @@ def test_a_respelled_scope_reads_the_namespace_scopes_once(
     assert [bool(fingerprints) for fingerprints in incoming] == [False, True]
 
 
+def test_a_documents_own_filter_values_are_stored_composed(tmp_path: Path) -> None:
+    """A filter value given decomposed (NFD Hangul from a macOS name) is
+    stored in NFC, so the value a user types matches it (L7-3)."""
+    config = _config(tmp_path / "stores", tmp_path / "viz")
+    server = FakeOllama(_respond, ANSWER, DIM)
+    providers = _providers(config, server, FakeCrossEncoder("rerank"))
+    pipeline = DataIngestionPipeline(
+        config,
+        PipelineConfig(
+            stages_enabled=dict.fromkeys(PipelineStageType, True),
+            local_directory=tmp_path / "cache",
+        ),
+        providers=providers,
+    )
+    for stage in pipeline.stages:
+        if isinstance(stage, ps.GraphResolutionStage):
+            stage.resolver.entity_resolver.use_process_pool = False
+            stage.resolver.relationship_resolver.use_process_pool = False
+    text = "Vendor supplies widgets to Buyer."
+    composed = "계약서"
+    try:
+        _ok(
+            pipeline.insert_documents(
+                [
+                    InputDocument(
+                        id="a.txt",
+                        text=text,
+                        filters={"category": unicodedata.normalize("NFD", composed)},
+                    )
+                ]
+            )
+        )
+        assert _unit_filters(config, providers)[text]["category"] == composed
+    finally:
+        pipeline.close()
+
+
 def test_a_filters_only_change_restamps_the_document_without_model_calls(
     tmp_path: Path,
 ) -> None:
