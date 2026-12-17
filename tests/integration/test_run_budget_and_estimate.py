@@ -319,16 +319,21 @@ def test_the_estimate_prices_with_models_prices(tmp_path: Path) -> None:
     assert estimate.usd == pytest.approx(expected)
     # imp A5-4: the reports were 32-38% of three held-out runs' USD and the
     # estimate left them out (23-41% low); they are priced at their rate
-    # per text-unit token, about.
+    # per output token the extraction is estimated to write, about (lp1
+    # L6-1: per text-unit token, their calls were 40-64% low on the
+    # campaign's large builds).
     assert "community_detection" not in estimate.not_estimated
     reports = {row.stage: row for row in estimate.stages}["community_detection"]
     assert reports.bound == "about" and reports.usd
     assert reports.role == ModelRole.COMMUNITY_REPORT.value
-    text = estimate.text_unit_tokens
+    extraction = {row.stage: row for row in estimate.stages}["graph_extraction"]
     rate = GRAPH_DEPENDENT_RATES[PipelineStageType.COMMUNITY_DETECTION]
-    assert reports.input_tokens == round(rate.input * text)
-    assert reports.output_tokens == round(rate.output * text)
-    assert reports.calls == max(1, round(rate.calls * text))
+    assert (reports.calls, reports.input_tokens, reports.output_tokens) == (
+        rate.stage_calls(extraction.output_tokens)
+    )
+    # Each row names the model its output rate was measured on.
+    assert reports.output_rate_model == "anthropic.claude-sonnet-5-5"
+    assert extraction.output_rate_model == "anthropic.claude-sonnet-5-5"
     # Reports off: nothing to estimate or name.
     config.graph.community_detection.report_generation.enabled = False
     off = estimate_ingestion(config, tmp_path / "corpus")
@@ -804,7 +809,7 @@ def _documented_rates() -> dict[str, tuple[float, float]]:
 
 
 def test_the_report_rate_is_the_documented_one() -> None:
-    # The community reports' rate per text-unit token is the page's row
+    # The community reports' rate per extraction output token is the page's row
     # (the fr-final B5-6 pattern: a refit or an edit fails here).
     page = Path(__file__).parents[2] / "docs" / "guides" / "ingest.md"
     documented: dict[str, tuple[float, float, float]] = {}
