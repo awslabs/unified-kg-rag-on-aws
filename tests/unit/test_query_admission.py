@@ -236,3 +236,29 @@ async def test_a_chain_closes_at_the_end_of_its_with_block() -> None:
 
 async def _record(closed: list[str], name: str) -> None:
     closed.append(name)
+
+
+@pytest.mark.parametrize("search", [False, True])
+@pytest.mark.parametrize("strategy", [SearchStrategy.MIX, SearchStrategy.LOCAL])
+async def test_a_question_over_the_answer_budget_fails_before_any_model_call(
+    strategy: SearchStrategy, search: bool
+) -> None:
+    # A document pasted as a question (lp1 L6-3): mix's keyword extraction
+    # and local's entity extraction sent the whole question, then the
+    # context step had no room left and the query abstained (no_context).
+    factory = _Factory()
+    chain = _chain(_Retriever({"default"}), factory, Config())
+    ceiling = chain.token_manager.context_ceiling_at(None)
+    question = "Vendor ships widgets to Buyer. " * ceiling
+    query = RAGInput(query=question, search_strategy=strategy)
+    try:
+        with pytest.raises(InvalidArgumentError, match="question alone is"):
+            if search:
+                await chain.asearch(query)
+            else:
+                await chain.ainvoke(query)
+        # One that fits is admitted (it fails later, on the fake stores).
+        assert chain.token_manager.count_tokens("Who supplies Buyer?") < ceiling
+    finally:
+        await chain.aclose()
+    assert factory.models == 0

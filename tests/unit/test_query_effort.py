@@ -433,4 +433,6 @@ async def test_the_answer_context_is_sized_at_the_query_s_effort(
 
     with usage.usage_scope(usage.UsageLimits(max_input_tokens=10_000_000)):
         chain._context_budget({"effort": "low", "query": "q"})
-    assert ceilings == ["max", "low"]
+    # The admission's question check, then the budget check, at the query's
+    # effort each.
+    assert ceilings == ["max", "max", "low"]
