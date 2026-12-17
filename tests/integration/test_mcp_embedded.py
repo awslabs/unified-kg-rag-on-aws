@@ -1122,6 +1122,13 @@ def test_a_trusted_identity_header_names_the_caller_of_its_queries(
             # Off: a client's copy is ignored, and none is needed.
             assert missing.status_code == (401 if trusted else 200)
             assert client.get("/mcp", headers=_HEADERS).status_code == 405
+            # A host's health check (AgentCore Runtime's) carries no caller's
+            # header: GET /ping answers before the identity check, and only
+            # it (a POST there is checked as any request).
+            health = client.get("/ping")
+            assert health.status_code == 200, health.text
+            assert health.json() == {"status": "Healthy"}
+            assert client.post("/ping").status_code == (401 if trusted else 404)
     finally:
         audit.removeHandler(handler)
         audit.setLevel(saved)
