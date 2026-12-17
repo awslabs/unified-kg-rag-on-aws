@@ -50,7 +50,9 @@ run-ingestion --config-path config.yaml --show-config --origin
 ```
 
 The file is validated when it loads. A wrong type or value
-(`Configuration validation error: ...`), invalid YAML, a missing
+(`Configuration validation error: ...`; a number setting is finite, so
+`.inf` and `.nan`, or `inf` in a `UKR__` variable, are refused: an optional
+limit is lifted with `null`), invalid YAML, a missing
 `--config-path` file and an unknown key (in the file or as a `UKR__` variable)
 are usage errors (exit 2). Unknown keys are refused because a misspelled key
 silently keeps its default (`Config.model_validate` in Python refuses them
