@@ -123,3 +123,21 @@ def test_a_question_in_the_index_script_is_in_no_other_script(
     sample: LanguageSample,
 ) -> None:
     assert not in_other_script(sample.question, sample.code)
+
+
+@pytest.mark.parametrize(
+    ("query", "index", "language"),
+    [
+        # docs/guides/multilingual.md "Query translation": Han alone is
+        # Japanese on a Japanese index, Chinese on any other.
+        ("東京都人口", LanguageCode.JA, LanguageCode.JA),
+        ("日本国憲法第九条", LanguageCode.JA, LanguageCode.JA),
+        ("这家公司有多少供应商？", LanguageCode.JA, LanguageCode.JA),
+        ("这家公司有多少供应商？", LanguageCode.EN, LanguageCode.ZH),
+        ("这家公司有多少供应商？", LanguageCode.ZH, LanguageCode.ZH),
+    ],
+)
+def test_han_alone_reads_as_the_documented_language(
+    query: str, index: LanguageCode, language: LanguageCode
+) -> None:
+    assert decided_language(query, index) is language

@@ -34,6 +34,14 @@ A question in a script no profile writes (Greek, Khmer, Georgian, Bengali:
 its words tell no language) is translated when that script is not the index
 language's, as its script shows it is in another language: on an English
 index it is searched in English.
+Han characters with no Hangul or Kana read as Chinese, except on a Japanese
+index, where they read as Japanese: a kanji-only query there (`東京都人口`,
+`日本国憲法第九条`) is a Japanese one. So a Chinese question written in Han
+alone on a Japanese index (`这家公司有多少供应商？`) is searched as written,
+not translated: the vector half still matches the Japanese text, the
+lexical half finds only the characters both write alike (Simplified `东京`
+does not match `東京`), and an answer with no context declines in Japanese.
+Ask such an index in Japanese, or translate the question first.
 On an index whose language has no profile (`sw`, `fa`: **Other languages**
 under [Analyzers](#analyzers)), function words alone tell the query's
 language, so a question in another script (a Korean one on a Swahili
