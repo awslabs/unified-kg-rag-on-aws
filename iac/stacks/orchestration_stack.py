@@ -36,6 +36,7 @@ machine at the new revision.
 from __future__ import annotations
 
 from aws_cdk import CfnOutput, Duration, Fn, RemovalPolicy, Stack, Token
+from aws_cdk import aws_budgets as budgets
 from aws_cdk import aws_ecs as ecs
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_kms as kms
@@ -51,6 +52,10 @@ from iac.stacks.compute_stack import ComputeStack
 from iac.stacks.log_queries import RUN_ERRORS, query_name
 from iac.stacks.log_retention import set_retention
 from iac.stacks.networking_stack import NetworkingStack
+
+# The alerts of the Billing console's monthly cost budget template: actual
+# spend past 85% and 100% of the limit, and a forecast past 100%.
+BUDGET_NOTIFICATIONS = (("ACTUAL", 85), ("ACTUAL", 100), ("FORECASTED", 100))
 
 
 class OrchestrationStack(Stack):
@@ -131,6 +136,8 @@ class OrchestrationStack(Stack):
                 conditions={"Bool": {"aws:SecureTransport": "false"}},
             )
         )
+        if config.monthly_budget_usd is not None:
+            self._add_monthly_budget(config.monthly_budget_usd)
         if config.alarm_email:
             self.alarm_topic.add_subscription(
                 subscriptions.EmailSubscription(config.alarm_email)
@@ -416,3 +423,72 @@ class OrchestrationStack(Stack):
             result=sfn.Result.from_object({"count": 0}),
             result_path="$.spot_retries",
         ).next(ingest)
+
+    def _add_monthly_budget(self, limit_usd: int) -> None:
+        """A monthly cost budget over the resources tagged ``env=<env_name>``
+        (the tag the app puts on every resource), notifying the alarm topic.
+
+        Budgets publishes as ``budgets.amazonaws.com``: the topic policy and,
+        as the topic is encrypted, the topic key's policy must let it ("Creating
+        an Amazon SNS topic for budget notifications", AWS Billing and Cost
+        Management user guide), or the budget cannot notify.
+        """
+        budgets_service = iam.ServicePrincipal("budgets.amazonaws.com")
+        self.topic_key.add_to_resource_policy(
+            iam.PolicyStatement(
+                sid="AllowBudgetsToPublish",
+                principals=[budgets_service],
+                actions=["kms:Decrypt", "kms:GenerateDataKey*"],
+                resources=["*"],
+                conditions={"StringEquals": {"aws:SourceAccount": self.account}},
+            )
+        )
+        self.alarm_topic.add_to_resource_policy(
+            iam.PolicyStatement(
+                sid="AllowBudgetsToPublish",
+                principals=[budgets_service],
+                actions=["sns:Publish"],
+                resources=[self.alarm_topic.topic_arn],
+                conditions={
+                    "StringEquals": {"aws:SourceAccount": self.account},
+                    "ArnLike": {
+                        "aws:SourceArn": f"arn:{self.partition}:budgets::{self.account}:*"
+                    },
+                },
+            )
+        )
+        subscriber = budgets.CfnBudget.SubscriberProperty(
+            subscription_type="SNS", address=self.alarm_topic.topic_arn
+        )
+        budget = budgets.CfnBudget(
+            self,
+            "MonthlyBudget",
+            budget=budgets.CfnBudget.BudgetDataProperty(
+                budget_name=f"{self.config.prefix}-monthly-cost",
+                budget_type="COST",
+                time_unit="MONTHLY",
+                budget_limit=budgets.CfnBudget.SpendProperty(
+                    amount=limit_usd, unit="USD"
+                ),
+                # A user-defined cost-allocation tag, `user:<key>$<value>`;
+                # it matches only once the tag is activated in the payer
+                # account's Billing console.
+                cost_filters={"TagKeyValue": [f"user:env${self.config.env_name}"]},
+            ),
+            notifications_with_subscribers=[
+                budgets.CfnBudget.NotificationWithSubscribersProperty(
+                    notification=budgets.CfnBudget.NotificationProperty(
+                        notification_type=kind,
+                        comparison_operator="GREATER_THAN",
+                        threshold=percent,
+                        threshold_type="PERCENTAGE",
+                    ),
+                    subscribers=[subscriber],
+                )
+                for kind, percent in BUDGET_NOTIFICATIONS
+            ],
+        )
+        # Budgets checks that it may publish to the topic when the budget is
+        # created, so the topic policy goes first.
+        topic_policy = self.alarm_topic.node.find_child("Policy")
+        budget.node.add_dependency(topic_policy)

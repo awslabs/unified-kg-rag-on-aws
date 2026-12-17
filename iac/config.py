@@ -140,6 +140,11 @@ cannot leave its setting at the default:
                                        grants stay unless a profile ARN is
                                        listed
   alarm_email         None             subscribe an email to the alarm topic
+  monthly_budget_usd  None             monthly AWS Budgets cost budget (USD)
+                                       over the resources tagged env=<env_name>,
+                                       notifying the alarm topic; None = no
+                                       budget (needs the env cost-allocation
+                                       tag active)
   query_latency_alarm_seconds 60       p90 run-rag query latency the
                                        QueryLatencyHigh alarm fires above
                                        (run-rag --metrics-sink cloudwatch)
@@ -616,6 +621,9 @@ class DeploymentConfig:
     # p90 latency of run-rag queries (seconds) the QueryLatencyHigh alarm
     # fires above.
     query_latency_alarm_seconds: int = 60
+    # Monthly AWS Budgets cost budget in USD over this env's tagged resources,
+    # notifying the alarm topic. None: no budget.
+    monthly_budget_usd: int | None = None
     # Secrets Manager secret whose JSON keys become task environment
     # variables (Langfuse/OTLP credentials). None: no secrets in the tasks.
     observability_secret_arn: str | None = None
@@ -936,6 +944,11 @@ class DeploymentConfig:
                 "bedrock_model_arns", ctx("bedrock_model_arns")
             ),
             alarm_email=ctx("alarm_email"),
+            monthly_budget_usd=(
+                None
+                if ctx("monthly_budget_usd") is None
+                else as_int("monthly_budget_usd", 1)
+            ),
             enable_cdk_nag=as_bool("enable_cdk_nag", default=False),
             owner=str(owner) if (owner := ctx("owner")) else None,
             cost_center=str(ctx("cost_center", "unified-kg-rag-on-aws")),

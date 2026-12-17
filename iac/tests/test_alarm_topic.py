@@ -243,3 +243,86 @@ def test_the_task_runs_the_revision_deployed_with_it(template: Template) -> None
     revision = parts[at + 1]
     assert revision["Fn::Select"][0] == 6
     assert revision["Fn::Select"][1]["Fn::Split"][0] == ":"
+
+
+def _topic_logical_id(template: Template) -> str:
+    (topic_id,) = template.find_resources("AWS::SNS::Topic")
+    return str(topic_id)
+
+
+def test_no_budget_unless_a_monthly_limit_is_set(template: Template) -> None:
+    # Opt-in: without monthly_budget_usd nothing of the budget is synthesized,
+    # not even the Budgets statements in the topic and key policies.
+    template.resource_count_is("AWS::Budgets::Budget", 0)
+    assert "budgets.amazonaws.com" not in json.dumps(template.to_json())
+
+
+@pytest.mark.parametrize("cmk", [False, True], ids=["default", "cmk"])
+def test_a_monthly_budget_notifies_the_alarm_topic(cmk: bool) -> None:
+    context = {"monthly_budget_usd": "40"}
+    if cmk:
+        context["use_cmk"] = "true"
+    template = _orchestration_template(context)
+    budgets = template.find_resources("AWS::Budgets::Budget")
+    assert len(budgets) == 1
+    ((budget_id, budget),) = budgets.items()
+    data = budget["Properties"]["Budget"]
+    assert data["BudgetLimit"] == {"Amount": 40, "Unit": "USD"}
+    assert (data["BudgetType"], data["TimeUnit"]) == ("COST", "MONTHLY")
+    assert data["BudgetName"] == "graphrag-monthly-cost"
+    # The env tag the app puts on every resource (a user cost-allocation tag).
+    assert data["CostFilters"] == {"TagKeyValue": ["user:env$dev"]}
+    topic_ref = {"Ref": _topic_logical_id(template)}
+    notifications = budget["Properties"]["NotificationsWithSubscribers"]
+    assert [
+        (n["Notification"]["NotificationType"], n["Notification"]["Threshold"])
+        for n in notifications
+    ] == [("ACTUAL", 85), ("ACTUAL", 100), ("FORECASTED", 100)]
+    for n in notifications:
+        assert n["Notification"]["ThresholdType"] == "PERCENTAGE"
+        assert n["Subscribers"] == [{"SubscriptionType": "SNS", "Address": topic_ref}]
+
+    # Budgets publishes as its service principal: the topic policy lets it
+    # (for this account's budgets only), the policy exists before the budget,
+    # and the topic's own key lets it encrypt.
+    (policy_id,) = template.find_resources("AWS::SNS::TopicPolicy")
+    assert policy_id in budget["DependsOn"], budget_id
+    template.has_resource_properties(
+        "AWS::SNS::TopicPolicy",
+        {
+            "PolicyDocument": {
+                "Statement": Match.array_with(
+                    [
+                        Match.object_like(
+                            {
+                                "Sid": "AllowBudgetsToPublish",
+                                "Effect": "Allow",
+                                "Principal": {"Service": "budgets.amazonaws.com"},
+                                "Action": "sns:Publish",
+                                "Resource": topic_ref,
+                                "Condition": {
+                                    "StringEquals": {
+                                        "aws:SourceAccount": "111111111111"
+                                    },
+                                    "ArnLike": {
+                                        "aws:SourceArn": Match.any_value(),
+                                    },
+                                },
+                            }
+                        )
+                    ]
+                )
+            }
+        },
+    )
+    key = template.find_resources("AWS::KMS::Key")[_topic_key_id(template)]
+    (statement,) = [
+        s
+        for s in key["Properties"]["KeyPolicy"]["Statement"]
+        if s.get("Sid") == "AllowBudgetsToPublish"
+    ]
+    assert statement["Principal"] == {"Service": "budgets.amazonaws.com"}
+    assert set(statement["Action"]) == {"kms:Decrypt", "kms:GenerateDataKey*"}
+    assert statement["Condition"] == {
+        "StringEquals": {"aws:SourceAccount": "111111111111"}
+    }

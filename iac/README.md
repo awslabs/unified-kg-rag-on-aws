@@ -255,6 +255,7 @@ did-you-mean hint.
 | Key | Default | Meaning |
 |---|---|---|
 | `alarm_email` | — | Subscribe an email to the alarm topic |
+| `monthly_budget_usd` | — | Monthly AWS Budgets cost budget in USD over the resources tagged `env=<env_name>`, notifying the alarm topic at 85% and 100% actual and 100% forecast; needs the `env` cost-allocation tag active ([Monthly budget](#monthly-budget)) |
 | `query_latency_alarm_seconds` | `60` | `QueryLatencyHigh` fires when the p90 latency of `run-rag --metrics-sink cloudwatch` queries is above it in 2 of 3 5-minute periods |
 | `observability_secret_arn` | — | Complete ARN of a Secrets Manager secret (JSON) whose `observability_secret_keys` both task definitions read as environment variables of the same names (ECS task secrets; the execution role gets `GetSecretValue` on it). In `private` mode the stack adds a `secretsmanager` interface endpoint, which a reused VPC must provide, or the tasks fail to start with `ResourceInitializationError`; that endpoint reaches the deploy region only, so synth refuses a secret of another region (replicate it to the deploy region). A secret encrypted with your own KMS key also needs `kms:Decrypt` for the execution role in the key policy |
 | `observability_secret_keys` | `LANGFUSE_PUBLIC_KEY,LANGFUSE_SECRET_KEY` | JSON keys of that secret (a list, or comma-separated), e.g. `OTEL_EXPORTER_OTLP_HEADERS` or `PHOENIX_API_KEY`; a missing key fails the task start, a key the stack sets itself fails synth |
@@ -439,10 +440,11 @@ resource shape than `InvokeModel`; the profile list has no resource scoping);
 No prices are listed; use the [AWS Pricing Calculator](https://calculator.aws/)
 for your region and sizes. An idle environment still bills every hour for
 its Neptune and OpenSearch instances, the interface endpoints (`private`)
-or NAT gateways (`public`), and the stacks create no budget or cost alarm:
-set an [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
-alert for the account, and tear `dev` down when it is not in use. What
-scales each service's cost:
+or NAT gateways (`public`): set a budget, and tear `dev` down when it is
+not in use. `-c monthly_budget_usd=<USD>` adds a monthly
+[AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)
+cost budget to the orchestration stack ([Monthly budget](#monthly-budget));
+without it the stacks create none. What scales each service's cost:
 
 | Service | Cost grows with | Levers |
 |---|---|---|
@@ -460,6 +462,30 @@ scales each service's cost:
 | Bedrock Guardrails | Text units (1,000 characters) per enabled policy of every screened query and answer; with `guardrail_contextual_grounding`, also the retrieved context sent with each answer (up to 100 text units) | `check_input` / `check_output` in the image config, `guardrail_contextual_grounding`, `search.token_manager` context budget |
 | Step Functions | A few state transitions per run | — |
 | CloudWatch traces (`enable_cloudwatch_tracing`) | Spans ingested by Transaction Search and indexed beyond the free 1% | `observability.sample_rate` in the image config, the indexing percentage |
+
+### Monthly budget
+
+`-c monthly_budget_usd=<USD>` (a whole number, at least 1) creates the
+budget `<prefix>-monthly-cost`: the month's cost of the resources tagged
+`env=<env_name>`, which the app puts on every resource it creates. It
+notifies the alarm topic (and so `alarm_email`) when the actual cost passes
+85% and 100% of the limit and when the forecast passes 100%, the alerts of
+the Billing console's monthly cost budget template. The topic policy and
+the topic's key policy let `budgets.amazonaws.com` publish, for budgets of
+this account only. Unset, the stacks synthesize exactly as without the
+key.
+
+- Activate `env` as a user-defined cost-allocation tag once per payer
+  account (Billing console, **Cost allocation tags**), or the budget
+  matches nothing. Activation and cost data each take up to 24 hours, and
+  a forecast needs about five weeks of usage.
+- It counts every resource of the account tagged `env=<env_name>`, also
+  one another project tagged so.
+- Bedrock model calls carry no resource tag, so their cost is not in the
+  budget (only calls through an application inference profile tagged
+  `env=<env_name>` are): read it per run and per query from the `llm_cost_usd`
+  and `cost_usd` records (the `<prefix>/spend-per-day` saved query,
+  [Saved queries](../docs/operations.md#saved-log-queries)).
 
 ## After deploy
 
