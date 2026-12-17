@@ -140,6 +140,115 @@ def test_main_rewrites_the_sbom_in_place(tmp_path: Path) -> None:
     assert written["components"][0]["licenses"]
 
 
+def _npm_lock() -> dict:
+    # npm lockfile v3: the root, runtime packages (one scoped, one nested, one
+    # without a licence) and a dev one, which the client does not bundle.
+    return {
+        "lockfileVersion": 3,
+        "packages": {
+            "": {"name": "console-web", "dependencies": {"react": "^19.0.0"}},
+            "node_modules/react": {
+                "version": "19.3.1",
+                "resolved": "https://registry.npmjs.org/react/-/react-19.3.1.tgz",
+                "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==",  # pragma: allowlist secret
+                "license": "MIT",
+            },
+            "node_modules/@fontsource/jetbrains-mono": {
+                "version": "5.3.1",
+                "license": "OFL-1.1",
+            },
+            "node_modules/prop-types/node_modules/react-is": {
+                "version": "16.13.1",
+                "license": "MIT OR Apache-2.0",
+            },
+            "node_modules/no-licence": {"version": "1.0.0"},
+            "node_modules/vitest": {"version": "4.0.0", "dev": True, "license": "MIT"},
+        },
+    }
+
+
+def test_the_console_clients_npm_packages_become_components() -> None:
+    sbom = _sbom()
+    unlabeled = sbom_licenses.add_npm_components(sbom, _npm_lock(), "web/lock.json")
+    npm = {
+        c["bom-ref"]: c
+        for c in sbom["components"]
+        if c.get("bom-ref", "").startswith("npm:")
+    }
+    assert set(npm) == {
+        "npm:react@19.3.1",
+        "npm:@fontsource/jetbrains-mono@5.3.1",
+        "npm:react-is@16.13.1",
+        "npm:no-licence@1.0.0",
+    }
+    react = npm["npm:react@19.3.1"]
+    assert react["name"] == "react"
+    assert react["purl"] == "pkg:npm/react@19.3.1"
+    assert react["licenses"] == [{"license": {"id": "MIT"}}]
+    assert react["properties"] == [
+        {"name": "unified-kg-rag:npm-lockfile", "value": "web/lock.json"}
+    ]
+    (reference,) = react["externalReferences"]
+    assert reference["url"] == "https://registry.npmjs.org/react/-/react-19.3.1.tgz"
+    ((hash_,),) = [reference["hashes"]]
+    assert hash_["alg"] == "SHA-512"
+    assert hash_["content"].startswith("40d85676")
+    assert len(hash_["content"]) == 128
+    font = npm["npm:@fontsource/jetbrains-mono@5.3.1"]
+    assert (font["group"], font["name"]) == ("@fontsource", "jetbrains-mono")
+    assert font["purl"] == "pkg:npm/%40fontsource/jetbrains-mono@5.3.1"
+    assert font["licenses"] == [{"license": {"id": "OFL-1.1"}}]
+    assert "externalReferences" not in font
+    assert npm["npm:react-is@16.13.1"]["licenses"] == [
+        {"expression": "MIT OR Apache-2.0"}
+    ]
+    assert "licenses" not in npm["npm:no-licence@1.0.0"]
+    assert unlabeled == ["no-licence 1.0.0"]
+    # Each is in the dependency list, as uv's own components are.
+    refs = {d["ref"] for d in sbom["dependencies"]}
+    assert set(npm) <= refs
+
+
+def test_main_adds_the_npm_lock_and_fails_on_an_empty_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sbom_path = tmp_path / "sbom.cdx.json"
+    licenses_path = tmp_path / "licenses.json"
+    licenses_path.write_text(json.dumps(_LICENSES), encoding="utf-8")
+    lock_path = tmp_path / "package-lock.json"
+    sbom_path.write_text(json.dumps(_sbom()), encoding="utf-8")
+    lock_path.write_text(json.dumps(_npm_lock()), encoding="utf-8")
+    argv = [str(sbom_path), str(licenses_path), "--version", "1"]
+    assert sbom_licenses.main([*argv, "--npm-lock", str(lock_path)]) == 0
+    out, err = capsys.readouterr()
+    assert "npm packages from" in out and ": 4" in out
+    assert "npm packages without a declared licence: no-licence 1.0.0" in err
+    written = json.loads(sbom_path.read_text(encoding="utf-8"))
+    assert any(c["name"] == "react" for c in written["components"])
+    # A lockfile with no runtime package is the wrong file: fail, write nothing.
+    sbom_path.write_text(json.dumps(_sbom()), encoding="utf-8")
+    lock_path.write_text(json.dumps({"packages": {"": {}}}), encoding="utf-8")
+    assert sbom_licenses.main([*argv, "--npm-lock", str(lock_path)]) == 1
+    assert json.loads(sbom_path.read_text(encoding="utf-8")) == _sbom()
+
+
+def test_the_repositorys_console_lock_reaches_the_sbom() -> None:
+    # The lock the release passes: react and d3-force are among what the
+    # wheel's client bundles, and every bundled package has a licence.
+    lock = json.loads(
+        (REPO_ROOT / "console/web/package-lock.json").read_text(encoding="utf-8")
+    )
+    sbom = _sbom()
+    unlabeled = sbom_licenses.add_npm_components(
+        sbom, lock, "console/web/package-lock.json"
+    )
+    purls = {c.get("purl", "") for c in sbom["components"]}
+    for name in ("react", "react-dom", "d3-force", "pretendard"):
+        version = lock["packages"][f"node_modules/{name}"]["version"]
+        assert f"pkg:npm/{name}@{version}" in purls
+    assert unlabeled == []
+
+
 def test_the_release_publishes_the_licensed_sbom() -> None:
     workflow = yaml.safe_load(
         (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
@@ -148,6 +257,8 @@ def test_the_release_publishes_the_licensed_sbom() -> None:
     runs = "\n".join(step.get("run", "") for step in jobs["sbom"]["steps"])
     assert "uv sync --locked --all-extras --no-dev" in runs
     assert ".github/scripts/sbom_licenses.py" in runs
+    # The console client's npm packages, from the lock the build job installs.
+    assert "--npm-lock console/web/package-lock.json" in runs
     # The dry run builds it too (no event condition); the release attests it.
     assert "if" not in jobs["sbom"]
     assert "sbom" in jobs["github-release"]["needs"]
