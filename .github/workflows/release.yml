@@ -221,7 +221,10 @@ jobs:
     # A CycloneDX SBOM of every locked package of the runtime dependencies and
     # all extras (no dev group), as uv.lock pins them, with each package's
     # licence read from an environment synced from that lock (the licenses
-    # workflow's), and the package version on its root component. Its own job:
+    # workflow's), and the package version on its root component; plus the npm
+    # packages the wheel's console client bundles (the runtime packages of
+    # console/web/package-lock.json, fonts included, which the build job
+    # installs with npm ci and stages into the wheel). Its own job:
     # syncing every extra pulls the CUDA build of torch, which the build job's
     # cold environment does not need.
     runs-on: ubuntu-latest
@@ -259,7 +262,8 @@ jobs:
           uv run --no-sync --exclude-newer 2026-11-01T00:00:00Z --with pip-licenses==5.5.5 \
             pip-licenses --format=json --with-system > "$RUNNER_TEMP/licenses.json"
           uv run --no-sync python .github/scripts/sbom_licenses.py \
-            "$sbom" "$RUNNER_TEMP/licenses.json" --version "$version"
+            "$sbom" "$RUNNER_TEMP/licenses.json" --version "$version" \
+            --npm-lock console/web/package-lock.json
 
       - name: Upload the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

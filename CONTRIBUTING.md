@@ -506,7 +506,9 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
    description (below) and that both carry LICENSE, NOTICE and the console client with its licences, installs the
    wheel in a clean environment (and checks its `run-console` serves the client), writes a CycloneDX SBOM of the
    locked dependencies
-   with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`),
+   with each package's licence (read from an environment synced with every extra, `.github/scripts/sbom_licenses.py`)
+   and the npm packages the console client bundles (the runtime packages of `console/web/package-lock.json`, fonts
+   included, with their `pkg:npm` purls, declared licences and integrity hashes),
    runs the parity tests against the original libraries on the tagged commit (`fidelity.yml`), attests the build
    provenance of the distributions and the SBOM (Sigstore), and creates the GitHub release with both files, their checksums, the SBOM and the changelog
    section's notes (`scripts/changelog_section.py`): the section's introduction, *Highlights*, *Breaking changes*,
