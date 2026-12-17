@@ -180,3 +180,50 @@ WINDOWS: tuple[_Window, ...] = (
     _Window("thaana", "dv", 327, 132, 353, 698, 647),
     _Window("syriac", "arc", 300, 632, 805, 696, 415),
 )
+
+
+class _SymbolWindow(NamedTuple):
+    text: str
+    symbol_chars: int
+    other_units: int
+    claude: int
+    titan: int
+    cohere: int
+
+
+# Symbols of no script (Unicode category S outside ASCII and the table:
+# emoji, math operators, shapes), measured 2026-12-17 the same way as
+# WINDOWS on 2,000-character windows of a repeated line (the ``text``),
+# ``other_units`` at the estimate's rates before the symbol rate. A window
+# counts when symbols are at least half its characters, so the rest's
+# mis-estimate does not pass for theirs; ``SYMBOL_CHARS_PER_TOKEN`` is the
+# fewest twelfths per symbol that put each at or over all three counts.
+SYMBOL_WINDOWS: tuple[_SymbolWindow, ...] = (
+    _SymbolWindow(
+        "😀😂🥹 😍🤔😴 😭😡👍 👎👏🙏 💪🎉🎂 🎁🚀✈ 🚗🏠🌍 🌧🔥💧 ⚡🍎🍕 ☕🍺⚽ 🏆📱💻 📈📉📌 "
+        "📎✅❌ ⚠❓💡 🔒🔑🛒 💰💳📦 🚚🏭🧪 🧬🩺💊 🐶🐱🌸 🌲⭐🌙 ",
+        1500,
+        1500,
+        4449,
+        3953,
+        2351,
+    ),
+    _SymbolWindow(
+        "👨‍👩‍👧 👩🏽‍💻 🧑🏻‍🔬 👍🏾 🏳️‍🌈 🇰🇷 🇯🇵 🇺🇸 ❤️ ✌️ ",
+        1077,
+        7971,
+        4151,
+        3543,
+        2462,
+    ),
+    _SymbolWindow("∑∫∂√∞≈≠≤≥ ", 1800, 600, 3798, 3602, 2000),
+    _SymbolWindow(
+        "■ □ ▲ △ ● ○ ★ ☆ ◆ ◇ ✓ ✗ ┌──┬──┐ │ a│ b│ ├──┼──┤ └──┴──┘ ▶ ◀ ♠ ♣ ♥ ♦ ☀ ☁ ☂ ♪ ♫ ⌘ "
+        "⌥ ⏎ ",
+        1192,
+        2424,
+        3155,
+        1807,
+        1638,
+    ),
+)

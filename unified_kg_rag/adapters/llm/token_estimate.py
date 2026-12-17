@@ -11,7 +11,9 @@ Devanagari, Thai), and one to three for the scripts the model tokenizers
 split finer still (the other Indic scripts, Sinhala, Tibetan, Georgian,
 Armenian, Ethiopic, Lao, Myanmar, Khmer, Syriac, Thaana); a letter or mark
 of no script of the table costs what the costliest measured script's does
-(``UNMEASURED_CHARS_PER_TOKEN``). Costs are counted in twelfths of a token
+(``UNMEASURED_CHARS_PER_TOKEN``), and a symbol of none (an emoji, a math
+operator, a shape: Unicode category S) the measured symbol rate
+(``SYMBOL_CHARS_PER_TOKEN``). Costs are counted in twelfths of a token
 (:data:`UNITS_PER_TOKEN`), so the estimate is exact integer arithmetic.
 """
 
@@ -27,6 +29,7 @@ from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     LATIN_CHARS_PER_TOKEN,
     SCRIPTS,
+    SYMBOL_CHARS_PER_TOKEN,
     UNMEASURED_CHARS_PER_TOKEN,
     Spacing,
     script_named,
@@ -88,6 +91,7 @@ _UNLISTED = re.compile(
     + "]"
 )
 _UNLISTED_EXTRA = _units(UNMEASURED_CHARS_PER_TOKEN) - _BASE_UNITS
+_SYMBOL_EXTRA = _units(SYMBOL_CHARS_PER_TOKEN) - _BASE_UNITS
 
 
 _ASCII_RUN = re.compile("[\\x00-\\x7f]+")
@@ -97,17 +101,21 @@ _ASCII_RUN = re.compile("[\\x00-\\x7f]+")
 _PRICED_CHARS = 1 << 16
 
 
-def _is_letter_or_mark(ch: str) -> bool:
-    return unicodedata.category(ch)[0] in "LM"
-
-
 def _extra_units(ch: str) -> int:
     """What the character ``ch`` costs over the base: the extra of each cost
-    class it is in, or the unmeasured rate's if it is a letter or mark of no
-    listed script."""
+    class it is in, or, outside ASCII and the listed scripts, the unmeasured
+    rate's for a letter or mark and the symbol rate's for a symbol above
+    Latin-1."""
     extra = sum(units for units, pattern in _COST_CLASSES if pattern.match(ch))
-    if _UNLISTED.match(ch) and _is_letter_or_mark(ch):
-        extra += _UNLISTED_EXTRA
+    if _UNLISTED.match(ch):
+        category = unicodedata.category(ch)[0]
+        if category in "LM":
+            extra += _UNLISTED_EXTRA
+        # The Latin-1 Supplement's symbols (°, ±, ×, ©, §) go with Latin text
+        # and stay at the base rate; the symbol rate was measured on the
+        # emoji, math, arrow and shape blocks above it.
+        elif category == "S" and ch > "\xff":
+            extra += _SYMBOL_EXTRA
     return extra
 
 

@@ -17,7 +17,11 @@ from typing import TYPE_CHECKING, ClassVar
 from unified_kg_rag.domain.ingestion.chunk_length import max_chars
 from unified_kg_rag.domain.languages.profile import CLAUDE_TOKENIZER_MAX_FACTOR
 from unified_kg_rag.domain.models.config import ChunkLengthUnit
-from unified_kg_rag.shared.utils.scripts import SCRIPTS, UNMEASURED_CHARS_PER_TOKEN
+from unified_kg_rag.shared.utils.scripts import (
+    SCRIPTS,
+    SYMBOL_CHARS_PER_TOKEN,
+    UNMEASURED_CHARS_PER_TOKEN,
+)
 
 if TYPE_CHECKING:
     from unified_kg_rag.domain.models.config import (
@@ -62,6 +66,7 @@ _MAX_TOKENS_PER_CHAR = max(
     1 / rate
     for rate in (
         UNMEASURED_CHARS_PER_TOKEN,
+        SYMBOL_CHARS_PER_TOKEN,
         *(script.chars_per_token for script in SCRIPTS),
     )
 )

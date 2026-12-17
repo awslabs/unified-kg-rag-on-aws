@@ -16,7 +16,7 @@ import math
 
 import pytest
 
-from tests.fixtures.script_token_rates import TOKENIZERS, WINDOWS
+from tests.fixtures.script_token_rates import SYMBOL_WINDOWS, TOKENIZERS, WINDOWS
 from unified_kg_rag.adapters.aws.bedrock_models import _EMBEDDING_MODEL_INFO
 from unified_kg_rag.adapters.aws.token_counter import BedrockTokenCounter
 from unified_kg_rag.adapters.llm.token_estimate import (
@@ -28,6 +28,7 @@ from unified_kg_rag.domain.models import EmbeddingModelId
 from unified_kg_rag.shared.utils.scripts import (
     LATIN_CHARS_PER_TOKEN,
     SCRIPTS,
+    SYMBOL_CHARS_PER_TOKEN,
     UNMEASURED_CHARS_PER_TOKEN,
     Spacing,
     script_named,
@@ -87,9 +88,13 @@ def test_an_unmeasured_script_costs_what_the_costliest_measured_one_does() -> No
     # Mongolian, a Javanese vowel sign) cost the same.
     for letter in ("Ꭰ", "ᠠ", "\ua9b4"):
         assert token_units(letter) == _units(UNMEASURED_CHARS_PER_TOKEN)
-    # Punctuation, symbols and spaces of no script stay at the base rate.
-    for other in ("“", "—", "°", " "):
+    # Punctuation, Latin-1 symbols and spaces of no script stay at the base rate.
+    for other in ("“", "—", "°", "±", "×", " "):
         assert token_units(other) == UNITS_PER_TOKEN // LATIN_CHARS_PER_TOKEN
+    # A symbol above Latin-1 costs the symbol rate: an emoji, its skin-tone
+    # modifier, a math operator, an arrow, a shape, a currency sign.
+    for symbol in ("🚀", "\U0001f3fd", "∑", "→", "■", "€"):
+        assert token_units(symbol) == _units(SYMBOL_CHARS_PER_TOKEN)
 
 
 # Synthetic sentences ("The moon is the earth's natural satellite.").
@@ -119,3 +124,32 @@ def test_a_long_chunk_is_estimated_over_a_rerank_document_and_cut_for_titan(
     assert chunk.startswith(cut)
     assert len(cut) < len(chunk)
     assert count <= limit - 512
+
+
+def _window_text(line: str) -> str:
+    return (line * (2000 // len(line) + 1))[:2000]
+
+
+def test_the_symbol_rate_is_the_least_that_counts_no_window_under() -> None:
+    needed = max(
+        math.ceil(
+            (UNITS_PER_TOKEN * getattr(window, tokenizer) - window.other_units)
+            / window.symbol_chars
+        )
+        for window in SYMBOL_WINDOWS
+        for tokenizer in TOKENIZERS
+    )
+    assert _units(SYMBOL_CHARS_PER_TOKEN) == needed
+
+
+@pytest.mark.parametrize("window", SYMBOL_WINDOWS, ids=lambda w: w.text[:3])
+def test_each_symbol_window_is_estimated_at_or_over_every_count(window) -> None:
+    text = _window_text(window.text)
+    # The recorded split still describes the text: symbols at the symbol
+    # rate, the rest at the rates it was recorded at.
+    assert window.symbol_chars >= len(text) / 2
+    assert token_units(text) == window.other_units + window.symbol_chars * _units(
+        SYMBOL_CHARS_PER_TOKEN
+    )
+    estimate = estimate_token_count(text)
+    assert estimate >= max(window.claude, window.titan, window.cohere)
