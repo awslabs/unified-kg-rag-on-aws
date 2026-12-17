@@ -1559,7 +1559,14 @@ runs, newest first, with each one's `pipeline_id`, `stage` and `error_class`
 [audit records](./reference/telemetry.md#audit-record); and
 `<prefix>/spend-per-day`, the model USD per day of the queries (`cost_usd`)
 and of the ingestion runs (`llm_cost_usd`), each where `models.prices`
-prices its models.
+prices its models. **Both show USD only when the image's configuration sets
+[`models.prices`](./reference/configuration.md#models)**, which is empty by
+default (no prices ship with the package). Without it a query or run that
+called a model has no USD: `spend-per-day` then reads `query_usd` `0` (the
+queries that sent no model call, such as blocked ones, cost `0`) and no
+`ingestion_usd`, and `query-outcomes` gives the answered queries no `usd`.
+That is unpriced, not free: read the token counts, or set the prices of
+your region's models.
 
 **Pipeline runs**
 
