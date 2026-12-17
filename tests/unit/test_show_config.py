@@ -162,3 +162,19 @@ def test_a_command_that_starts_others_does_not_pass_show_config_on() -> None:
 
     args = parse_provider_flags(["--backend", "local", "--show-config", "--origin"])
     assert provider_flags(args) == ["--backend", "local"]
+
+
+@pytest.mark.parametrize("origin", [False, True])
+def test_the_json_document_has_the_version_status_and_exit_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], origin: bool
+) -> None:
+    from unified_kg_rag import __version__
+
+    argv = ["--origin"] if origin else []
+    document = json.loads(
+        _show(tmp_path, capsys, None, *argv, "--output-format", "json")
+    )
+    assert list(document)[0] == "version"
+    assert document["version"] == __version__
+    assert document["status"] == "completed" and document["exit_code"] == 0
+    assert ("settings" if origin else "config") in document

@@ -35,7 +35,8 @@ cp config-template.yaml config.yaml
 `--origin`을 함께 주면 어느 계층이 지정했거나 기본값과 다른 설정마다 그 값이 온 계층을
 붙여 출력합니다: `flag`, `env <variable>`, `file <path>`, `preset backend=<backend>`, 또는
 `derived`(파일 디렉터리를 기준으로 푼 경로). 명령이 `--output-format json`을 받으면 같은 내용을
-JSON으로 출력합니다.
+JSON으로 출력합니다. 모든 CLI가 출력하는 문서 형식 그대로 `version`, `status`, `exit_code`와 함께
+`config`(`--origin`이면 `key`, `value`, `origin` 목록인 `settings`)를 담습니다.
 
 ```bash
 run-ingestion --config-path config.yaml --show-config --origin

@@ -19,7 +19,7 @@ from typing import Any, NoReturn
 
 import yaml
 
-from unified_kg_rag.application.cli.conventions import usage_error
+from unified_kg_rag.application.cli.conventions import print_json, usage_error
 from unified_kg_rag.application.config import (
     ConfigLoader,
     warn_ineffective_settings,
@@ -114,7 +114,8 @@ def show_config(
     setting a layer sets or that is not at its default, with its origin:
     ``application.config.config_origins``) and exit 0. JSON under
     ``--output-format json``, else YAML or one line per setting. Secrets
-    are masked."""
+    are masked. The JSON document is the CLIs' one shape (``print_json``:
+    ``version``, then the settings, ``status`` and ``exit_code``)."""
     from unified_kg_rag.application.cli.console.settings_api import masked
     from unified_kg_rag.application.cli.provider_args import flag_keys
     from unified_kg_rag.application.config import config_origins
@@ -130,16 +131,13 @@ def show_config(
         shown = masked(_nested(settings))
         rows = [(key, _at(shown, key), origin) for key, _, origin in settings]
         if as_json:
-            print(
-                json.dumps(
-                    {
-                        "settings": [
-                            {"key": key, "value": value, "origin": origin}
-                            for key, value, origin in rows
-                        ]
-                    },
-                    ensure_ascii=False,
-                )
+            print_json(
+                {
+                    "settings": [
+                        {"key": key, "value": value, "origin": origin}
+                        for key, value, origin in rows
+                    ]
+                }
             )
         else:
             for key, value, origin in rows:
@@ -147,7 +145,7 @@ def show_config(
     else:
         effective = masked(config.model_dump(mode="json"))
         if as_json:
-            print(json.dumps({"config": effective}, ensure_ascii=False))
+            print_json({"config": effective})
         else:
             print(
                 yaml.safe_dump(effective, allow_unicode=True, sort_keys=False), end=""
