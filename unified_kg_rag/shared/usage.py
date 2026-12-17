@@ -43,7 +43,9 @@ counted apart, in ``request_retries``. A botocore hook of the Bedrock
 model clients (``adapters.aws.bedrock_throttles``: the language, embedding
 and rerank models', not CountTokens' or the guardrail's) counts each
 request as it comes back, in
-``sent_requests``, and those Bedrock throttled in ``throttled_requests``.
+``sent_requests``, and those Bedrock throttled in ``throttled_requests``; the
+local model clients' HTTP hooks (``adapters.local.models``) count an Ollama
+or OpenAI-compatible server's requests and its HTTP 429s alike.
 ``input_tokens`` includes the prompt cache reads and writes, also counted apart
 (``cache_read_input_tokens`` / ``cache_write_input_tokens``, and of the
 writes those to the 1-hour cache, ``cache_write_1h_input_tokens``) since they

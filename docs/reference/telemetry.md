@@ -208,7 +208,10 @@ counts every request sent to Bedrock and `throttled_requests` those Bedrock
 throttled, each attempt once (a botocore hook of the model clients: the
 language, embedding and rerank models'; not the CountTokens client, whose
 free calls would dilute the share, nor the guardrail's; a throttling error
-inside a response stream is not counted). A query embedding concurrent
+inside a response stream is not counted). An Ollama or OpenAI-compatible
+model server's requests count the same way, each one its client sends (its
+own resends included), and those it answered HTTP 429 as throttled; its
+capability lookups (`/api/show`) do not count. A query embedding concurrent
 queries share (the same text, embedded once for all of them) counts once,
 in the earliest of them still waiting for it: the query that sent it, then,
 once that one stopped waiting (it timed out, its reader left), the next;
