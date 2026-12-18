@@ -1932,6 +1932,11 @@ button.cite-link:hover {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+  /* A community label made of member names wraps inside the legend
+   * rather than running past the canvas edge. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .legend-item:hover,
 .legend-item:focus-visible {
@@ -1939,6 +1944,7 @@ button.cite-link:hover {
 }
 .swatch {
   display: inline-block;
+  flex-shrink: 0;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -1963,6 +1969,12 @@ button.cite-link:hover {
   display: flex;
   justify-content: space-between;
   gap: var(--space-2);
+}
+/* A name (an entity named by a URL, a file name or an id) wraps inside the
+ * row rather than widening the side sheet and the page past the window. */
+.list-plain button > span:not(.id) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .list-plain .neighbour {
   display: grid;
