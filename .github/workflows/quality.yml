@@ -538,8 +538,8 @@ jobs:
           echo "$msg" >> "$GITHUB_STEP_SUMMARY"
       - name: Licenses of the bundled dependencies
         # The runtime dependencies the built client bundles, from the
-        # lockfile, against the Python dependencies' denylist (copyleft,
-        # source-available, unlabeled) and its reviewed exceptions.
+        # lockfile, against the Python dependencies' allowlist (the reviewed
+        # permissive licences) and its reviewed exceptions.
         run: python3 ../../.github/scripts/check_licenses.py --npm-lock package-lock.json
 
   console-smoke:

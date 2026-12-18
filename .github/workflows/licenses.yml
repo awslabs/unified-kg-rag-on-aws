@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   licenses:
-    # Fail on copyleft, source-available or unlabeled licenses among the
+    # Fail on any licence that is not a reviewed permissive one among the
     # runtime dependencies of every extra (dev tools are not redistributed).
     # Reviewed exceptions are listed in .github/scripts/check_licenses.py.
     # On every supported Python: environment markers can install a different
