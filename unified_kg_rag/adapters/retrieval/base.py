@@ -302,22 +302,29 @@ def failed_store_reads() -> list[tuple[str, BaseException]]:
     return list(memo.get(_MEMO_FAILED_READS, ())) if memo is not None else []
 
 
-# The step a store read is made for, and whether as a lineage read the
-# answer does not cite with (``_safe_aretrieve``'s ``step`` and
-# ``unresolved``): a retriever that absorbs a failed request records it
-# under the step its caller reads for (``record_absorbed_failure``).
-_READ_FOR: ContextVar[tuple[str, bool]] = ContextVar(
-    "kg_rag_read_for", default=(DegradationStep.RETRIEVAL, False)
+# The step a store read is made for, whether as a lineage read the answer
+# does not cite with, and the caller's list of its failed requests
+# (``_safe_aretrieve``'s ``step``, ``unresolved`` and ``failures``): a
+# retriever that absorbs a failed request records it under the step its
+# caller reads for, and in that list (``record_absorbed_failure``).
+_READ_FOR: ContextVar[tuple[str, bool, list[Exception] | None]] = ContextVar(
+    "kg_rag_read_for", default=(DegradationStep.RETRIEVAL, False, None)
 )
 # A call several queries share records into no one query's ledger.
 blank_in_shared_calls(_READ_FOR)
 
 
 @contextmanager
-def reading_for(step: str, *, unresolved: bool = False) -> Iterator[None]:
+def reading_for(
+    step: str,
+    *,
+    unresolved: bool = False,
+    failures: list[Exception] | None = None,
+) -> Iterator[None]:
     """Store reads within are made for ``step`` (``unresolved``: a lineage
-    read the answer does not cite with)."""
-    token = _READ_FOR.set((step, unresolved))
+    read the answer does not cite with); ``failures`` collects the errors
+    of the requests a retriever absorbs within."""
+    token = _READ_FOR.set((step, unresolved, failures))
     try:
         yield
     finally:
@@ -329,9 +336,13 @@ def record_absorbed_failure(reason: str, error: BaseException) -> None:
     (it logged ``error``): a degraded step of the query, under the step its
     caller reads for (``reading_for``; a strategy's search by default), so
     a store failing every search reads as a degraded answer, not as a
-    corpus without context."""
-    step, unresolved = _READ_FOR.get()
+    corpus without context. The caller's ``failures`` collects it too: an
+    empty answer of a read whose request failed is no answer that the
+    stores hold nothing."""
+    step, unresolved, failures = _READ_FOR.get()
     record_degradation(step, reason, error, unresolved=unresolved)
+    if failures is not None and isinstance(error, Exception):
+        failures.append(error)
 
 
 def _reporting_degradation(asearch: Any) -> Any:
@@ -1332,8 +1343,9 @@ class BaseSearchStrategy(ABC):
         section does not sink the whole search. An absorbed failure is
         recorded as ``step`` in the query's degradation ledger
         (``record_degradation``; ``unresolved``: as a lineage read the answer
-        does not cite with); ``failures`` also collects it, for a caller that
-        must not keep a degraded result.
+        does not cite with); ``failures`` also collects it, and the requests
+        the retriever failed and answered with nothing (a store's HTTP 500 on
+        one index), for a caller that must not keep a degraded result.
         """
         # The one kg_rag.retrieve span that is a retrieval in the GenAI
         # convention's sense (the filter check and the edge read are not).
@@ -1349,7 +1361,7 @@ class BaseSearchStrategy(ABC):
             top_k=query.top_k,
         ) as span:
             try:
-                with reading_for(step, unresolved=unresolved):
+                with reading_for(step, unresolved=unresolved, failures=failures):
                     results = await retriever.aretrieve(query)
             except Exception as e:
                 if is_fatal_retrieval_error(e):

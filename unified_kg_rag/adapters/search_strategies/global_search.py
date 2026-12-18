@@ -864,8 +864,11 @@ class GlobalSearchStrategy(BaseSearchStrategy):
 
     async def _require_report_hierarchy(self, query: SearchQuery) -> bool:
         """Whether the namespace holds a community report (``True`` when it
-        cannot tell); raise when the stored reports predate the hierarchy
-        fields.
+        cannot tell: the probe's read failed, the retriever's absorbed
+        request included); raise when the stored reports predate the
+        hierarchy fields. Only a probe the store answered says ``no_reports``:
+        one that failed leaves the query a ``no_context`` that failed reads
+        fail (decision D1).
 
         Such reports match no cut, so global search would answer from nothing
         on every query rather than on this one.

@@ -50,6 +50,10 @@ from unified_kg_rag.domain.models import (
     SearchQuery,
 )
 from unified_kg_rag.domain.models.config import CommunityDetectionConfig
+from unified_kg_rag.domain.retrieval.abstention import (
+    NO_CONTEXT_REASON_KEY,
+    REASON_NO_REPORTS,
+)
 from unified_kg_rag.domain.retrieval.filters import (
     FilterFields,
 )
@@ -935,6 +939,34 @@ async def test_no_reports_at_all_is_an_empty_result() -> None:
     result = await _strategy(_ReportStore([])).asearch(SearchQuery(query="themes"))
     assert result.results == []
     assert result.metadata["global_selected_report_count"] == 0
+
+
+async def test_no_reports_is_said_only_when_the_store_answered_the_probe() -> None:
+    # Regression: a store failing every report search (an HTTP 500 the
+    # retriever logs and answers with no hits) read as a namespace without
+    # reports, so the query declined "no_reports" (exit 0, "ingest with
+    # GraphRAG") instead of failing as a failed read (decision D1).
+    from unified_kg_rag.adapters.retrieval.base import (
+        failed_store_reads,
+        query_scope,
+        record_absorbed_failure,
+    )
+
+    class _FailingStore(_ReportStore):
+        async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
+            self.calls.append(query)
+            record_absorbed_failure("search on reports", RuntimeError("HTTP 500"))
+            return []
+
+    with query_scope():
+        result = await _strategy(_FailingStore(_documents())).asearch(
+            SearchQuery(query="themes")
+        )
+        assert failed_store_reads()
+    assert result.results == []
+    assert NO_CONTEXT_REASON_KEY not in result.metadata
+    answered = await _strategy(_ReportStore([])).asearch(SearchQuery(query="themes"))
+    assert answered.metadata[NO_CONTEXT_REASON_KEY] == REASON_NO_REPORTS
 
 
 async def test_without_map_reduce_the_cut_is_the_context() -> None:

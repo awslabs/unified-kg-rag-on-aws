@@ -1703,9 +1703,16 @@ async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
     question = "Who stores widgets?"
     chain = index.chain()
     try:
-        for strategy in (SearchStrategy.NAIVE, SearchStrategy.MIX):
-            with pytest.raises(RetrievalFailedError, match="OperationalError"):
-                await chain.asearch(RAGInput(query=question, search_strategy=strategy))
+        # global too: its report probe failed, which read as a namespace
+        # without reports (``no_reports``, exit 0, "ingest with GraphRAG").
+        for strategy in (
+            SearchStrategy.NAIVE,
+            SearchStrategy.MIX,
+            SearchStrategy.GLOBAL,
+        ):
+            for call in (chain.asearch, chain.ainvoke):
+                with pytest.raises(RetrievalFailedError, match="OperationalError"):
+                    await call(RAGInput(query=question, search_strategy=strategy))
         tools = KnowledgeGraphTools(chain)
         async with Client(build_mcp_server(tools), mode="legacy") as client:
             for tool in ("kg_search", "kg_answer"):
@@ -1719,18 +1726,58 @@ async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
         await chain.aclose()
 
 
-def _lock_the_search_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every search of the embedded engine fails, as on a locked file."""
+def _lock_the_search_engine(
+    monkeypatch: pytest.MonkeyPatch, only: str | None = None
+) -> None:
+    """Every search of the embedded engine fails, as on a locked file
+    (``only``: the ``knn`` or the ``lexical`` searches alone)."""
     import sqlite3
 
     from unified_kg_rag.adapters.local.search_engine.engine import (
         SQLiteSearchEngine,
     )
 
-    def locked(self: Any, **_kwargs: Any) -> dict[str, Any]:
-        raise sqlite3.OperationalError("database is locked")
+    search = SQLiteSearchEngine.search
+
+    def locked(self: Any, **kwargs: Any) -> dict[str, Any]:
+        knn = "knn" in json.dumps(kwargs.get("body") or {})
+        if only is None or knn == (only == "knn"):
+            raise sqlite3.OperationalError("database is locked")
+        return search(self, **kwargs)
 
     monkeypatch.setattr(SQLiteSearchEngine, "search", locked)
+
+
+@pytest.mark.parametrize("only", ["knn", "lexical"])
+async def test_a_query_whose_one_search_type_failed_answers_from_the_other(
+    index: Index, monkeypatch: pytest.MonkeyPatch, only: str
+) -> None:
+    # lp3 L8-7: one failed half of a hybrid search dropped the half that
+    # answered, so a kNN-only (or BM25-only) fault failed every hybrid query
+    # (RetrievalFailedError) instead of degrading it.
+    from unified_kg_rag.application.retrieval.rag_chain import RAGInput
+
+    _lock_the_search_engine(monkeypatch, only)
+    question = "Who stores widgets?"
+    chain = index.chain()
+    try:
+        for strategy in (
+            SearchStrategy.NAIVE,
+            SearchStrategy.MIX,
+            SearchStrategy.LOCAL,
+        ):
+            found = await chain.asearch(
+                RAGInput(query=question, search_strategy=strategy)
+            )
+            assert found.search_results.results, strategy
+            assert found.metadata["degraded"], strategy
+            answered = await chain.ainvoke(
+                RAGInput(query=question, search_strategy=strategy)
+            )
+            assert answered.metadata.get("abstention_reason") is None, strategy
+            assert answered.metadata["degraded"], strategy
+    finally:
+        await chain.aclose()
 
 
 def test_run_rag_fails_a_search_whose_store_reads_all_failed(

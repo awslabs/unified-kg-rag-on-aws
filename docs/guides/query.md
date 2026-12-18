@@ -65,7 +65,9 @@ What the text output shows:
   `--verbose` also lists the model-written sections the answer may cite
   (global search's key points, DRIFT's intermediate answers). A store
   request that failed for this query only (an HTTP 500 of one search) is
-  such a step too (`retrieval`, the index it searched); a query that then
+  such a step too (`retrieval`, the index it searched); of a hybrid
+  search's two requests, a failed kNN or lexical one leaves the other's
+  hits, ranked alone. A query that then
   found no context fails (`RetrievalFailedError`, exit 1) rather than
   declining as if the corpus held no answer, and so does a `--mode search`
   that then found no results, rather than returning none.
@@ -470,8 +472,9 @@ information..." without calling the model, in the question's language (one
 fixed sentence per supported language, told by the question's script and
 function words; the index language's, or English, when they do not tell),
 and sets `metadata.abstained` and `metadata.abstention_reason: no_context`
-(`no_reports` for `global` on a namespace that holds no community report: a
-corpus too small for communities, or one ingested without them;
+(`no_reports` for `global` on a namespace the store answered holds no
+community report: a corpus too small for communities, or one ingested
+without them; a report read that failed fails the query instead;
 `query_limit` when the query's limits left out the steps that would have
 found a context).
 When the model provider's content filter or guardrail stops the answer
