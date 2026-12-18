@@ -129,14 +129,196 @@ def test_a_variable_hop_is_a_union_of_fixed_chains() -> None:
     assert [sum(1 for s in c if s[0] == "otherV") for c in chains] == [1, 2, 3]
 
 
-def test_every_union_branch_keeps_the_walk_simple() -> None:
-    # Neptune ignores a simplePath() that follows a union(), so each branch
-    # ends with its own; the trailing one still covers the later hops.
-    steps = _query("two_hop_any").build(g).bytecode.step_instructions
-    union = next(s for s in steps if s[0] == "union")
-    chains = [arg.step_instructions for arg in union[1:]]
-    assert chains and all(c[-1] == ["simplePath"] for c in chains)
-    assert "simplePath" in [s[0] for s in steps[steps.index(union) + 1 :]]
+VENDOR = {"types": ["VENDOR"]}
+BUYER = {"types": ["BUYER"]}
+SUPPLIES = {"types": ["SUPPLIES"]}
+# Each shape with a hop after a range (a union): local(simplePath()) ends its walk.
+A_HOP_AFTER_A_RANGE: dict[str, dict[str, Any]] = {
+    "range then fixed": {
+        "nodes": [
+            {"var": "a", **VENDOR},
+            {"var": "b", **BUYER},
+            {"var": "c", **VENDOR},
+        ],
+        "edges": [
+            {**SUPPLIES, "direction": "out", "hops": [1, 2]},
+            {**SUPPLIES, "direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "two ranges": {
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b", **BUYER}, {"var": "c"}],
+        "edges": [
+            {**SUPPLIES, "direction": "out", "hops": [1, 2]},
+            {"direction": "both", "hops": [1, 2]},
+        ],
+        "returns": {"kind": "count"},
+    },
+    "a range between fixed hops": {
+        "nodes": [
+            {"var": "a", **VENDOR},
+            {"var": "b", **BUYER},
+            {"var": "c"},
+            {"var": "d"},
+        ],
+        "edges": [
+            {**SUPPLIES, "direction": "out"},
+            {"direction": "out", "hops": [1, 2]},
+            {"direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "a fixed length of two after a range": {
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b"}, {"var": "c"}],
+        "edges": [
+            {"direction": "out", "hops": [1, 2]},
+            {"direction": "both", "hops": [2, 2]},
+        ],
+        "returns": {"kind": "group_count", "group_by": {"var": "a"}},
+    },
+}
+# Each shape whose union, if any, is walked last: simplePath() ends its walk.
+NO_HOP_AFTER_A_RANGE: dict[str, dict[str, Any]] = {
+    "one hop": {
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b", **BUYER}],
+        "edges": [SUPPLIES],
+        "returns": {"kind": "count"},
+    },
+    "fixed hops only": {
+        "nodes": [
+            {"var": "a", **VENDOR},
+            {"var": "b", **BUYER},
+            {"var": "c", **VENDOR},
+        ],
+        "edges": [
+            {**SUPPLIES, "direction": "out"},
+            {**SUPPLIES, "direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "a range after a fixed hop": {
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b", **BUYER}, {"var": "c"}],
+        "edges": [
+            {**SUPPLIES, "direction": "out"},
+            {"direction": "out", "hops": [1, 2]},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "a range alone, as a path": {
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b"}],
+        "edges": [{"direction": "both", "hops": [1, 3]}],
+        "returns": {"kind": "path"},
+    },
+}
+
+
+def _top(query: GremlinQuery) -> list[list[Any]]:
+    return [list(s) for s in query.build(g).bytecode.step_instructions]
+
+
+def _walk_end(steps: list[list[Any]]) -> list[Any]:
+    """The step that ends the walk: the last top-level step that is or holds
+    a simplePath() (a union's branches aside)."""
+
+    def holds(step: list[Any]) -> bool:
+        return step[0] == "simplePath" or (
+            step[0] != "union"
+            and any(
+                isinstance(arg, Bytecode) and ["simplePath"] in arg.step_instructions
+                for arg in step[1:]
+            )
+        )
+
+    ends = [s for s in steps if holds(s)]
+    assert ends, steps
+    return ends[-1]
+
+
+def _is_local_simple_path(step: list[Any]) -> bool:
+    return (
+        step[0] == "local"
+        and len(step) == 2
+        and isinstance(step[1], Bytecode)
+        and step[1].step_instructions == [["simplePath"]]
+    )
+
+
+@pytest.mark.parametrize("name", sorted(A_HOP_AFTER_A_RANGE))
+def test_a_hop_after_a_range_ends_the_walk_in_local_simple_path(name: str) -> None:
+    steps = _top(_query(A_HOP_AFTER_A_RANGE[name]))
+    names = [s[0] for s in steps]
+    end = _walk_end(steps)
+    # local(), not filter() or where(): on Neptune a simplePath() in those
+    # does not filter after a union and a further hop either.
+    assert _is_local_simple_path(end), end
+    # After the last union, so local(simplePath()) checks the whole walk's path.
+    assert steps.index(end) > max(i for i, n in enumerate(names) if n == "union")
+    # No top-level simplePath(): on Neptune it would not filter here.
+    assert "simplePath" not in names
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        pytest.param(CONFORMANCE_PLANS["two_hop_any"], id="two_hop_any"),
+        *(
+            pytest.param(raw, id=name)
+            for name, raw in sorted(A_HOP_AFTER_A_RANGE.items())
+        ),
+    ],
+)
+def test_every_union_branch_keeps_the_walk_simple(raw: dict[str, Any]) -> None:
+    # Each branch ends in its own simplePath(). On Neptune a trailing
+    # simplePath() after a union of several branches does not filter. So only
+    # the branch checks filter on Neptune when the only union is walked last
+    # (two_hop_any). When a hop follows a union, the branch checks end before
+    # that hop. On Neptune, neither a trailing simplePath() after that hop nor
+    # the branch checks of a later union filter. So local(simplePath()) checks
+    # the walk (the test above).
+    steps = _top(_query(raw))
+    unions = [s for s in steps if s[0] == "union"]
+    assert unions
+    for union in unions:
+        chains = [arg.step_instructions for arg in union[1:]]
+        assert len(chains) >= 2 and all(c[-1] == ["simplePath"] for c in chains)
+
+
+@pytest.mark.parametrize("name", sorted(NO_HOP_AFTER_A_RANGE))
+def test_a_walk_with_no_hop_after_a_range_keeps_simple_path(name: str) -> None:
+    steps = _top(_query(NO_HOP_AFTER_A_RANGE[name]))
+    # simplePath() ends the walk, and there is no local().
+    assert _walk_end(steps) == ["simplePath"]
+    assert "local" not in [s[0] for s in steps]
+
+
+def test_a_reversed_walk_is_checked_in_the_order_it_is_walked() -> None:
+    # The compiler starts at the last node and runs the edges backwards when
+    # that node is linked and the first node is not. So the range of the
+    # plan's first edge is walked last.
+    raw = {
+        "nodes": [
+            {"var": "a", **VENDOR},
+            {"var": "b", **BUYER},
+            {"var": "c", "mention": "Acme"},
+        ],
+        "edges": [
+            {**SUPPLIES, "direction": "out", "hops": [1, 2]},
+            {"direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    }
+    query = _query(raw, linked={"c": ("v1",)})
+    assert query.reversed
+    # Walked c -> b -> a: the union is walked last, so simplePath() ends the
+    # walk.
+    assert _walk_end(_top(query)) == ["simplePath"]
+    # Unlinked, the same edges are walked a -> b -> c: a hop follows the union.
+    unlinked = {
+        **raw,
+        "nodes": [{"var": "a", **VENDOR}, {"var": "b", **BUYER}, {"var": "c"}],
+    }
+    end = _walk_end(_top(_query(unlinked)))
+    assert _is_local_simple_path(end), end
 
 
 def test_a_fixed_multi_hop_edge_is_one_chain_without_a_union() -> None:
@@ -319,6 +501,35 @@ def test_every_valid_plan_compiles_to_a_checked_traversal(raw: dict) -> None:
             timeout_ms=5000,
         )
         _assert_scoped(query.build(g).bytecode)
+
+
+def _a_hop_follows_a_union(steps: list[list[Any]]) -> bool:
+    """Whether a later hop (an incident-edge step or another union) follows
+    a top-level union(). It reads the compiled form, not the plan."""
+    names = [s[0] for s in steps]
+    if "union" not in names:
+        return False
+    after = names[names.index("union") + 1 :]
+    return any(name in ("outE", "inE", "bothE", "union") for name in after)
+
+
+@settings(max_examples=200)
+@given(plans())
+def test_every_valid_plan_ends_its_walk_as_its_bytecode_needs(raw: dict) -> None:
+    try:
+        query = _query(raw)
+    except InvalidGraphQueryError:
+        return
+    steps = _top(query)
+    end = _walk_end(steps)
+    # _a_hop_follows_a_union reads the compiled form, which Neptune's answers
+    # depend on, and not the compiler's own condition.
+    if _a_hop_follows_a_union(steps):
+        assert _is_local_simple_path(end), end
+        assert "simplePath" not in [s[0] for s in steps]
+    else:
+        assert end == ["simplePath"]
+        assert "local" not in [s[0] for s in steps]
 
 
 def test_groups_of_an_integral_float_and_its_int_are_one() -> None:

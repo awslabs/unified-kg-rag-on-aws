@@ -219,6 +219,171 @@ def test_every_backend_answers_as_the_reference(harness: StoreHarness) -> None:
     assert asyncio.run(_run_all(graphs, cases)) == []
 
 
+# Walks with a hop after a variable-length one (a union() in Gremlin). On
+# Neptune a simplePath() that follows such a union does not filter, nor does
+# the one ending each branch of a later union. So the Gremlin compiler ends
+# such a walk in local(simplePath()) (GremlinQuery._pattern). Over the
+# procurement graphs each plan has walks that revisit a vertex (v1 -> b1 <-
+# v1, v1 -> b1 -> p1 <- v1), and no backend may count them. In every plan but
+# the guard below, these walks change the answer on Neptune without local():
+# they add rows, raise counts or group counts, or make an exists true.
+SIMPLE_WALK_PLANS: dict[str, dict[str, Any]] = {
+    "variable_then_fixed_rows": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out", "hops": [1, 2]},
+            {"types": ["SUPPLIES"], "direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "variable_then_fixed_count": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out", "hops": [1, 2]},
+            {"types": ["SUPPLIES"], "direction": "in"},
+        ],
+        "returns": {"kind": "count"},
+    },
+    "variable_then_fixed_groups": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out", "hops": [1, 2]},
+            {"types": ["SUPPLIES"], "direction": "in"},
+        ],
+        "returns": {"kind": "group_count", "group_by": {"var": "a"}, "vars": ["c"]},
+    },
+    "exists_only_by_returning": {
+        "nodes": [
+            {
+                "var": "a",
+                "where": [{"prop": "name", "op": "eq", "value": "Acme Supplies"}],
+            },
+            {"var": "b", "types": ["BUYER"]},
+            {
+                "var": "c",
+                "where": [{"prop": "name", "op": "eq", "value": "Acme Supplies"}],
+            },
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out", "hops": [1, 2]},
+            {"types": ["SUPPLIES"], "direction": "in"},
+        ],
+        "returns": {"kind": "exists"},
+    },
+    "two_variable_hops": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out", "hops": [1, 2]},
+            {"direction": "both", "hops": [1, 2]},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "variable_between_fixed": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "p", "types": ["PRODUCT"]},
+            {"var": "m", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out"},
+            {"types": ["BUYS"], "direction": "out", "hops": [1, 2]},
+            {"types": ["MAKES"], "direction": "in"},
+        ],
+        "returns": {"kind": "rows"},
+    },
+    "both_then_fixed": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b"},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"direction": "both", "hops": [1, 2]},
+            {"direction": "both"},
+        ],
+        "returns": {"kind": "count"},
+    },
+    # A guard, not a plan with the fault: its traversal has no local(). When a
+    # range is walked last, after a fixed hop, the walk ends in simplePath(),
+    # which does not filter after a union on Neptune. So on Neptune only the
+    # simplePath() at the end of each branch removes the walks that revisit a
+    # vertex (v1 -> b1 <- v1). On alpha there are 14 walks, and 8 of them are
+    # simple.
+    "fixed_then_variable_last": {
+        "nodes": [
+            {"var": "a", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"]},
+            {"var": "c", "types": ["VENDOR"]},
+        ],
+        "edges": [
+            {"types": ["SUPPLIES"], "direction": "out"},
+            {"types": ["SUPPLIES"], "direction": "in", "hops": [1, 2]},
+        ],
+        "returns": {"kind": "count"},
+    },
+}
+# The guard's edges with only the last node linked. The compiler starts at
+# the last node when that node is linked and the first node is not. So the
+# compiler walks this plan backwards: the range first, then the fixed hop. A
+# hop follows the union in the order of the walk, and on Neptune without
+# local() the walk v1 -> b1 <- v1 is counted.
+LINKED_LAST_PLAN: dict[str, Any] = {
+    "nodes": [
+        {"var": "a", "types": ["VENDOR"]},
+        {"var": "b", "types": ["BUYER"]},
+        {"var": "c", "mention": "Acme"},
+    ],
+    "edges": [
+        {"types": ["SUPPLIES"], "direction": "out"},
+        {"types": ["SUPPLIES"], "direction": "in", "hops": [1, 2]},
+    ],
+    "returns": {"kind": "count"},
+}
+LINKED_LAST = {"linked": {"c": ("v1",)}}
+
+
+def test_the_simple_walk_plans_are_valid_on_both_graphs() -> None:
+    """_run_all skips a plan that a graph refuses: each must run on both."""
+    for entities, rels in (
+        (procurement_entities("alpha"), procurement_relationships("alpha")),
+        (_beta_entities("beta"), _beta_relationships("beta")),
+    ):
+        graph = property_graph(entities, rels)
+        for raw in (*SIMPLE_WALK_PLANS.values(), LINKED_LAST_PLAN):
+            _plan(raw, graph)
+
+
+def test_walks_with_a_variable_hop_stay_simple(harness: StoreHarness) -> None:
+    graphs = _Graphs(harness)
+    cases = [(name, raw, {}) for name, raw in sorted(SIMPLE_WALK_PLANS.items())]
+    cases += [
+        (f"{name}+scan", raw, {"scan": True})
+        for name, raw in sorted(SIMPLE_WALK_PLANS.items())
+    ]
+    cases += [
+        ("linked_last", LINKED_LAST_PLAN, LINKED_LAST),
+        ("linked_last+scan", LINKED_LAST_PLAN, {**LINKED_LAST, "scan": True}),
+    ]
+    assert asyncio.run(_run_all(graphs, cases)) == []
+
+
 def test_caller_filters_apply_alike(harness: StoreHarness) -> None:
     graphs = _Graphs(harness)
     filter_sets: list[dict[str, Any]] = [
@@ -233,6 +398,13 @@ def test_caller_filters_apply_alike(harness: StoreHarness) -> None:
         (f"{name}/{index}", CONFORMANCE_PLANS[name], fields)
         for index, fields in enumerate(filter_sets)
         for name in ("count_supply_pairs", "buyers_per_vendor", "two_hop_any")
+    ]
+    # A hop after a range (SIMPLE_WALK_PLANS): a caller's source_kinds rule
+    # goes inside the branches of both unions, and every caller filter applies
+    # at the plan's nodes. The walk's own check follows every caller filter.
+    cases += [
+        (f"two_variable_hops/{index}", SIMPLE_WALK_PLANS["two_variable_hops"], fields)
+        for index, fields in enumerate(filter_sets)
     ]
     assert asyncio.run(_run_all(graphs, cases)) == []
 
