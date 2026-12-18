@@ -1269,6 +1269,47 @@ async def test_iterative_is_refused_where_its_base_is_not_held() -> None:
     assert await _chain(over_mix, light).acheck_methodology(SearchStrategy.ITERATIVE)
 
 
+@pytest.mark.parametrize(
+    "strategy",
+    [SearchStrategy.ITERATIVE, SearchStrategy.PPR, SearchStrategy.MIX],
+)
+async def test_a_refusal_for_switched_off_relationship_vectors_names_the_switch(
+    strategy: SearchStrategy,
+) -> None:
+    # lp2 L1-4: a graphrag namespace built with relationship vectors off
+    # sent iterative (base ppr), ppr and mix to "add hipporag/lightrag to
+    # indexing.methodologies"; doing so built graphrag only again (the
+    # switch still off) and the next query got the same refusal, while
+    # iterative over its local base was served all along.
+    from unified_kg_rag.shared import MethodologyNotIndexedError
+
+    no_vectors = tuple(a for a in FULL if a is not A.RELATIONSHIP_VECTORS)
+    records = _Records(_record(*no_vectors).model_dump(mode="json"))
+    config = Config(
+        indexing={
+            "methodologies": ["graphrag"],
+            "opensearch": {"build_relationship_vector_index": False},
+        }
+    )
+    with pytest.raises(MethodologyNotIndexedError) as raised:
+        await _chain(config, records).acheck_methodology(strategy)
+    text = str(raised.value)
+    assert (
+        "indexing.methodologies with "
+        "indexing.opensearch.build_relationship_vector_index: true" in text
+    ), text
+    if strategy is SearchStrategy.ITERATIVE:
+        assert "It serves 'iterative' over the base 'local' " in text, text
+        assert "(search.iterative_search.base: local), with no ingestion." in text
+    else:
+        assert "It serves" not in text
+    # With the switch on, the advice does not name it.
+    config.indexing.opensearch.build_relationship_vector_index = True
+    with pytest.raises(MethodologyNotIndexedError) as raised:
+        await _chain(config, records).acheck_methodology(strategy)
+    assert "build_relationship_vector_index" not in str(raised.value)
+
+
 def test_the_auto_fallback_is_warned_about_once(caplog, monkeypatch) -> None:
     import logging
 
