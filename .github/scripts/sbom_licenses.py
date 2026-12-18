@@ -7,8 +7,11 @@ hashes but no licence, and its root component has no version. This reads the
 licences of an environment synced from the same lock (``pip-licenses
 --format=json``, as the licenses workflow runs it) and writes each matching
 component's licence into the SBOM in place, matched by normalized name and
-version. The root component gets the package version, its purl and its own
-licence. A component left without one is listed on stderr, by why: the
+version, as an SPDX licence id or expression where it is one (PEP 639's
+licence list, ``packaging.licenses``) and as a name otherwise (a classifier's
+"MIT License"; a licence text pip-licenses read from the metadata keeps its
+first line as the name and the whole as its text). The root component gets
+the package version, its purl and its own licence. A component left without one is listed on stderr, by why: the
 environment does not hold it (an environment marker of another platform or
 Python), or holds it without licence metadata (pip-licenses' UNKNOWN), with
 the reason check_licenses.py's licence review gives for the package, or a
@@ -18,8 +21,10 @@ With ``--npm-lock console/web/package-lock.json`` it also adds a component
 for each npm package the console's web client bundles (the runtime packages
 stage_console_web.py stages into the wheel, fonts included): name and scope,
 version, ``pkg:npm`` purl, the lockfile's declared licence and its
-``resolved`` tarball with the ``integrity`` hash. uv's export knows only
-uv.lock, and the wheel serves that JavaScript too.
+``resolved`` tarball with the ``integrity`` hash, linked into the dependency
+graph as npm resolves it: the root component depends on the client's direct
+packages, each package on the bundled ones it requires. uv's export knows
+only uv.lock, and the wheel serves that JavaScript too.
 
 Usage::
 
@@ -39,15 +44,19 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
+from typing import Any
+
+from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
 
 # The project's own licence (pyproject.toml `license`); the project is not
 # installed in the synced environment, so pip-licenses does not list it.
 PROJECT_LICENSE = "Apache-2.0"
 # pip-licenses reports a package without licence metadata as UNKNOWN.
 UNLABELED = {"UNKNOWN", ""}
-# A single SPDX licence identifier (an npm lockfile's usual ``license``);
-# anything else is written as a licence expression.
-_SPDX_ID = re.compile(r"^[A-Za-z0-9.+-]+$")
+# A single SPDX licence identifier from the SPDX list (CycloneDX's
+# ``license.id`` takes only those); an expression or a ``LicenseRef-`` is a
+# licence ``expression``.
+_SPDX_ID = re.compile(r"^(?!LicenseRef-)[A-Za-z0-9.-]+$")
 # npm's integrity algorithms -> CycloneDX hash algorithms.
 _NPM_HASHES = {
     "sha512": "SHA-512",
@@ -128,7 +137,7 @@ def add_licenses(sbom: dict, licenses: list[dict[str, str]], version: str) -> Mi
         elif package.get("License", "") in UNLABELED:
             missing.unlabeled[f"{name} {at}"] = review_reason(normalize(name))
         else:
-            component["licenses"] = [{"license": {"name": package["License"]}}]
+            component["licenses"] = _licence(package["License"])
     root = sbom["metadata"]["component"]
     root["version"] = version
     root["purl"] = f"pkg:pypi/{normalize(root['name'])}@{version}"
@@ -136,12 +145,24 @@ def add_licenses(sbom: dict, licenses: list[dict[str, str]], version: str) -> Mi
     return missing
 
 
-def _npm_licence(declared: str) -> list[dict[str, object]]:
-    if not declared.strip():
+def _licence(declared: str) -> list[dict[str, object]]:
+    """A declared licence as CycloneDX ``licenses``: an SPDX id or expression
+    where it is one, else its name (the first line of a licence text, which
+    is kept whole as the licence's text); ``[]`` for none."""
+    declared = declared.strip()
+    if not declared:
         return []
-    if _SPDX_ID.match(declared):
-        return [{"license": {"id": declared}}]
-    return [{"expression": declared}]
+    try:
+        spdx = canonicalize_license_expression(declared)
+    except InvalidLicenseExpression:
+        name, _, rest = declared.partition("\n")
+        licence: dict[str, object] = {"name": name.strip()}
+        if rest.strip():
+            licence["text"] = {"contentType": "text/plain", "content": declared}
+        return [{"license": licence}]
+    if _SPDX_ID.match(spdx):
+        return [{"license": {"id": spdx}}]
+    return [{"expression": spdx}]
 
 
 def _npm_hashes(integrity: str) -> list[dict[str, str]]:
@@ -155,12 +176,40 @@ def _npm_hashes(integrity: str) -> list[dict[str, str]]:
     return hashes
 
 
+def _npm_resolve(entries: dict[str, Any], path: str, name: str) -> str | None:
+    """The lockfile path npm installs dependency ``name`` of the package at
+    ``path`` from: the nearest ``node_modules/<name>`` up from it."""
+    base = path
+    while True:
+        candidate = f"{base}/node_modules/{name}" if base else f"node_modules/{name}"
+        if candidate in entries:
+            return candidate
+        if not base:
+            return None
+        cut = base.rfind("/node_modules/")
+        base = base[:cut] if cut >= 0 else ""
+
+
+def _npm_requires(
+    entries: dict[str, Any], path: str, refs: dict[str, str]
+) -> list[str]:
+    """The bom-refs of the bundled packages the package at ``path`` (``""``:
+    the client itself) requires, as npm resolves them."""
+    entry = entries.get(path, {})
+    names = {**entry.get("optionalDependencies", {}), **entry.get("dependencies", {})}
+    found = (_npm_resolve(entries, path, name) for name in names)
+    return [refs[p] for p in dict.fromkeys(found) if p in refs]
+
+
 def add_npm_components(sbom: dict, lock: dict, lock_name: str) -> list[str]:
     """Add one component per runtime package of the npm ``lock`` (what the
-    console's web client bundles); return those without a declared licence."""
+    console's web client bundles), linked from the root component; return
+    those without a declared licence."""
     entries = lock.get("packages") or {}
     unlabeled = []
-    for package in _sibling("stage_console_web").bundled_packages(lock):
+    packages = _sibling("stage_console_web").bundled_packages(lock)
+    refs = {p["path"]: f"npm:{p['name']}@{p['version']}" for p in packages}
+    for package in packages:
         full, version = package["name"], package["version"]
         scope, _, name = full.rpartition("/")
         component: dict[str, object] = {
@@ -173,7 +222,7 @@ def add_npm_components(sbom: dict, lock: dict, lock_name: str) -> list[str]:
         }
         if scope:
             component["group"] = scope
-        if licences := _npm_licence(package["license"]):
+        if licences := _licence(package["license"]):
             component["licenses"] = licences
         else:
             unlabeled.append(f"{full} {version}")
@@ -184,7 +233,21 @@ def add_npm_components(sbom: dict, lock: dict, lock_name: str) -> list[str]:
                 reference["hashes"] = hashes
             component["externalReferences"] = [reference]
         sbom.setdefault("components", []).append(component)
-        sbom.setdefault("dependencies", []).append({"ref": component["bom-ref"]})
+        dependency: dict[str, object] = {"ref": component["bom-ref"]}
+        if requires := _npm_requires(entries, package["path"], refs):
+            dependency["dependsOn"] = requires
+        sbom.setdefault("dependencies", []).append(dependency)
+    if packages:
+        dependencies = sbom.setdefault("dependencies", [])
+        root_ref = sbom["metadata"]["component"]["bom-ref"]
+        root = next((d for d in dependencies if d.get("ref") == root_ref), None)
+        if root is None:
+            root = {"ref": root_ref}
+            dependencies.append(root)
+        root["dependsOn"] = [
+            *root.get("dependsOn", []),
+            *_npm_requires(entries, "", refs),
+        ]
     return unlabeled
 
 
