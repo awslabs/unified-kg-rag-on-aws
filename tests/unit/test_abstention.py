@@ -939,3 +939,62 @@ def test_the_failure_names_its_reads_by_count_and_the_first_by_label() -> None:
     )
     assert "; 2 other reads failed too" in str(three)
     assert three.__cause__ is first
+
+
+async def test_a_search_that_found_nothing_after_a_failed_read_fails(
+    config: Config,
+) -> None:
+    # lp2 L8-4: a search (Python asearch, run-rag --mode search, kg_search)
+    # whose every store read failed returned 0 results with exit 0, the
+    # outage an answer fails for read as an empty corpus slice.
+    from unified_kg_rag.shared.exceptions import (
+        ErrorClass,
+        RetrievalFailedError,
+        classify,
+    )
+
+    config.processing.ignore_errors = False
+    with pytest.raises(RetrievalFailedError) as raised:
+        await _failing_chain(config).asearch(_query())
+    assert classify(raised.value) is ErrorClass.FAILURE
+    assert "search on document-index: RuntimeError" in str(raised.value)
+
+
+async def test_a_failed_search_is_the_error_result_under_ignore_errors(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = True
+    out = await _failing_chain(config).asearch(_query())
+    assert out.metadata["error_class"] == "failure"
+    assert out.metadata["error_type"] == "RetrievalFailedError"
+
+
+async def test_a_search_with_a_failed_read_beside_results_returns_them(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = False
+    _HalfFailingRetriever.calls = 0
+    out = await _failing_chain(config, document_ok=True).asearch(_query())
+    assert out.search_results.results
+    assert [d["step"] for d in out.metadata["degraded"]] == ["retrieval"]
+
+
+async def test_a_search_that_found_nothing_with_every_read_answered_is_empty(
+    config: Config,
+) -> None:
+    config.processing.ignore_errors = False
+    chain, _ = _chain(config, _declining, empty=True)
+    out = await chain.asearch(_query())
+    assert out.search_results.results == []
+    assert "error_class" not in out.metadata
+
+
+def test_the_failure_does_not_say_to_retry_what_its_class_calls_permanent() -> None:
+    # lp2 L8-5: the message said "Retry it" while its class, failure, is
+    # retryable: false on every surface.
+    from unified_kg_rag.application.retrieval.rag_chain import _retrieval_failed
+    from unified_kg_rag.shared.exceptions import classify
+
+    error = _retrieval_failed([("search on a", RuntimeError("a"))])
+    assert not classify(error).retryable
+    assert "retry" not in str(error).lower()

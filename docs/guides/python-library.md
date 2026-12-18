@@ -185,8 +185,10 @@ the stores only. `run-describe` prints them
   `ModelCapacityError`, the provider is out of capacity; `EmbeddingModelError`
   or `RerankModelError`), `ModelConfigurationError` (a model or credentials
   the provider refuses; also a `ConfigurationError`), `RetrievalFailedError`
-  (every store search of a query failed: not a `StoreConnectionError`, so
-  catch it apart to retry), `PipelineExecutionError` and
+  (a query, an answer or a `search`, found nothing while a store read it
+  needed had failed, such as a search the store answered with HTTP 500;
+  class `failure`, not retryable: an unreachable store is a
+  `StoreConnectionError` instead), `PipelineExecutionError` and
   `PipelineInterrupted` (a `KeyboardInterrupt`); all but the last are
   `GraphRAGException`s. `DataIngestionPipeline(...)` raises `SeedGraphError`
   (a `ConfigurationError`) for a seed graph it cannot import.

@@ -208,6 +208,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   OpenAI-compatible `finish_reason` `content_filter`): the answer is then
   the fixed decline, not the text the filter left, and one WARNING names
   the stop reason. A new reason may be added; a value is never renamed.
+  A `--mode search` (as `kg_search` and the Python `search`) that found no
+  results while a store read it needed had failed fails the same way
+  (`RetrievalFailedError`, `failure`, exit `1`) rather than returning none.
 - **`run-ingestion`**: with `--verify-metadata`, `pipeline_id` and
   `"metadata_valid": true` (a missing or corrupt record exits `1` with the
   status document below). Otherwise the pipeline id, the status, the run's

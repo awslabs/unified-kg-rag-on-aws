@@ -2280,9 +2280,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             return state
         if self._context_is_empty(state):
             reason = self._no_context_reason(state)
-            if reason == REASON_NO_CONTEXT and (failed := failed_store_reads()):
-                # Not a corpus without an answer: reads it needed failed.
-                raise _retrieval_failed(failed)
+            _raise_if_reads_failed(reason)
             state["abstention_reason"] = reason
             return state
         marked = False
@@ -2663,6 +2661,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         iterative's rounds, ppr's passages and entities), which an answer's
         context keeps: only the search's output is cut."""
         sr: SearchResult = state["search_results"]
+        if not sr.results:
+            # An answer's rule (_abstention_step): no results after a failed
+            # read are a store's failure, not an empty corpus slice.
+            _raise_if_reads_failed(GraphRAGChain._no_context_reason(state))
         sr.search_strategy = state["resolved_strategy"].value
         bound = state["top_k"] * state["retrieval_multiplier"]
         if len(sr.results) > bound:
@@ -2766,7 +2768,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         Runs the same steps as :meth:`ainvoke` up to retrieval (the input
         guardrail, follow-up rewrite, routing, query processing, search,
         fusion and rerank) and returns the ranked results. Nothing is written
-        to conversation memory. Errors behave as in :meth:`ainvoke`.
+        to conversation memory. Errors behave as in :meth:`ainvoke`: no
+        results after a store read it needed failed raise
+        :class:`RetrievalFailedError`, as no context does for an answer.
         """
         result = await self._query_called(input, config, search=True)
         assert isinstance(result, SearchOutput)
@@ -4518,6 +4522,15 @@ def new_query_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+def _raise_if_reads_failed(reason: str) -> None:
+    """Fail a query (an answer or a search) that found nothing for
+    ``reason`` ``no_context`` while store reads it needed had failed
+    (``failed_store_reads``): what they would have read is unknown, so it is
+    no corpus without an answer (decision D1)."""
+    if reason == REASON_NO_CONTEXT and (failed := failed_store_reads()):
+        raise _retrieval_failed(failed)
+
+
 def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFailedError:
     """The failure of a query that found no context after the store reads
     ``failed`` (``failed_store_reads``) failed: named by their count and the
@@ -4535,7 +4548,7 @@ def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFaile
             else ""
         )
         + "): the query fails rather than declining as if the corpus held no "
-        "answer. Retry it; the log names the failed reads."
+        "answer; the log names the failed reads."
     )
     error.__cause__ = first
     return error
