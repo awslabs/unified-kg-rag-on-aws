@@ -290,3 +290,87 @@ def test_a_run_killed_at_any_write_converges(
         if changed:
             diverged[f"{kill[0]} #{kill[1]}"] = changed
     assert not diverged, diverged
+
+
+_INDEX_META = (
+    "engine.SQLiteSearchEngine.put_index_meta < "
+    "opensearch_indexer.OpenSearchIndexer._put_index_meta"
+)
+_REGISTRY_PUT = (
+    "sqlite.SQLiteDocStatusStore.put_many < incremental.IncrementalIndexer._put"
+)
+
+
+def _counters_by_index(namespace: _Namespace) -> dict[str, Any]:
+    """Each live index's build record counters (``record_build`` writes one
+    record on every index of the suffix; the summary tree's index, built
+    after it, names none)."""
+    from unified_kg_rag.adapters.storage.embedding_settings import (
+        stored_build_record,
+    )
+
+    vectors = namespace.providers.build_vector_indexer()
+    try:
+        counters = {}
+        for prefix in vectors._index_prefixes():
+            index = vectors._live_index(vectors._get_name(prefix, "default"))
+            if index:
+                record = stored_build_record(vectors._index_mappings(index)) or {}
+                communities = record.get("communities")
+                if communities is None:
+                    continue
+                counters[prefix] = (
+                    communities.get("runs_since"),
+                    communities.get("communities_now"),
+                )
+        return counters
+    finally:
+        vectors.close()
+
+
+@pytest.mark.timeout(900)
+@pytest.mark.parametrize("scenario", ["first", "incremental"])
+def test_a_commit_recovered_under_a_new_pipeline_id_is_counted_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scenario: str
+) -> None:
+    # Killed after its build record went on some of the indices (or all of
+    # them, at the registry commit after it), a run left its commit counted
+    # there; the run after it under a new pipeline id commits the same
+    # write-ahead and counted it again, on those indices only: runs_since
+    # one over the run never killed, and the indices disagreeing.
+    from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
+
+    record_build = OpenSearchIndexer.record_build
+    fence = _KillFence()
+    in_record: list[int] = []
+
+    def recording(self: OpenSearchIndexer, *args: Any, **kwargs: Any) -> Any:
+        before = fence.points[_INDEX_META]
+        try:
+            return record_build(self, *args, **kwargs)
+        finally:
+            in_record.extend(range(before + 1, fence.points[_INDEX_META] + 1))
+
+    oracle = _Namespace(tmp_path / "oracle")
+    _prepare(oracle, scenario)
+    monkeypatch.setattr(OpenSearchIndexer, "record_build", recording)
+    _under_test(oracle, scenario, fence)
+    monkeypatch.setattr(OpenSearchIndexer, "record_build", record_build)
+    expected = oracle.state()["community_counters"]
+    by_index = _counters_by_index(oracle)
+    assert len(by_index) > 2 and len(set(by_index.values())) == 1, by_index
+    # At each index's record (the indices before it hold it), and at the
+    # registry commit (every index holds it).
+    assert len(in_record) > 2, in_record
+    kills = [
+        *((_INDEX_META, check) for check in in_record),
+        (_REGISTRY_PUT, fence.points[_REGISTRY_PUT]),
+    ]
+    for number, kill in enumerate(kills):
+        namespace = _Namespace(tmp_path / f"kill-{number}")
+        _prepare(namespace, scenario)
+        with pytest.raises(_Died):
+            _under_test(namespace, scenario, _KillFence(kill))
+        _recover(namespace, scenario, "new_id")
+        assert namespace.state()["community_counters"] == expected, kill
+        assert _counters_by_index(namespace) == by_index, kill

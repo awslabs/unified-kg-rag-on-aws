@@ -691,8 +691,12 @@ Across runs, the suffix's build record carries community counters
 communities it wrote, and `IndexBuildRecord.over` sets `communities_now` to
 each delta commit's recount of the stored community vertices
 (`GraphIndexer.count_communities`), keyed by a commit identity (pipeline id
-and delta, `community_drift.commit_identity`) so a resumed commit adds one run
-once. A recount, not a running sum: a run killed between its removal and its
+and delta, `pipeline.commit_of` over `community_drift.delta_key`) so a resumed
+commit adds one run once. A run under a new pipeline id that takes over the
+write-ahead of a run killed before its registry commit
+(`IncrementalIndexer.takes_over`) commits that run's delta: an index whose
+record the killed run wrote has counted it (`CommunityChange.taken_over`).
+A recount, not a running sum: a run killed between its removal and its
 commit deletes and writes again communities no commit counted, which a sum of
 appended minus deleted communities miscounts on recovery (a store that cannot
 count falls back to that sum). `indexing.community_compaction` recommends a

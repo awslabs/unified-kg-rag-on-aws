@@ -163,25 +163,25 @@ def measure_community_drift(
     )
 
 
-def commit_identity(
-    pipeline_id: str, delta: DocumentDelta, fingerprints: dict[str, str]
-) -> str:
-    """Identity of an incremental commit (``CommunityChange.commit``).
-
-    A resumed run commits its delta again under the same pipeline id; a
-    later run under that id commits another delta (other documents or
-    other content), so it is counted.
-    """
+def delta_key(delta: DocumentDelta, fingerprints: dict[str, str]) -> str:
+    """The key of what a commit writes, its identity under a pipeline id
+    (``commit_of``): the documents it processes, new or changed, and their
+    content; the documents it deletes when it processes none. The run after
+    one killed before its registry commit diffs that run's new documents
+    changed (their write-ahead record) and no longer finds the records its
+    removal deleted, yet commits the same delta
+    (``CommunityChange.taken_over``)."""
     processed = sorted({*delta.new, *delta.changed})
     return compute_hash(
         json.dumps(
-            {
-                "pipeline_id": pipeline_id,
-                "new": sorted(delta.new),
-                "changed": sorted(delta.changed),
-                "deleted": sorted(delta.deleted),
-                "content": {d: fingerprints.get(d) for d in processed},
-            },
+            (
+                {
+                    "processed": processed,
+                    "content": {d: fingerprints.get(d) for d in processed},
+                }
+                if processed
+                else {"deleted": sorted(delta.deleted)}
+            ),
             sort_keys=True,
         )
     )

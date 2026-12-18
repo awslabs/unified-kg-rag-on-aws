@@ -14,7 +14,7 @@ import pytest
 
 from unified_kg_rag.domain.ingestion.community_drift import (
     CommunityDrift,
-    commit_identity,
+    delta_key,
     reset_reasons,
 )
 from unified_kg_rag.domain.models import (
@@ -25,6 +25,7 @@ from unified_kg_rag.domain.models import (
     IndexBuildRecord,
 )
 from unified_kg_rag.domain.models.config import CommunityCompactionConfig
+from unified_kg_rag.domain.models.pipeline import commit_of
 
 pytestmark = pytest.mark.unit
 
@@ -209,6 +210,9 @@ def test_growth_must_exceed_one() -> None:
 
 
 def test_commit_identity_follows_the_pipeline_and_the_delta() -> None:
+    def commit_identity(pipeline_id: str, delta: DocumentDelta, prints: Any) -> str:
+        return commit_of(pipeline_id, delta_key(delta, prints))
+
     delta = DocumentDelta(new=["a"], changed=["b"], deleted=["c"], unchanged=["d"])
     fingerprints = {"a": "1", "b": "2", "d": "4"}
     same = commit_identity("p", delta, fingerprints)
@@ -217,8 +221,54 @@ def test_commit_identity_follows_the_pipeline_and_the_delta() -> None:
     assert commit_identity("p", delta, {**fingerprints, "d": "5"}) == same
     assert commit_identity("q", delta, fingerprints) != same
     assert commit_identity("p", delta, {**fingerprints, "b": "3"}) != same
-    other = delta.model_copy(update={"deleted": []})
-    assert commit_identity("p", other, fingerprints) != same
+    # The run after a killed one diffs its new documents changed (their
+    # write-ahead record), and its removal deleted the records of those it
+    # deletes: the same delta.
+    after_kill = delta.model_copy(
+        update={"new": [], "changed": ["a", "b"], "deleted": []}
+    )
+    assert commit_identity("p", after_kill, fingerprints) == same
+    # A delta that only deletes is the documents it deletes.
+    deletes = DocumentDelta(deleted=["c"], unchanged=["d"])
+    assert commit_identity("p", deletes, fingerprints) == commit_identity(
+        "p", deletes.model_copy(), {}
+    )
+    assert commit_identity(
+        "p", deletes.model_copy(update={"deleted": ["e"]}), {}
+    ) != commit_identity("p", deletes, {})
+
+
+def test_a_commit_taking_over_a_killed_runs_write_ahead_is_counted_once() -> None:
+    # The killed run "k" wrote its record (counted) and died before its
+    # registry commit; the run after it under a new id "n" commits the same
+    # delta, and a resume of "n" writes the record again.
+    key = "delta"
+    killed = _delta(commit_of("k", key), 4).model_copy(update={"pipeline_id": "k"})
+    counted = killed.over(_stored(_full(10)))
+
+    def taking_over(stored: IndexBuildRecord) -> IndexBuildRecord:
+        change = CommunityChange(
+            commit=commit_of("n", key), taken_over=key, added=4, deleted=0
+        )
+        return (
+            _delta("n", 4)
+            .model_copy(update={"pipeline_id": "n", "community_change": change})
+            .over(_stored(stored))
+        )
+
+    recovered = taking_over(counted)
+    assert recovered.communities is not None and counted.communities is not None
+    assert recovered.communities.runs_since == counted.communities.runs_since == 1
+    assert taking_over(recovered).communities == recovered.communities
+    # Another index of the suffix the killed run's record never reached
+    # counts it once too.
+    assert taking_over(_full(10)).communities is not None
+    assert taking_over(_full(10)).communities.runs_since == 1  # type: ignore[union-attr]
+    # Another delta, or the record of another run, is counted.
+    other = _delta("x", 1).over(_stored(recovered)).communities
+    assert other is not None and other.runs_since == 2
+    by_other = counted.model_copy(update={"pipeline_id": "o"})
+    assert taking_over(by_other).communities.runs_since == 2  # type: ignore[union-attr]
 
 
 def _drift(recommended: bool) -> CommunityDrift:

@@ -92,7 +92,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
 from unified_kg_rag.domain.ingestion.claim_resolver import ClaimResolver
 from unified_kg_rag.domain.ingestion.community_drift import (
     CommunityDrift,
-    commit_identity,
+    delta_key,
     with_level0_community_ids,
 )
 from unified_kg_rag.domain.ingestion.community_hierarchy import (
@@ -177,6 +177,7 @@ from unified_kg_rag.domain.models import (
     TextUnitExtraction,
 )
 from unified_kg_rag.domain.models.methodology import recorded_artifacts
+from unified_kg_rag.domain.models.pipeline import commit_of
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.source_fields import (
     FILE_FILTER_KEY,
@@ -3146,7 +3147,9 @@ class IndexingStage(_RegistryStage):
         # What became of the record (the run result's ``build_record``).
         record_state = "failed"
 
-        def record_build(results: Mapping[str, IndexingStats]) -> None:
+        def record_build(
+            results: Mapping[str, IndexingStats], takes_over: bool
+        ) -> None:
             nonlocal records, record_state
             write = self._build_record_write(context, results)
             if write is None:
@@ -3159,6 +3162,7 @@ class IndexingStage(_RegistryStage):
                     community_reports,
                     tree_pruned=_tree_pruned(results),
                     rewrite=write == "rewrite",
+                    takes_over=takes_over,
                 )
                 if records is not None:
                     record_state = "written"
@@ -3546,6 +3550,7 @@ class IndexingStage(_RegistryStage):
         community_reports: Sequence[CommunityReport] = (),
         tree_pruned: bool = True,
         rewrite: bool = False,
+        takes_over: bool = False,
     ) -> dict[str, IndexBuildRecord] | None:
         """Record on each written suffix's vector indices what built them.
 
@@ -3676,13 +3681,16 @@ class IndexingStage(_RegistryStage):
         )
         # A run with nothing to index writes a record only when it wrote
         # outdated reports again (_build_record_write): no commit to count.
-        commit = (
-            commit_identity(
-                context.pipeline_id, delta, context.incremental_fingerprints
-            )
+        key = (
+            delta_key(delta, context.incremental_fingerprints)
             if delta is not None and by_delta and not delta.is_empty
             else None
         )
+        commit = commit_of(context.pipeline_id, key) if key is not None else None
+        # A commit taking over a write-ahead another run left (takes_over:
+        # IncrementalIndexer.write_ahead) is that run's, if its record
+        # counted it (IndexBuildRecord.over).
+        taken_over = key if takes_over else None
         records: dict[str, IndexBuildRecord] | None = {}
         keeps_tree = tree_pruned and IndexArtifact.SUMMARY_TREE in (
             artifacts_to_build(self.config)
@@ -3697,6 +3705,7 @@ class IndexingStage(_RegistryStage):
             if commit is not None:
                 update["community_change"] = CommunityChange(
                     commit=commit,
+                    taken_over=taken_over,
                     added=added[suffix],
                     deleted=len(deleted.get(suffix, ())),
                     stored=self._stored_communities(suffix),
@@ -3814,7 +3823,9 @@ class IndexingStage(_RegistryStage):
         communities: list[Community],
         community_reports: list[CommunityReport],
         claims: list[Claim],
-        before_registry: Callable[[Mapping[str, IndexingStats]], None] | None = None,
+        before_registry: (
+            Callable[[Mapping[str, IndexingStats], bool], None] | None
+        ) = None,
     ) -> tuple[dict[str, Any], CommunityDrift | None]:
         """Index the run's delta and its community drift (``index_delta``),
         writing again the community reports its removals left outdated

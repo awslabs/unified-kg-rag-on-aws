@@ -413,6 +413,9 @@ class IncrementalIndexer:
         self._prior: dict[str, DocStatusRecord] = {}
         self._pending: dict[str, DocStatusRecord] = {}
         self._in_flight: set[str] = set()
+        # Whether the run's write-ahead takes over one a run left without
+        # its commit (see write_ahead).
+        self.takes_over = False
         # Community drift of the last commit (None without communities).
         self.community_drift: CommunityDrift | None = None
         # The unchanged documents check_graph_holds_registry probed, by
@@ -629,6 +632,17 @@ class IncrementalIndexer:
         # recorded by this indexer.
         self._prior = self.doc_status.get_many(doc_ids)
         self._in_flight = set(doc_ids)
+        # Every document in flight holds the write-ahead record of a run
+        # that did not commit it (killed, or failed, before its registry
+        # commit; an attempt record holds no text units): this run commits
+        # that run's delta, which a build record it wrote counted already
+        # (CommunityChange.taken_over).
+        self.takes_over = bool(doc_ids) and all(
+            (record := self._prior.get(doc_id)) is not None
+            and record.status is DocStatus.PENDING
+            and bool(record.text_unit_ids)
+            for doc_id in doc_ids
+        )
         self._pending = {
             doc_id: self._pending_record(
                 doc_id, self._prior.get(doc_id), planned.get(doc_id)
@@ -786,7 +800,9 @@ class IncrementalIndexer:
         claims: list[Claim] | None = None,
         unclustered_entities: int = 0,
         settings_changed: bool = False,
-        before_registry: Callable[[Mapping[str, IndexingStats]], None] | None = None,
+        before_registry: (
+            Callable[[Mapping[str, IndexingStats], bool], None] | None
+        ) = None,
         refresh_reports: ReportRefresh | None = None,
     ) -> dict[str, IndexingStats]:
         """Upsert delta artifacts and update the registry for processed docs.
@@ -1174,7 +1190,9 @@ class IncrementalIndexer:
         gleaning_missing_doc_ids: Collection[str] = (),
         reports_only_doc_ids: Collection[str] = (),
         settings_changed: bool = False,
-        before_registry: Callable[[Mapping[str, IndexingStats]], None] | None = None,
+        before_registry: (
+            Callable[[Mapping[str, IndexingStats], bool], None] | None
+        ) = None,
     ) -> bool:
         """Record the processed docs in the registry if their writes landed.
 
@@ -1209,7 +1227,8 @@ class IncrementalIndexer:
         The run's extraction settings are recorded for the scope with them,
         or without a document when ``settings_changed``.
 
-        ``before_registry(results)`` runs once the docs are to be recorded,
+        ``before_registry(results, takes_over)`` runs once the docs are to
+        be recorded (``takes_over``: see :meth:`write_ahead`),
         before the registry is written: the indexing stage writes the
         suffix's build record there, so a run killed after the registry
         write leaves the record of what it built (the next run, finding
@@ -1218,7 +1237,7 @@ class IncrementalIndexer:
         check_write_fence()
         succeeded = self._delta_writes_succeeded(results)
         if succeeded and before_registry is not None:
-            before_registry(results)
+            before_registry(results, self.takes_over)
         noted = (
             self.indexing_manager.note_pending_writes(
                 results,
@@ -4060,7 +4079,7 @@ def index_delta(
     communities: list[Community],
     community_reports: list[CommunityReport],
     claims: list[Claim],
-    before_registry: Callable[[Mapping[str, IndexingStats]], None] | None = None,
+    before_registry: Callable[[Mapping[str, IndexingStats], bool], None] | None = None,
     refresh_reports: ReportRefresh | None = None,
 ) -> tuple[dict[str, IndexingStats], CommunityDrift | None]:
     """Idempotent delta indexing + stale-artifact pruning + registry write-back.

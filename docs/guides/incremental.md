@@ -208,7 +208,8 @@ which `run-eval` manifests copy) keeps community counters: `clustered_at` and
 (the communities the graph store holds, recounted at each incremental commit)
 and `runs_since` (incremental commits since). A commit
 is counted once: a resumed run that writes the record again does not count it
-twice. After a commit that reaches
+twice, nor does a run under a new pipeline id that commits what a killed run
+left uncommitted. After a commit that reaches
 `indexing.community_compaction.max_runs_since_clustering` (default `20`) or
 `max_community_growth` (default `1.5` times the clustered communities), the
 run logs a WARNING:
