@@ -391,13 +391,32 @@ class PendingWrites:
         gone = rewritten | (set() if held is None else set(stored) - set(held))
         return self._without_units(items, gone)
 
-    def _whole(self, note: Mapping[str, Any], suffix: str) -> Mapping[str, Any]:
+    def noted_ids(self, suffix: str, kind: str) -> set[str]:
+        """The ids of the ``kind`` items the note of ``suffix`` holds, as
+        written (not cut to the stored units, and not this run's read of
+        it, which the commit makes). A failed read raises."""
+        note = self._m.vector_indexer.read_extraction_records(
+            [PENDING_WRITES], suffix=suffix
+        ).get(PENDING_WRITES)
+        if note is None:
+            return set()
+        return {
+            value["id"]
+            for value in self._whole(note, suffix, read=False).get(kind) or []
+            if isinstance(value, Mapping) and isinstance(value.get("id"), str)
+        }
+
+    def _whole(
+        self, note: Mapping[str, Any], suffix: str, *, read: bool = True
+    ) -> Mapping[str, Any]:
         """A stored ``note`` with the items of its parts (a split note lists
-        their keys under ``parts``). A failed read raises."""
+        their keys under ``parts``; ``read``: kept as the run's read, deleted
+        once a note replaces it). A failed read raises."""
         keys = [k for k in note.get("parts") or [] if isinstance(k, str)]
         if not keys:
             return note
-        self._parts[suffix] = keys
+        if read:
+            self._parts[suffix] = keys
         parts = self._m.vector_indexer.read_extraction_records(keys, suffix=suffix)
         whole: dict[str, list[Any]] = defaultdict(list)
         for key in keys:

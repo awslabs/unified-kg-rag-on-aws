@@ -79,3 +79,114 @@ def test_a_graph_emptied_during_the_run_fails_before_the_commit(
     assert context.status is PipelineStageStatus.FAILED
     assert "graph store does not hold" in e2e._errors(context)
     assert "indexing.reset" in e2e._errors(context)
+
+
+def _write(namespace: kill._Namespace, corpus: dict[str, str]) -> None:
+    source = namespace.tmp / "corpus"
+    source.mkdir(parents=True, exist_ok=True)
+    for path in source.iterdir():
+        path.unlink()
+    for name, text in corpus.items():
+        (source / name).write_text(text)
+
+
+# Every document but e.txt names a hub (Acme Inc), and the run adds one more
+# that names it: the merged hub the run writes back cites them all again.
+_HUB = {
+    "a.txt": "Acme Inc and Depot trade cash 2.",
+    "b.txt": "Acme Inc and Carrier trade goods 1.",
+    "c.txt": "Acme Inc and Buyer trade parts 3.",
+    "e.txt": "한빛물류 and Carrier trade goods 4.",
+}
+_HUB_ADDED = {**_HUB, "d.txt": "Acme Inc and Initech Corp trade goods 2."}
+
+
+@pytest.mark.timeout(600)
+def test_a_graph_emptied_before_a_hub_is_written_back_stops_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Restarted after the merge read the stored items, before the run wrote
+    # them: the run writes the hub back citing a.txt-c.txt, so the graph cites
+    # some of every suffix's probed units, but e.txt's entities are gone.
+    # The run fails before its commit; the next run must stop too, not
+    # commit over the remnant (every later run read it as unchanged).
+    from unified_kg_rag.adapters.storage.sqlite_graph_indexer import (
+        SQLiteGraphIndexer,
+    )
+
+    namespace = kill._Namespace(tmp_path)
+    namespace.run(_HUB, "first")
+    upsert = SQLiteGraphIndexer.upsert_entities
+    armed = [True]
+
+    def restarted(self: SQLiteGraphIndexer, *args: Any, **kwargs: Any) -> Any:
+        if armed:
+            armed.clear()
+            self.clear(["default"])
+        return upsert(self, *args, **kwargs)
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", restarted)
+    _write(namespace, _HUB_ADDED)
+    context = _ingest(namespace, "under-test")
+    assert not armed
+    assert context.status is PipelineStageStatus.FAILED
+    assert "lost while this run wrote" in e2e._errors(context)
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", upsert)
+    assert "한빛물류" not in e2e._entity_names(namespace.providers)
+    context = _ingest(namespace, "next")
+    assert context.status is PipelineStageStatus.FAILED
+    assert "graph store does not hold" in e2e._errors(context)
+    assert "indexing.reset" in e2e._errors(context)
+    assert e2e._registry(namespace.providers)["d.txt"].value == "pending"
+
+
+@pytest.mark.timeout(600)
+def test_a_deferred_graph_write_does_not_stop_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The graph store fails the writes of e.txt's two entities (an outage,
+    # under the user's indexing.max_failure_rate): e.txt is indexed and its
+    # entities noted for the next commit (pending_writes), held by the vector
+    # store and not by the graph. The stores lost nothing: the next run
+    # completes and writes them.
+    from unified_kg_rag.adapters.storage.sqlite_graph_indexer import (
+        SQLiteGraphIndexer,
+    )
+
+    namespace = kill._Namespace(tmp_path)
+    namespace.config.indexing.max_failure_rate = 0.9
+    first = {
+        "a.txt": "Acme Inc and Depot trade cash 2.",
+        "b.txt": "Acme Inc and Carrier trade goods 1.",
+    }
+    namespace.run(first, "first")
+    upsert = SQLiteGraphIndexer.upsert_entities
+    refused = {"山田商事", "Buyer"}
+
+    def failing(self: SQLiteGraphIndexer, entities: Any, *args: Any, **kw: Any) -> Any:
+        failed = [e.id for e in entities if e.name in refused]
+        kept = [e for e in entities if e.name not in refused]
+        stats = upsert(self, kept, *args, **kw)
+        stats.total_items = len(entities)
+        if failed:
+            stats.add_error("write failed (outage)", len(failed), ids=failed)
+        return stats
+
+    added = {
+        **first,
+        "e.txt": "山田商事 and Buyer trade parts 3.",
+        "f.txt": "Initech Corp and Carrier trade goods 4.",
+    }
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", failing)
+    _write(namespace, added)
+    context = _ingest(namespace, "second")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    assert e2e._registry(namespace.providers)["e.txt"].value == "processed"
+    assert not refused & e2e._entity_names(namespace.providers)
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", upsert)
+    _write(namespace, {**added, "a.txt": "Acme Inc and Depot trade cash 5."})
+    context = _ingest(namespace, "third")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    assert refused <= e2e._entity_names(namespace.providers)

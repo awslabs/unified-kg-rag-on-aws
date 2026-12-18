@@ -203,7 +203,8 @@ Differences from Neptune:
 - TinkerGraph is in memory: after a Gremlin Server restart the next
   incremental run stops before writing and asks for `indexing.reset: true`
   (or deleting the registry). A restart while an incremental run writes fails
-  that run before its registry commit, and the next run stops as well.
+  that run before its registry commit, and the next run stops as well, also
+  when the graph kept part of what it held.
 - A list property written at vertex creation keeps duplicate values.
 - TinkerGraph has no transactions: keep `indexing.neptune.index_concurrency`
   at 1 (the default). With concurrent writers a retried edge rewrite can

@@ -326,6 +326,66 @@ def test_a_graph_lost_while_the_run_writes_stops_the_commit(harness) -> None:
     assert vector.ids("entities") >= {"e-a", "e-b"}
 
 
+def _hub_and_one(inc):
+    # a.txt and c.txt name a hub (one entity citing both), b.txt its own.
+    a, b, c = _doc("/a.txt", "x"), _doc("/b.txt", "y"), _doc("/c.txt", "z")
+    tu_a, _ = _artifacts_for(a, [])
+    tu_b, ent_b = _artifacts_for(b, ["e-b"])
+    tu_c, _ = _artifacts_for(c, [])
+    hub = Entity(id="e-hub", name="Hub", text_unit_ids=[tu_a[0].id, tu_c[0].id])
+    _commit(inc, [a, b, c], tu_a + tu_b + tu_c, [hub, *ent_b])
+    return [a, b, c], ent_b
+
+
+def test_a_graph_that_lost_one_documents_entities_fails_fast(harness) -> None:
+    # An in-memory Gremlin Server restarted while a run wrote: the run wrote
+    # back a hub entity citing some of the unchanged documents, but b.txt's
+    # entity is gone from the graph while the vector store holds it. Probed
+    # per suffix, the hub hid the loss and the next run committed over it.
+    inc, store, graph, vector = harness
+    docs, _ = _hub_and_one(inc)
+    delta, _ = detect_delta([*docs, _doc("/d.txt", "w")], store)
+    inc.check_graph_holds_registry(delta)
+
+    graph.delete_by_id(["e-b"])
+    assert graph.ids("entities") == {"e-hub"}
+    with pytest.raises(DataProcessingError, match="graph store does not hold"):
+        inc.check_graph_holds_registry(delta)
+    assert "e-b" in vector.ids("entities")
+
+
+@pytest.mark.parametrize("parts", [False, True])
+def test_the_graph_probe_excuses_entities_a_pending_writes_note_holds(
+    harness, monkeypatch: pytest.MonkeyPatch, parts: bool
+) -> None:
+    # The graph store failed b.txt's entity write and the commit noted it for
+    # the next one (pending_writes): the vector store holds it, the graph
+    # does not, and the stores lost nothing. Split or whole, the note excuses
+    # the entities it holds, and only those.
+    from unified_kg_rag.application.storage import pending_writes
+
+    inc, store, graph, _ = harness
+    docs, ent_b = _hub_and_one(inc)
+    graph.delete_by_id(["e-b"])
+    if parts:
+        monkeypatch.setattr(pending_writes, "_PART_BYTES", 1)
+    other = Entity(id="e-other", name="Other", text_unit_ids=["tu-other"])
+    noted = [e.model_dump(mode="json") for e in (other, *ent_b)]
+    notes = pending_writes.PendingWrites(inc.indexing_manager)
+    notes._write("default", {"entities": noted})
+    note = inc.indexing_manager.vector_indexer.read_extraction_records(
+        [pending_writes.PENDING_WRITES]
+    )[pending_writes.PENDING_WRITES]
+    assert bool(note.get("parts")) is parts
+    delta, _ = detect_delta([*docs, _doc("/d.txt", "w")], store)
+
+    inc.check_graph_holds_registry(delta)
+
+    graph.delete_by_id(["e-hub"])
+    with pytest.raises(DataProcessingError, match="graph store does not hold"):
+        inc.check_graph_holds_registry(delta)
+
+
 def test_a_commit_after_the_check_keeps_the_graph_it_found(harness) -> None:
     # The run's own writes and removals never drop an unchanged document's
     # text units: the commit goes through, and the check before it reads
