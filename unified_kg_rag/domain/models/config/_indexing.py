@@ -390,7 +390,10 @@ class OpenSearchIndexingConfig(ConfigSection):
             "when the index is created), on lucene, which ignores that "
             "setting, the k of every kNN query (at least the hits requested), "
             "read at query time. ef_search, ef_construction and m are whole "
-            "numbers >= 1; no number is inf or nan."
+            "numbers >= 1 (ef_search >= 2, OpenSearch's least for the index "
+            "setting); with the lucene engine ef_search is at most 10000 "
+            "(OpenSearch's kNN k limit), ef_construction at most 3200 and m "
+            "at most 512 (Lucene's HNSW limits). No number is inf or nan."
         ),
     )
     vector_mode: Literal["in_memory", "on_disk"] = Field(
@@ -493,6 +496,21 @@ class OpenSearchIndexingConfig(ConfigSection):
             )
         return self
 
+    @model_validator(mode="after")
+    def _check_lucene_hnsw_limits(self) -> "OpenSearchIndexingConfig":
+        # Past them OpenSearch creates the index and fails later: every
+        # query (ef_search is lucene's kNN k) or the first document write
+        # (ef_construction, m), naming no setting.
+        if self.vector_search_value("engine") != "lucene":
+            return self
+        for key, (most, why) in _LUCENE_HNSW_MAXIMA.items():
+            if int(self.vector_search_value(key)) > most:
+                raise ValueError(
+                    f"{_PREFIX}.vector_search.{key} must be at most {most} with "
+                    f"the lucene engine ({why})"
+                )
+        return self
+
     @field_validator(
         "text_units_index_prefix",
         "entities_index_prefix",
@@ -570,7 +588,9 @@ class OpenSearchIndexingConfig(ConfigSection):
         for key, setting in value.items():
             _check_finite(f"{_PREFIX}.vector_search.{key}", setting)
             if key in _HNSW_NUMBERS:
-                _check_whole(f"{_PREFIX}.vector_search.{key}", setting, 1)
+                _check_whole(
+                    f"{_PREFIX}.vector_search.{key}", setting, _HNSW_NUMBERS[key]
+                )
         return value
 
 
@@ -584,8 +604,20 @@ _INDEX_SETTING_MINIMA = {
     "number_of_shards": 1,
     "number_of_replicas": 0,
 }
-# The HNSW parameters of vector_search that are whole numbers of at least 1.
-_HNSW_NUMBERS = ("ef_search", "ef_construction", "m")
+# The HNSW parameters of vector_search, whole numbers, and the least of
+# each: ef_search is also the index setting index.knn.algo_param.ef_search,
+# which OpenSearch refuses below 2 ("must be >= 2", 2.19).
+_HNSW_NUMBERS = {"ef_search": 2, "ef_construction": 1, "m": 1}
+# The most of each with the lucene engine, and why: OpenSearch refuses a
+# kNN query's k above 10000 ("[knn] requires k to be in the range (0,
+# 10000]"), and Lucene's HNSW format a beam width (ef_construction) above
+# 3200 and a max connection count (m) above 512, at the first segment
+# write (checked against OpenSearch 2.19.7; faiss takes larger values).
+_LUCENE_HNSW_MAXIMA = {
+    "ef_search": (10_000, "it is the k of every kNN query, which OpenSearch caps"),
+    "ef_construction": (3_200, "Lucene's HNSW beam width limit"),
+    "m": (512, "Lucene's HNSW max connections limit"),
+}
 
 
 def _check_finite(name: str, setting: Any) -> None:
