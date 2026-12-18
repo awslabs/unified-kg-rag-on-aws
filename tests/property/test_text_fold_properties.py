@@ -21,7 +21,7 @@ from unified_kg_rag.adapters.local.search_engine.analyzers import (
     get_analyzer,
 )
 from unified_kg_rag.adapters.local.search_engine.lucene_filters import decimal_digits
-from unified_kg_rag.shared.utils.common import ascii_digits, search_text
+from unified_kg_rag.shared.utils.common import ascii_digits, match_fold, search_text
 from unified_kg_rag.shared.utils.scripts import INVISIBLE_FORMAT_CHARS, fold_width
 
 pytestmark = pytest.mark.property
@@ -38,6 +38,18 @@ _FOLDED = st.text(
     max_size=24,
 )
 _INVISIBLE = str.maketrans(dict.fromkeys(INVISIBLE_FORMAT_CHARS))
+# Text dense in what the case fold reads apart: the Turkish dotted and
+# dotless I, the soft-dotted letters, precomposed accented vowels and the
+# combining marks (dot above among them), with any other character.
+_CASED = st.lists(
+    st.one_of(
+        st.sampled_from("İIiıjJaeoÍÌßΣς"),
+        st.sampled_from("\u0307\u0301\u0308\u0300\u0323\u0327"),
+        st.characters(min_codepoint=0x0300, max_codepoint=0x036F),
+        st.characters(),
+    ),
+    max_size=16,
+).map("".join)
 
 
 @settings(max_examples=500, deadline=None)
@@ -66,3 +78,23 @@ def test_an_ideographic_space_splits_cjk_tokens_as_a_space_does(text: str) -> No
     for name in ("cjk", "cjk_script_split"):
         analyze = get_analyzer(name)
         assert analyze(text.replace(" ", "\u3000")) == analyze(text)
+
+
+@settings(max_examples=2000, deadline=None)
+@given(_CASED, st.booleans())
+def test_the_match_fold_is_idempotent(text: str, keep_case: bool) -> None:
+    # A folded name is keyed again (an entity key of a key, the evaluation
+    # of a normalized answer): it must not move, and must stay composed.
+    folded = match_fold(text, keep_case=keep_case)
+    assert match_fold(folded, keep_case=keep_case) == folded
+    assert unicodedata.is_normalized("NFC", folded)
+
+
+@pytest.mark.parametrize(
+    ("decomposed", "composed"),
+    [("İ\u0301zmir", "Ízmir"), ("İ\u0308", "Ï")],
+)
+def test_a_dotted_capital_before_a_mark_folds_as_its_composed_spelling(
+    decomposed: str, composed: str
+) -> None:
+    assert match_fold(decomposed) == match_fold(composed)
