@@ -1,5 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
+import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from enum import Enum
@@ -10,6 +11,7 @@ import networkx as nx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from unified_kg_rag.shared.exceptions import ErrorClass
+from unified_kg_rag.shared.utils import compute_hash
 
 from .community import Community
 from .community_report import CommunityReport
@@ -90,13 +92,29 @@ class CommunityCounters(BaseModel):
         return round(self.communities_now / self.communities_at_clustering, 4)
 
 
+def commit_of(pipeline_id: str, delta_key: str) -> str:
+    """Identity of the commit of a delta (``delta_key``, see
+    ``community_drift.delta_key``) under ``pipeline_id``
+    (``CommunityChange.commit``)."""
+    return compute_hash(
+        json.dumps({"pipeline_id": pipeline_id, "delta": delta_key}, sort_keys=True)
+    )
+
+
 class CommunityChange(BaseModel):
     """An incremental commit's change to a suffix's communities, which
     ``IndexBuildRecord.over`` adds to the stored counters."""
 
     commit: str = Field(
         description="Identity of the commit: the run's pipeline id and delta "
-        "(a resumed run commits the same delta again)."
+        "(a resumed run commits the same delta again; commit_of)."
+    )
+    taken_over: str | None = Field(
+        default=None,
+        description="The delta key of a commit that takes over the "
+        "write-ahead of a run that did not commit it (killed, or failed, "
+        "before its registry commit): a build record that run wrote counted "
+        "this commit already, under its pipeline id. None otherwise.",
     )
     added: int = Field(ge=0, description="Communities the commit appended.")
     deleted: int = Field(
@@ -307,11 +325,13 @@ class IndexBuildRecord(BaseModel):
                 **keys,
             }
             if stored.communities is not None:
-                delta["communities"] = self._counted(stored.communities)
+                delta["communities"] = self._counted(
+                    stored.communities, stored.pipeline_id
+                )
             return self.model_copy(update=delta)
         update: dict[str, Any] = {
             **keys,
-            "communities": self._counted(stored.communities),
+            "communities": self._counted(stored.communities, stored.pipeline_id),
             **self._outdated_lists(stored),
             # The stored answers were written by the full build the stored
             # record keeps, this run's by its delta alone.
@@ -387,13 +407,23 @@ class IndexBuildRecord(BaseModel):
             ]
         }
 
-    def _counted(self, counters: CommunityCounters | None) -> CommunityCounters | None:
+    def _counted(
+        self, counters: CommunityCounters | None, stored_by: str
+    ) -> CommunityCounters | None:
         """``counters`` with this commit's change applied, once per commit:
         its recount of the stored communities, else its appended ones added
-        and its deleted ones subtracted."""
+        and its deleted ones subtracted. A commit that takes over the
+        write-ahead of the run that wrote the stored record (``stored_by``)
+        was counted by that record: it only takes the count over, so the
+        record it writes is not counted again on a resume."""
         change = self.community_change
         if counters is None or change is None or change.commit == counters.last_commit:
             return counters
+        if (
+            change.taken_over is not None
+            and commit_of(stored_by, change.taken_over) == counters.last_commit
+        ):
+            return counters.model_copy(update={"last_commit": change.commit})
         now = change.stored
         if now is None:
             now = max(0, counters.communities_now + change.added - change.deleted)
