@@ -258,6 +258,27 @@ const LONG_TOKEN = "x".repeat(300);
 async function pageOverflow(page: import("@playwright/test").Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
+// The top bar compacts in a ResizeObserver callback (useCompactNav), a frame
+// or more after the viewport changes: read straight after a resize, the page
+// was as wide as the top bar still laid out for the old width (815 px over
+// at 390 px on a loaded CI runner). Wait until its fold and the window's
+// width read the same on two animation frames in a row and its row fits.
+async function settleNav(page: import("@playwright/test").Page) {
+  await page.waitForFunction(
+    () => {
+      const header = document.querySelector<HTMLElement>("header.nav");
+      const row = header?.querySelector<HTMLElement>(".nav-inner");
+      if (!header || !row) return true;
+      const seen = `${header.dataset.fold}:${window.innerWidth}`;
+      const state = window as unknown as { navSeen?: string };
+      const settled = state.navSeen === seen && row.scrollWidth <= row.clientWidth;
+      state.navSeen = seen;
+      return settled;
+    },
+    undefined,
+    { polling: "raf" },
+  );
+}
 async function writeInto(page: import("@playwright/test").Page, selectors: string[], text: string) {
   await page.evaluate(
     ({ selectors, text }) => {
@@ -286,6 +307,7 @@ test("a long unbroken token wraps instead of widening the Ask and Graph pages", 
     [{ width: 1280, height: 800 }, LONG_TOKEN],
   ]) {
     await page.setViewportSize(viewport);
+    await settleNav(page);
     await writeInto(page, answerParts, text);
     expect(await pageOverflow(page), `${viewport.width}px, ${text.length} characters`).toBeLessThanOrEqual(0);
   }
@@ -295,6 +317,7 @@ test("a long unbroken token wraps instead of widening the Ask and Graph pages", 
   await expect(page.locator(".trail-banner")).toContainText("From your question");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
+    await settleNav(page);
     await writeInto(page, [".trail-banner > span:not(.dot):not(.seg)"], LONG_TOKEN);
     expect(await pageOverflow(page), `graph at ${width}px`).toBeLessThanOrEqual(0);
   }
@@ -318,6 +341,7 @@ test("a long entity name wraps in the Graph page's lists and legend", async ({ p
     for (const width of [1280, 390]) {
       for (const text of [LONG_FILE, LONG_TOKEN]) {
         await page.setViewportSize({ width, height: 844 });
+        await settleNav(page);
         await writeInto(page, [names, ".legend-item"], text);
         const label = `tab ${tab} at ${width}px, ${text.length} characters`;
         expect(await pageOverflow(page), label).toBeLessThanOrEqual(0);
