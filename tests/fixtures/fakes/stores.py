@@ -396,6 +396,10 @@ class FakeGraphStore:
         scope = suffix or Constants.DEFAULT_SUFFIX.value
         return any(s == scope for s, _ in self.data.get("relationships", {}))
 
+    def count_communities(self, suffix: str | None = None) -> int:
+        scope = suffix or Constants.DEFAULT_SUFFIX.value
+        return sum(s == scope for s, _ in self.data.get("communities", {}))
+
     def read_entity_names(self, suffix: str | None = None) -> list[tuple[str, str]]:
         scope = suffix or Constants.DEFAULT_SUFFIX.value
         return [

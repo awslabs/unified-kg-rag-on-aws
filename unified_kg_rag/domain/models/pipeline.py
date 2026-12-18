@@ -53,7 +53,8 @@ class CommunityCounters(BaseModel):
 
     A full build clusters the whole graph and starts the counters; each
     incremental commit appends the communities of its delta and deletes
-    those citing only removed text units, and adds one run.
+    those citing only removed text units, recounts the stored ones, and
+    adds one run.
     """
 
     clustered_at: datetime = Field(
@@ -65,10 +66,10 @@ class CommunityCounters(BaseModel):
     )
     communities_now: int = Field(
         ge=0,
-        description="communities_at_clustering plus the communities each "
-        "incremental commit since appended, minus those its removals "
-        "deleted. An upper bound: a delta community written under a stored "
-        "community's id counts again.",
+        description="The communities the suffix's graph store held at the "
+        "last incremental commit since, recounted (communities_at_clustering "
+        "until one). A store that cannot count them adds the communities "
+        "each commit appended and subtracts those its removals deleted.",
     )
     runs_since: int = Field(
         ge=0, description="Incremental commits since that full build."
@@ -100,6 +101,13 @@ class CommunityChange(BaseModel):
     added: int = Field(ge=0, description="Communities the commit appended.")
     deleted: int = Field(
         ge=0, description="Stored communities the commit's removals deleted."
+    )
+    stored: int | None = Field(
+        default=None,
+        ge=0,
+        description="Communities the suffix's graph store held at the "
+        "commit (a recount), which become communities_now; None when the "
+        "store cannot count them: added and deleted are applied then.",
     )
 
 
@@ -380,15 +388,18 @@ class IndexBuildRecord(BaseModel):
         }
 
     def _counted(self, counters: CommunityCounters | None) -> CommunityCounters | None:
-        """``counters`` with this commit's change added, once per commit."""
+        """``counters`` with this commit's change applied, once per commit:
+        its recount of the stored communities, else its appended ones added
+        and its deleted ones subtracted."""
         change = self.community_change
         if counters is None or change is None or change.commit == counters.last_commit:
             return counters
+        now = change.stored
+        if now is None:
+            now = max(0, counters.communities_now + change.added - change.deleted)
         return counters.model_copy(
             update={
-                "communities_now": max(
-                    0, counters.communities_now + change.added - change.deleted
-                ),
+                "communities_now": now,
                 "runs_since": counters.runs_since + 1,
                 "last_commit": change.commit,
             }

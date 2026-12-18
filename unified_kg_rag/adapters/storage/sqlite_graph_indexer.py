@@ -625,6 +625,15 @@ class SQLiteGraphIndexer(GraphIndexer):
             ).fetchone()
         return row is not None
 
+    def count_communities(self, suffix: str | None = None) -> int:
+        """The community vertices of the suffix's label (see the port)."""
+        with self.store.read("count communities") as connection:
+            (count,) = connection.execute(
+                "SELECT COUNT(*) FROM vertices WHERE label = ?",
+                (self._community_label(suffix),),
+            ).fetchone()
+        return int(count)
+
     def holds_any_relationship(self, suffix: str | None = None) -> bool:
         """Whether the label holds an edge (see the port)."""
         with self.store.read("holds any relationship") as connection:

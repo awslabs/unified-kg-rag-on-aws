@@ -3520,6 +3520,24 @@ class IndexingStage(_RegistryStage):
             documents,
         )
 
+    def _stored_communities(self, suffix: str) -> int | None:
+        """The communities ``suffix``'s graph store holds, counted for an
+        incremental commit's ``communities_now``; ``None`` when the store
+        cannot count them or the count fails (best-effort, as the record:
+        the commit's added and deleted communities are applied then)."""
+        try:
+            return self.indexing_manager.graph_indexer.count_communities(suffix)
+        except Exception as e:  # noqa: BLE001 - best-effort, as the record
+            log_error(
+                logger,
+                logging.WARNING,
+                "Could not count the communities of '%s' for its build "
+                "record (%s): its counters add this commit's change instead",
+                suffix,
+                error=e,
+            )
+            return None
+
     def _record_build(
         self,
         context: PipelineContext,
@@ -3542,8 +3560,8 @@ class IndexingStage(_RegistryStage):
         traced to the ingestion run, its extraction settings and its corpus
         size. Written after the backends succeeded; best-effort. A full
         build starts each suffix's community counters with the
-        ``communities`` it wrote; an incremental record adds the ones it
-        appended and subtracts those its removals deleted, once per commit
+        ``communities`` it wrote; an incremental record recounts the stored
+        ones (``_stored_communities``), once per commit
         (``IndexBuildRecord.over``). Returns the records written (an
         incremental one merged over the stored one), by suffix, or ``None``
         when a suffix's record was written on no index (the store rejected
@@ -3681,6 +3699,7 @@ class IndexingStage(_RegistryStage):
                     commit=commit,
                     added=added[suffix],
                     deleted=len(deleted.get(suffix, ())),
+                    stored=self._stored_communities(suffix),
                 )
             if by_delta:
                 update["outdated_reports"] = sorted(

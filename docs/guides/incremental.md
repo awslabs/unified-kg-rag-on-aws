@@ -205,8 +205,8 @@ a full build clusters them, a delta run clusters only its delta.
 Each namespace's build record (the `build` entry of its vector indices' `_meta`,
 which `run-eval` manifests copy) keeps community counters: `clustered_at` and
 `communities_at_clustering` from the last full build, then `communities_now`
-(each incremental commit adds the communities it appended and subtracts those
-its removals deleted) and `runs_since` (incremental commits since). A commit
+(the communities the graph store holds, recounted at each incremental commit)
+and `runs_since` (incremental commits since). A commit
 is counted once: a resumed run that writes the record again does not count it
 twice. After a commit that reaches
 `indexing.community_compaction.max_runs_since_clustering` (default `20`) or
@@ -224,10 +224,9 @@ The `community_growth_ratio` and `runs_since_clustering` metrics carry the
 same numbers (the largest over the run's namespaces; `0` for a run that
 recorded no counters). `null` turns a threshold off;
 `on_drift_recommendation: true` also gives this recommendation when the run's
-`community_rebuild_recommended` is 1. `communities_now` is an upper bound (a
-delta community written under a stored community's id counts again, and a run
-killed after its removal deleted communities does not subtract them). A
-namespace whose build record holds no counters gets none, and no
+`community_rebuild_recommended` is 1. Being a recount, `communities_now` stays
+right after a run that was killed and then resumed or re-run under a new
+pipeline id. A namespace whose build record holds no counters gets none, and no
 recommendation, until its next full build.
 
 ### When to reset

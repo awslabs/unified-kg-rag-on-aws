@@ -17,6 +17,7 @@ AWS-free: an in-memory registry plus a recording indexing manager.
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
@@ -621,6 +622,38 @@ def test_records_the_build_on_each_written_suffix(
     record = recorded[0][0]
     assert (record.pipeline_id, record.mode, record.documents) == ("pid", mode, 2)
     assert record.extraction_fingerprint == extraction_fingerprint(stage.config)
+
+
+def test_an_incremental_commit_records_its_recount(mocker, caplog) -> None:
+    # The record's communities_now is the store's count at the commit; a
+    # count that fails leaves the change to be added (best-effort).
+    manager = _RecordingManager()
+    recorded: list[Any] = []
+    manager.vector_indexer.record_build = lambda record, suffix: recorded.append(record)
+    counted: list[str | None] = []
+
+    def count(suffix: str | None = None) -> int:
+        counted.append(suffix)
+        return 7
+
+    manager.graph_indexer.count_communities = count
+    stage = _stage(mocker, FakeDocStatusStore(), manager)
+    units = [TextUnit(id="t1", text="a", document_ids=["d1"])]
+    stage._record_build(_context(DocumentDelta(changed=["x"]), []), units)
+    (record,) = recorded
+    assert record.community_change.stored == 7
+    assert counted == ["default"]
+
+    def fails(suffix: str | None = None) -> int:
+        raise RuntimeError("store unreachable")
+
+    manager.graph_indexer.count_communities = fails
+    recorded.clear()
+    with caplog.at_level(logging.WARNING):
+        stage._record_build(_context(DocumentDelta(changed=["x"]), []), units)
+    (record,) = recorded
+    assert record.community_change.stored is None
+    assert "Could not count the communities of 'default'" in caplog.text
 
 
 def test_delete_only_run_records_its_configured_suffix(mocker) -> None:

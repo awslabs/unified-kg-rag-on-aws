@@ -688,12 +688,14 @@ ids still name removed communities), and re-detecting the full graph on every
 delta run (it would regenerate every report, an LLM call each).
 Across runs, the suffix's build record carries community counters
 (`IndexBuildRecord.communities`): a full build starts them with the
-communities it wrote, and `IndexBuildRecord.over` adds each delta commit's
-appended communities minus those its removals deleted, keyed by a commit
-identity (pipeline id and delta, `community_drift.commit_identity`) so a
-resumed commit is counted once (a run killed after its removal deleted a
-community resumes without finding it, and does not subtract it: the count
-stays an upper bound). `indexing.community_compaction` recommends a
+communities it wrote, and `IndexBuildRecord.over` sets `communities_now` to
+each delta commit's recount of the stored community vertices
+(`GraphIndexer.count_communities`), keyed by a commit identity (pipeline id
+and delta, `community_drift.commit_identity`) so a resumed commit adds one run
+once. A recount, not a running sum: a run killed between its removal and its
+commit deletes and writes again communities no commit counted, which a sum of
+appended minus deleted communities miscounts on recovery (a store that cannot
+count falls back to that sum). `indexing.community_compaction` recommends a
 rebuild from them (`community_drift.reset_reasons`); it never resets on its
 own. The reports and description summaries are the other corpus-wide
 answers a delta writes for itself alone: a full build records the settings

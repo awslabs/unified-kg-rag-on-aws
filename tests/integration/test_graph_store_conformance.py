@@ -803,6 +803,24 @@ def test_holds_any_relationship_tells_a_suffix_with_edges(
     assert graph.holds_any_relationship(suffix=other) is False
 
 
+def test_count_communities_counts_a_suffixs_community_vertices(
+    harness: StoreHarness,
+) -> None:
+    # Every level, this suffix only; an upsert under a stored id adds none.
+    graph = harness.graph_indexer
+    tenant, other = harness.suffix("counted"), harness.suffix("none")
+    assert graph.count_communities(suffix=tenant) == 0
+    graph.upsert_entities([_entity("a", tenant), _entity("b", tenant)])
+    graph.upsert_communities(
+        [_community("c1", ["a"], tenant), _community("c2", ["a", "b"], tenant)]
+    )
+    graph.upsert_communities([_community("c1", ["a", "b"], tenant)])
+    assert graph.count_communities(suffix=tenant) == 2
+    assert graph.count_communities(suffix=other) == 0
+    graph.delete_by_id(["c2"], suffix=tenant)
+    assert graph.count_communities(suffix=tenant) == 1
+
+
 def test_relationship_ranks_are_set_in_place(harness: StoreHarness) -> None:
     # A delta rewrites a hub's stored edges for their rank alone: only the
     # rank changes, in the suffix's edges; an edge not stored fails by id.
