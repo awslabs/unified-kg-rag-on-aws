@@ -265,6 +265,73 @@ class TestSpacelessScriptsAndUnitExponents:
         assert phrase_in_text(phrase, text, "en") is expected
 
     @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # A unit, simple or compound, ends where Korean or Japanese
+            # text starts, glued to it or spaced from its number.
+            ("10 m/s", "속도는 10m/s이다.", "ko", True),
+            ("10m/s", "속도는 10m/s이다.", "ko", True),
+            ("5 m/s", "5 m/s로 제한됩니다.", "ko", True),
+            ("120 km/h", "시속 120km/h로 달린다.", "ko", True),
+            ("2 kg/m3", "밀도는 2kg/m3입니다.", "ko", True),
+            ("15 km/h", "속도는 15 km/h입니다.", "ko", True),
+            ("120 km/h", "時速120km/hです。", "ja", True),
+            ("18 m/s", "先端速度は18 m/sに達する。", "ja", True),
+            ("42 kg", "重さは 42 kgです。", "ja", True),
+            ("85 °C", "温度は85 °Cに保たれた。", "ja", True),
+            # Japanese writes the number glued to the word before it.
+            ("42 kg", "重さは42 kgです。", "ja", True),
+            ("42", "重さは42 kgです。", "ja", True),
+            ("42", "重さは 42 kgです。", "ja", True),
+            ("5 km", "ระยะทาง5kmครับ", "th", True),
+            # Still another unit, or no unit, in another case or with a
+            # slash: "m/s" is not "ms", "m" not "m/s", "kg" not "kg/m3".
+            ("10 m/s", "속도는 10ms이다.", "ko", False),
+            ("10 m", "속도는 10m/s이다.", "ko", False),
+            ("42 kg", "密度は42kg/m3です。", "ja", False),
+            ("5 m", "長さは5Mです。", "ja", False),
+            ("5M", "長さは5 mです。", "ja", False),
+            ("120 km/h", "時速120KM/Hです。", "ja", False),
+            # A Hangul letter before a number is part of its word.
+            ("3 m", "제3m이다", "ko", False),
+        ],
+    )
+    def test_unit_before_unspaced_text(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # The SI writes the litre "l" or "L", prefixed too.
+            ("5 L", "It holds 5 l.", True),
+            ("5 l", "It holds 5L.", True),
+            ("250 mL", "a 250 ml cup", True),
+            ("300 L/h", "at 300 l/h", True),
+            ("12 L", "용량은 12 l입니다.", True),
+            # Every other symbol keeps its case: milli is not mega.
+            ("5 ml", "It holds 5 Ml.", False),
+            ("5 L", "It holds 5 L/h.", False),
+        ],
+    )
+    def test_litre_in_either_case(self, phrase: str, text: str, expected: bool) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # A slash before letters that are no unit symbol makes no
+            # compound: "km/day" is one letter run, as "mph" is.
+            "It is 5km/day.",
+            "It is 5m/x.",
+            "It is 5mph.",
+        ],
+    )
+    def test_no_compound_before_other_letters(self, text: str) -> None:
+        assert not phrase_in_text("5", text)
+
+    @pytest.mark.parametrize(
         ("answer", "gold", "f1"),
         [
             # A Korean unit and a particle of the closed class after a
@@ -480,6 +547,24 @@ class TestStatedNumbers:
         ],
     )
     def test_every_number_stated(self, text: str, numbers: set[float]) -> None:
+        assert stated_numbers(text) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            # A unit's exponent ends the symbol; what follows it is read
+            # apart, so the number before it is stated.
+            ("The area is 5km2.", {5}),
+            ("The area is 5km2 in all.", {5}),
+            ("The lot is 120m2 wide.", {120}),
+            ("면적은 120m2 이다", {120}),
+            ("면적은 120m2이다", {120}),
+            ("It runs at 3m/s2 here.", {3}),
+        ],
+    )
+    def test_number_before_a_unit_exponent(
+        self, text: str, numbers: set[float]
+    ) -> None:
         assert stated_numbers(text) == numbers
 
     @pytest.mark.parametrize(
