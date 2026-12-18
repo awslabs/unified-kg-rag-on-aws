@@ -30,11 +30,13 @@ from unified_kg_rag.domain.models import IndexArtifact, SearchStrategy
 from unified_kg_rag.domain.retrieval.filters import (
     ATTRIBUTE_KEY_PREFIX,
     DOCUMENT_FILTERS_PREFIX,
+    FilterFields,
     check_filter_values,
     typed_filter_values,
     union_filter_fields,
 )
 from unified_kg_rag.domain.retrieval.index_prefixes import readable_index_prefixes
+from unified_kg_rag.domain.retrieval.source_fields import PATH_FILTER_KEYS
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import InvalidFilterError, get_logger
 from unified_kg_rag.shared.exceptions import SchemaSourceError
@@ -263,24 +265,41 @@ def validate_filter_keys(
     declared = union_filter_fields(s for s in schemas if s is not None)
     unknown = sorted(key for key in filters if not declared.declares(key))
     if unknown:
-        # A document's own filters and the path filters (file, folder) are
-        # matched as attr_<key>: name that spelling for a bare one.
-        meant = [
-            ATTRIBUTE_KEY_PREFIX + key
-            for key in unknown
-            if "." not in key and declared.declares(ATTRIBUTE_KEY_PREFIX + key)
-        ]
-        hint = (
-            f" Did you mean {', '.join(meant)}? A document filter (such as "
-            "the path filters file and folder) is matched as attr_<key>."
-            if meant
-            else ""
-        )
         raise InvalidFilterError(
             f"Unknown filter key(s): {', '.join(unknown)}. No index this "
             "search strategy reads has these fields, so the filter would "
-            f"be ignored. Filterable keys: {', '.join(declared.describe())}." + hint
+            f"be ignored. Filterable keys: {', '.join(declared.describe())}."
+            + _attribute_hint(unknown, declared)
         )
+
+
+def _attribute_hint(unknown: list[str], declared: FilterFields) -> str:
+    """The ``attr_<key>`` spelling of the bare ``unknown`` keys where the
+    strategy's stores take it (``declared``: their filter fields): guessed
+    for a path filter (``file``, ``folder``), which ingestion stamps on
+    every document, and offered only conditionally for any other key, which
+    may name no document filter of the corpus (attr_<key> is a wildcard,
+    so a wrong guess would match nothing, silently)."""
+    spelled = [
+        key
+        for key in unknown
+        if "." not in key and declared.declares(ATTRIBUTE_KEY_PREFIX + key)
+    ]
+    paths = [ATTRIBUTE_KEY_PREFIX + k for k in spelled if k in PATH_FILTER_KEYS]
+    others = [k for k in spelled if k not in PATH_FILTER_KEYS]
+    hint = f" Did you mean {', '.join(paths)}?" if paths else ""
+    if others:
+        hint += (
+            f" If {', '.join(others)} {'is a filter' if len(others) == 1 else 'are filters'}"
+            " your documents carry (InputDocument.filters, a metadata file), "
+            f"write {', '.join(ATTRIBUTE_KEY_PREFIX + k for k in others)}."
+        )
+    if spelled:
+        hint += (
+            " A document filter (such as the path filters file and folder) is "
+            "matched as attr_<key>."
+        )
+    return hint
 
 
 def check_path_filter_keys(
