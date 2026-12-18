@@ -612,16 +612,34 @@ repeated the comparison and measured the routing:
   1.35 s at the median and $0.0005 a query; the entity extraction it starts
   alongside is not read on a route to `iterative` over `mix`, about $0.003
   a query.
-- **Misroutes.** Of 150 routing decisions on the 50 sensemaking questions
-  (three passes) none went to `iterative` (45 to 48 of 50 to `global`, the
-  rest to `mix`). On 100 single-hop questions (the first sub-question of
+- **Misroutes.** Of 150 routing decisions on the page's 50 sensemaking
+  questions (the set written from the 3,318-paragraph index's level-0
+  reports; Claude Haiku 5.5, the router prompt of that commit, three
+  passes) none went to `iterative` (45 to 48 of 50 to `global`, the rest
+  to `mix`). On 100 single-hop questions (the first sub-question of
   100 of the MuSiQue questions, one supporting paragraph each) 2 and 4 of
   100 went to `iterative`, all answered correctly, and `auto` matched `mix`:
   `answer_contains` 0.99 against 0.99.
 
-So `iterative` stays routable and the router's guidance stands; route a
-sample of your own questions with `run-eval --search-strategy auto` before
-relying on it. Both runs routed with the router answering the strategy name
+That set and its routing records are no longer kept, so the 45 to 48 cannot
+be re-derived. A second sensemaking set routes otherwise: 50 questions
+written the same way (5 personas x 5 tasks x 2, by Opus 5.5) from the
+level-0 reports of the MuSiQue index of 1,895 paragraphs, routed on
+2026-12-18 by the router call alone (Claude Haiku 5.5, the default
+candidates, the current router prompt, three passes of each `iterative`
+entry below), went 14 to 16 of 50 to `global`, 33 to 35 to `mix` and the
+rest to `local`. With the router prompt of the 2026-11-06 run (commit
+`85d7e6ec`; its output section and question template were rewritten since)
+18 or 19 of them went to `global`, so the question set, not the prompt,
+makes most of the difference. Its questions are thematic but name many
+items, which the guide entry of `mix` ("questions that mix a concept with a
+few named items") also describes (an inference from the entries, not
+measured question by question). So `iterative` stays routable, but the share
+of sensemaking questions `auto` leaves to `global` differed between the two
+sets: route a sample of your own questions with `run-eval --search-strategy
+auto` before relying on it, and ask overview questions with
+`--search-strategy global` when they must read the community reports. Both
+2026-11 runs routed with the router answering the strategy name
 alone, as it does. A JSON answer (`{"strategy": ...}`, the same candidates
 and guide entries; the router still reads one) was measured on 2026-11-08
 (Claude Haiku 5.5, the router call alone, two passes): it agreed with the
@@ -643,8 +661,9 @@ the old entry and 95, 97 and 95 with the new one, the rest to `local`, about
 as far apart as two passes of one entry (the same pass agreed on 96 to 98
 questions; two passes of one entry on 96 to 100). On 59 single-hop
 questions (the first sub-question of those with an answerable one) 0, 1
-and 1 went to `iterative` before and none after; on 50 sensemaking
-questions none went to `iterative` either way. The majority route changed
+and 1 went to `iterative` before and none after; on the 50 sensemaking
+questions of the same index none went to `iterative` either way (14 to 16
+to `global` and 33 to 35 to `mix` with either entry, above). The majority route changed
 on 9 of the 209 questions, 4 of them with a gold answer, and those 4 scored
 the same `answer_contains` (3 of 4) under the route of either entry. So the
 entry describes the default base without moving the routing.
