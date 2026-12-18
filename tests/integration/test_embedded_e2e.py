@@ -676,15 +676,15 @@ def _refused_settings(body: dict[str, Any]) -> str | None:
     return None
 
 
-# A value the config takes (a whole number >= 1) that the cluster refuses:
-# lucene's HNSW takes at most 512 connections a node.
-_LUCENE_MAX_M = 512
+# A value the config takes that the cluster refuses: lucene has no linf
+# space (its HNSW ceilings, m above 512 and the like, the config refuses).
+_LUCENE_UNSUPPORTED_SPACE = "linf"
 
 
 def _vector_method(config: Config) -> None:
     config.indexing.opensearch.vector_search = {
         **config.indexing.opensearch.vector_search,
-        "m": _LUCENE_MAX_M + 1,
+        "space_type": _LUCENE_UNSUPPORTED_SPACE,
     }
 
 
@@ -692,9 +692,12 @@ def _refused_method(body: dict[str, Any]) -> str | None:
     for field in _fields(body):
         if (
             field.get("type") == "knn_vector"
-            and field["method"]["parameters"]["m"] > _LUCENE_MAX_M
+            and field["method"].get("space_type") == _LUCENE_UNSUPPORTED_SPACE
         ):
-            return 'Parameter validation failed for Integer parameter "m"'
+            return (
+                f"Validation Failed: 1: [lucene] does not support space type "
+                f"[{_LUCENE_UNSUPPORTED_SPACE}];"
+            )
     return None
 
 
@@ -713,7 +716,7 @@ def _refused_analyzer(body: dict[str, Any]) -> str | None:
     [
         (_settings_typo, _refused_settings, "refresh_intervl"),
         # The probe index had no fields, so these passed it.
-        (_vector_method, _refused_method, '"m"'),
+        (_vector_method, _refused_method, _LUCENE_UNSUPPORTED_SPACE),
         (_missing_analyzer, _refused_analyzer, "no_such_analyzer"),
     ],
     ids=["index-setting", "vector-method", "analyzer"],

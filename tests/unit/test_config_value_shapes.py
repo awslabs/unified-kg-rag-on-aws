@@ -215,6 +215,8 @@ def test_a_number_entry_of_a_free_form_map_refuses_infinity_and_nan(
         ("vector_search.ef_search", "-5", True),
         ("vector_search.ef_search", "2.5", True),
         ("vector_search.ef_search", "'200'", False),
+        ("vector_search.ef_search", "1", True),
+        ("vector_search.ef_search", "2", False),
         ("vector_search.ef_construction", "0", True),
         ("vector_search.m", "true", True),
         ("vector_search.m", "16", False),
@@ -249,3 +251,33 @@ def test_a_non_finite_number_nested_in_a_map_entry_is_refused(tmp_path: Path) ->
         ConfigurationError, match="index_settings.analysis.weights must be a finite"
     ):
         get_config(path)
+
+
+@pytest.mark.parametrize(
+    ("key", "most"),
+    [("ef_search", 10_000), ("ef_construction", 3_200), ("m", 512)],
+)
+@pytest.mark.parametrize("engine", ["lucene", "faiss"])
+def test_the_lucene_engine_s_hnsw_ceilings_are_refused_at_load(
+    tmp_path: Path, key: str, most: int, engine: str
+) -> None:
+    # lp3 L8-8: ef_search above OpenSearch's kNN k limit loaded, and every
+    # lucene query then failed with advice about filters; ef_construction
+    # and m above Lucene's limits failed the first document write. faiss
+    # takes them (checked against OpenSearch 2.19.7).
+    path = tmp_path / "config.yaml"
+    for value, refused in ((most, False), (most + 1, engine == "lucene")):
+        path.write_text(
+            "indexing:\n  opensearch:\n    vector_search:\n"
+            f"      engine: {engine}\n      {key}: {value}\n",
+            encoding="utf-8",
+        )
+        if refused:
+            with pytest.raises(
+                ConfigurationError,
+                match=rf"indexing\.opensearch\.vector_search\.{key} must be at "
+                rf"most {most} with the lucene engine",
+            ):
+                get_config(path)
+        else:
+            get_config(path)
