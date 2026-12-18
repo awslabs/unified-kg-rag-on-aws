@@ -1136,6 +1136,13 @@ class IndexingManager:
         A failed read raises."""
         return self._pending_writes.read(suffixes, text_units)
 
+    def pending_write_ids(self, suffix: str, kind: str) -> set[str]:
+        """The ids of the ``kind`` items (``"entities"``, say) an earlier
+        commit of ``suffix`` failed to write and noted for the next one: the
+        stores may lack them (see :mod:`.pending_writes`). A failed read
+        raises."""
+        return self._pending_writes.noted_ids(suffix, kind)
+
     def join_pending_writes(
         self,
         noted: NotedWrites,

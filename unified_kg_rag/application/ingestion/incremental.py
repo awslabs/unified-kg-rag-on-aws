@@ -439,7 +439,9 @@ class IncrementalIndexer:
         namespace in the vector store (``VectorIndexer.read_text_unit_ids``),
         and the entities citing them in the graph store
         (``GraphIndexer.find_ids_citing``) against those the vector store
-        holds; when a store holds none, raises :class:`DataProcessingError`.
+        holds; raises :class:`DataProcessingError` when the vector store holds
+        none of the units, or when a probed document's entities are in the
+        vector store and the graph cites none of its units.
         A backend that cannot tell skips its probe. The unchanged documents
         the graph cites are probed again before the commit
         (:meth:`check_stores_still_hold`), which refuses the loss of any.
@@ -483,37 +485,58 @@ class IncrementalIndexer:
                     f"{_STORES_LOST_ADVICE}"
                 )
             )
-        # The documents probed may state no entity (cover pages): the graph
-        # lost them only if the vector store holds entities citing them.
+        # Per document: one the graph cites none of the probed units of is
+        # lost when the vector store holds entities citing them (a document
+        # may state none: a cover page), except those the pending-writes note
+        # holds (a graph write a commit deferred to the next one). A graph
+        # write that failed and was not noted left its documents FAILED (not
+        # probed), so only a loss leaves such a document; per suffix, a hub
+        # entity the run wrote back hid the loss of the others.
         opensearch = self.indexing_manager.config.indexing.opensearch
         unchanged = set(delta.unchanged)
-        lost_graph = []
+        lost: list[str] = []
         for suffix, ids in probes.items():
             in_graph = graph.find_ids_citing(ids, suffix=suffix)
-            lost_graph.append(
-                in_graph is not None
-                and not in_graph
-                and bool(
-                    vector.find_documents(
-                        opensearch.entities_index_prefix, "text_unit_ids", ids, suffix
-                    )
-                )
-            )
+            if in_graph is None:
+                continue
+            cited = _cited_units(in_graph)
+            documents = _probed_units(units[suffix], ids)
             # The run writes nothing that drops an unchanged document's text
             # units from an item: what the graph cites of them now, it cites
             # at the commit too.
-            cited = _cited_units(in_graph or {})
             if held := {
                 doc_id: doc_units
-                for doc_id, doc_units in _probed_units(units[suffix], ids).items()
+                for doc_id, doc_units in documents.items()
                 if doc_id in unchanged and cited.intersection(doc_units)
             }:
                 self._held_probes[suffix] = held
-        if all(lost_graph):
+            uncited = {
+                doc_id: doc_units
+                for doc_id, doc_units in documents.items()
+                if not cited.intersection(doc_units)
+            }
+            if not uncited:
+                continue
+            in_vector = vector.find_documents(
+                opensearch.entities_index_prefix, "text_unit_ids", ids, suffix
+            )
+            if not in_vector:
+                continue
+            noted = self.indexing_manager.pending_write_ids(suffix, "entities")
+            stated = _cited_units(
+                {k: v for k, v in in_vector.items() if k not in noted}
+            )
+            lost.extend(
+                doc_id
+                for doc_id, doc_units in uncited.items()
+                if stated.intersection(doc_units)
+            )
+        if lost:
             raise with_own_text(
                 DataProcessingError(
                     f"The {_STORES_LOST} entities the graph store does not hold "
-                    "(an in-memory Gremlin Server loses its graph on restart). "
+                    "(an in-memory Gremlin Server loses its graph on restart): "
+                    f"{len(lost)} of the documents probed. "
                     f"{_STORES_LOST_ADVICE}"
                 )
             )

@@ -827,14 +827,16 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     # report still leads the resume to the community (its vertex delete is
     # idempotent). Report first, a resume found the report gone, read it as
     # deleted, and the vertex stayed for good. No corpus here leaves such a
-    # community: the members its seed units would keep are deleted from the
-    # graph store first, so deleting a.txt leaves it none. r14e2e-1: the
+    # community: the members its seed units would keep are deleted from both
+    # stores first (from the graph alone, the next run's probe reads a lost
+    # graph), so deleting a.txt leaves it none. r14e2e-1: the
     # refresh removes it from the text units naming it (the seed's) first,
     # as a removal does for the communities it deletes: they named it for
     # good. Its three writes: those units, the vertex, the report.
     config, providers, source, community = _seed_tipped_forest(tmp_path, store_harness)
     units = _unit_ids(config, providers)
     graph = providers.build_graph_indexer()
+    vectors = providers.build_vector_indexer()
     try:
         (vertex,) = graph.read_communities([community], suffix="default") or []
         seeded = sorted(u for u in vertex.text_unit_ids or [] if u.startswith("sg-"))
@@ -844,8 +846,10 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
         survivors = graph.find_ids_citing(seeded, suffix="default")
         assert survivors
         graph.delete_by_id(sorted(survivors), suffix="default")
+        vectors.delete_document_artifacts(sorted(survivors), "default")
     finally:
         graph.close()
+        vectors.close()
     (source / "a.txt").unlink()
     _resume_a_run_killed_in_the_refresh(
         config, providers, source, tmp_path / "run2", monkeypatch, caplog, killed_after
