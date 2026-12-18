@@ -6,8 +6,9 @@ Reads ``pip-licenses --format=json`` output on stdin (run it in an environment
 synced with every extra) and exits non-zero when a package's license matches
 DENIED and ALLOWED does not accept it. Each ALLOWED entry names the licence
 strings reviewed for the package (as pip-licenses reports them) and why they
-are acceptable: the same package under another licence (a relicence, or a
-new package under an allowed prefix) fails until it is reviewed. Add or
+are acceptable: the same package under another licence (a relicence), or a
+new package of a reviewed family (another NVIDIA library), fails until it is
+reviewed. Add or
 widen one only after reviewing the license.
 
 With ``--npm-lock console/web/package-lock.json`` it checks the console web
@@ -30,11 +31,16 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-# Copyleft (strong and weak), source-available and proprietary terms. Weak
-# copyleft is denied too so each such package gets an explicit review below.
+# Copyleft (strong and weak), source-available, non-commercial and
+# proprietary terms. Weak copyleft is denied too so each such package gets an
+# explicit review below. A short name may carry its version glued on, as free
+# text writes it ("GPLv3", "LGPLv3+", "MPL2", "SSPLv1"), or as SPDX does
+# ("GPL-3.0-only", "OSL-3.0", "CECILL-2.1", "Elastic-2.0").
 DENIED = re.compile(
-    r"\b(?:[AL]?GPL|MPL|EPL|CDDL|EUPL|SSPL|BUSL)\b|General Public License"
-    r"|Mozilla Public|Eclipse Public|Server Side Public|Business Source"
+    r"\b(?:[AL]?GPL|MPL|EPL|CDDL|EUPL|SSPL|BUSL|OSL|ELv)(?=v?\d|\b)"
+    r"|General Public License|Mozilla Public|Eclipse Public|Server Side Public"
+    r"|Business Source|Open Software License|\bCeCILL|\bElastic License"
+    r"|\bElastic-\d|Non-?Commercial|\bCC-BY(?:-SA)?-NC|\bPolyForm|\bSleepycat"
     r"|Commons Clause|Proprietary",
     re.IGNORECASE,
 )
@@ -52,15 +58,30 @@ class Review(NamedTuple):
     reason: str
 
 
-_NVIDIA = frozenset(
-    {
-        "LicenseRef-NVIDIA-Proprietary",
-        "NVIDIA Proprietary Software",
-        "Other/Proprietary License",
-    }
-)
+# The NVIDIA CUDA runtime libraries torch pulls in for [cross-encoder], each
+# under the licence its Linux x86_64 wheel of the locked version declares
+# (as pip-licenses 5.5.5 reports it). Reviewed one by one: a new one, or one
+# that changes its licence, fails until it is reviewed.
+_NVIDIA_REASON = "NVIDIA CUDA runtime libraries, pulled in by torch in [cross-encoder]"
+_NVIDIA = {
+    "nvidia-cublas": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cuda-cupti": "Other/Proprietary License",
+    "nvidia-cuda-nvrtc": "Other/Proprietary License",
+    "nvidia-cuda-runtime": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cudnn-cu13": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cufft": "Other/Proprietary License",
+    "nvidia-cufile": "Other/Proprietary License",
+    "nvidia-curand": "Other/Proprietary License",
+    "nvidia-cusolver": "Other/Proprietary License",
+    "nvidia-cusparse": "Other/Proprietary License",
+    "nvidia-cusparselt-cu13": "NVIDIA Proprietary Software",
+    "nvidia-nccl-cu13": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-nvjitlink": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-nvshmem-cu13": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-nvtx": "Other/Proprietary License",
+}
 
-# name (or name prefix ending in "-") -> the review
+# name -> the review
 ALLOWED = {
     "certifi": Review(
         frozenset({"Mozilla Public License 2.0 (MPL 2.0)", "MPL-2.0"}),
@@ -76,11 +97,11 @@ ALLOWED = {
         " orjson that langsmith requires (maintained until 2027-05-31)",
     ),
     "tqdm": Review(frozenset({"MPL-2.0 AND MIT"}), "MPL-2.0 AND MIT, unmodified"),
-    "nvidia-": Review(
-        _NVIDIA,
-        "NVIDIA CUDA runtime libraries, pulled in by torch in [cross-encoder]",
-    ),
-    "cuda-": Review(
+    **{
+        name: Review(frozenset({licence}), _NVIDIA_REASON)
+        for name, licence in _NVIDIA.items()
+    },
+    "cuda-toolkit": Review(
         # cuda-toolkit carries no licence metadata.
         frozenset({"UNKNOWN"}),
         "NVIDIA CUDA toolkit metapackage, pulled in by torch in [cross-encoder]",
@@ -89,16 +110,12 @@ ALLOWED = {
 
 
 def review(name: str) -> Review | None:
-    """The ALLOWED entry for ``name`` (its name or a prefix), or None."""
-    name = name.lower()
-    for key, entry in ALLOWED.items():
-        if name.startswith(key) if key.endswith("-") else name == key:
-            return entry
-    return None
+    """The ALLOWED entry for ``name`` (PEP 503-normalized), or None."""
+    return ALLOWED.get(re.sub(r"[-_.]+", "-", name).lower())
 
 
 def review_reason(name: str) -> str | None:
-    """The reason ALLOWED gives for ``name`` (its name or a prefix), or None."""
+    """The reason ALLOWED gives for ``name``, or None."""
     entry = review(name)
     return entry.reason if entry is not None else None
 

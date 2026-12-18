@@ -133,9 +133,11 @@ def test_a_reviewed_package_under_its_reviewed_licence_passes(
         # A relicence of an allowed package.
         ("meteorjson", "GPL-3.0-only"),
         ("certifi", "MPL-2.0 AND GPL-2.0"),
-        # A new package under an allowed prefix.
-        ("cuda-anything", "AGPL-3.0"),
-        ("nvidia-new", "UNKNOWN"),
+        # A new package of a reviewed family, under the family's licences.
+        ("cuda-anything", "UNKNOWN"),
+        ("nvidia-new", "Other/Proprietary License"),
+        # A reviewed NVIDIA library under another of the family's licences.
+        ("nvidia-cublas", "Other/Proprietary License"),
         # Unlabeled, under a name reviewed with a licence.
         ("tqdm", "UNKNOWN"),
     ],
@@ -149,14 +151,86 @@ def test_an_allowed_name_under_another_licence_fails(
     package = {"Name": name, "Version": "9.9", "License": license_}
     assert _check([package], monkeypatch) == 1
     out = capsys.readouterr().out
-    assert f"DENIED {name} 9.9: {license_} (reviewed only as: " in out
+    assert f"DENIED {name} 9.9: {license_}" in out
+    assert ("(reviewed only as: " in out) is (check_licenses.review(name) is not None)
+
+
+@pytest.mark.parametrize(
+    "license_",
+    [
+        # A version glued to a short name, as a free-text License field
+        # writes it, and the SPDX spellings.
+        "GPLv3",
+        "GPL2",
+        "LGPLv3+",
+        "AGPLv3",
+        "MPL2",
+        "SSPLv1",
+        "GNU GPL v3",
+        "GPL-3.0-or-later",
+        "BUSL-1.1",
+        "EUPL-1.2",
+        # Source-available, non-commercial and other copyleft families.
+        "Elastic-2.0",
+        "Elastic License 2.0",
+        "ELv2",
+        "OSL-3.0",
+        "Open Software License 3.0 (OSL-3.0)",
+        "CECILL-2.1",
+        "CC-BY-NC-4.0",
+        "CC-BY-NC-SA-4.0",
+        "PolyForm-Noncommercial-1.0.0",
+        "Sleepycat",
+        "LicenseRef-Proprietary",
+        "GNU Affero General Public License v3",
+    ],
+)
+def test_a_copyleft_or_source_available_spelling_is_denied(
+    license_: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = {"Name": "new-package", "Version": "1", "License": license_}
+    assert _check([package], monkeypatch) == 1
+
+
+@pytest.mark.parametrize(
+    "license_",
+    [
+        "MIT",
+        "Apache-2.0",
+        "Apache Software License",
+        "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+        "MIT-CMU",
+        "CC-BY-4.0",
+        "OFL-1.1",
+        "Python Software Foundation License",
+        # A licence text pip-licenses reads from a License field.
+        "Apache License Version 2.0 ... any and all other commercial damages",
+    ],
+)
+def test_a_permissive_licence_passes(
+    license_: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = {"Name": "new-package", "Version": "1", "License": license_}
+    assert _check([package], monkeypatch) == 0
+
+
+def test_every_locked_nvidia_library_is_reviewed_by_name() -> None:
+    # The reviews name each NVIDIA library uv.lock pins, so a torch upgrade
+    # that adds one fails here before the licences job does.
+    import tomllib
+
+    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = {p["name"] for p in lock["package"] if p["name"].startswith("nvidia-")}
+    reviewed = {name for name in check_licenses.ALLOWED if name.startswith("nvidia-")}
+    assert locked == reviewed
 
 
 def test_every_review_names_its_licences_and_reason() -> None:
     for key, entry in check_licenses.ALLOWED.items():
         assert entry.licenses, key
         assert entry.reason, key
-    assert check_licenses.review_reason("nvidia-cufft") == (
-        check_licenses.ALLOWED["nvidia-"].reason
+    assert check_licenses.review_reason("nvidia_cufft") == (
+        check_licenses.ALLOWED["nvidia-cufft"].reason
     )
+    assert check_licenses.review_reason("nvidia-cufft-new") is None
     assert check_licenses.review_reason("other") is None
