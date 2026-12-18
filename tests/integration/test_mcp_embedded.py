@@ -1136,6 +1136,61 @@ def test_a_trusted_identity_header_names_the_caller_of_its_queries(
     assert seen == (["user-42"] if trusted else [None, None])
 
 
+@requires_mcp
+def test_a_json_rpc_ping_needs_no_identity_header_and_nothing_else_skips_it(
+    index: Index,
+) -> None:
+    # AgentCore Runtime's MCP health check is a header-less POST /mcp of a
+    # JSON-RPC ping: with --trusted-identity-header it was refused (401) and
+    # the runtime never became ready. Only one request whose method is
+    # exactly ping passes; a tools call, a batch with a ping in it or a
+    # ping with params is checked as before.
+    from starlette.testclient import TestClient
+
+    from unified_kg_rag.application.cli.mcp_server import build_mcp_app
+
+    header = "x-amzn-oidc-identity"
+    chain = index.chain()
+    app = build_mcp_app(chain, trusted_identity_header=header)
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+    call = {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {"name": "kg_search", "arguments": {"query": "Who stores widgets?"}},
+    }
+    try:
+        with TestClient(app) as client:
+            pinged = client.post("/mcp", json=ping, headers=_HEADERS)
+            assert pinged.status_code == 200, pinged.text
+            assert pinged.json() == {"jsonrpc": "2.0", "id": 1, "result": {}}
+            assert (
+                client.post("/mcp", json=listing, headers=_HEADERS).status_code == 401
+            )
+            assert client.post("/mcp", json=call, headers=_HEADERS).status_code == 401
+            batch = client.post("/mcp", json=[ping, call], headers=_HEADERS)
+            assert batch.status_code == 401
+            smuggled = {**ping, "params": {"name": "kg_search"}}
+            assert (
+                client.post("/mcp", json=smuggled, headers=_HEADERS).status_code == 401
+            )
+            padded = client.post(
+                "/mcp",
+                content=b'{"jsonrpc": "2.0", "id": 1, "method": "ping"}' + b" " * 2048,
+                headers=_HEADERS,
+            )
+            assert padded.status_code == 401
+            # With the header every request is served as before.
+            listed = client.post(
+                "/mcp", json=listing, headers={**_HEADERS, header: "user-42"}
+            )
+            assert listed.status_code == 200, listed.text
+            assert listed.json()["result"]["tools"]
+    finally:
+        chain.close()
+
+
 def _free_port(host: str) -> int:
     """A port free now, for a server in another process that takes its
     port on its command line. A port taken in between fails that test alone

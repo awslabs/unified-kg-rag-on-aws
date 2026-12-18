@@ -222,6 +222,7 @@ ALLOWED: dict[str, str] = {
     ),
     **_reason(
         CAP,
+        "application/cli/mcp_server.py:_PING_BODY_LIMIT",
         # An exported passage's name (its source ids), cut for display.
         "evaluation/bedrock_export.py:_NAME_CHARS",
         "adapters/search_strategies/structured_search.py:_REPAIR_ERRORS_SHOWN",

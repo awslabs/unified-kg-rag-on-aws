@@ -50,6 +50,7 @@ from unified_kg_rag.application.cli.mcp_tools import (
 )
 from unified_kg_rag.application.cli.trusted_identity import (
     TrustedIdentity,
+    header_identity,
     unauthorized,
 )
 from unified_kg_rag.application.retrieval.rag_chain import (
@@ -220,6 +221,85 @@ def _health_check(app: Any) -> Any:
     return checked
 
 
+# The most body bytes read to tell a header-less request is a JSON-RPC ping
+# (``{"jsonrpc": "2.0", "id": 1, "method": "ping"}`` is 46): a longer one is
+# no ping and goes to the identity check, which refuses it.
+_PING_BODY_LIMIT = 1024
+
+
+def _is_ping(body: bytes) -> bool:
+    """Whether ``body`` is one JSON-RPC request whose method is exactly
+    ``ping``, with no params (or empty ones): not a batch, not a
+    notification of another method, nothing else beside it."""
+    try:
+        message = json.loads(body)
+    except (UnicodeDecodeError, ValueError):
+        return False
+    return (
+        isinstance(message, dict)
+        and message.get("jsonrpc") == "2.0"
+        and message.get("method") == "ping"
+        and set(message) <= {"jsonrpc", "id", "method", "params"}
+        and message.get("params") in (None, {})
+    )
+
+
+async def _read_body(receive: Any, limit: int) -> tuple[list[Any], bytes, bool]:
+    """The request's first messages, up to ``limit`` body bytes: the
+    messages read, the body they hold and whether it goes on past them."""
+    messages: list[Any] = []
+    body = b""
+    while True:
+        message = await receive()
+        messages.append(message)
+        if message.get("type") != "http.request":
+            return messages, body, False
+        body += message.get("body", b"")
+        more = bool(message.get("more_body"))
+        if not more or len(body) > limit:
+            return messages, body, more
+
+
+def _replaying(messages: list[Any], receive: Any) -> Any:
+    """``receive`` with ``messages`` (already read) given back first."""
+    pending = list(messages)
+
+    async def replay() -> Any:
+        if pending:
+            return pending.pop(0)
+        return await receive()
+
+    return replay
+
+
+def _ping_without_identity(checked: Any, app: Any, *, header: str, path: str) -> Any:
+    """``checked`` (``app`` behind the trusted identity check), but a POST
+    to ``path`` without a valid identity header whose body is one JSON-RPC
+    ``ping`` (:func:`_is_ping`) goes to ``app`` unchecked: AgentCore
+    Runtime's health ping (``POST /mcp``) carries no caller's header, and a
+    ping reads nothing. Every other request, a batch holding a ping
+    included, is checked as before; one with a valid header is not read
+    here."""
+
+    async def guarded(scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if (
+            scope.get("type") != "http"
+            or scope.get("method") != "POST"
+            or scope.get("path") != path
+            or isinstance(header_identity(scope.get("headers") or (), header), str)
+        ):
+            await checked(scope, receive, send)
+            return
+        messages, body, more = await _read_body(receive, _PING_BODY_LIMIT)
+        replay = _replaying(messages, receive)
+        if not more and len(body) <= _PING_BODY_LIMIT and _is_ping(body):
+            await app(scope, replay, send)
+            return
+        await checked(scope, replay, send)
+
+    return guarded
+
+
 # The JSON-RPC error code of a call the server's shutdown cut (JSON-RPC
 # 2.0 leaves -32000 to -32099 to the server's own errors).
 SHUTDOWN_ERROR_CODE = -32000
@@ -351,7 +431,9 @@ def build_mcp_app(
     host); without it they are off, as behind a proxy that forwards its own
     ``Host``. Only POST reaches the server (405 otherwise), and ``GET
     /ping`` answers 200 ``{"status": "Healthy"}`` before every check, for a
-    host's health check (AgentCore Runtime's). Run the
+    host's health check (AgentCore Runtime's); with
+    ``trusted_identity_header``, a POST whose body is one JSON-RPC ``ping``
+    needs no header either (AgentCore's MCP health ping). Run the
     application's lifespan (any ASGI server does); the caller closes the
     chain.
 
@@ -367,8 +449,13 @@ def build_mcp_app(
     )
     served = _cancelled_on_disconnect(app)
     if trusted_identity_header is not None:
-        served = TrustedIdentity(
-            served, header=trusted_identity_header, refuse=unauthorized
+        served = _ping_without_identity(
+            TrustedIdentity(
+                served, header=trusted_identity_header, refuse=unauthorized
+            ),
+            served,
+            header=trusted_identity_header,
+            path=path,
         )
     return _health_check(_post_only(served, path))
 
