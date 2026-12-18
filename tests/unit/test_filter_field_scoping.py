@@ -659,8 +659,15 @@ def test_chain_rejects_key_no_retriever_declares(config: Config) -> None:
     assert "Unknown filter key(s): category, entity_type." in message
     # The error lists what is filterable.
     assert "attr_<key>" in message and "community_id" in message
-    # A bare document filter key is named in its attr_ spelling.
-    assert "Did you mean attr_category, attr_entity_type?" in message
+    # lp2 L0-2: "Did you mean attr_category, attr_entity_type?" guessed a
+    # document filter for every bare key, though attr_<key> is a wildcard:
+    # followed for a key no document carries, it matched nothing (exit 0).
+    assert "Did you mean" not in message
+    assert (
+        "If category, entity_type are filters your documents carry "
+        "(InputDocument.filters, a metadata file), write attr_category, "
+        "attr_entity_type." in message
+    )
 
 
 def test_a_bare_path_filter_key_is_named_in_its_attr_spelling(config: Config) -> None:
@@ -668,6 +675,21 @@ def test_a_bare_path_filter_key_is_named_in_its_attr_spelling(config: Config) ->
     with pytest.raises(InvalidFilterError) as exc:
         filter_validation.validate_filter_keys({"file": "plan.md"}, retrievers)
     assert "Did you mean attr_file?" in str(exc.value)
+    assert " If " not in str(exc.value)
+    with pytest.raises(InvalidFilterError) as exc:
+        filter_validation.validate_filter_keys(
+            {"folder": "plans", "category": "x"},
+            [_retriever(config, _FakeOpenSearchClient())],
+        )
+    assert "Did you mean attr_folder?" in str(exc.value)
+    assert "If category is a filter your documents carry" in str(exc.value)
+    assert "attr_category?" not in str(exc.value)
+    # A dotted key gets no attr_ spelling, though the wildcard would take it.
+    with pytest.raises(InvalidFilterError) as exc:
+        filter_validation.validate_filter_keys(
+            {"a.b": "x"}, [_retriever(config, _FakeOpenSearchClient())]
+        )
+    assert "attr_a.b" not in str(exc.value)
     # A key already prefixed (or dotted) gets no guess.
     with pytest.raises(InvalidFilterError) as exc:
         filter_validation.validate_filter_keys(
