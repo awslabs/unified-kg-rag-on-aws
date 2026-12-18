@@ -300,6 +300,37 @@ test("a long unbroken token wraps instead of widening the Ask and Graph pages", 
   }
 });
 
+// On the Graph page a long entity name in the side sheet's lists (the most
+// connected entities, the communities) widened the page by 73 px at 390x844
+// and 63 px at 1280x800 for a 60-character name, and the canvas legend cut a
+// long community label at the canvas edge (lp2 L9-1). Both wrap.
+test("a long entity name wraps in the Graph page's lists and legend", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+  const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  await page.goto(token ? `/graph?token=${encodeURIComponent(token)}` : "/graph");
+  await expect(page.locator(".graph-canvas canvas").first()).toBeVisible({ timeout: 60_000 });
+  const names = "ul.list-plain button > span:not(.id)";
+  for (const tab of [0, 1]) {
+    await page.getByRole("tab").nth(tab).click();
+    await expect(page.locator(names).first()).toBeVisible();
+    for (const width of [1280, 390]) {
+      for (const text of [LONG_FILE, LONG_TOKEN]) {
+        await page.setViewportSize({ width, height: 844 });
+        await writeInto(page, [names, ".legend-item"], text);
+        const label = `tab ${tab} at ${width}px, ${text.length} characters`;
+        expect(await pageOverflow(page), label).toBeLessThanOrEqual(0);
+        const cut = await page.locator(".legend-item").evaluateAll((items) =>
+          items.map((item) => item.getBoundingClientRect().right - (item.parentElement?.getBoundingClientRect().right ?? 0)),
+        );
+        expect(cut.length, label).toBeGreaterThan(0);
+        expect(cut.filter((overflow) => overflow > 1), label).toEqual([]);
+      }
+    }
+  }
+});
+
 // The composer's "Search strategy" and "Options" toggles were 20 px high
 // and passed axe's target-size only on their spacing: 24 px targets in
 // every locale, at the narrowest width, before and after an answer.
