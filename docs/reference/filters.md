@@ -67,7 +67,13 @@ document's own, in a list too, and a seed graph's), and a query's `attr_<key>` a
 category name the file system or a metadata file gave decomposed (NFD Hangul
 from macOS or an archive tool) matches the name as typed. So is a key: a
 document's own and a seed graph's are stored in NFC, and a query's
-`attr_<key>` is read in NFC (both forms of one key in one query are refused).
+`attr_<key>` is read in NFC. Two keys that compose to one (one key given
+composed and decomposed, or in two decomposed spellings) are refused on every
+side, since one value would replace the other: in a query (exit 2,
+`invalid_filter`), in a seed graph's `filters` (at config load), in
+`InputDocument.filters` (an invalid document, as a malformed key is), and
+in a pre-parsed document's `filters` metadata, whose file is then not loaded
+(a WARNING names it; the run counts it as a failed file).
 A document indexed
 before 0.5.0 with a decomposed key or value of its own filters matches it
 only until it is stored composed: the next incremental run reads it as

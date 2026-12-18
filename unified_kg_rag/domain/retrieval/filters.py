@@ -52,6 +52,7 @@ from unified_kg_rag.domain.ingestion.seed_graph import (
 from unified_kg_rag.domain.models import Constants
 from unified_kg_rag.domain.retrieval.source_fields import (
     document_filter_value,
+    refuse_keys_composed_twice,
 )
 from unified_kg_rag.shared.exceptions import InvalidFilterError
 
@@ -631,21 +632,19 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
 
     Raises:
         InvalidFilterError: A value is not a value of its field's type, or
-            a document filter's key is given in two forms (NFC and NFD).
+            two keys of a document filter compose to one in NFC
+            (:func:`refuse_keys_composed_twice`).
     """
     if not filters:
         return filters
+    refuse_keys_composed_twice(
+        key for key in filters if field_kind(key) is FieldKind.DOCUMENT
+    )
     typed: dict[str, Any] = {}
     for key, value in filters.items():
         kind = field_kind(key)
         if kind is FieldKind.DOCUMENT:
-            composed = document_filter_value(key)
-            if composed != key and composed in filters:
-                raise InvalidFilterError(
-                    f"filter key '{composed}' given twice, composed and "
-                    "decomposed; give it once"
-                )
-            key = composed
+            key = document_filter_value(key)
         if kind is FieldKind.SOURCE_KINDS:
             typed[key] = (
                 [_source_kind(v) for v in value]

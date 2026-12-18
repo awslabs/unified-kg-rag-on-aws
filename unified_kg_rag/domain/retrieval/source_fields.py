@@ -18,12 +18,13 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from unified_kg_rag.domain.retrieval.section_types import SectionType
+from unified_kg_rag.shared.exceptions import InvalidFilterError
 
 # The metadata keys that hold id lists (stored items' lineage and links,
 # a report's findings lineage, an item's evidence kinds).
@@ -141,6 +142,28 @@ def document_filter_value(value: str) -> str:
     name decomposed (NFD Hangul from macOS or an archive tool) while a user
     types it composed, and the stores compare values as written."""
     return unicodedata.normalize("NFC", value)
+
+
+def refuse_keys_composed_twice(keys: Iterable[str]) -> None:
+    """Refuse document filter ``keys`` (a document's own filters, a seed
+    graph's, a query's ``attr_<key>``) of which two compose to one key in
+    NFC (:func:`document_filter_value`): one key given composed and
+    decomposed ("분류" and its NFD jamo), or in two decomposed spellings
+    ("Å" as U+212B and as A + U+030A). Both forms name one stored key, so
+    one value would replace the other's silently.
+
+    Raises:
+        InvalidFilterError: Two of ``keys`` compose to one, named in NFC.
+    """
+    composed: dict[str, int] = {}
+    for key in keys:
+        name = document_filter_value(key)
+        composed[name] = composed.get(name, 0) + 1
+    if twice := sorted(name for name, count in composed.items() if count > 1):
+        raise InvalidFilterError(
+            f"filter key {', '.join(repr(name) for name in twice)} given twice, "
+            "in two Unicode forms (composed and decomposed); give it once"
+        )
 
 
 # A path that names a place, not a path under the corpus root: a Windows
