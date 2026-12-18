@@ -1683,3 +1683,96 @@ async def test_a_call_without_a_progress_reader_reads_ainvoke(
         assert (
             await tools.answer("Who ships parts to Depot?", strategy="local")
         ).answer
+
+
+@requires_mcp
+async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
+    index: Index, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # lp2 L8-4: with every store search failing (a locked SQLite file), an
+    # answer failed (RetrievalFailedError, exit 1, is_error) while a search
+    # (Python asearch, run-rag --mode search, kg_search) succeeded with 0
+    # results and exit 0, the outage read as an empty corpus slice.
+    from mcp import Client
+
+    from unified_kg_rag.application.cli.mcp_server import build_mcp_server
+    from unified_kg_rag.application.retrieval.rag_chain import RAGInput
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    _lock_the_search_engine(monkeypatch)
+    question = "Who stores widgets?"
+    chain = index.chain()
+    try:
+        for strategy in (SearchStrategy.NAIVE, SearchStrategy.MIX):
+            with pytest.raises(RetrievalFailedError, match="OperationalError"):
+                await chain.asearch(RAGInput(query=question, search_strategy=strategy))
+        tools = KnowledgeGraphTools(chain)
+        async with Client(build_mcp_server(tools), mode="legacy") as client:
+            for tool in ("kg_search", "kg_answer"):
+                out = await client.call_tool(
+                    tool, {"query": question, "strategy": "naive"}
+                )
+                assert out.is_error, (tool, out.structured_content)
+                text = out.content[0].text  # type: ignore[union-attr]
+                assert f"Error executing tool {tool}: [failure]" in text, text
+    finally:
+        await chain.aclose()
+
+
+def _lock_the_search_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every search of the embedded engine fails, as on a locked file."""
+    import sqlite3
+
+    from unified_kg_rag.adapters.local.search_engine.engine import (
+        SQLiteSearchEngine,
+    )
+
+    def locked(self: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(SQLiteSearchEngine, "search", locked)
+
+
+def test_run_rag_fails_a_search_whose_store_reads_all_failed(
+    index: Index,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # lp2 L8-4 on run-rag: --mode search exited 0 with 0 results where
+    # --mode rag exited 1.
+    from unified_kg_rag.application.cli import run_rag_chain
+
+    _lock_the_search_engine(monkeypatch)
+    question = "Who stores widgets?"
+    config = index.config.model_copy(deep=True)
+    config.processing.ignore_errors = False
+    monkeypatch.setattr(run_rag_chain, "load_cli_config", lambda _args: config)
+    monkeypatch.setattr(
+        run_rag_chain,
+        "build_providers",
+        lambda _config, **_kwargs: index.providers,
+        raising=False,
+    )
+    for mode in ("search", "rag"):
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "run-rag",
+                "--query",
+                question,
+                "--search-strategy",
+                "naive",
+                "--mode",
+                mode,
+                "--output-format",
+                "json",
+            ],
+        )
+        with pytest.raises(SystemExit) as exited:
+            run_rag_chain.main()
+        assert exited.value.code == 1, mode
+        document = json.loads(capsys.readouterr().out)
+        assert document["exit_code"] == 1 and not document["success"], document
+        assert document["error_class"] == "failure", document
+        assert document["error_type"] == "RetrievalFailedError", document

@@ -67,7 +67,8 @@ What the text output shows:
   request that failed for this query only (an HTTP 500 of one search) is
   such a step too (`retrieval`, the index it searched); a query that then
   found no context fails (`RetrievalFailedError`, exit 1) rather than
-  declining as if the corpus held no answer.
+  declining as if the corpus held no answer, and so does a `--mode search`
+  that then found no results, rather than returning none.
 - **`--output-format json`** prints the result as one document; an answer's
   `search_results` there leaves out `results`, which repeat its `sources`,
   unless `--verbose` (they also hold what the context budget cut). It also
