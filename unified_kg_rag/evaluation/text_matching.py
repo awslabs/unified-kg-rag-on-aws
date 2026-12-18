@@ -213,8 +213,10 @@ def _normalized(
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"): the same tokens, one
     for one, as each is written (``_written_tokens``). With
-    ``enclosing_breaks`` a bracket or a quotation mark is a word break, not
-    deleted (``_is_enclosing``; the containment rule, ``phrase_in_text``)."""
+    ``enclosing_breaks`` (the containment rule, ``phrase_in_text``) a bracket
+    or a quotation mark is a word break, not deleted (``_is_enclosing``),
+    and the slash of a compound unit after a number is kept ("10 m/s" is
+    not "10 ms"; ``_COMPOUND_UNIT_SLASH``)."""
     text = match_fold(_GROUP_SPACE.sub("", text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
@@ -223,6 +225,8 @@ def _normalized(
     text = _LEADING_MINUS.sub("-", text)
     text = _SPACED_PERCENT.sub("%", text)
     kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
+    if enclosing_breaks:
+        kept.update(m.start(1) for m in _COMPOUND_UNIT_SLASH.finditer(text))
     if as_written:
         kept.update(
             i
@@ -552,15 +556,30 @@ def _after_proclitics(expected: str, actual: str) -> bool:
 # "is not a unit" reading ("5kb", "5kt" are units), and so does a bare "s"
 # ("1990s" is a decade) and one after a prefix in capitals ("3Ms", "5Gs":
 # millions, billions). The hour ("h") is not read: "4th" would be
-# tera-hours. A number after a currency sign is a sum of money, whose
+# tera-hours. A compound unit is a symbol, a slash and a symbol or the
+# second or the hour alone, which no ordinal or decade reading takes there
+# ("km/h", "m/s2", "kg/m3"). Other units are not read ("ft", "mph"). A
+# number after a currency sign is a sum of money, whose
 # letters are its magnitude ("$5m", "£5bn"): no unit is read after it
 # (``_after_money``). The symbol reads no value of its own: "130TW" states
 # 130.
 _SUBMULTIPLE_PREFIXES = "p|n|μ|u|m|c|d|k"
 _SI_PREFIXES = f"(?:{_SUBMULTIPLE_PREFIXES}|M|G|T)"
-_UNIT_SYMBOL = re.compile(
+_UNIT_SYMBOL_BODY = (
     rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|Hz|Pa|Wh|ohm|Ω|ha|eV|m|g|l|L|W|V|J|°[CF]?)"
     rf"|{_SI_PREFIXES}(?:A|B|b|N|t|bit)|(?:{_SUBMULTIPLE_PREFIXES})s)[23]?"
+)
+_UNIT_SYMBOL = re.compile(_UNIT_SYMBOL_BODY)
+# What may follow a unit symbol's slash in a compound unit ("/h", "/s").
+_PER_UNIT_SYMBOL = re.compile(rf"{_UNIT_SYMBOL_BODY}|[hs][23]?")
+# The slash of a compound unit after a number, spaced or glued ("10 m/s",
+# "120km/h"), in either case: a text is normalized lowercased and as
+# written alike, so the slash stays in both or in neither (the unit's case
+# is read later, from the text as written). Kept by the containment rule
+# only (``_normalized``): exact match and token F1 delete it.
+_COMPOUND_UNIT_SLASH = re.compile(
+    rf"(?<=\d)\s?(?:{_UNIT_SYMBOL_BODY})(/)(?:{_PER_UNIT_SYMBOL.pattern})(?![^\W_])",
+    re.IGNORECASE,
 )
 
 
@@ -579,7 +598,23 @@ def _unit_symbol_end(text: str, start: int) -> int | None:
         end += 1
     if end == start or (end < len(text) and text[end].isdigit()):
         return None
-    return end if _UNIT_SYMBOL.fullmatch(text, start, end) else None
+    if not _UNIT_SYMBOL.fullmatch(text, start, end):
+        return None
+    if end < len(text) and text[end] == "/":
+        per = end + 1
+        while (
+            per < len(text)
+            and text[per].isalpha()
+            and not is_dense_script_char(text[per])
+        ):
+            per += 1
+        if per < len(text) and text[per] in "23":
+            per += 1
+        if _PER_UNIT_SYMBOL.fullmatch(text, end + 1, per) and not (
+            per < len(text) and text[per].isdigit()
+        ):
+            return per
+    return end
 
 
 def _number_suffix_keeps_value(
@@ -752,6 +787,29 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
     return glued, glued_written
 
 
+def _unit_as_written(token: str) -> str | None:
+    """The letters after the number that starts ``token`` (as written), read
+    as a unit: the unit symbol (``_unit_symbol_end``: "m" of "5m이다",
+    "km/h" of "120km/h"), "" for letters that are no unit ("5M", "5k",
+    "2024년"), ``None`` for a bare number, a sum of money (``_after_money``)
+    or a token that starts with no number."""
+    number = _NUMBER.match(token)
+    if number is None or number.end() == len(token):
+        return None
+    end = _unit_symbol_end(token, number.end())
+    return "" if end is None else token[number.end() : end]
+
+
+def _same_unit(expected: str, actual: str) -> bool:
+    """Whether the answer token ``actual`` reads the unit the gold token
+    ``expected`` does, both as written: a gold number with a unit symbol
+    matches only that symbol in its case ("5 m" is not "5M", five million),
+    and one with letters that are no unit no unit symbol ("5M" is not
+    "5m"). Lowercased, the two would be one token."""
+    unit = _unit_as_written(expected)
+    return unit is None or (_unit_as_written(actual) or "") == unit
+
+
 def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     """True if ``phrase`` appears in ``text`` after normalization
     (``normalize_answer`` in ``language``, a bracket or a quotation mark
@@ -812,20 +870,23 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     # As written, for a unit symbol after a number (case-sensitive), which
     # matches glued to the number or spaced from it (``_glued_units``).
     if any(_NUMBER.match(e) for e in expected):
-        expected, _ = _glued_units(
+        expected, expected_written = _glued_units(
             expected, _written_tokens(phrase, language, enclosing_breaks=True)
         )
         actual, written = _glued_units(
             actual, _written_tokens(text, language, enclosing_breaks=True)
         )
     else:
-        written = actual
+        expected_written, written = expected, actual
+    if len(expected_written) != len(expected):
+        expected_written = expected
     window = len(expected)
     if any(
         all(
-            _token_matches(e, a, written=w)
-            for e, a, w in zip(
+            _token_matches(e, a, written=w) and _same_unit(ew, w)
+            for e, ew, a, w in zip(
                 expected,
+                expected_written,
                 actual[start : start + window],
                 written[start : start + window],
                 strict=True,
