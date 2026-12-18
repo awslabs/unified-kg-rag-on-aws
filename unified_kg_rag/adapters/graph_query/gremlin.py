@@ -10,9 +10,19 @@ the request cannot name one. Every vertex step is followed by
 chains, so each of its steps is label-checked too; values are bytecode
 arguments. The match semantics are §6.6's: ``simplePath()`` over the whole
 walk keeps its vertices distinct (at the end of the walk and at the end of
-each union branch, since Neptune drops one that follows a ``union``), bindings are projected to the vertices'
-``id`` properties and de-duplicated, so a vertex stored twice during a
-vertex-id switch counts once.
+each union branch, since Neptune drops one that follows a ``union``). On
+Neptune engine versions 1.4.8.0 and 1.5.0.1, a ``simplePath()`` that
+follows a ``union()`` and a further hop does not filter either. On these
+engine versions, the ``simplePath()`` that ends each branch of a later
+``union()`` does not filter either. After the ``union()`` and the hop,
+``filter(simplePath())`` and ``where(simplePath())`` do not filter, and
+``local(simplePath())`` filters. This is measured, not documented. In
+Neptune's explain output, the check after the ``union()`` and the hop is
+in the Converted Traversal section but not in the Optimized Traversal
+section. The check inside ``local()`` is in both. So a walk with a hop
+after a variable-length one ends in ``local(simplePath())``. Bindings
+are projected to the vertices' ``id`` properties and de-duplicated, so a
+vertex stored twice during a vertex-id switch counts once.
 """
 
 from __future__ import annotations
@@ -96,6 +106,12 @@ def _flipped(direction: str) -> str:
     return {"out": "in", "in": "out"}.get(direction, direction)
 
 
+def _walks_a_union(edge: ResolvedEdge) -> bool:
+    """Whether ``edge`` is walked as a ``union()`` of one chain per length
+    (``GremlinQuery._segment``): its ``min_hops`` and ``max_hops`` differ."""
+    return edge.min_hops != edge.max_hops
+
+
 class GremlinQuery:
     """The traversal of one request over ``label``.
 
@@ -157,6 +173,17 @@ class GremlinQuery:
         for edge, node in zip(self.edges, self.nodes[1:], strict=True):
             traversal = self._segment(traversal, edge)
             traversal = self._constrain(traversal, node)
+        if any(_walks_a_union(edge) for edge in self.edges[:-1]):
+            # A hop follows a union() of several branches (_segment). On
+            # Neptune a simplePath() here does not filter, and neither does
+            # the one that ends each branch of a later union. After a union
+            # and a further hop, filter(simplePath()) and where(simplePath())
+            # do not filter either. This is measured, not documented. The
+            # conformance tests (-m aws) fail on Neptune if
+            # local(simplePath()) stops filtering here.
+            return traversal.local(__.simplePath())
+        # No hop follows a union: a union's branches check the whole walk,
+        # and a walk without a union gets its only check here.
         return traversal.simplePath()
 
     def _constrain(
@@ -213,10 +240,12 @@ class GremlinQuery:
         return reached.hasLabel(self.label)
 
     def _segment(self, traversal: GraphTraversal, edge: ResolvedEdge) -> GraphTraversal:
-        if edge.min_hops == edge.max_hops:
+        if not _walks_a_union(edge):
             # One length is one chain, walked in place: Neptune rejects a
             # union() of a single simplePath() branch ("Exception processing
-            # a script"), and the trailing simplePath() covers a plain chain.
+            # a script"). The checks after the chain cover it: the branches of
+            # a later union, or the end of the walk (simplePath(), or
+            # local(simplePath()) when a hop follows a union; _pattern).
             for _ in range(edge.min_hops):
                 traversal = self._step(traversal, edge)
             return traversal
@@ -225,9 +254,11 @@ class GremlinQuery:
             chain = self._step(__, edge)
             for _ in range(length - 1):
                 chain = self._step(chain, edge)
-            # Neptune ignores a simplePath() after a union() of several
-            # branches (Gremlin Server honours it): each branch checks the
-            # walk so far itself.
+            # Each branch checks the walk so far. On Neptune a simplePath()
+            # after a union() of several branches does not filter, nor does
+            # the one ending each branch of a later union. So the end of the
+            # walk checks the walk again when a hop follows this union or an
+            # earlier one (_pattern).
             chains.append(chain.simplePath())
         return traversal.union(*chains)
 
