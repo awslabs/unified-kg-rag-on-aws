@@ -1722,6 +1722,8 @@ async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
                 assert out.is_error, (tool, out.structured_content)
                 text = out.content[0].text  # type: ignore[union-attr]
                 assert f"Error executing tool {tool}: [failure]" in text, text
+                # Named as a failed store read, not as an unexpected error.
+                assert "A store read this query needed failed" in text, text
     finally:
         await chain.aclose()
 

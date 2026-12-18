@@ -180,7 +180,8 @@ namespace does not hold, the deadline) is returned as a tool error with its
 message, also under `processing.ignore_errors`, whose error answer names
 the error's type and class (`metadata.error_type`, `metadata.error_class`);
 any other failure returns its class's masked message (an unreachable store
-or model server: retry later; a refused setting; else an unexpected error,
+or model server: retry later; a refused setting; a store read the query
+needed failed, by the error's type; else an unexpected error,
 `masked_error_text`) and is logged on the server
 (`log_error`: an outage with its text; an unexpected failure by its type,
 code and HTTP status, a digest and where it happened at ERROR, its text and

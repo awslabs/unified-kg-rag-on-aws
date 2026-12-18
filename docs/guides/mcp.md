@@ -107,7 +107,8 @@ model out of capacity: retry later) carry a message for the
 caller (an argument to change, or a call to retry later); `[store_unreachable]`,
 `[model_unreachable]`, `[configuration]` and `[failure]` their class's own, with
 no endpoint (a store or model server that could not be reached: retry later;
-the server's configuration cannot serve the call; an unexpected error), and the
+the server's configuration cannot serve the call; a store read the query
+needed failed, so it found no context; else an unexpected error), and the
 server log has the details (an outage's text, an unexpected failure's type and
 where it happened, its text at `DEBUG`), so an agent can tell an outage to retry from an
 error to report. An argument a tool does not take is refused
@@ -406,7 +407,9 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   caller as its class's message, no endpoint (`[store_unreachable] A store
   this server reads could not be reached; retry later ...`, the same for
   `model_unreachable`, a refused setting's `configuration`, and for any
-  other failure `The call failed with an unexpected error`); the server
+  query that found no context after a store read failed `[failure] A store
+  read this query needed failed ...`, for any other failure `The call failed
+  with an unexpected error`); the server
   log has the details (an outage's text; for an unexpected failure its
   type and where it happened, its text and traceback at `DEBUG`).
   `--metrics-sink cloudwatch` publishes each `kg_answer` call's query
@@ -434,5 +437,6 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `Strategy '...' is not offered` / `does not hold` | Call `kg_describe_schema` and pick a listed strategy |
 | `holds no knowledge graph` | The namespace was built with `raptor` only; the graph tools need graphrag, lightrag or hipporag |
 | `The call failed with an unexpected error` | Read the server's stderr log |
+| `A store read this query needed failed` | A store answered a search of the query with an error: the server's stderr log names the failed reads; check the store, then call again |
 | `could not be reached; retry later` | A store or model server is down: retry; the server's stderr log names it |
 | `The server's configuration cannot serve this call` | Read the server's stderr log for the refused store, model or setting |

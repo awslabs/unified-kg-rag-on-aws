@@ -1046,6 +1046,35 @@ def test_caller_errors_keep_their_message_others_do_not() -> None:
     )
 
 
+async def test_a_failed_store_read_is_named_without_its_reads() -> None:
+    # lp3 L8-9: a query that failed because a store read failed (decision
+    # D1) read "an unexpected error" to an agent, as a bug does; its class
+    # stays failure, its text says what happened, naming no index or
+    # endpoint, raised and as the error answer of processing.ignore_errors.
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    error = RetrievalFailedError(
+        "Retrieval found no context while a store read it needed failed "
+        "(search on graphrag-text-units-default: OperationalError)"
+    )
+    text, actionable = describe_error(error)
+    assert text.startswith("[failure] A store read this query needed failed")
+    assert "graphrag-text-units" not in text and not actionable
+    assert (
+        text
+        == f"[failure] {masked_error_text(ErrorClass.FAILURE, 'RetrievalFailedError')}"
+    )
+    assert masked_error_text(ErrorClass.FAILURE) == INTERNAL_ERROR_MESSAGE
+    chain = FakeChain(
+        error=True, error_type="RetrievalFailedError", error_class="failure"
+    )
+    with pytest.raises(mcp_tools._AbsorbedQueryError) as raised:
+        await _tools(chain).search("q")
+    assert describe_error(raised.value)[0].startswith(
+        "[failure] A store read this query needed failed"
+    )
+
+
 async def test_the_error_answer_of_ignore_errors_is_a_failure() -> None:
     with pytest.raises(mcp_tools._AbsorbedQueryError) as raised:
         await _tools(FakeChain(error=True)).answer("q")

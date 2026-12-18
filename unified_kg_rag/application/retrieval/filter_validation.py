@@ -277,16 +277,24 @@ def _attribute_hint(unknown: list[str], declared: FilterFields) -> str:
     """The ``attr_<key>`` spelling of the bare ``unknown`` keys where the
     strategy's stores take it (``declared``: their filter fields): guessed
     for a path filter (``file``, ``folder``), which ingestion stamps on
-    every document, and offered only conditionally for any other key, which
-    may name no document filter of the corpus (attr_<key> is a wildcard,
-    so a wrong guess would match nothing, silently)."""
+    every document, in any case (stamped lowercase: ``File`` is named
+    ``attr_file``, as an ``attr_`` key matches case-sensitively), and
+    offered only conditionally for any other key, which may name no
+    document filter of the corpus (attr_<key> is a wildcard, so a wrong
+    guess would match nothing, silently)."""
     spelled = [
         key
         for key in unknown
         if "." not in key and declared.declares(ATTRIBUTE_KEY_PREFIX + key)
     ]
-    paths = [ATTRIBUTE_KEY_PREFIX + k for k in spelled if k in PATH_FILTER_KEYS]
-    others = [k for k in spelled if k not in PATH_FILTER_KEYS]
+    paths = list(
+        dict.fromkeys(
+            ATTRIBUTE_KEY_PREFIX + k.casefold()
+            for k in spelled
+            if k.casefold() in PATH_FILTER_KEYS
+        )
+    )
+    others = [k for k in spelled if k.casefold() not in PATH_FILTER_KEYS]
     hint = f" Did you mean {', '.join(paths)}?" if paths else ""
     if others:
         hint += (

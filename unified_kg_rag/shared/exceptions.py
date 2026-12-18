@@ -666,6 +666,17 @@ _CONFIGURATION_TEXT = (
     "The server's configuration cannot serve this call (a store, a model or "
     "a setting it refused); the operator's log has the details."
 )
+# What a caller reads instead of the class's text for a failure of a type
+# whose meaning is known, though its class (``failure``) is masked: by the
+# error's type name, which an error answer (``processing.ignore_errors``)
+# keeps too (``error_type``).
+_CALLER_TEXT_BY_TYPE: dict[str, str] = {
+    RetrievalFailedError.__name__: (
+        "A store read this query needed failed and it found no context, so "
+        "it fails rather than decline as if the corpus held no answer; the "
+        "operator's log names the failed reads."
+    ),
+}
 
 
 class _ClassSpec(NamedTuple):
@@ -791,12 +802,16 @@ def shows_error_text(error_class: ErrorClass, audience: ErrorAudience) -> bool:
     return error_class is not ErrorClass.FAILURE
 
 
-def masked_error_text(error_class: ErrorClass) -> str:
+def masked_error_text(error_class: ErrorClass, error_type: str | None = None) -> str:
     """What a surface shows for an error of ``error_class`` whose text it
     does not show its audience (:func:`shows_error_text`): what the class
     means and what to do (an unreachable store: retry later), never its
-    endpoint; :data:`INTERNAL_ERROR_MESSAGE` for an unexpected failure."""
-    return _CLASS_SPECS[error_class].masked_text
+    endpoint; :data:`INTERNAL_ERROR_MESSAGE` for an unexpected failure, apart
+    from an error type (``error_type``, its class name) whose meaning is
+    known (a ``RetrievalFailedError``: a store read failed)."""
+    return _CALLER_TEXT_BY_TYPE.get(error_type or "") or (
+        _CLASS_SPECS[error_class].masked_text
+    )
 
 
 def shown_error_text(
@@ -822,7 +837,12 @@ def shown_error_text(
             if audience == "operator" and isinstance(error, BaseException)
             else None
         )
-        return masked_error_text(error_class) if own is None else own
+        if own is not None:
+            return own
+        return masked_error_text(
+            error_class,
+            type(error).__name__ if isinstance(error, BaseException) else None,
+        )
     if text is None:
         assert isinstance(error, BaseException), "text is required with a class"
         text = error_text(error, namespaces)

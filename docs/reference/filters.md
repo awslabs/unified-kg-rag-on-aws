@@ -52,7 +52,10 @@ document at the root has no `folder`). They are document filters like any
 other, so `attr_file` and `attr_folder` apply wherever an `attr_<key>`
 does, on every store: `attr_folder:contracts` matches
 every document at any depth below `contracts/`, and a list of values
-(`--filters-json '{"attr_file": ["a.txt", "b.txt"]}'`) any of them. A key a
+(`--filters-json '{"attr_file": ["a.txt", "b.txt"]}'`) any of them. Their
+keys are lowercase and an `attr_<key>` matches its key case-sensitively, so
+`attr_File` matches nothing; a bare `File` or `FOLDER` is refused with the
+hint `attr_file` or `attr_folder`. A key a
 document's own filters give (`InputDocument.filters`, or a pre-parsed
 document's `filters` metadata) keeps its value, in NFC as a stamped one. A
 seed graph's items carry their seed graph's filters instead, so a path
