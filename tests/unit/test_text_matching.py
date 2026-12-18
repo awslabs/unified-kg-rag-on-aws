@@ -213,6 +213,58 @@ class TestSpacelessScriptsAndUnitExponents:
         assert phrase_in_text(phrase, text, language) is expected
 
     @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # A glued capital magnitude is no unit, on either side: "5M" is
+            # five million, "5 m" and "5m" five metres (lp2 L0-1).
+            ("5 m", "It was 5M.", False),
+            ("5M", "It was 5 m.", False),
+            ("5m", "It was 5M.", False),
+            ("5M", "It was 5m.", False),
+            ("300 m", "It is 300M high.", False),
+            ("10 g", "It holds 10G.", False),
+            # The same letters in the same case still match.
+            ("5M", "It was 5M.", True),
+            ("5k", "about 5K", True),
+            ("$5m", "It cost $5M.", True),
+            # The words after a spaced unit count (lp2 L11-1).
+            ("5 km north", "It is 5 km south.", False),
+            ("5 km north", "It is 5 km north.", True),
+            ("8,848.86 m high", "Everest is 8,848.86m high.", True),
+            ("8,848.86 m high", "Everest is 8,848.86m low.", False),
+        ],
+    )
+    def test_unit_symbol_case_on_both_sides(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, "en") is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # A compound unit matches glued or spaced, either way round
+            # (lp2 L7-7), and its slash is kept: "m/s" is not "ms".
+            ("120 km/h", "at 120km/h", True),
+            ("120km/h", "at 120 km/h", True),
+            ("10 km/s", "at 10km/s", True),
+            ("5 kg/m3", "about 5kg/m3", True),
+            ("10 m/s", "at 10m/s", True),
+            ("3 m/s2", "at 3m/s2", True),
+            ("10 m/s", "in 10 ms", False),
+            ("10 ms", "at 10 m/s", False),
+            # A bare number still matches before one; another symbol is
+            # another unit.
+            ("120", "at 120 km/h", True),
+            ("10 km", "at 10 km/h", False),
+            ("120 km/h", "at 120 KM/H", False),
+            # The hour and the second alone are not read ("4th", "1990s").
+            ("2 h", "for 2h", False),
+        ],
+    )
+    def test_compound_unit_symbol(self, phrase: str, text: str, expected: bool) -> None:
+        assert phrase_in_text(phrase, text, "en") is expected
+
+    @pytest.mark.parametrize(
         ("answer", "gold", "f1"),
         [
             # A Korean unit and a particle of the closed class after a
