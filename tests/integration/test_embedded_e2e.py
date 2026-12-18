@@ -676,16 +676,24 @@ def _refused_settings(body: dict[str, Any]) -> str | None:
     return None
 
 
+# A value the config takes (a whole number >= 1) that the cluster refuses:
+# lucene's HNSW takes at most 512 connections a node.
+_LUCENE_MAX_M = 512
+
+
 def _vector_method(config: Config) -> None:
     config.indexing.opensearch.vector_search = {
         **config.indexing.opensearch.vector_search,
-        "m": 0,
+        "m": _LUCENE_MAX_M + 1,
     }
 
 
 def _refused_method(body: dict[str, Any]) -> str | None:
     for field in _fields(body):
-        if field.get("type") == "knn_vector" and not field["method"]["parameters"]["m"]:
+        if (
+            field.get("type") == "knn_vector"
+            and field["method"]["parameters"]["m"] > _LUCENE_MAX_M
+        ):
             return 'Parameter validation failed for Integer parameter "m"'
     return None
 

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``indexing`` section: Neptune and OpenSearch indexing, summary trees."""
 
+import math
 from typing import Any, Literal
 
 from pydantic import (
@@ -357,7 +358,9 @@ class OpenSearchIndexingConfig(ConfigSection):
             "(number_of_shards, number_of_replicas, refresh_interval, "
             "max_result_window, max_terms_count, ...; with or without the "
             "index. prefix or under an index: map, but not the knn keys, which "
-            "follow vector_search; the two limits are whole numbers >= 1); "
+            "follow vector_search; the two limits and number_of_shards are "
+            "whole numbers >= 1, number_of_replicas >= 0, and no number is "
+            "inf or nan); "
             "every key is passed to index creation (OpenSearch rejects one it "
             "does not know: before its first model call, each run that "
             "extracts creates and deletes, together, a probe index per index "
@@ -386,7 +389,8 @@ class OpenSearchIndexingConfig(ConfigSection):
             "nmslib the index setting index.knn.algo_param.ef_search (fixed "
             "when the index is created), on lucene, which ignores that "
             "setting, the k of every kNN query (at least the hits requested), "
-            "read at query time."
+            "read at query time. ef_search, ef_construction and m are whole "
+            "numbers >= 1; no number is inf or nan."
         ),
     )
     vector_mode: Literal["in_memory", "on_disk"] = Field(
@@ -550,18 +554,61 @@ class OpenSearchIndexingConfig(ConfigSection):
                     f"'{key}')"
                 )
             names[name] = key
-            if name in ("max_result_window", "max_terms_count"):
-                # Read back as numbers to size reads and searches.
-                setting = value[key]
-                if isinstance(setting, str) and setting.strip().isdigit():
-                    setting = int(setting)
-                if isinstance(setting, bool) or not isinstance(setting, int):
-                    setting = 0
-                if setting < 1:
-                    raise ValueError(
-                        f"index_settings.{key} must be a whole number of at least 1"
-                    )
+            _check_finite(f"{_PREFIX}.index_settings.{key}", value[key])
+            # The limits are read back as numbers to size reads and searches.
+            least = _INDEX_SETTING_MINIMA.get(name)
+            if least is not None:
+                _check_whole(f"{_PREFIX}.index_settings.{key}", value[key], least)
         return value
+
+    @field_validator("vector_search")
+    @classmethod
+    def _check_vector_search(cls, value: dict[str, Any]) -> dict[str, Any]:
+        # A free-form map: its numbers bypass the sections' finite check.
+        # ef_search is also read at query time (lucene's kNN k), where a bad
+        # value failed every search naming no setting.
+        for key, setting in value.items():
+            _check_finite(f"{_PREFIX}.vector_search.{key}", setting)
+            if key in _HNSW_NUMBERS:
+                _check_whole(f"{_PREFIX}.vector_search.{key}", setting, 1)
+        return value
+
+
+# The settings' path in a config file, which their refusals name.
+_PREFIX = "indexing.opensearch"
+# The least value of each number setting of index_settings that this package
+# reads or OpenSearch requires whole (no shard is 0, no replica count < 0).
+_INDEX_SETTING_MINIMA = {
+    "max_result_window": 1,
+    "max_terms_count": 1,
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+}
+# The HNSW parameters of vector_search that are whole numbers of at least 1.
+_HNSW_NUMBERS = ("ef_search", "ef_construction", "m")
+
+
+def _check_finite(name: str, setting: Any) -> None:
+    """Refuse a non-finite float (``.inf``, ``.nan`` in YAML) anywhere in
+    the entry ``name`` of a free-form map, which a section's
+    ``allow_inf_nan=False`` does not reach."""
+    if isinstance(setting, float) and not math.isfinite(setting):
+        raise ValueError(f"{name} must be a finite number, not {setting}")
+    if isinstance(setting, dict):
+        for key, item in setting.items():
+            _check_finite(f"{name}.{key}", item)
+    elif isinstance(setting, list):
+        for item in setting:
+            _check_finite(name, item)
+
+
+def _check_whole(name: str, setting: Any, least: int) -> None:
+    """Refuse ``setting`` unless it is a whole number (an int or a string of
+    digits, as OpenSearch takes it) of at least ``least``."""
+    if isinstance(setting, str) and setting.strip().isdigit():
+        setting = int(setting)
+    if isinstance(setting, bool) or not isinstance(setting, int) or setting < least:
+        raise ValueError(f"{name} must be a whole number of at least {least}")
 
 
 class CommunityCompactionConfig(ConfigSection):

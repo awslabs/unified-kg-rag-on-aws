@@ -157,3 +157,95 @@ def test_no_float_setting_takes_infinity() -> None:
         cursor[path[-1]] = float("inf")
         with pytest.raises(ValidationError, match="finite number"):
             Config.model_validate(data)
+
+
+def _map_number_entries(
+    model: object, path: tuple[str, ...] = ()
+) -> list[tuple[str, ...]]:
+    """The number entries of the free-form maps (``dict`` fields) in
+    ``model``'s sections, by their config path."""
+    from pydantic import BaseModel
+
+    found: list[tuple[str, ...]] = []
+    for name in type(model).model_fields:  # type: ignore[attr-defined]
+        value = getattr(model, name)
+        if isinstance(value, BaseModel):
+            found += _map_number_entries(value, (*path, name))
+        elif isinstance(value, dict):
+            found += [
+                (*path, name, str(key))
+                for key, item in value.items()
+                if isinstance(item, int | float) and not isinstance(item, bool)
+            ]
+    return found
+
+
+def _write_nested(path: Path, key: tuple[str, ...], text: str) -> None:
+    *sections, leaf = key
+    path.write_text(
+        "".join(f"{'  ' * depth}{name}:\n" for depth, name in enumerate(sections))
+        + f"{'  ' * len(sections)}{leaf}: {text}\n"
+    )
+
+
+@pytest.mark.parametrize("text", [".inf", "-.inf", ".nan"])
+def test_a_number_entry_of_a_free_form_map_refuses_infinity_and_nan(
+    tmp_path: Path, text: str
+) -> None:
+    # lp2 L8-2-reopened: the vector_search and index_settings maps took
+    # .inf and .nan from a file; ef_search: .inf then failed every lucene
+    # query with an OverflowError naming no setting.
+    from unified_kg_rag.domain.models import Config
+
+    entries = _map_number_entries(Config())
+    assert ("indexing", "opensearch", "vector_search", "ef_search") in entries
+    assert ("indexing", "opensearch", "index_settings", "number_of_shards") in entries
+    path = tmp_path / "config.yaml"
+    for key in entries:
+        _write_nested(path, key, text)
+        with pytest.raises(ConfigurationError, match=f"{'.'.join(key)} must be"):
+            get_config(path)
+
+
+@pytest.mark.parametrize(
+    ("key", "text", "refused"),
+    [
+        ("vector_search.ef_search", "abc", True),
+        ("vector_search.ef_search", "0", True),
+        ("vector_search.ef_search", "-5", True),
+        ("vector_search.ef_search", "2.5", True),
+        ("vector_search.ef_search", "'200'", False),
+        ("vector_search.ef_construction", "0", True),
+        ("vector_search.m", "true", True),
+        ("vector_search.m", "16", False),
+        ("index_settings.number_of_shards", "0", True),
+        ("index_settings.number_of_shards", "2", False),
+        ("index_settings.number_of_replicas", "-1", True),
+        ("index_settings.number_of_replicas", "0", False),
+        ("index_settings.index.number_of_replicas", "x", True),
+        ("index_settings.refresh_interval", "'30s'", False),
+    ],
+)
+def test_the_whole_number_settings_of_the_opensearch_maps(
+    tmp_path: Path, key: str, text: str, refused: bool
+) -> None:
+    path = tmp_path / "config.yaml"
+    full = ("indexing", "opensearch", *key.split("."))
+    _write_nested(path, full, text)
+    if refused:
+        with pytest.raises(ConfigurationError, match=f"{'.'.join(full)} must be"):
+            get_config(path)
+    else:
+        get_config(path)
+
+
+def test_a_non_finite_number_nested_in_a_map_entry_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "indexing:\n  opensearch:\n    index_settings:\n"
+        "      analysis:\n        weights: [1.0, .nan]\n"
+    )
+    with pytest.raises(
+        ConfigurationError, match="index_settings.analysis.weights must be a finite"
+    ):
+        get_config(path)
