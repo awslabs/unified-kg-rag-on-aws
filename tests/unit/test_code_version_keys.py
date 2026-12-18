@@ -67,8 +67,11 @@ def _keys(tmp_path: Path, name: str) -> dict[str, str]:
 
 def test_the_tables_as_they_are_leave_every_key_as_it_was() -> None:
     # Keys written before the tables were keyed stay (no re-extraction on
-    # upgrade): update _TOKEN_RATES_BASELINE only with a release that
-    # changes a rate, never to silence this test.
+    # upgrade). A change to a rate fails this test, and the release decides
+    # (its changelog records it): move _TOKEN_RATES_BASELINE to the new
+    # tables, which keeps every stored key, or keep it, which re-keys what
+    # the tables shape, and assert the new digest here instead. Never move
+    # it only to silence this test.
     assert token_rates_input() == {}
 
 
