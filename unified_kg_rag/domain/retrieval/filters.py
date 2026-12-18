@@ -626,16 +626,26 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
     (``_LOWERCASE_FIELDS``) matches its lowercase form too, and a document
     filter's (``attr_<key>``, ``attributes.filters.<key>``: the path filters
     and a document's own) the NFC form ingestion stores
-    (``document_filter_value``). Values of other fields are unchanged.
+    (``document_filter_value``), its key in that form only. Values of other
+    fields are unchanged.
 
     Raises:
-        InvalidFilterError: A value is not a value of its field's type.
+        InvalidFilterError: A value is not a value of its field's type, or
+            a document filter's key is given in two forms (NFC and NFD).
     """
     if not filters:
         return filters
     typed: dict[str, Any] = {}
     for key, value in filters.items():
         kind = field_kind(key)
+        if kind is FieldKind.DOCUMENT:
+            composed = document_filter_value(key)
+            if composed != key and composed in filters:
+                raise InvalidFilterError(
+                    f"filter key '{composed}' given twice, composed and "
+                    "decomposed; give it once"
+                )
+            key = composed
         if kind is FieldKind.SOURCE_KINDS:
             typed[key] = (
                 [_source_kind(v) for v in value]

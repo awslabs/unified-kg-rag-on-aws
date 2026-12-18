@@ -21,6 +21,7 @@ from unified_kg_rag.domain.ingestion.document_identity import path_filters
 from unified_kg_rag.domain.ingestion.methodologies import namespace_holdings
 from unified_kg_rag.domain.ingestion.seed_graph import SEED_UNIT_PREFIX
 from unified_kg_rag.domain.models import Config, Document, IndexBuildRecord, TextUnit
+from unified_kg_rag.domain.models.config import SeedGraphConfig
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.filters import typed_filter_values
 from unified_kg_rag.domain.retrieval.source_fields import (
@@ -194,6 +195,48 @@ def test_a_documents_own_filter_values_are_stored_in_nfc() -> None:
         "tags": ["서류", "a"],
         "year": 2024,
     }
+
+
+def test_a_documents_own_filter_keys_are_stored_in_nfc() -> None:
+    # A key given decomposed (a metadata file written on macOS) is stored
+    # composed, as its values are, so the attr_<key> a user types names it.
+    document = _document("memo.txt")
+    document.metadata["filters"] = {_NFD_FOLDER: "a"}
+    assign_document_identity(document, "/corpus")
+    assert document.metadata["filters"] == {"file": "memo.txt", "서류": "a"}
+
+
+@pytest.mark.parametrize("prefix", ["attr_", "attributes.filters."])
+def test_a_document_filter_key_is_compared_in_nfc(prefix: str) -> None:
+    assert typed_filter_values({f"{prefix}{_NFD_FOLDER}": "a"}) == {
+        f"{prefix}서류": "a"
+    }
+    # An item's own attribute key is compared as written.
+    assert typed_filter_values({f"attributes.{_NFD_FOLDER}": "a"}) == {
+        f"attributes.{_NFD_FOLDER}": "a"
+    }
+    # Both forms of one key: which one wins would be arbitrary.
+    with pytest.raises(InvalidFilterError, match="given twice"):
+        typed_filter_values({f"{prefix}{_NFD_FOLDER}": "a", f"{prefix}서류": "b"})
+
+
+def test_a_seed_graphs_filters_are_composed() -> None:
+    # A seed graph's filters are its virtual documents' filters: composed as
+    # a document's own are, so a typed query matches what the seed states.
+    seed = SeedGraphConfig(
+        name="procure",
+        kind="jsonl",
+        path="seed.jsonl",
+        filters={_NFD_FOLDER: _NFD_FOLDER, "year": 2024},
+    )
+    assert seed.filters == {"서류": "서류", "year": 2024}
+    with pytest.raises(ValueError, match="given twice"):
+        SeedGraphConfig(
+            name="procure",
+            kind="jsonl",
+            path="seed.jsonl",
+            filters={_NFD_FOLDER: "a", "서류": "b"},
+        )
 
 
 @pytest.mark.parametrize(

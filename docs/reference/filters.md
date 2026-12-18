@@ -58,15 +58,19 @@ document's `filters` metadata) keeps its value, in NFC as a stamped one. A
 seed graph's items carry their seed graph's filters instead, so a path
 filter leaves them out.
 
-Every document filter's text value is stored in NFC (the stamped ones and a
-document's own, in a list too), and a query's `attr_<key>` and
+Every document filter's text value is stored in NFC (the stamped ones, a
+document's own, in a list too, and a seed graph's), and a query's `attr_<key>` and
 `attributes.filters.<key>` values match their NFC form too, so a folder or
 category name the file system or a metadata file gave decomposed (NFD Hangul
-from macOS or an archive tool) matches the name as typed. A document indexed
-before 0.5.0 with a decomposed value of its own filters matches that value
+from macOS or an archive tool) matches the name as typed. So is a key: a
+document's own and a seed graph's are stored in NFC, and a query's
+`attr_<key>` is read in NFC (both forms of one key in one query are refused).
+A document indexed
+before 0.5.0 with a decomposed key or value of its own filters matches it
 only until it is stored composed: the next incremental run reads it as
 changed (its stored filters are part of its content hash) and re-stamps its
-items from the stored extractions, with no model call; a rebuild does too. A `:` in a name is kept (`notes 10:30.txt`, `a:b.txt`), and a
+items from the stored extractions, with no model call; a rebuild does too,
+and a seed graph whose filters change re-imports once. A `:` in a name is kept (`notes 10:30.txt`, `a:b.txt`), and a
 corpus folder named like a drive (`x:/y.txt`, as an archive of a Windows
 drive unpacks) is a folder: the corpus walk found it under the root, and
 its citations, `run-describe` and `kg_get_chunks` name that path too (the
