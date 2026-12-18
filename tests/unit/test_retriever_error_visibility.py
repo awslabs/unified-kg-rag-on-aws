@@ -2101,6 +2101,66 @@ async def test_a_server_error_of_one_search_is_a_degraded_step(config: Config) -
     assert ledger.entries[0].error_type == type(error).__name__
 
 
+@pytest.mark.parametrize("failing", ["knn", "lexical"])
+async def test_one_failed_half_of_a_hybrid_search_keeps_the_other_s_hits(
+    config: Config, failing: str
+) -> None:
+    # Regression: the first failed sub-search dropped the one that answered,
+    # so a kNN-only fault (a k-NN circuit breaker) failed every hybrid query
+    # (no context after a failed read) although the lexical hits were there.
+    from unified_kg_rag.adapters.retrieval.base import degradation_scope
+
+    body = {"error": {"type": "some_exception", "reason": "busy"}, "status": 500}
+    error = _through_handler(_server_error(AsyncHttpConnection, 500, body))
+    retriever = _retriever_over(config, {})
+    retriever._opensearch_client.mappings = {}
+    client = retriever._opensearch_client
+    answer = client.asearch
+
+    async def _asearch(**request):
+        if ("knn" in json.dumps(request["body"])) == (failing == "knn"):
+            raise error
+        return await answer(**request)
+
+    object.__setattr__(client, "asearch", _asearch)
+    with degradation_scope() as ledger:
+        results = await retriever.aretrieve(_text_units_query(config))
+    assert [r.source for r in results] == ["t1"]
+    ((step, reason),) = _degraded(ledger)
+    assert step == "retrieval" and reason.startswith("search on ")
+
+
+async def test_an_absorbed_failure_is_a_failure_of_the_read_it_was_made_for(
+    config: Config,
+) -> None:
+    # A caller that must not keep a degraded result (global's report probe:
+    # "no reports" only when the store answered) passes ``failures``; a
+    # request the retriever absorbed is one too, not an empty answer.
+    from types import SimpleNamespace
+
+    from unified_kg_rag.adapters.retrieval.base import (
+        BaseSearchStrategy,
+        degradation_scope,
+    )
+
+    body = {"error": {"type": "some_exception", "reason": "busy"}, "status": 500}
+    error = _through_handler(_server_error(AsyncHttpConnection, 500, body))
+    retriever = _retriever_over(config, {}, search_error=error)
+    retriever._opensearch_client.mappings = {}
+    strategy = SimpleNamespace(config=config)
+    failures: list[Exception] = []
+    with degradation_scope():
+        found = await BaseSearchStrategy._safe_aretrieve(
+            strategy,  # type: ignore[arg-type]
+            retriever,
+            _text_units_query(config, SearchType.LEXICAL),
+            "probe",
+            failures,
+        )
+    assert found == []
+    assert failures == [error]
+
+
 async def test_a_transient_retrieval_failure_is_a_degraded_step(config: Config) -> None:
     from unified_kg_rag.adapters.retrieval.base import degradation_scope
 

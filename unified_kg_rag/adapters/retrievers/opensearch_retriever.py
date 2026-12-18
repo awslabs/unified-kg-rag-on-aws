@@ -1509,8 +1509,10 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
         round trip instead of two; when the probe finds nothing they are
         cancelled and their outcome (the 400 a kNN filter on an unmapped
         field draws, say) ignored. A search that failed transiently or found
-        no index degrades the index to no hits (logged once), as one hybrid
-        search did.
+        no index degrades to no hits (logged and recorded as a degraded
+        step): of a hybrid's two, the other's hits are fused alone (the
+        failed one's list empty), so a kNN-only fault (a k-NN circuit
+        breaker) or a lexical-only one leaves the evidence the other found.
         """
         searches = [asyncio.ensure_future(self._search(alias, b)) for b in bodies]
         if probe is not None:
@@ -1531,11 +1533,12 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                 )
                 return []
         outcomes = await gather_or_cancel(searches)
-        responses: list[list[dict[str, Any]]] = []
-        for outcome in outcomes:
-            if isinstance(outcome, Exception):
-                return await self._degraded_search(alias, suffix, outcome)
-            responses.append(outcome)
+        failed = [outcome for outcome in outcomes if isinstance(outcome, Exception)]
+        if len(failed) == len(outcomes):
+            return await self._degraded_search(alias, suffix, failed[0])
+        for error in failed:
+            await self._degraded_search(alias, suffix, error)
+        responses = [[] if isinstance(o, Exception) else o for o in outcomes]
         if len(responses) == 1:
             found = responses[0]
             if wanted is not None:

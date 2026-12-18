@@ -57,7 +57,8 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
   `search.query_max_input_tokens` 또는 그 `UKR__` 변수)을 함께 알려 줍니다. 인용 계보(lineage) 읽기가
   실패하면 `Some citations name no document`가 붙습니다. `--verbose`는 답변이 인용할 수 있는 모델 작성 섹션(global 검색의
   핵심 요점, DRIFT의 중간 답변)도 나열합니다. 이 질의에서만 실패한 저장소 요청(검색 하나의
-  HTTP 500)도 그런 단계입니다(`retrieval`, 검색한 인덱스). 그 뒤 컨텍스트를 찾지 못한 질의는
+  HTTP 500)도 그런 단계입니다(`retrieval`, 검색한 인덱스). 하이브리드 검색의 두 요청 중 kNN이나 어휘 요청 하나가
+  실패하면 다른 요청의 결과만으로 순위를 매겨 남깁니다. 그 뒤 컨텍스트를 찾지 못한 질의는
   코퍼스에 답이 없는 것처럼 거절하지 않고 실패합니다(`RetrievalFailedError`, 종료 코드 1). 그 뒤 결과를 찾지 못한
   `--mode search`도 빈 결과를 반환하지 않고 같이 실패합니다.
 - **`--output-format json`**은 결과를 문서 하나로 출력합니다. 답변의 `search_results`에서는
@@ -382,9 +383,9 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 
 검색 결과가 없으면 체인은 모델을 호출하지 않고 질문의 언어로 정해진 문장("사용 가능한 데이터에서
 이 질문에 답할 관련 정보를 찾지 못했습니다." 등 지원 언어마다 하나)으로 답하며
-`metadata.abstained`와 `metadata.abstention_reason: no_context`를 남깁니다(커뮤니티 리포트가 없는
-네임스페이스에 대한 `global`은 `no_reports`. 커뮤니티가 생기기에는 너무 작은 코퍼스이거나 리포트 없이
-수집한 경우. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`). 모델 제공자의 콘텐츠
+`metadata.abstained`와 `metadata.abstention_reason: no_context`를 남깁니다(커뮤니티 리포트가 없다고
+저장소가 답한 네임스페이스에 대한 `global`은 `no_reports`. 커뮤니티가 생기기에는 너무 작은 코퍼스이거나 리포트 없이
+수집한 경우. 리포트 읽기가 실패했으면 질의가 대신 실패합니다. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`). 모델 제공자의 콘텐츠
 필터나 가드레일이 답변 모델의 응답을 중단하면(Bedrock `stopReason: content_filtered`) 같은 정해진 문장으로
 답하고 `abstention_reason`은 `content_filtered`이며, 중단 사유를 밝히는 WARNING을 한 번 남깁니다. 이 호출은
 재시도하지 않습니다. `run-rag`의 텍스트 출력은 답변 아래에 콘텐츠 필터가 거절했다고 표시합니다(`Declined:` 줄).
