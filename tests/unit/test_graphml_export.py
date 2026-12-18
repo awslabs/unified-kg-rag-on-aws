@@ -1,6 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The GraphML export stays well-formed XML whatever text the graph holds."""
+"""The GraphML export stays well-formed XML whatever text the graph holds, and
+links a community to its parent."""
 
 from __future__ import annotations
 
@@ -74,3 +75,45 @@ def test_plain_text_is_written_as_given() -> None:
     assert node is not None
     names = [d.text for d in node.findall("g:data", _NS) if d.get("key") == "n_name"]
     assert names == ["창고 Depot"]
+
+
+def test_a_community_links_to_its_parent_by_one_parent_of_edge() -> None:
+    # docs/guides/inspect.md: a community links to its parent by a parent_of
+    # edge; a root (no parent, or an empty one) has none.
+    root = _export(
+        (
+            SectionType.COMMUNITY,
+            {"id": "r0", "community_id": "c0", "level": 0, "name": "Root"},
+        ),
+        (
+            SectionType.COMMUNITY,
+            {
+                "id": "r1",
+                "community_id": "c1",
+                "level": 1,
+                "name": "Child",
+                "parent_community_id": "c0",
+            },
+        ),
+        (
+            SectionType.COMMUNITY,
+            {
+                "id": "r2",
+                "community_id": "c2",
+                "level": 0,
+                "name": "Other root",
+                "parent_community_id": "",
+            },
+        ),
+    )
+    nodes = [n.get("id") for n in root.findall("g:graph/g:node", _NS)]
+    assert nodes == ["community:c0", "community:c1", "community:c2"]
+    edges = [
+        (
+            e.get("source"),
+            e.get("target"),
+            {d.get("key"): d.text for d in e.findall("g:data", _NS)},
+        )
+        for e in root.findall("g:graph/g:edge", _NS)
+    ]
+    assert edges == [("community:c0", "community:c1", {"e_type": "parent_of"})]
