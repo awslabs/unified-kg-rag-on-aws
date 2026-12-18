@@ -1,5 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
+import asyncio
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar
@@ -227,10 +228,32 @@ class TokenManager:
             - self.CONTEXT_BUFFER_TOKENS
         )
 
+    def context_ceiling_setting(self, effort: str | None) -> int | None:
+        """The configured ``search.token_manager.max_context_tokens`` when it
+        is what sets ``context_ceiling_at(effort)``; ``None`` when the
+        answer model's window less its output does (no setting, or one
+        clamped to the window)."""
+        configured = self.config.max_context_tokens
+        if configured is None:
+            return None
+        info = self._answer_model_info
+        output = self._answer_output_tokens
+        if effort is not None and info.supports_thinking:
+            output = reasoning_output_tokens(
+                output, EFFORT_THINKING_TOKENS[effort], info
+            )
+        return configured if configured <= self._budget_ceiling(info, output) else None
+
     def count_tokens(self, text: str) -> int:
         if not text:
             return 0
         return self._token_counter.count_tokens(text)
+
+    async def acount_tokens(self, text: str) -> int:
+        """:meth:`count_tokens` from async code, off the event loop: a count
+        may be a CountTokens round trip, which would stall every query in
+        flight."""
+        return await asyncio.to_thread(self.count_tokens, text)
 
     def count_tokens_many(self, texts: Sequence[str]) -> list[int]:
         """Exact counts for ``texts``, in order, with distinct texts counted

@@ -2828,7 +2828,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             if not search:
                 # A search makes no answer: its effort is never spent.
                 self._check_effort(rag_input)
-            self._check_question_fits(rag_input, search=search)
+            await self._check_question_fits(rag_input, search=search)
             self._apply_limits(deadline, rag_input)
         except Exception as e:
             run.failed(e, usage=unspent())
@@ -3790,28 +3790,52 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             input_dict[_MISSING_NAMESPACE] = e
         return rag_input, input_dict
 
-    def _check_question_fits(self, rag_input: RAGInput, *, search: bool) -> None:
+    async def _check_question_fits(self, rag_input: RAGInput, *, search: bool) -> None:
         """Refuse a question that alone fills the answer's context budget
-        (``TokenManager.context_ceiling_at``), before any model call: its
-        context step would leave no room and the query abstain, after the
-        routing and query-processing calls had sent the whole question (a
-        document pasted as a question). The MCP server and the console bound
-        a question's characters before it gets here.
+        (``TokenManager.context_ceiling_at``, or the query's ``max_tokens``
+        when an answer's is less), before any model call: its context step
+        would leave no room and the query abstain, after the routing and
+        query-processing calls had sent the whole question (a document
+        pasted as a question). The MCP server and the console bound a
+        question's characters before it gets here. A count that is a
+        CountTokens round trip runs off the event loop.
 
         Raises:
-            InvalidArgumentError: Naming the question's tokens and the budget.
+            InvalidArgumentError: Naming the question's tokens, the budget
+                and the setting that sets it.
         """
-        ceiling = self.token_manager.context_ceiling_at(
-            None if search else rag_input.effort
-        )
-        tokens = self.token_manager.count_tokens(rag_input.query)
-        if tokens >= ceiling:
-            raise InvalidArgumentError(
-                f"query: The question alone is {tokens} tokens; the answer's "
-                f"context budget is {ceiling} (the answer model's window less "
-                "its output). Ask a shorter question, or put the text in the "
-                "corpus and ask about it."
+        effort = None if search else rag_input.effort
+        ceiling = self.token_manager.context_ceiling_at(effort)
+        # A search builds no context: only an answer's max_tokens bounds it.
+        own = None if search else rag_input.max_tokens
+        budget = min(own, ceiling) if own else ceiling
+        tokens = await self.token_manager.acount_tokens(rag_input.query)
+        if tokens < budget:
+            return
+        setting = self.token_manager.context_ceiling_setting(effort)
+        if own and own < ceiling:
+            limit = f"the query's context budget is {budget} (RAGInput.max_tokens)"
+            remedy = "Raise its max_tokens, ask"
+        elif setting is not None:
+            limit = (
+                f"the answer's context budget is {budget} "
+                f"(search.token_manager.max_context_tokens = {setting}, less "
+                f"the prompt's {setting - ceiling}-token buffer)"
             )
+            remedy = (
+                "Raise search.token_manager.max_context_tokens (up to what the "
+                "answer model's window takes), ask"
+            )
+        else:
+            limit = (
+                f"the answer's context budget is {budget} (the answer model's "
+                "window less its output)"
+            )
+            remedy = "Ask"
+        raise InvalidArgumentError(
+            f"query: The question alone is {tokens} tokens; {limit}. {remedy} "
+            "a shorter question, or put the text in the corpus and ask about it."
+        )
 
     def _check_effort(self, rag_input: RAGInput) -> None:
         """:meth:`check_effort` of the query's ``effort``."""

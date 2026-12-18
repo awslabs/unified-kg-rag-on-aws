@@ -33,8 +33,10 @@ Exit code `2` covers:
   a missing or invalid input (a `run-eval` dataset, a `run-visualization`
   data file, a `prepare-benchmark` data file); a `run-visualization`
   namespace that holds no graph; a `run-rag` (or Python API) question that
-  alone fills the answer's context budget ("The question alone is N tokens"),
-  refused before any model call.
+  alone fills the answer's context budget ("The question alone is N tokens",
+  naming the limit that set it: `search.token_manager.max_context_tokens`,
+  the answer model's window less its output, or a Python answer's smaller
+  `RAGInput.max_tokens`), refused before any model call.
 - **Configuration**, all before any work: an invalid config file or
   override, an unset store endpoint, or a missing extra the selected
   providers need (`local`).
