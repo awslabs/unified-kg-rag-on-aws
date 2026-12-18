@@ -260,6 +260,8 @@ async def test_auto_router_is_told_the_routable_strategies(
     headings = re.findall(r"^\d+\. (\w+) SEARCH$", guide, re.MULTILINE)
     assert headings == ["LOCAL", "MIX", "GLOBAL", "ITERATIVE"]
     assert "SIMPLE" not in guide
+    # iterative's entry names its default base, ppr, which is not routable.
+    assert "Method: A ppr search (the relationships and passages" in guide
     # Routed to mix -> the LightRAG keyword extraction runs.
     assert factory.counts[KeywordsExtractionPrompt] == 1
 

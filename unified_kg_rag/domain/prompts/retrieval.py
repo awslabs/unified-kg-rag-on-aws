@@ -651,9 +651,11 @@ STRATEGY_ROUTING_GUIDE: dict[SearchStrategy, str] = {
    - Examples: "What does the warranty clause say", "When was the policy published\"""",
     # Measured on multi-hop questions only (docs/concepts/defaults-and-
     # evidence.md#iterative-follow-up-rounds): the entry keeps it to them.
+    # {base} and {base_method} name the configured search.iterative_search.base
+    # and its own entry's method (routing_guide).
     SearchStrategy.ITERATIVE: """ITERATIVE SEARCH
-   - Method: A local or mix search, then up to a few follow-up searches for the entities a first look at the
-     context says the answer still depends on
+   - Method: A {base} search ({base_method}),
+     then up to a few follow-up searches for the entities a first look at the context says the answer still depends on
    - Purpose: Questions that chain facts across documents through a bridge entity the question does not name: one
      fact identifies the entity, another one about it answers the question
    - Optimal for: Chains of two or more facts ("the X of the Y of the Z", "where was the founder of X born"); prefer
@@ -691,10 +693,32 @@ STRATEGY_ROUTING_GUIDE: dict[SearchStrategy, str] = {
 }
 
 
-def describe_routable_strategies(strategies: Sequence[SearchStrategy]) -> str:
-    """Numbered router guide for exactly ``strategies``, in the given order."""
+def _guide_method(strategy: SearchStrategy) -> str:
+    """The method line of ``strategy``'s router entry, as one clause."""
+    method = STRATEGY_ROUTING_GUIDE[strategy].split("- Method: ", 1)[1]
+    method = " ".join(method.split("\n   - ", 1)[0].split())
+    return method[:1].lower() + method[1:]
+
+
+def routing_guide(strategy: SearchStrategy, *, iterative_base: SearchStrategy) -> str:
+    """The router's entry for ``strategy``. ``iterative`` names the base it
+    runs (``search.iterative_search.base``), described by that base's own
+    entry, so the router reads what the configured strategy does."""
+    guide = STRATEGY_ROUTING_GUIDE[strategy]
+    if strategy is SearchStrategy.ITERATIVE:
+        guide = guide.format(
+            base=iterative_base.value, base_method=_guide_method(iterative_base)
+        )
+    return guide
+
+
+def describe_routable_strategies(
+    strategies: Sequence[SearchStrategy], *, iterative_base: SearchStrategy
+) -> str:
+    """Numbered router guide for exactly ``strategies``, in the given order
+    (``routing_guide``)."""
     return "\n\n".join(
-        f"{number}. {STRATEGY_ROUTING_GUIDE[strategy]}"
+        f"{number}. {routing_guide(strategy, iterative_base=iterative_base)}"
         for number, strategy in enumerate(strategies, start=1)
     )
 

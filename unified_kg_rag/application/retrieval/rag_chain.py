@@ -1277,7 +1277,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 {
                     "query": query,
                     "strategies": ", ".join(s.value for s in routable),
-                    "strategy_descriptions": describe_routable_strategies(routable),
+                    "strategy_descriptions": self._routing_guide(routable),
                 },
                 config,
             )
@@ -1420,7 +1420,15 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             + resolved.human_prompt_template
             + self._question(state)
             + ", ".join(s.value for s in routable)
-            + describe_routable_strategies(routable)
+            + self._routing_guide(routable)
+        )
+
+    def _routing_guide(self, routable: tuple[SearchStrategy, ...]) -> str:
+        """The router's entries for ``routable``, ``iterative``'s naming
+        its configured base."""
+        return describe_routable_strategies(
+            routable,
+            iterative_base=SearchStrategy(self.config.search.iterative_search.base),
         )
 
     def _check_allowed(self, strategy: SearchStrategy) -> None:

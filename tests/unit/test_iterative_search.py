@@ -1006,6 +1006,9 @@ async def test_auto_offers_iterative_and_prefetches_what_its_base_reads(
     assert state["resolved_strategy"] is SearchStrategy.ITERATIVE
     assert offered["strategies"] == "global, iterative"
     assert "2. ITERATIVE SEARCH" in offered["strategy_descriptions"]
+    # The entry names the configured base, not the default one.
+    assert "Method: A mix search (keyword-driven" in offered["strategy_descriptions"]
+    assert "ppr" not in offered["strategy_descriptions"]
     assert started == {"entities": False, "keywords": True}
 
 
