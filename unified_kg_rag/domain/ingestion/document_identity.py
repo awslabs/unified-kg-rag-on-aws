@@ -55,6 +55,7 @@ from unified_kg_rag.domain.retrieval.source_fields import (
     FILE_FILTER_KEY,
     FOLDER_FILTER_KEY,
     document_filter_value,
+    refuse_keys_composed_twice,
     safe_relative_path,
 )
 from unified_kg_rag.domain.retrieval.store_names import namespace_suffix
@@ -208,7 +209,9 @@ def stamp_path_filters(
 def _nfc_filters(filters: dict[str, Any]) -> dict[str, Any]:
     """``filters`` (a new dict) with each key and each text value, in a list
     too, in NFC (:func:`document_filter_value`): a query's ``attr_<key>``
-    is composed so too."""
+    is composed so too. Two keys that compose to one are refused
+    (:func:`refuse_keys_composed_twice`): one would replace the other."""
+    refuse_keys_composed_twice(filters)
 
     def nfc(value: Any) -> Any:
         if isinstance(value, str):

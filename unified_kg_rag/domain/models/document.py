@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from unified_kg_rag.domain.retrieval.source_fields import refuse_keys_composed_twice
 from unified_kg_rag.shared.logging import get_logger
 from unified_kg_rag.shared.utils.files import atomic_write_text, read_user_text
 
@@ -622,6 +623,7 @@ class InputDocument(BaseModel):
                     f"filter key {key!r}: letters, digits, '_' and '-' only "
                     f"(no '.'), at most 128, and not {sorted(_RESERVED_FILTER_KEYS)}"
                 )
+        refuse_keys_composed_twice(value)
         return value
 
     @field_validator("metadata")

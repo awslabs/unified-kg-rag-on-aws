@@ -13,7 +13,10 @@ from pydantic import (
 )
 
 from unified_kg_rag.domain.models.evidence import evidence
-from unified_kg_rag.domain.retrieval.source_fields import document_filter_value
+from unified_kg_rag.domain.retrieval.source_fields import (
+    document_filter_value,
+    refuse_keys_composed_twice,
+)
 
 from ..retrieval import (
     validate_safe_name,
@@ -257,12 +260,10 @@ class SeedGraphConfig(ConfigSection):
         # Keys and text values in NFC, as a document's own filters are
         # stored and a query compares them (document_filter_value): a value
         # pasted decomposed (a macOS file name) matched no typed query.
-        composed = {
+        refuse_keys_composed_twice(value)
+        return {
             document_filter_value(key): (
                 document_filter_value(item) if isinstance(item, str) else item
             )
             for key, item in value.items()
         }
-        if len(composed) != len(value):
-            raise ValueError("a filter key is given twice, composed and decomposed")
-        return composed

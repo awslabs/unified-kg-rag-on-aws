@@ -22,6 +22,7 @@ from unified_kg_rag.domain.ingestion.methodologies import namespace_holdings
 from unified_kg_rag.domain.ingestion.seed_graph import SEED_UNIT_PREFIX
 from unified_kg_rag.domain.models import Config, Document, IndexBuildRecord, TextUnit
 from unified_kg_rag.domain.models.config import SeedGraphConfig
+from unified_kg_rag.domain.models.document import InputDocument
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.filters import typed_filter_values
 from unified_kg_rag.domain.retrieval.source_fields import (
@@ -236,6 +237,52 @@ def test_a_seed_graphs_filters_are_composed() -> None:
             kind="jsonl",
             path="seed.jsonl",
             filters={_NFD_FOLDER: "a", "서류": "b"},
+        )
+
+
+# One key in two Unicode forms: composed and decomposed, or two decomposed
+# spellings (ANGSTROM SIGN, and A + COMBINING RING ABOVE) of one NFC key.
+_TWO_FORMS = [
+    ("서류", _NFD_FOLDER),
+    ("\u212b", "A\u030a"),
+    ("\u212bx", "A\u030ax"),
+]
+
+
+@pytest.mark.parametrize(("first", "second"), _TWO_FORMS)
+def test_a_query_refuses_a_document_filter_key_in_two_forms(
+    first: str, second: str
+) -> None:
+    with pytest.raises(InvalidFilterError, match="given twice"):
+        typed_filter_values({f"attr_{first}": "a", f"attr_{second}": "b"})
+
+
+@pytest.mark.parametrize(("first", "second"), _TWO_FORMS)
+def test_a_documents_own_filter_key_in_two_forms_is_refused(
+    first: str, second: str
+) -> None:
+    # The later value replaced the earlier one, silently; the seed config
+    # and a query refuse the same pair.
+    document = _document("memo.txt")
+    document.metadata["filters"] = {first: "a", second: "b"}
+    with pytest.raises(InvalidFilterError, match="given twice"):
+        assign_document_identity(document, "/corpus")
+    with pytest.raises(ValueError, match="given twice"):
+        InputDocument(
+            id="memo.txt", text="Vendor ships.", filters={"서류": "a", _NFD_FOLDER: "b"}
+        )
+
+
+@pytest.mark.parametrize(("first", "second"), _TWO_FORMS)
+def test_a_seed_graph_refuses_a_filter_key_in_two_forms(
+    first: str, second: str
+) -> None:
+    with pytest.raises(ValueError, match="given twice"):
+        SeedGraphConfig(
+            name="procure",
+            kind="jsonl",
+            path="seed.jsonl",
+            filters={first: "a", second: "b"},
         )
 
 

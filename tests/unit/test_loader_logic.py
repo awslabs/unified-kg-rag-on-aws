@@ -11,6 +11,7 @@ Everything runs against real files written under tmp_path.
 from __future__ import annotations
 
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -174,6 +175,28 @@ def test_malformed_json_is_skipped_not_fatal(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Deduplication (MinHash + Jaccard, real ProcessPoolExecutor)
 # --------------------------------------------------------------------------- #
+def test_a_document_whose_filter_key_is_given_in_two_forms_is_refused(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Composed and decomposed, the two keys would store one value: that file
+    # is refused with a WARNING naming it (not the key: its metadata), the
+    # others load.
+    _write_json_doc(tmp_path / "good.json", "good", "Vendor ships widgets.")
+    bad = tmp_path / "bad.json"
+    _write_json_doc(bad, "bad", "Buyer orders widgets.")
+    data = json.loads(bad.read_text(encoding="utf-8"))
+    data["metadata"] = {
+        "filters": {"분류": "a", unicodedata.normalize("NFD", "분류"): "b"}
+    }
+    bad.write_text(json.dumps(data), encoding="utf-8")
+    loader = DirectoryLoader(tmp_path)
+    with caplog.at_level("WARNING"):
+        docs = loader.load()
+    assert [d.document_id for d in docs] == ["good"]
+    assert loader.failed_files == [str(bad)]
+    assert "bad.json' gives a filter key twice, in two Unicode forms" in caplog.text
+
+
 def test_duplicate_documents_collapse(tmp_path: Path) -> None:
     same = "the quick brown fox jumps over the lazy dog repeatedly today"
     _write_json_doc(tmp_path / "a.json", "id-a", same)
