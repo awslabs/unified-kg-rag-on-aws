@@ -812,10 +812,13 @@ def token_rates_digest() -> str:
 
 def token_rates_input() -> dict[str, str]:
     """``{"token_rates": token_rates_digest()}`` for a record key whose
-    output the token-rate tables shape, empty under the tables every key so
-    far was written with (``_TOKEN_RATES_BASELINE``): a release that changes
-    a rate re-keys the grounded extractions, the tree summaries and a local
-    embedding model's vectors, and keys written before it stay."""
+    output the token-rate tables shape, empty under the tables
+    ``_TOKEN_RATES_BASELINE`` names. A release that changes a rate decides,
+    and its changelog says, which of two it does: leave the baseline, so the
+    grounded extractions, the tree summaries and a local embedding model's
+    vectors re-key (re-run) under the new tables; or move the baseline to
+    the new tables, so every stored key stays as it was, those of text the
+    changed rate does shape included (as 0.5.0's symbol rate did)."""
     digest = token_rates_digest()
     return {} if digest == _TOKEN_RATES_BASELINE else {"token_rates": digest}
 
