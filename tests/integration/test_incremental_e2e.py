@@ -354,6 +354,92 @@ def test_a_graph_that_lost_one_documents_entities_fails_fast(harness) -> None:
     assert "e-b" in vector.ids("entities")
 
 
+def _hub_citing_all(inc):
+    # Every document names the hub, and b.txt one entity of its own.
+    docs, ent_b = _hub_and_one(inc)
+    units = [f"tu-{d.document_id}" for d in docs]
+    hub = Entity(id="e-hub", name="Hub", text_unit_ids=units)
+    inc.indexing_manager.graph_indexer.upsert_entities([hub])
+    inc.indexing_manager.vector_indexer.upsert_entities([hub])
+    return docs, ent_b
+
+
+def test_a_hub_citing_every_document_does_not_hide_a_lost_entity(harness) -> None:
+    # The hub cites a unit of every probed document, so each one is cited,
+    # but b.txt's own entity is gone from the graph while the vector store
+    # holds it: compared by id, the probe refuses.
+    inc, store, graph, vector = harness
+    docs, _ = _hub_citing_all(inc)
+    delta, _ = detect_delta([*docs, _doc("/d.txt", "w")], store)
+    inc.check_graph_holds_registry(delta)
+
+    graph.delete_by_id(["e-b"])
+    with pytest.raises(DataProcessingError, match="1 of the entities probed"):
+        inc.check_graph_holds_registry(delta)
+    assert "e-b" in vector.ids("entities")
+
+
+def test_a_hub_written_back_does_not_hide_a_loss_from_the_commit(harness) -> None:
+    # Lost after the run's check (a restart mid-run): the run writes the hub
+    # back citing every document, and its check before the commit, by id,
+    # still finds b.txt's entity gone.
+    inc, store, graph, _ = harness
+    docs, _ = _hub_citing_all(inc)
+    before = {r.doc_id: r for r in all_records(store)}
+    d = _doc("/d.txt", "w")
+    tu_d, _ = _artifacts_for(d, [])
+    units = [f"tu-{doc.document_id}" for doc in (*docs, d)]
+    hub = Entity(id="e-hub", name="Hub", text_unit_ids=units)
+    delta, _ = detect_delta([*docs, d], store)
+    inc.check_graph_holds_registry(delta)
+
+    graph.clear(["default"])
+    with pytest.raises(DataProcessingError, match="lost while this run wrote"):
+        _commit(inc, [*docs, d], tu_d, [hub])
+    assert {r.doc_id: r for r in all_records(store)} == before
+    assert graph.ids("entities") == {"e-hub"}
+
+
+def test_an_entity_the_run_deletes_from_both_stores_is_not_lost(harness) -> None:
+    # The run itself may delete a held entity (a re-key retires its old id):
+    # gone from the vector store too, it is not a loss of the graph.
+    inc, store, graph, vector = harness
+    docs, _ = _hub_citing_all(inc)
+    d = _doc("/d.txt", "w")
+    tu_d, _ = _artifacts_for(d, [])
+    delta, _ = detect_delta([*docs, d], store)
+    inc.check_graph_holds_registry(delta)
+
+    graph.delete_by_id(["e-b"])
+    vector.delete_by_id(
+        ["e-b"],
+        inc.indexing_manager.config.indexing.opensearch.entities_index_prefix,
+        "default",
+    )
+    _commit(inc, [*docs, d], tu_d, [])
+    assert compute_doc_id("/d.txt") in {r.doc_id for r in all_records(store)}
+
+
+def test_the_graph_probe_excuses_entities_a_commit_note_names(harness) -> None:
+    # An interrupted commit re-keyed b.txt's entity: the note names it, the
+    # vector store still holds it, the graph does not. The next commit
+    # finishes it; only the noted ids are excused.
+    inc, store, graph, vector = harness
+    docs, _ = _hub_citing_all(inc)
+    graph.delete_by_id(["e-b"])
+    vector.write_extraction_records(
+        {"pending-commit": {"entity_ids": [], "retired_ids": ["e-b"]}},
+        suffix="default",
+    )
+    delta, _ = detect_delta([*docs, _doc("/d.txt", "w")], store)
+
+    inc.check_graph_holds_registry(delta)
+
+    graph.delete_by_id(["e-hub"])
+    with pytest.raises(DataProcessingError, match="graph store does not hold"):
+        inc.check_graph_holds_registry(delta)
+
+
 @pytest.mark.parametrize("parts", [False, True])
 def test_the_graph_probe_excuses_entities_a_pending_writes_note_holds(
     harness, monkeypatch: pytest.MonkeyPatch, parts: bool

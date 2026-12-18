@@ -208,22 +208,15 @@ _STORES_LOST_ADVICE = (
 )
 
 
-def _probed_units(
-    documents: Mapping[str, list[str]], probed: Collection[str]
-) -> dict[str, set[str]]:
-    """``{doc id: its text units among ``probed``}`` of the ``documents``
-    with any (a probe takes the first units of the namespace only)."""
-    wanted = set(probed)
-    return {
-        doc_id: kept
-        for doc_id, doc_units in documents.items()
-        if (kept := wanted.intersection(doc_units))
-    }
+class _GraphProbe(NamedTuple):
+    """The entities the vector store holds citing a suffix's probed text
+    units, by id (``stated``: ``{id: its text_unit_ids}``), those of them the
+    graph holds (``held``) and those it lacks that no note names
+    (``missing``)."""
 
-
-def _cited_units(found: Mapping[str, list[str]]) -> set[str]:
-    """The text units the items of ``found`` (``{id: text units}``) cite."""
-    return {unit for units in found.values() for unit in units}
+    stated: dict[str, list[str]]
+    held: set[str]
+    missing: set[str]
 
 
 _EXTRACTION_FAILED = "extraction failed on some text units"
@@ -418,9 +411,11 @@ class IncrementalIndexer:
         self.takes_over = False
         # Community drift of the last commit (None without communities).
         self.community_drift: CommunityDrift | None = None
-        # The unchanged documents check_graph_holds_registry probed, by
-        # suffix: probed again before the commit (check_stores_still_hold).
-        self._held_probes: dict[str, dict[str, set[str]]] = {}
+        # By suffix, the probed text units of the unchanged documents and
+        # the ids of the entities citing them check_graph_holds_registry
+        # found the graph holding: probed again before the commit
+        # (check_stores_still_hold).
+        self._held_probes: dict[str, tuple[list[str], set[str]]] = {}
         # The documents the last commit recorded FAILED, and those of them
         # failing again for an error not their own (warn_retrying).
         self.recorded_failed_doc_ids: list[str] = []
@@ -440,15 +435,14 @@ class IncrementalIndexer:
         calls those documents unchanged and they would never be indexed
         again. Probes the text units of a few indexed documents of the run's
         namespace in the vector store (``VectorIndexer.read_text_unit_ids``),
-        and the entities citing them in the graph store
-        (``GraphIndexer.find_ids_citing``) against those the vector store
-        holds; raises :class:`DataProcessingError` when the vector store holds
-        none of the units, or when a probed document's entities are in the
-        vector store and the graph cites none of its units.
-        A backend that cannot tell skips its probe. The unchanged documents
-        the graph cites are probed again before the commit
-        (:meth:`check_stores_still_hold`), which refuses the loss of any.
-        The reverse, a registry that lost the namespace's documents over
+        and, by id, the entities the vector store holds citing them in the
+        graph store (:meth:`_probe_graph`); raises
+        :class:`DataProcessingError` when the vector store holds none of the
+        units, or when the graph lacks any of those entities that no note
+        names. A backend that cannot tell skips its probe. The entities of
+        the unchanged documents the graph holds are probed again before the
+        commit (:meth:`check_stores_still_hold`), which refuses the loss of
+        any. The reverse, a registry that lost the namespace's documents over
         stores that hold them, is refused before the run's first model call
         (:func:`check_registry_holds_stores`).
         """
@@ -473,7 +467,6 @@ class IncrementalIndexer:
         }
         if not probes:
             return
-        graph = self.indexing_manager.graph_indexer
         vector = self.indexing_manager.vector_indexer
         found_units = [
             vector.read_text_unit_ids(ids, suffix=suffix)
@@ -488,96 +481,112 @@ class IncrementalIndexer:
                     f"{_STORES_LOST_ADVICE}"
                 )
             )
-        # Per document: one the graph cites none of the probed units of is
-        # lost when the vector store holds entities citing them (a document
-        # may state none: a cover page), except those the pending-writes note
-        # holds (a graph write a commit deferred to the next one). A graph
-        # write that failed and was not noted left its documents FAILED (not
-        # probed), so only a loss leaves such a document; per suffix, a hub
-        # entity the run wrote back hid the loss of the others.
-        opensearch = self.indexing_manager.config.indexing.opensearch
         unchanged = set(delta.unchanged)
-        lost: list[str] = []
+        lost = 0
         for suffix, ids in probes.items():
-            in_graph = graph.find_ids_citing(ids, suffix=suffix)
-            if in_graph is None:
+            probe = self._probe_graph(suffix, ids)
+            if probe is None:
                 continue
-            cited = _cited_units(in_graph)
-            documents = _probed_units(units[suffix], ids)
+            lost += len(probe.missing)
             # The run writes nothing that drops an unchanged document's text
-            # units from an item: what the graph cites of them now, it cites
-            # at the commit too.
+            # units from an item: the entities citing them the graph holds
+            # now, it holds at the commit too, unless the run deletes them
+            # from both stores (a re-key retires the old id).
+            kept = {
+                u
+                for doc_id, doc_units in units[suffix].items()
+                if doc_id in unchanged
+                for u in doc_units
+            }.intersection(ids)
             if held := {
-                doc_id: doc_units
-                for doc_id, doc_units in documents.items()
-                if doc_id in unchanged and cited.intersection(doc_units)
+                entity_id
+                for entity_id in probe.held
+                if kept.intersection(probe.stated[entity_id])
             }:
-                self._held_probes[suffix] = held
-            uncited = {
-                doc_id: doc_units
-                for doc_id, doc_units in documents.items()
-                if not cited.intersection(doc_units)
-            }
-            if not uncited:
-                continue
-            in_vector = vector.find_documents(
-                opensearch.entities_index_prefix, "text_unit_ids", ids, suffix
-            )
-            if not in_vector:
-                continue
-            noted = self.indexing_manager.pending_write_ids(suffix, "entities")
-            stated = _cited_units(
-                {k: v for k, v in in_vector.items() if k not in noted}
-            )
-            lost.extend(
-                doc_id
-                for doc_id, doc_units in uncited.items()
-                if stated.intersection(doc_units)
-            )
+                self._held_probes[suffix] = (sorted(kept), held)
         if lost:
             raise with_own_text(
                 DataProcessingError(
                     f"The {_STORES_LOST} entities the graph store does not hold "
                     "(an in-memory Gremlin Server loses its graph on restart): "
-                    f"{len(lost)} of the documents probed. "
+                    f"{lost} of the entities probed. "
                     f"{_STORES_LOST_ADVICE}"
                 )
             )
 
+    def _probe_graph(
+        self, suffix: str, units: list[str], among: Collection[str] | None = None
+    ) -> _GraphProbe | None:
+        """Compare by id the entities of ``suffix`` (those ``among``, when
+        given) the vector store holds citing any of ``units`` with those the
+        graph holds; None when the graph cannot tell.
+
+        Compared by id, not by the text units the graph cites: one entity the
+        run writes back citing every probed document (a company named in
+        each) would hide the loss of all the others. The graph lacks an
+        entity legitimately only while a note names it: a graph write a
+        commit deferred to the next one (the pending-writes note), or one an
+        interrupted or failed commit split, re-keyed or retires (its commit
+        note); those notes are read only when the graph lacks one. A failed
+        read raises."""
+        manager = self.indexing_manager
+        graph = manager.graph_indexer
+        in_graph = graph.find_ids_citing(units, suffix=suffix)
+        if in_graph is None:
+            return None
+        found = manager.vector_indexer.find_documents(
+            manager.config.indexing.opensearch.entities_index_prefix,
+            "text_unit_ids",
+            units,
+            suffix,
+        )
+        stated = {
+            entity_id: cited
+            for entity_id, cited in (found or {}).items()
+            if among is None or entity_id in among
+        }
+        held = set(stated).intersection(in_graph)
+        unresolved = set(stated) - held
+        if unresolved:
+            # The graph may hold one under its id without citing the units
+            # (its vertex id is another, say).
+            held |= {
+                e.id for e in graph.read_entities(sorted(unresolved), suffix=suffix)
+            }
+            unresolved -= held
+        if unresolved:
+            unresolved -= manager.pending_write_ids(suffix, "entities")
+            unresolved -= manager.pending_commit_ids(suffix)
+        return _GraphProbe(stated, held, unresolved)
+
     def check_stores_still_hold(self) -> None:
         """Raise before the registry commit when the graph store lost, during
         the run, entities of the unchanged documents
-        :meth:`check_graph_holds_registry` found it citing.
+        :meth:`check_graph_holds_registry` found it holding.
 
         An in-memory Gremlin Server restarted while the run writes
         reconnects to an empty graph and takes the delta's writes; committing
         would record every document indexed over a graph holding only the
         delta, and every later run would call them unchanged. Nothing the run
         writes or removes drops an unchanged document's text units from an
-        item, so a probed document the graph no longer cites was lost. The
-        new and changed documents stay PENDING (the write-ahead) and the
-        unchanged ones as they were.
+        item, so an entity the graph held citing them that the vector store
+        still holds and the graph does not, and no note names, was lost
+        (:meth:`_probe_graph`, by id: a hub the run wrote back citing every
+        document hides nothing). The new and changed documents stay PENDING
+        (the write-ahead) and the unchanged ones as they were.
         """
-        graph = self.indexing_manager.graph_indexer
-        gone: list[str] = []
-        for suffix, documents in sorted(self._held_probes.items()):
-            ids = sorted(set().union(*documents.values()))
-            in_graph = graph.find_ids_citing(ids, suffix=suffix)
-            if in_graph is None:
-                continue
-            cited = _cited_units(in_graph)
-            gone.extend(
-                doc_id
-                for doc_id, doc_units in documents.items()
-                if not cited.intersection(doc_units)
-            )
+        gone = 0
+        for suffix, (units, held) in sorted(self._held_probes.items()):
+            probe = self._probe_graph(suffix, units, among=held)
+            if probe is not None:
+                gone += len(probe.missing)
         if gone:
             raise with_own_text(
                 DataProcessingError(
                     f"The {_STORES_LOST} entities the graph store lost while "
                     "this run wrote (an in-memory Gremlin Server loses its graph "
-                    f"on restart): {len(gone)} of the unchanged documents "
-                    "probed; the run's delta is not committed. "
+                    f"on restart): {gone} of the entities of the unchanged "
+                    "documents probed; the run's delta is not committed. "
                     f"{_STORES_LOST_ADVICE}"
                 )
             )

@@ -190,3 +190,56 @@ def test_a_deferred_graph_write_does_not_stop_the_next_run(
     context = _ingest(namespace, "third")
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
     assert refused <= e2e._entity_names(namespace.providers)
+
+
+# Every document names the hub, so the hub the run writes back cites a unit of
+# every probed document: only the ids the graph holds tell the loss apart.
+_ALL_HUB = {name: text for name, text in _HUB.items() if name != "e.txt"}
+_ALL_HUB_DELTAS = {
+    "deleted": {name: text for name, text in _ALL_HUB.items() if name != "c.txt"},
+    "changed": {**_ALL_HUB, "c.txt": "Acme Inc and Buyer trade parts 9."},
+    "hub-only": {**_ALL_HUB, "d.txt": "Acme Inc trade goods 2."},
+}
+
+
+@pytest.mark.timeout(600)
+@pytest.mark.parametrize("delta", sorted(_ALL_HUB_DELTAS))
+def test_a_hub_citing_every_document_does_not_hide_a_graph_emptied_mid_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delta: str
+) -> None:
+    # Restarted after the run read the stored items, before its first entity
+    # write. The run writes the hub (Acme Inc) back citing a unit of every
+    # probed document, whether it deletes, edits or adds one; the other
+    # entities stay in the vector store only. Both the run's own check before
+    # its commit and the next run's probe compare by entity id.
+    from unified_kg_rag.adapters.storage.sqlite_graph_indexer import (
+        SQLiteGraphIndexer,
+    )
+
+    namespace = kill._Namespace(tmp_path)
+    namespace.run(_ALL_HUB, "first")
+    registry = e2e._registry(namespace.providers)
+    upsert = SQLiteGraphIndexer.upsert_entities
+    armed = [True]
+
+    def restarted(self: SQLiteGraphIndexer, *args: Any, **kwargs: Any) -> Any:
+        if armed:
+            armed.clear()
+            self.clear(["default"])
+        return upsert(self, *args, **kwargs)
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", restarted)
+    _write(namespace, _ALL_HUB_DELTAS[delta])
+    context = _ingest(namespace, "under-test")
+    assert not armed
+    assert context.status is PipelineStageStatus.FAILED
+    assert "lost while this run wrote" in e2e._errors(context)
+    after = e2e._registry(namespace.providers)
+    assert (after["a.txt"], after["b.txt"]) == (registry["a.txt"], registry["b.txt"])
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_entities", upsert)
+    assert e2e._entity_names(namespace.providers) <= {"Acme Inc", "Buyer"}
+    context = _ingest(namespace, "next")
+    assert context.status is PipelineStageStatus.FAILED
+    assert "graph store does not hold" in e2e._errors(context)
+    assert "indexing.reset" in e2e._errors(context)

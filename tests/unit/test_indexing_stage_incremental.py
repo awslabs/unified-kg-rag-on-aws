@@ -77,6 +77,10 @@ class _RecordingManager:
             record_build=lambda record, suffix: None,
             read_build_record=lambda suffix: None,
             read_text_unit_ids=lambda ids, suffix=None: ids,
+            # The entity the graph holds, citing the units probed.
+            find_documents=lambda prefix, field, values, suffix=None: {
+                "e": list(values)
+            },
         )
 
     def index_all_data(self, **kwargs: Any) -> dict[str, IndexingStats]:
