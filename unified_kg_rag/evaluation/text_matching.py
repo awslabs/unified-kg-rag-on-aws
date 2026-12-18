@@ -216,7 +216,7 @@ def _normalized(
     ``enclosing_breaks`` (the containment rule, ``phrase_in_text``) a bracket
     or a quotation mark is a word break, not deleted (``_is_enclosing``),
     and the slash of a compound unit after a number is kept ("10 m/s" is
-    not "10 ms"; ``_COMPOUND_UNIT_SLASH``)."""
+    not "10 ms"; ``_compound_unit_slashes``)."""
     text = match_fold(_GROUP_SPACE.sub("", text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
@@ -226,7 +226,7 @@ def _normalized(
     text = _SPACED_PERCENT.sub("%", text)
     kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
     if enclosing_breaks:
-        kept.update(m.start(1) for m in _COMPOUND_UNIT_SLASH.finditer(text))
+        kept.update(_compound_unit_slashes(text))
     if as_written:
         kept.update(
             i
@@ -569,52 +569,68 @@ _UNIT_SYMBOL_BODY = (
     rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|Hz|Pa|Wh|ohm|Ω|ha|eV|m|g|l|L|W|V|J|°[CF]?)"
     rf"|{_SI_PREFIXES}(?:A|B|b|N|t|bit)|(?:{_SUBMULTIPLE_PREFIXES})s)[23]?"
 )
-_UNIT_SYMBOL = re.compile(_UNIT_SYMBOL_BODY)
 # What may follow a unit symbol's slash in a compound unit ("/h", "/s").
-_PER_UNIT_SYMBOL = re.compile(rf"{_UNIT_SYMBOL_BODY}|[hs][23]?")
-# The slash of a compound unit after a number, spaced or glued ("10 m/s",
-# "120km/h"), in either case: a text is normalized lowercased and as
-# written alike, so the slash stays in both or in neither (the unit's case
-# is read later, from the text as written). Kept by the containment rule
-# only (``_normalized``): exact match and token F1 delete it.
-_COMPOUND_UNIT_SLASH = re.compile(
-    rf"(?<=\d)\s?(?:{_UNIT_SYMBOL_BODY})(/)(?:{_PER_UNIT_SYMBOL.pattern})(?![^\W_])",
-    re.IGNORECASE,
-)
+_PER_UNIT_BODY = rf"{_UNIT_SYMBOL_BODY}|[hs][23]?"
+# The two parts of a unit symbol, in its case or (``any_case``) in either.
+_UNIT_PARTS = {
+    any_case: (
+        re.compile(_UNIT_SYMBOL_BODY, flags),
+        re.compile(_PER_UNIT_BODY, flags),
+    )
+    for any_case, flags in ((False, re.NOFLAG), (True, re.IGNORECASE))
+}
+# Where a unit symbol may start after a number: glued to it or one space
+# apart ("10m/s", "10 m/s").
+_AFTER_NUMBER = re.compile(r"(?<=\d)\s?(?=[^\W\d_]|°)")
 
 
-def _unit_symbol_end(text: str, start: int) -> int | None:
+def _unit_symbol_end(text: str, start: int, *, any_case: bool = False) -> int | None:
     """Where the unit symbol at ``text[start:]`` ends when the Latin letter
     run (and the degree sign) starting there, with its exponent, is one
-    whole ``_UNIT_SYMBOL``, else ``None``: "5km" and "5km입니다" are, "5kmh"
-    and "3rd" are not."""
-    end = start
-    while end < len(text) and (
-        text[end] == "°"
-        or (text[end].isalpha() and not is_dense_script_char(text[end]))
-    ):
-        end += 1
-    if end < len(text) and text[end] in "23":
-        end += 1
+    whole unit symbol, else ``None``: "5km" and "5km입니다" are, "5kmh"
+    and "3rd" are not. A slash and a letter run after it that is a whole
+    per-unit symbol make it a compound ("km/h", "m/s2"). Either ends where
+    a letter of a script written without spaces starts (Han, Hangul, Kana,
+    Thai: "120km/h입니다", "120km/hです"). In the symbols' case, as the SI writes
+    them, or with ``any_case`` in either (``_compound_unit_slashes``). This
+    is the one grammar of a unit symbol after a number."""
+    symbol, per_unit = _UNIT_PARTS[any_case]
+    end = _symbol_run_end(text, start)
     if end == start or (end < len(text) and text[end].isdigit()):
         return None
-    if not _UNIT_SYMBOL.fullmatch(text, start, end):
+    if not symbol.fullmatch(text, start, end):
         return None
     if end < len(text) and text[end] == "/":
-        per = end + 1
-        while (
-            per < len(text)
-            and text[per].isalpha()
-            and not is_dense_script_char(text[per])
-        ):
-            per += 1
-        if per < len(text) and text[per] in "23":
-            per += 1
-        if _PER_UNIT_SYMBOL.fullmatch(text, end + 1, per) and not (
+        per = _symbol_run_end(text, end + 1)
+        if per_unit.fullmatch(text, end + 1, per) and not (
             per < len(text) and text[per].isdigit()
         ):
             return per
     return end
+
+
+def _symbol_run_end(text: str, start: int) -> int:
+    """Where the run of Latin letters and degree signs at ``text[start:]``
+    ends, with an exponent ("km2"): a unit symbol's extent."""
+    end = start
+    while end < len(text) and (
+        text[end] == "°" or (text[end].isalpha() and not is_unspaced_char(text[end]))
+    ):
+        end += 1
+    return end + 1 if end < len(text) and text[end] in "23" else end
+
+
+def _compound_unit_slashes(text: str) -> Iterator[int]:
+    """Where the slash of each compound unit after a number is, spaced or
+    glued ("10 m/s", "120km/h", "10m/s이다"), the symbol read in either
+    case (``_unit_symbol_end``): a text is normalized lowercased and as
+    written alike, so the slash stays in both or in neither (the unit's
+    case is read later, from the text as written). Kept by the containment
+    rule only (``_normalized``): exact match and token F1 delete it."""
+    for match in _AFTER_NUMBER.finditer(text):
+        end = _unit_symbol_end(text, match.end(), any_case=True)
+        if end is not None and (slash := text.find("/", match.end(), end)) != -1:
+            yield slash
 
 
 def _number_suffix_keeps_value(
@@ -623,8 +639,10 @@ def _number_suffix_keeps_value(
     """True if ``suffix`` after a number is a unit and/or a particle: a
     Korean unit (``_KOREAN_UNITS``) or, without ``strict``, any run of
     Hangul syllables that starts with no magnitude numeral ("130테라와트이다"),
-    or a unit symbol (``_UNIT_SYMBOL``, without ``strict``: "5km",
-    "8848.86m입니다"), read from ``written``, the suffix as written (its
+    or a unit symbol (``_unit_symbol_end``, without ``strict``: "5km",
+    "8848.86m입니다", "42kgです": text of a script written without spaces
+    may follow it),
+    read from ``written``, the suffix as written (its
     case; ``None``: no unit symbol, a sum of money's suffix). Without
     ``strict`` another number may follow a unit: normalization deleted the
     bracket of "1912년(6월 23일)"."""
@@ -632,19 +650,16 @@ def _number_suffix_keeps_value(
         return False
     if not strict:
         end = None if written is None else _unit_symbol_end(written, 0)
+        follows: Callable[[str], bool] = is_unspaced_char
         if end is None:
             run = next(
                 (i for i, ch in enumerate(suffix) if not is_hangul_syllable(ch)),
                 len(suffix),
             )
-            end = run or None
+            end, follows = run or None, is_hangul_syllable
         if end is not None:
             rest = suffix[end:]
-            return (
-                not rest
-                or rest[0].isdigit()
-                or all(is_hangul_syllable(ch) for ch in rest)
-            )
+            return not rest or rest[0].isdigit() or all(follows(ch) for ch in rest)
     for unit in _KOREAN_UNITS:
         if suffix.startswith(unit):
             rest = suffix[len(unit) :]
@@ -674,7 +689,25 @@ def _token_matches(
             strict=strict,
             written=None if _after_money(written) else written[-len(suffix) :],
         )
+    if (
+        not strict
+        and _with_unit_symbol(expected)
+        and all(is_unspaced_char(ch) for ch in suffix)
+    ):
+        # "42kg" in "42kgです": Japanese, Chinese or Thai text after a unit.
+        return True
     return _is_particle(suffix, strict=strict)
+
+
+def _with_unit_symbol(token: str) -> bool:
+    """Whether ``token`` is a number and a unit symbol, in either case
+    ("5km", "120km/h"; ``_unit_symbol_end``)."""
+    number = _NUMBER.match(token)
+    return (
+        number is not None
+        and number.end() < len(token)
+        and _unit_symbol_end(token, number.end(), any_case=True) == len(token)
+    )
 
 
 def _after_money(token: str) -> bool:
@@ -752,6 +785,36 @@ def _compact_window_matches(expected: str, actual: list[str]) -> bool:
     return False
 
 
+def _split_before_numbers(
+    tokens: list[str], written: list[str]
+) -> tuple[list[str], list[str]]:
+    """``tokens`` (and ``written``, the same tokens as written) split before
+    a number that Chinese, Japanese or Thai text writes glued to the word
+    before it ("重さは42kgです" as "重さは", "42kgです"), so the number and
+    its unit are read as a token (``_glued_units``). Not after Hangul, whose
+    letter before a number is part of its word ("제3회")."""
+    if len(tokens) != len(written):
+        return tokens, written
+    split: list[str] = []
+    split_written: list[str] = []
+    for token, as_written in zip(tokens, written, strict=True):
+        cuts = [
+            i
+            for i in range(1, len(token))
+            if token[i].isdigit()
+            and is_unspaced_char(token[i - 1])
+            and not is_hangul(token[i - 1])
+        ]
+        if not cuts or len(token) != len(as_written):
+            split.append(token)
+            split_written.append(as_written)
+            continue
+        for start, end in zip([0, *cuts], [*cuts, len(token)], strict=True):
+            split.append(token[start:end])
+            split_written.append(as_written[start:end])
+    return split, split_written
+
+
 def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list[str]]:
     """``tokens`` (and ``written``, the same tokens as written) with a bare
     number and a unit symbol written apart after it read as one token
@@ -759,8 +822,9 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
     the spacing between a number and its unit is ignored on both sides as it
     is for "%" and the Korean units. The symbol is read as written
     (``_unit_symbol_end``: case-sensitive, "5 M" is no unit) and may carry
-    Hangul particles ("8848.86 m이다"); a sum of money's letters are its
-    magnitude (``_after_money``), not a unit."""
+    text of a script written without spaces after it (a Korean particle:
+    "8848.86 m이다", Japanese: "42 kgです"); a sum of money's letters are
+    its magnitude (``_after_money``), not a unit."""
     if len(tokens) != len(written):
         return tokens, written
     glued: list[str] = []
@@ -776,7 +840,7 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
         ):
             unit = written[index + 1]
             end = _unit_symbol_end(unit, 0)
-            if end is not None and all(is_hangul_syllable(ch) for ch in unit[end:]):
+            if end is not None and all(is_unspaced_char(ch) for ch in unit[end:]):
                 glued.append(token + tokens[index + 1])
                 glued_written.append(as_written + unit)
                 index += 2
@@ -800,14 +864,29 @@ def _unit_as_written(token: str) -> str | None:
     return "" if end is None else token[number.end() : end]
 
 
+# The litre, which the SI writes "l" or "L" (Table 4), with a prefix and an
+# exponent: one part of a unit symbol ("mL", "L" of "L/h").
+_LITRE = re.compile(rf"({_SI_PREFIXES}?)[lL]([23]?)")
+
+
+def _unit_key(symbol: str) -> str:
+    """``symbol`` with each litre written "l": "5 L" is "5 l" ("mL" "ml",
+    "L/h" "l/h"); every other symbol is read in its case."""
+    return "/".join(
+        _LITRE.sub(r"\1l\2", part) if _LITRE.fullmatch(part) else part
+        for part in symbol.split("/")
+    )
+
+
 def _same_unit(expected: str, actual: str) -> bool:
     """Whether the answer token ``actual`` reads the unit the gold token
     ``expected`` does, both as written: a gold number with a unit symbol
-    matches only that symbol in its case ("5 m" is not "5M", five million),
-    and one with letters that are no unit no unit symbol ("5M" is not
-    "5m"). Lowercased, the two would be one token."""
+    matches only that symbol in its case ("5 m" is not "5M", five million;
+    the litre is "l" or "L", ``_unit_key``), and one with letters that are
+    no unit no unit symbol ("5M" is not "5m"). Lowercased, the two would be
+    one token."""
     unit = _unit_as_written(expected)
-    return unit is None or (_unit_as_written(actual) or "") == unit
+    return unit is None or _unit_key(_unit_as_written(actual) or "") == _unit_key(unit)
 
 
 def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
@@ -826,7 +905,7 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     proclitics before it (``LanguageProfile.proclitics``: "ירושלים" in
     "בירושלים", "بيروت" in "وبيروت"). A bare number also matches it followed by a Korean unit and
     a particle ("2024" in "2024년에", "130" in "130테라와트이다") or by a unit
-    symbol ("5" in "5km", "8848" in "8848m입니다"; ``_UNIT_SYMBOL``), but
+    symbol ("5" in "5km", "8848" in "8848m입니다"; ``_unit_symbol_end``), but
     not by a magnitude numeral ("3" is not "3억", which changes the value),
     an ordinal or another letter run ("3rd", "5k", "1990s"). A phrase
     containing CJK is also compared with the spaces next to CJK letters
@@ -871,10 +950,14 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     # matches glued to the number or spaced from it (``_glued_units``).
     if any(_NUMBER.match(e) for e in expected):
         expected, expected_written = _glued_units(
-            expected, _written_tokens(phrase, language, enclosing_breaks=True)
+            *_split_before_numbers(
+                expected, _written_tokens(phrase, language, enclosing_breaks=True)
+            )
         )
         actual, written = _glued_units(
-            actual, _written_tokens(text, language, enclosing_breaks=True)
+            *_split_before_numbers(
+                actual, _written_tokens(text, language, enclosing_breaks=True)
+            )
         )
     else:
         expected_written, written = expected, actual
@@ -899,10 +982,16 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
         drop_dense_script_spaces(" ".join(expected), spaceless=True), actual
     ):
         return True
-    return has_unspaced_script(text) and _substring_at_boundary(
-        drop_dense_script_spaces(" ".join(expected), spaceless=True),
-        drop_dense_script_spaces(" ".join(actual), spaceless=True),
-        hangul_bounds=True,
+    # A number with a unit symbol is read by the tokens above only, which
+    # read the symbol in its case and as a whole ("5m" is not in "5m/s").
+    return (
+        has_unspaced_script(text)
+        and not any(_with_unit_symbol(e) for e in expected)
+        and _substring_at_boundary(
+            drop_dense_script_spaces(" ".join(expected), spaceless=True),
+            drop_dense_script_spaces(" ".join(actual), spaceless=True),
+            hangul_bounds=True,
+        )
     )
 
 
@@ -1471,7 +1560,7 @@ def _cjk_sums(body: str, pattern: re.Pattern[str]) -> Iterator[re.Match[str]]:
 def _stands_alone(text: str, start: int, end: int) -> bool:
     """Whether ``text[start:end]`` is no part of a Latin word or a longer
     number: a Han, Hangul or Kana letter may touch it ("3곳", "3社"), and
-    so may a unit symbol after it (``_UNIT_SYMBOL``: "5km", "130TW"), but
+    so may a unit symbol after it (``_unit_symbol_end``: "5km", "130TW"), but
     no other Latin letter or digit ("Zortal13", "3rd", "5k", "5M"), nor a
     unit symbol after a sum of money ("$5m", "£5m": millions)."""
 

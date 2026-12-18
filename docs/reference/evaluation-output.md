@@ -793,13 +793,18 @@ list, top level or under `metadata`, which wins), taking the maximum.
   attached unit symbol (`5` matches `5km`, `130` matches `130TW`), but not
   with a magnitude or an ordinal (`5k`, `5bn`, `3rd`). Unit symbols are
   case-sensitive, as the SI writes them: `5m` is metres, `5M` five million,
-  `4G` no unit, and a sum of money's letters are its magnitude (`$5m`). A
+  `4G` no unit, and a sum of money's letters are its magnitude (`$5m`); the
+  litre, which the SI writes `l` or `L`, matches either (`5 L` matches `5 l`,
+  `250 mL` `250 ml`). A
   unit symbol matches glued to its number or spaced from it, either way round
   (`8,848.86m` matches `8,848.86 m`, `5 kg` matches `5kg`, also before a Korean
-  particle: `8,848.86 m이다`), as `%` and the Korean units do, and in its case
-  on both sides (`5 m` and `5m` do not match `5M`). The symbols read are the SI
+  particle: `8,848.86 m이다`, or Japanese, Chinese or Thai text, which may
+  touch the number too: `重さは42 kgです` states `42 kg`), as `%` and the Korean
+  units do, and in its case on both sides (`5 m` and `5m` do not match `5M`).
+  The symbols read are the SI
   ones (prefixed, with an exponent: `km2`) and their compounds with `/`
-  (`120 km/h` matches `120km/h`; `10 m/s` does not match `10 ms`); the hour and
+  (`120 km/h` matches `120km/h` and `120km/h로`; `10 m/s` does not match
+  `10 ms`, nor `5 m` `5 m/s`); the hour and
   the second are read only after a slash (`4th`, `1990s`), and other units
   (`ft`, `mph`) not at all. The support after that line is not read: it quotes the
   context, which names the gold beside a wrong answer (11 of 72 hits on a
@@ -814,8 +819,9 @@ list, top level or under `metadata`, which wins), taking the maximum.
   (`2년` does not match `12년`). In Chinese and Japanese, which put no space
   around a Latin word or a number, any gold is also matched as such a
   substring (`AWS` matches `AWSは`, `2024` matches `2024年`; `AI` does not
-  match `airport附近` nor `2` `12年`); next to Hangul the Korean rules
-  above decide.
+  match `airport附近` nor `2` `12年`), except a number with a unit symbol,
+  which the unit rules above read (`5 m` does not match `長さは5Mです`); next
+  to Hangul the Korean rules above decide.
 - **Thai, Lao, Myanmar and Khmer** write no spaces between words either, so
   they take the CJK substring path (`กรุงเทพ` matches
   `อยู่ที่กรุงเทพ`, `Acme` matches `บริษัทAcmeตั้งอยู่`). **Hebrew and
