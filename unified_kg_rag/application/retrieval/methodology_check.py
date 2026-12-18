@@ -16,7 +16,7 @@ from __future__ import annotations
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from pydantic import BaseModel, Field
 
@@ -343,19 +343,53 @@ def not_indexed_message(
         )
     else:
         how = rebuild_advice(f"what {methodology.value} adds", source_scopes)
-    # A wrapper reads its base's methodology: name the base and its setting.
+    # A wrapper reads its base's methodology: name the base and its setting,
+    # and the bases the namespace serves, which need no ingestion.
     base = wrapped_strategy(strategy, config)
-    over = (
-        f" (over its base '{base.value}', search.{strategy.value}_search.base)"
-        if base is not strategy
+    over = rebase = ""
+    if base is not strategy:
+        setting = f"search.{strategy.value}_search.base"
+        over = f" (over its base '{base.value}', {setting})"
+        served = _served_bases(strategy, artifacts, config)
+        if served:
+            rebase = (
+                f" It serves '{strategy.value}' over the base "
+                + " or ".join(f"'{b}'" for b in served)
+                + f" ({setting}: {served[0]}), with no ingestion."
+            )
+    # A switch this config turns off would leave the methodology unbuilt
+    # (ingestion warns and builds the rest): the advice names it.
+    switches = artifact_switches(missing & config.artifacts_switched_off)
+    enable = (
+        " with "
+        + " and ".join(f"{key}: true" for key in switches)
+        + f" (false turns off what {methodology.value} reads)"
+        if switches
         else ""
     )
     return (
         f"Search strategy '{strategy.value}'{over} reads the {methodology.value} "
         f"methodology, which the index namespace '{namespace}' does not hold "
-        f"(it holds {holds}{instead}). To add {methodology.value}, include it "
-        f"in indexing.methodologies and {how}"
+        f"(it holds {holds}{instead}).{rebase} To add {methodology.value}, "
+        f"include it in indexing.methodologies{enable} and {how}"
     )
+
+
+def _served_bases(
+    strategy: SearchStrategy, artifacts: frozenset[IndexArtifact], config: Config
+) -> list[str]:
+    """The bases a namespace holding ``artifacts`` serves the wrapper
+    ``strategy`` over: the choices of its ``search.<strategy>_search.base``
+    (``StrategySpec.wraps``) that it serves."""
+    section = getattr(config.search, f"{strategy.value}_search", None)
+    field = type(section).model_fields.get("base") if section is not None else None
+    choices = get_args(field.annotation) if field is not None else ()
+    return [
+        choice
+        for choice in choices
+        if choice in SearchStrategy._value2member_map_
+        and _reads(SearchStrategy(choice), artifacts, config)
+    ]
 
 
 def _reads(
