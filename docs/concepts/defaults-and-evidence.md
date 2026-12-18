@@ -632,8 +632,24 @@ answer was readable either way, but it wrote 2.9 times the output tokens
 1.12 s, so the router answers the name; its `max_tokens`
 (`search.output_ceilings.strategy_selection`) is 1,024, plus the thinking
 budget on a reasoning model (a local model that may reason, which takes no
-thinking budget, keeps `providers.llm.max_output_tokens`). To keep `auto` off
-it, list the strategies without
+thinking budget, keeps `providers.llm.max_output_tokens`).
+
+These runs read `iterative`'s entry as "a local or mix search". The entry
+now names the configured base and that base's own method line (`ppr` by
+default). The router call alone was re-run on 2026-12-18 (Claude Haiku 5.5,
+the default candidates, three passes of each entry, interleaved): on the
+100 MuSiQue questions of the M index 97, 97 and 97 went to `iterative` with
+the old entry and 95, 97 and 95 with the new one, the rest to `local`, about
+as far apart as two passes of one entry (the same pass agreed on 96 to 98
+questions; two passes of one entry on 96 to 100). On 59 single-hop
+questions (the first sub-question of those with an answerable one) 0, 1
+and 1 went to `iterative` before and none after; on 50 sensemaking
+questions none went to `iterative` either way. The majority route changed
+on 9 of the 209 questions, 4 of them with a gold answer, and those 4 scored
+the same `answer_contains` (3 of 4) under the route of either entry. So the
+entry describes the default base without moving the routing.
+
+To keep `auto` off it, list the strategies without
 `iterative`:
 
 ```yaml

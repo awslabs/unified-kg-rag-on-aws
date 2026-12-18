@@ -573,7 +573,9 @@ file is relative to the `lightrag/` package):
 No default selects `iterative` explicitly, but `auto` routes multi-hop
 questions to it by default: it is in `search.auto_routable_strategies`,
 and its router guide entry describes questions that chain facts through a
-bridge entity the question does not name. An operator who leaves it out of
+bridge entity the question does not name. The entry names the base it runs
+(`search.iterative_search.base`) with that base's own method line
+(`routing_guide`), so the router reads what the configured strategy does. An operator who leaves it out of
 that list keeps `auto` off it. Real-model runs decided this: they measured
 its answers against its base and the routing (multi-hop questions routed
 to it, sensemaking and single-hop ones left to the other strategies), and

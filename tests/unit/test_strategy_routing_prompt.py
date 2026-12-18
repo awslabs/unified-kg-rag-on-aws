@@ -3,16 +3,22 @@
 """The AUTO router prompt describes exactly the routable strategies."""
 
 import logging
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
 from unified_kg_rag.domain.models import SearchStrategy
-from unified_kg_rag.domain.models.config import SearchConfig, _fusion
+from unified_kg_rag.domain.models.config import (
+    IterativeSearchConfig,
+    SearchConfig,
+    _fusion,
+)
 from unified_kg_rag.domain.prompts import StrategySelectionPrompt
 from unified_kg_rag.domain.prompts.retrieval import (
     STRATEGY_ROUTING_GUIDE,
     describe_routable_strategies,
+    routing_guide,
 )
 
 pytestmark = pytest.mark.unit
@@ -25,11 +31,44 @@ def test_every_selectable_strategy_has_a_guide_entry() -> None:
 
 
 def test_guide_lists_only_the_given_strategies_in_order() -> None:
-    guide = describe_routable_strategies([SearchStrategy.MIX, SearchStrategy.SIMPLE])
+    guide = describe_routable_strategies(
+        [SearchStrategy.MIX, SearchStrategy.SIMPLE], iterative_base=SearchStrategy.PPR
+    )
     assert guide.startswith("1. MIX SEARCH")
     assert "\n\n2. SIMPLE SEARCH" in guide
     for absent in ("LOCAL", "GLOBAL", "DRIFT", "HYBRID", "NAIVE"):
         assert f"{absent} SEARCH" not in guide
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        SearchStrategy(b)
+        for b in get_args(IterativeSearchConfig.model_fields["base"].annotation)
+    ],
+)
+def test_the_iterative_entry_names_the_configured_base(base: SearchStrategy) -> None:
+    # iterative runs its configured base (search.iterative_search.base):
+    # the router reads that base's name and its own entry's method, and no
+    # other base.
+    entry = routing_guide(SearchStrategy.ITERATIVE, iterative_base=base)
+    method = STRATEGY_ROUTING_GUIDE[base].split("- Method: ", 1)[1].split("\n   - ")[0]
+    assert f"Method: A {base.value} search (" in entry
+    assert " ".join(method.split())[1:] in " ".join(entry.split())
+    others = {"local", "mix", "ppr"} - {base.value}
+    assert not any(f"{other} search" in entry.casefold() for other in others)
+    assert "{" not in entry
+    guide = describe_routable_strategies(
+        [SearchStrategy.ITERATIVE], iterative_base=base
+    )
+    assert guide == f"1. {entry}"
+
+
+def test_only_the_iterative_entry_depends_on_the_base() -> None:
+    for strategy in set(STRATEGY_ROUTING_GUIDE) - {SearchStrategy.ITERATIVE}:
+        assert routing_guide(strategy, iterative_base=SearchStrategy.MIX) == (
+            STRATEGY_ROUTING_GUIDE[strategy]
+        )
 
 
 def test_prompt_names_no_strategy_of_its_own() -> None:

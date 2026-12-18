@@ -73,6 +73,7 @@ from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.models.namespace import migrate_namespace_field
 from unified_kg_rag.domain.models.retrieval import MAX_SERVED_TOP_K
 from unified_kg_rag.domain.pricing import snapshot_cost_usd
+from unified_kg_rag.domain.prompts.retrieval import routing_guide
 from unified_kg_rag.domain.retrieval.citations import CitationMarkerScanner
 from unified_kg_rag.domain.retrieval.filters import filter_pairs
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
@@ -363,8 +364,9 @@ class AskService:
             await asyncio.gather(*self._closing, return_exceptions=True)
 
     async def strategies(self, suffix: str | None = None) -> list[dict[str, Any]]:
-        """Every strategy, its methodology, whether ``auto`` routes to it and
-        whether the namespace holds what it reads."""
+        """Every strategy, its methodology, whether ``auto`` routes to it,
+        whether the namespace holds what it reads and the router's entry for
+        it (``routing_guide``)."""
         async with self._using() as (chain, config):
             return await self._strategies(chain, config, suffix)
 
@@ -372,6 +374,7 @@ class AskService:
         self, chain: GraphRAGChain, config: Config, suffix: str | None
     ) -> list[dict[str, Any]]:
         routable = {s.value for s in config.search.auto_routable_strategies}
+        iterative_base = SearchStrategy(config.search.iterative_search.base)
         views = []
         logged = False
         for strategy in SearchStrategy:
@@ -405,6 +408,11 @@ class AskService:
                     "routable": strategy.value in routable,
                     "available": available,
                     "reason": reason,
+                    "router_guide": (
+                        None
+                        if strategy is SearchStrategy.AUTO
+                        else routing_guide(strategy, iterative_base=iterative_base)
+                    ),
                 }
             )
         return views

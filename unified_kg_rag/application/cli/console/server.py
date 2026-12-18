@@ -95,7 +95,6 @@ from unified_kg_rag.domain.models.namespace import (
     namespace_argument,
 )
 from unified_kg_rag.domain.models.retrieval import MAX_SERVED_TOP_K
-from unified_kg_rag.domain.prompts.retrieval import STRATEGY_ROUTING_GUIDE
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import (
@@ -844,16 +843,6 @@ def create_app(
         namespace: str | None = None, suffix: str | None = None
     ) -> dict[str, Any]:
         found = await state.ask.strategies(_namespace(namespace, suffix))
-        for item in found:
-            guide = next(
-                (
-                    g
-                    for s, g in STRATEGY_ROUTING_GUIDE.items()
-                    if s.value == item["name"]
-                ),
-                None,
-            )
-            item["router_guide"] = guide
         return {"strategies": found}
 
     @app.post("/api/ask")
