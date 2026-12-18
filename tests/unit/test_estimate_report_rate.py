@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """The community-report rate of ``run-ingestion --estimate`` holds the
-recorded builds (lp1 L6-1).
+recorded builds.
 
 The rate was fitted on one 15,743-token build per text-unit token, and its
 report calls came 40% to 64% low on every larger build of the campaign

@@ -1149,7 +1149,7 @@ async def test_any_declared_run_record_is_screened_and_cleared(
 
 
 async def test_a_filtered_controller_call_declines() -> None:
-    # fr-B2-1: the controller reads the context the answer would; the
+    # The controller reads the context the answer would; the
     # content filter stopping it is that context refused: the query
     # declines (ContextContentFilteredError), as for its answer, where it
     # answered from the earlier rounds before.

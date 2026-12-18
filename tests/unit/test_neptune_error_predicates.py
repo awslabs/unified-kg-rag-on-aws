@@ -8,7 +8,7 @@ a structured query's ``timed_out``), and replaces a connection that
 ``is_connection_lost``; the indexer splits a request that
 ``is_request_too_large``. Each case is a constructed exception of the kind
 gremlinpython and aiohttp raise, alone and as the cause of another error
-(``causes``). av1 L11-1: inverting these branches passed every Neptune and
+(``causes``). Inverting these branches once passed every Neptune and
 Gremlin test.
 """
 

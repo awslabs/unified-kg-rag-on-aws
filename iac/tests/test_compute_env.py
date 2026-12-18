@@ -195,7 +195,7 @@ def test_a_methodology_profile_reaches_both_tasks() -> None:
 
 
 def test_the_query_task_alone_caps_the_malloc_arenas() -> None:
-    # fr-B5-3: no deployment set it, and the query path's worker threads
+    # No deployment set it, and the query path's worker threads
     # grew RSS by +350 MB in 72 min under load without a leak.
     assert _query_environment()["MALLOC_ARENA_MAX"] == "2"
     # The ingestion task's threaded allocation was not measured with it.

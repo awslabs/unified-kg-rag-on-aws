@@ -367,7 +367,7 @@ def test_a_model_read_timeout_is_named_as_one_to_the_operator() -> None:
 
 
 def test_the_pull_hint_names_a_catalog_embedding_model_by_its_id() -> None:
-    # e2e-rv-7: a catalog id (an EmbeddingModelId member) read as its enum
+    # A catalog id (an EmbeddingModelId member) read as its enum
     # name, "EmbeddingModelId.EMBED_V4", in the models to pull.
     config = Config(
         backend="local",

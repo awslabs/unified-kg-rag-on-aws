@@ -8,7 +8,7 @@ model access, a local model not pulled: every call of the run meets it. They
 were classified ``failure``, whose text every surface masks, so ``run-rag``
 exited 1 with "The call failed with an unexpected error", and
 ``run-ingestion``'s embedding probe logged a missing model at DEBUG and paid
-for the extraction before failing (e2e-l4-1, l4-4, l4-5). The package's own
+for the extraction before failing. The package's own
 text names the model, the region or server and the remedy; the provider's
 message is never part of it.
 """
@@ -86,7 +86,7 @@ class _StatusError(Exception):
     [
         (NoCredentialsError(), "No valid AWS credentials"),
         (_client_error("ExpiredTokenException"), "No valid AWS credentials"),
-        # e2e-rv-1: no cached SSO token (never logged in, `aws sso logout`),
+        # No cached SSO token (never logged in, `aws sso logout`),
         # a refused one, a failing credential_process.
         (SSOTokenLoadError(error_msg=_PROVIDER_TEXT), "aws sso login"),
         (UnauthorizedSSOTokenError(), "aws sso login"),
@@ -186,7 +186,7 @@ class _RefusingRuntime:
 
 
 def test_an_embedding_the_provider_refuses_names_the_model() -> None:
-    # e2e-l4-4: "EmbeddingModelError from EmbeddingModelError from
+    # "EmbeddingModelError from EmbeddingModelError from
     # NoCredentialsError: The call failed with an unexpected error".
     client = _RefusingRuntime(NoCredentialsError())
     wrapper = BedrockEmbeddingsWrapper(
@@ -204,7 +204,7 @@ def test_an_embedding_the_provider_refuses_names_the_model() -> None:
         ).embed_query("synthetic text")
 
 
-# Credentials that cannot be had, beyond none at all: e2e-rv-1 found these
+# Credentials that cannot be had, beyond none at all: these were once
 # masked as "The call failed with an unexpected error" (exit 1).
 _UNOBTAINABLE_CREDENTIALS: list[BaseException] = [
     NoCredentialsError(),
@@ -251,7 +251,7 @@ def test_resolving_a_model_without_credentials_is_a_configuration_error(
 
 
 def test_a_client_whose_credentials_fail_at_once_is_a_configuration_error() -> None:
-    # e2e-rv-1: a credential_process resolves when the client is built, so
+    # A credential_process resolves when the client is built, so
     # run-rag failed there, before any call, with the masked text.
     exc = CredentialRetrievalError(provider="custom-process", error_msg="x")
     session = MagicMock()
@@ -267,7 +267,7 @@ def test_a_client_whose_credentials_fail_at_once_is_a_configuration_error() -> N
 
 
 def test_a_missing_aws_profile_names_it(monkeypatch) -> None:
-    # e2e-l4-4: AWS_PROFILE=nosuchprofile exited 1 with "ProfileNotFound:
+    # AWS_PROFILE=nosuchprofile exited 1 with "ProfileNotFound:
     # The call failed with an unexpected error".
     monkeypatch.setenv("AWS_CONFIG_FILE", "/dev/null")
     monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", "/dev/null")
@@ -303,7 +303,7 @@ class _BedrockFactory(BedrockLanguageModelFactory):
 async def test_a_model_id_bedrock_refuses_fails_the_chain_naming_it(
     purpose: ModelPurpose,
 ) -> None:
-    # e2e-l4-5: a misspelled id was warned of at load, then the query
+    # A misspelled id was warned of at load, then the query
     # failed as "ValidationException, HTTP 400: The call failed with an
     # unexpected error".
     config = Config()
@@ -475,7 +475,7 @@ def _context() -> Any:
     "factory", [_RawRefusingFactory(), _NotPulledFactory(_local_config())]
 )
 def test_the_embedding_probe_stops_the_run_on_a_missing_model(factory: Any) -> None:
-    # e2e-l4-1: the probe logged the 404 at DEBUG, the extraction ran and was
+    # The probe logged the 404 at DEBUG, the extraction ran and was
     # paid for, and the run failed at the indexing stage (exit 1).
     with pytest.raises(ModelConfigurationError, match="`ollama pull bge-m4`"):
         _probing_pipeline(factory)._check_embedding_dimension(_context())

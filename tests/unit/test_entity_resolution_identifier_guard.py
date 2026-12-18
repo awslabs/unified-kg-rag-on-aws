@@ -114,7 +114,7 @@ def test_entity_types_compatible(a, b, compatible: bool) -> None:
     ],
 )
 def test_the_resolver_and_the_schema_compare_types_alike(a: str, b: str) -> None:
-    # fr-final B1-3: one equality of a type label. The resolver's merge
+    # One equality of a type label. The resolver's merge
     # read "SUB-SIDIARY" and "SUB SIDIARY" (punctuation dropped) as one type
     # the schema keeps apart.
     same = schema_key(a) == schema_key(b)

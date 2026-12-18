@@ -4,9 +4,9 @@
 
 ``aindex_exists``, ``aget_mappings``, ``aget_index_settings`` and
 ``asearch`` run under ``_handle_async_opensearch_errors``: a denial names
-what to grant (av1 L10-3: a 403 on the index-existence read said only
+what to grant (a 403 on the index-existence read said only
 ``status=403, error=``), and a missing index or a typed store error the
-call raised propagates as it is (av1 L11-11: answering ``None`` instead
+call raised propagates as it is (answering ``None`` instead
 passed every test). The async client is a stub raising what opensearch-py
 raises.
 """

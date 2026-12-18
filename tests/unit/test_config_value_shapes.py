@@ -192,7 +192,7 @@ def _write_nested(path: Path, key: tuple[str, ...], text: str) -> None:
 def test_a_number_entry_of_a_free_form_map_refuses_infinity_and_nan(
     tmp_path: Path, text: str
 ) -> None:
-    # lp2 L8-2-reopened: the vector_search and index_settings maps took
+    # The vector_search and index_settings maps took
     # .inf and .nan from a file; ef_search: .inf then failed every lucene
     # query with an OverflowError naming no setting.
     from unified_kg_rag.domain.models import Config

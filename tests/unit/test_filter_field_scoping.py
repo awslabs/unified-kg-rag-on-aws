@@ -659,7 +659,7 @@ def test_chain_rejects_key_no_retriever_declares(config: Config) -> None:
     assert "Unknown filter key(s): category, entity_type." in message
     # The error lists what is filterable.
     assert "attr_<key>" in message and "community_id" in message
-    # lp2 L0-2: "Did you mean attr_category, attr_entity_type?" guessed a
+    # "Did you mean attr_category, attr_entity_type?" guessed a
     # document filter for every bare key, though attr_<key> is a wildcard:
     # followed for a key no document carries, it matched nothing (exit 0).
     assert "Did you mean" not in message

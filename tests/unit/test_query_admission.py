@@ -243,7 +243,7 @@ async def _record(closed: list[str], name: str) -> None:
 async def test_a_question_over_the_answer_budget_fails_before_any_model_call(
     strategy: SearchStrategy, search: bool
 ) -> None:
-    # A document pasted as a question (lp1 L6-3): mix's keyword extraction
+    # A document pasted as a question: mix's keyword extraction
     # and local's entity extraction sent the whole question, then the
     # context step had no room left and the query abstained (no_context).
     factory = _Factory()
@@ -265,7 +265,7 @@ async def test_a_question_over_the_answer_budget_fails_before_any_model_call(
 
 
 async def test_the_refusal_names_max_context_tokens_when_it_binds() -> None:
-    # lp2 L6-5: at the defaults (max_context_tokens 30,000) the message
+    # At the defaults (max_context_tokens 30,000) the message
     # named the answer model's window, which does not bind on a large
     # window, and not the setting that lets the question through.
     factory = _Factory()
@@ -304,7 +304,7 @@ async def test_the_refusal_names_the_window_when_no_setting_binds() -> None:
 async def test_a_question_over_the_querys_own_budget_fails_before_any_model_call(
     strategy: SearchStrategy,
 ) -> None:
-    # lp2 L6-5: with RAGInput(max_tokens=2000) a 3,600-token question (under
+    # With RAGInput(max_tokens=2000) a 3,600-token question (under
     # the ceiling) still sent mix's keyword extraction and local's entity
     # extraction, then abstained no_context for want of budget.
     factory = _Factory()
@@ -335,7 +335,7 @@ async def test_a_question_over_the_querys_own_budget_fails_before_any_model_call
 
 
 async def test_the_admission_counts_a_question_off_the_event_loop() -> None:
-    # lp2 L6-6: the admission counted each question inline; with an answer
+    # The admission counted each question inline; with an answer
     # model whose counts are CountTokens round trips, every new question
     # stalled every query in flight for one round trip, one after another.
     import asyncio

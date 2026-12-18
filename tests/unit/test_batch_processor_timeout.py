@@ -438,7 +438,7 @@ def test_an_abandoned_call_still_running_fails_its_item_unresent(
 def test_an_abandoned_call_cut_off_fails_its_item_as_its_own_error(
     held_calls: HeldCallTimeouts,
 ) -> None:
-    # e2e-p0-4: a runaway generation outlasts the call timeout and then
+    # A runaway generation outlasts the call timeout and then
     # stops at the output-token limit. The retry sent the item again (the
     # same input reaches the same limit: another runaway) and the item's
     # error was not its own.

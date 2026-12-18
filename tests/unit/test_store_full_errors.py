@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""A full or failing disk is reported as one, by every store (e2e-l2-4,
-e2e-v-1): SQLite's ``SQLITE_FULL`` reaches the message (``write_transaction``
+"""A full or failing disk is reported as one, by every store:
+SQLite's ``SQLITE_FULL`` reaches the message (``write_transaction``
 does not replace it with a failed ``ROLLBACK``) and is a
 ``StoreConnectionError`` naming the disk, not the configuration hint of a
 corrupt file or an unwritable path; an OpenSearch write block answered 403

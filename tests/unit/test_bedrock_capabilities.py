@@ -1034,7 +1034,7 @@ def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
 def test_query_models_stream_so_a_stopped_query_can_close_their_calls(
     monkeypatch, recorded_chat, resolved, model_id
 ) -> None:
-    # av1 L5-3: an unstreamed query call ran to its end on a worker thread
+    # An unstreamed query call ran to its end on a worker thread
     # after its caller was cancelled; only an event stream can be closed.
     _resolve_to(monkeypatch, resolved)
     factory = _lang_factory()

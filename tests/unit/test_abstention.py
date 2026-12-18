@@ -639,7 +639,7 @@ def _filtered_chain(config: Config, text: str = "") -> GraphRAGChain:
 async def test_a_filtered_answer_is_abstained_with_its_reason(
     config: Config, mode: str, caplog
 ) -> None:
-    # e2e-l3-1: Bedrock's content filter stopped the answer; the run
+    # Bedrock's content filter stopped the answer; the run
     # reported the empty answer as a success, abstained null, no WARNING.
     config.search.abstention.mode = mode  # type: ignore[assignment]
     chain = _filtered_chain(config)
@@ -699,7 +699,7 @@ def _search_filtered_chain(
 
 
 async def test_a_filtered_context_reading_step_declines(config: Config) -> None:
-    # fr-B2-1 (M8): a step that read the retrieved context (global's map,
+    # A step that read the retrieved context (global's map,
     # DRIFT's primer, the iterative controller) and was stopped by the
     # content filter declines as the answer does: no answer call, no error.
     from unified_kg_rag.shared.exceptions import ContextContentFilteredError
@@ -944,7 +944,7 @@ def test_the_failure_names_its_reads_by_count_and_the_first_by_label() -> None:
 async def test_a_search_that_found_nothing_after_a_failed_read_fails(
     config: Config,
 ) -> None:
-    # lp2 L8-4: a search (Python asearch, run-rag --mode search, kg_search)
+    # A search (Python asearch, run-rag --mode search, kg_search)
     # whose every store read failed returned 0 results with exit 0, the
     # outage an answer fails for read as an empty corpus slice.
     from unified_kg_rag.shared.exceptions import (
@@ -990,7 +990,7 @@ async def test_a_search_that_found_nothing_with_every_read_answered_is_empty(
 
 
 def test_the_failure_does_not_say_to_retry_what_its_class_calls_permanent() -> None:
-    # lp2 L8-5: the message said "Retry it" while its class, failure, is
+    # The message said "Retry it" while its class, failure, is
     # retryable: false on every surface.
     from unified_kg_rag.application.retrieval.rag_chain import _retrieval_failed
     from unified_kg_rag.shared.exceptions import classify

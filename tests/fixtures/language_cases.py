@@ -2623,9 +2623,9 @@ COVERS: tuple[Case, ...] = (
     Case("Guðmundsson Holdings", True, "Gudmundsson Holdings", "rv12 query low"),
     Case("İzmir Liman", True, "Izmir Liman", "rv12 query low"),
     Case("Izmir Liman", True, "İzmir Liman", "rv12 query low"),
-    # Turkish capitals: the dotted "İ" folds to "i" (lp1 L7-1).
-    Case("İZMİR LİMAN", True, "İzmir Liman", "lp1 L7-1"),
-    Case("ANKARA ÜNİVERSİTESİ", True, "Ankara Üniversitesi", "lp1 L7-1"),
+    # Turkish capitals: the dotted "İ" folds to "i".
+    Case("İZMİR LİMAN", True, "İzmir Liman", "#1277"),
+    Case("ANKARA ÜNİVERSİTESİ", True, "Ankara Üniversitesi", "#1277"),
     Case("Acme Supplies", False, "Zorblax Supplies", "rv11 probe"),
     Case("टाटा मोटर्स", True, "टाटा", "rv23 algo-ret 2"),
     Case("टी-सीरीज़", False, "टाटा", "rv23 algo-ret 2"),
@@ -2653,11 +2653,11 @@ CONTAINS: tuple[Case, ...] = (
     Case("ລາວຢູ່ສະຫວັນ", 1.0, None, "rv23 eval 2", gold="ສະຫວັນ"),
     Case("သူရန်ကုန်မှာ", 1.0, None, "rv23 eval 2", gold="ရန်ကုန်"),
     Case("គាត់រស់នៅភ្នំពេញ", 1.0, None, "rv23 eval 2", gold="ភ្នំពេញ"),
-    # A Turkish name in capitals: the dotted "İ" folds to "i" (lp1 L7-1);
+    # A Turkish name in capitals: the dotted "İ" folds to "i";
     # the dotless "ı" stays its own letter.
-    Case("Liman İZMİR şehrindedir.", 1.0, "tr", "lp1 L7-1", gold="İzmir"),
-    Case("Vendor merkezi İzmir oldu.", 1.0, "tr", "lp1 L7-1", gold="Izmir"),
-    Case("Vendor merkezi ıstanbul oldu.", 0.0, "tr", "lp1 L7-1", gold="İstanbul"),
+    Case("Liman İZMİR şehrindedir.", 1.0, "tr", "#1277", gold="İzmir"),
+    Case("Vendor merkezi İzmir oldu.", 1.0, "tr", "#1277", gold="Izmir"),
+    Case("Vendor merkezi ıstanbul oldu.", 0.0, "tr", "#1277", gold="İstanbul"),
     # Hebrew and Arabic write their prefixed particles onto the word.
     Case("Acme נמצאת בירושלים.", 1.0, "he", "rv23 eval 2", gold="ירושלים"),
     Case("Acme נמצאת ובתל אביב.", 1.0, "he", "rv23 eval 2", gold="תל אביב"),

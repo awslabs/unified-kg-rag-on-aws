@@ -265,7 +265,7 @@ async def test_the_manager_scores_what_the_answer_cites(config: Config) -> None:
     await chain.aclose()
     # The answer cites the entity [2], resolved through its lineage.
     assert results[0].cited_source_ids == [["supply.txt"]]
-    # e2e-q-6: the saved result maps each marker to its context.
+    # The saved result maps each marker to its context.
     citations = results[0].citations
     assert citations is not None
     assert [(c.marker, c.cited, c.section_type) for c in citations] == [

@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The dashboard aggregates in SQL (fr-final fr-B5-4): each view read up to
+"""The dashboard aggregates in SQL: each view read up to
 100,000 history rows under the store's lock and summed them in Python,
 while an Ask wrote its history row on the event loop behind that lock, so
 every streaming answer stalled for the view. Its figures are those the
@@ -252,7 +252,7 @@ def test_a_dashboard_view_leaves_a_concurrent_ask_s_loop_running(
 ) -> None:
     """With 50,000 questions, a history write made while a view reads
     finishes before the view does, and the event loop keeps ticking while
-    the view runs (fr-B5-4: the write waited on the loop for the view's lock,
+    the view runs (the write waited on the loop for the view's lock,
     up to 1,316 ms at 100,000 rows). Judged by order, not wall time, so a
     loaded runner cannot fail it; the millisecond bounds are the perf test
     below."""

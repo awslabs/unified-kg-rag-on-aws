@@ -307,7 +307,7 @@ def test_an_unknown_stop_value_on_a_stream_raises_under_strict_streaming() -> No
 def test_filtered_response_fails_before_parsing_and_names_the_filter(
     metadata, caplog
 ) -> None:
-    # e2e-l3-1: Bedrock's content_filtered answer ('' text) passed as an
+    # Bedrock's content_filtered answer ('' text) passed as an
     # ordinary answer; only the truncation stop reasons were read.
     _RecordingParser.calls = 0
     chain = _chain("", metadata, parser=_RecordingParser())

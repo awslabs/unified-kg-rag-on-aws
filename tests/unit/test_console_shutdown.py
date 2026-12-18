@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """A server shutdown that cuts a console Ask ends its stream with an error
-event, and starts no model retry while the server drains (av1 L5-4).
+event, and starts no model retry while the server drains.
 
 Uvicorn cancels the requests still running at the end of its graceful
 shutdown (``task.cancel()`` on each request's task); the tests cancel the

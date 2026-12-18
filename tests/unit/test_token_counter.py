@@ -267,7 +267,7 @@ def test_negative_cache_is_shared_across_instances_of_same_model() -> None:
 
 @pytest.mark.parametrize("code", ["AccessDeniedException", "ResourceNotFoundException"])
 def test_a_denial_turns_the_api_off_for_its_client_only(code: str) -> None:
-    # av1 L11-4: a denial (one profile lacks bedrock:CountTokens) or a
+    # A denial (one profile lacks bedrock:CountTokens) or a
     # missing resource (one region) is the client's, not the model's: a
     # counter with another client must still call the API.
     denied = ErrorClient(_client_error(code))

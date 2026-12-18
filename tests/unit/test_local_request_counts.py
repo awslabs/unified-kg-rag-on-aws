@@ -3,7 +3,7 @@
 """A local model server's requests are counted as Bedrock's are: each one
 sent (``sent_requests``, a resend the client makes itself included) and
 those it throttled with HTTP 429 (``throttled_requests``), under the
-model's role and id (lp1 L6-4: an Ollama or OpenAI-compatible server's 429s
+model's role and id (an Ollama or OpenAI-compatible server's 429s
 left ``throttled_requests`` at 0)."""
 
 from __future__ import annotations

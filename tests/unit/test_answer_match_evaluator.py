@@ -332,7 +332,7 @@ class TestNormalization:
             ("It is 3.5km.", "3", None),
             ("Zortal13 Holdings", "13", None),
             ("1912년", "19", "ko"),
-            # e2e-rv-5: unit symbols are case-sensitive, as the SI defines
+            # Unit symbols are case-sensitive, as the SI defines
             # them: "M", "G" are prefixes only, so these are millions and a
             # network generation, and "Ms" after a number millions.
             ("About 5M people live there.", "5", None),

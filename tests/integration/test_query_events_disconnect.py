@@ -235,7 +235,7 @@ def _streaming_server() -> tuple[int, list[int]]:
 
 
 async def test_held_connections_count_open_entries_and_report_closed_ones() -> None:
-    # C1 (fr-B2-2): a second cancellation inside httpx's close can leave a
+    # A second cancellation inside httpx's close can leave a
     # pool entry behind, its connection closed or still open. The probe
     # counts an open one (a real leak, so the release tests keep failing on
     # it), not a closed one, and names each entry's state on a failure.

@@ -216,7 +216,7 @@ class TestSpacelessScriptsAndUnitExponents:
         ("phrase", "text", "expected"),
         [
             # A glued capital magnitude is no unit, on either side: "5M" is
-            # five million, "5 m" and "5m" five metres (lp2 L0-1).
+            # five million, "5 m" and "5m" five metres.
             ("5 m", "It was 5M.", False),
             ("5M", "It was 5 m.", False),
             ("5m", "It was 5M.", False),
@@ -227,7 +227,7 @@ class TestSpacelessScriptsAndUnitExponents:
             ("5M", "It was 5M.", True),
             ("5k", "about 5K", True),
             ("$5m", "It cost $5M.", True),
-            # The words after a spaced unit count (lp2 L11-1).
+            # The words after a spaced unit count.
             ("5 km north", "It is 5 km south.", False),
             ("5 km north", "It is 5 km north.", True),
             ("8,848.86 m high", "Everest is 8,848.86m high.", True),
@@ -242,8 +242,8 @@ class TestSpacelessScriptsAndUnitExponents:
     @pytest.mark.parametrize(
         ("phrase", "text", "expected"),
         [
-            # A compound unit matches glued or spaced, either way round
-            # (lp2 L7-7), and its slash is kept: "m/s" is not "ms".
+            # A compound unit matches glued or spaced, either way round,
+            # and its slash is kept: "m/s" is not "ms".
             ("120 km/h", "at 120km/h", True),
             ("120km/h", "at 120 km/h", True),
             ("10 km/s", "at 10km/s", True),

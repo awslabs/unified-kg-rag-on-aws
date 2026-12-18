@@ -330,7 +330,7 @@ def test_a_translated_question_also_searches_the_text_it_was_asked_in(
     retriever,
 ) -> None:
     # BM25 matches terms: a Korean question translated to English finds
-    # nothing in Korean documents indexed as written (e2e-q-2), so the
+    # nothing in Korean documents indexed as written, so the
     # lexical side searches both texts, either matching.
     asked = "창고는 누구의 부품을 보관하나요?"
     translated = "Whose parts does the warehouse store?"

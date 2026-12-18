@@ -955,7 +955,7 @@ def test_a_failed_stream_counts_the_output_it_sent_and_the_sdks_resends() -> Non
 
 @pytest.mark.parametrize("how", ["stream", "astream"])
 async def test_a_cancelled_stream_counts_the_output_it_sent(how: str) -> None:
-    # fr-B1-10: a query stopped mid-answer (its reader's stop, its deadline)
+    # A query stopped mid-answer (its reader's stop, its deadline)
     # cancels a call whose chunks already reached the caller: the call keeps
     # its estimate, with the output it streamed estimated, as a failed
     # stream's, instead of 0 output tokens.

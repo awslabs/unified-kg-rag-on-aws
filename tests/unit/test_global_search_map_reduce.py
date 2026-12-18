@@ -1490,7 +1490,7 @@ async def test_reports_passed_through_without_map_reduce_cite_their_findings(
 
 
 async def test_map_phase_filtered_on_every_batch_declines() -> None:
-    # fr-B2-1: the content filter stopping every map call (the reports it
+    # The content filter stopping every map call (the reports it
     # was shown) failed the query as an unexpected error; the answer call's
     # filter stop declines. A context-reading step's stop declines too.
     from unified_kg_rag.shared.exceptions import (

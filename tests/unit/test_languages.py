@@ -214,7 +214,7 @@ _GAPS: dict[str, set[str]] = {
 
 
 def test_claim_dates_read_the_profiles_date_words() -> None:
-    # fr-final B1-9: the claim resolver kept its own Japanese, Chinese and
+    # The claim resolver kept its own Japanese, Chinese and
     # Korean date words beside the profiles. Its code holds no dense-script
     # word (its docstrings and comments may quote some).
     path = Path(claim_resolver.__file__)

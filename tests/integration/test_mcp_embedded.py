@@ -1689,7 +1689,7 @@ async def test_a_call_without_a_progress_reader_reads_ainvoke(
 async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # lp2 L8-4: with every store search failing (a locked SQLite file), an
+    # With every store search failing (a locked SQLite file), an
     # answer failed (RetrievalFailedError, exit 1, is_error) while a search
     # (Python asearch, run-rag --mode search, kg_search) succeeded with 0
     # results and exit 0, the outage read as an empty corpus slice.
@@ -1787,7 +1787,7 @@ def test_run_rag_fails_a_search_whose_store_reads_all_failed(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # lp2 L8-4 on run-rag: --mode search exited 0 with 0 results where
+    # On run-rag, --mode search exited 0 with 0 results where
     # --mode rag exited 1.
     from unified_kg_rag.application.cli import run_rag_chain
 

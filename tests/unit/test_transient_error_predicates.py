@@ -186,7 +186,7 @@ def test_stage_batch_retries_follow_the_llm_factory(
     assert calls["n"] == attempts_made
 
 
-# One rule for an HTTP status (fr-B1-5): the local servers' retries and the
+# One rule for an HTTP status: the local servers' retries and the
 # query's fatal-error check read the same ``transient_http_status``.
 _STATUS_TABLE = [
     (400, False),

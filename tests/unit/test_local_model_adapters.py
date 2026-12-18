@@ -691,7 +691,7 @@ _LOCAL_FACTORIES = pytest.mark.parametrize(
 def test_an_extraction_that_ends_before_its_final_message_fails(
     kind, factory_cls, caplog
 ) -> None:
-    # Regression (av1 L5-2): a response that ended cleanly before its
+    # Regression: a response that ended cleanly before its
     # protocol's final message (Ollama's done line, an OpenAI-compatible
     # finish_reason) reports no stop reason, so it parsed as a complete
     # extraction holding only the entities before the cut.
