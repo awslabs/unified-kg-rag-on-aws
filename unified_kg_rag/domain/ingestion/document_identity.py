@@ -206,8 +206,9 @@ def stamp_path_filters(
 
 
 def _nfc_filters(filters: dict[str, Any]) -> dict[str, Any]:
-    """``filters`` (a new dict) with each text value, in a list too, in NFC
-    (:func:`document_filter_value`)."""
+    """``filters`` (a new dict) with each key and each text value, in a list
+    too, in NFC (:func:`document_filter_value`): a query's ``attr_<key>``
+    is composed so too."""
 
     def nfc(value: Any) -> Any:
         if isinstance(value, str):
@@ -216,7 +217,7 @@ def _nfc_filters(filters: dict[str, Any]) -> dict[str, Any]:
             return [nfc(item) for item in value]
         return value
 
-    return {name: nfc(value) for name, value in filters.items()}
+    return {document_filter_value(name): nfc(value) for name, value in filters.items()}
 
 
 def compute_document_id(source_key: str, content_hash: str) -> str:
