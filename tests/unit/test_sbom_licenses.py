@@ -72,12 +72,63 @@ def test_components_get_the_synced_environments_licences() -> None:
     licences = {c["name"]: c.get("licenses") for c in sbom["components"]}
     # Matched by normalized name (PEP 503) and version.
     assert licences["Jinja2"] == [{"license": {"name": "BSD License"}}]
-    assert licences["typing_extensions"] == [{"license": {"name": "PSF-2.0"}}]
+    # An SPDX id is written as one, not as free text.
+    assert licences["typing_extensions"] == [{"license": {"id": "PSF-2.0"}}]
     assert licences["pywin32"] is None
     assert licences["unlabeled-pkg"] is None
     assert missing.not_installed == ["pywin32 312"]
     assert missing.unlabeled == {"unlabeled-pkg 1.0": None}
     assert len(missing) == 2
+
+
+@pytest.mark.parametrize(
+    ("declared", "written"),
+    [
+        ("MIT", [{"license": {"id": "MIT"}}]),
+        ("mit", [{"license": {"id": "MIT"}}]),
+        (
+            "MPL-2.0 AND (Apache-2.0 OR MIT)",
+            [{"expression": "MPL-2.0 AND (Apache-2.0 OR MIT)"}],
+        ),
+        ("LicenseRef-Proprietary", [{"expression": "LicenseRef-Proprietary"}]),
+        # A classifier's name is no SPDX id: written as a name.
+        ("MIT License", [{"license": {"name": "MIT License"}}]),
+        ("Apache Software License", [{"license": {"name": "Apache Software License"}}]),
+        # A licence text: its first line names it, the whole is its text.
+        (
+            "Apache License\n Version 2.0, January 2004\n...",
+            [
+                {
+                    "license": {
+                        "name": "Apache License",
+                        "text": {
+                            "contentType": "text/plain",
+                            "content": "Apache License\n Version 2.0, January 2004\n...",
+                        },
+                    }
+                }
+            ],
+        ),
+        ("", []),
+    ],
+)
+def test_a_licence_is_an_spdx_id_or_expression_where_it_is_one(
+    declared: str, written: list[dict[str, object]]
+) -> None:
+    sbom = _sbom()
+    licenses = [{"Name": "jinja2", "Version": "3.1.6", "License": declared or "x"}]
+    if declared:
+        sbom_licenses.add_licenses(sbom, licenses, "1")
+        assert sbom["components"][0]["licenses"] == written
+    lock = {
+        "packages": {
+            "": {"dependencies": {"left-pad": "^1"}},
+            "node_modules/left-pad": {"version": "1.3.0", "license": declared},
+        }
+    }
+    sbom = _sbom()
+    sbom_licenses.add_npm_components(sbom, lock, "lock.json")
+    assert sbom["components"][-1].get("licenses", []) == written
 
 
 def test_a_component_without_a_licence_is_reported_by_why(
@@ -204,9 +255,46 @@ def test_the_console_clients_npm_packages_become_components() -> None:
     ]
     assert "licenses" not in npm["npm:no-licence@1.0.0"]
     assert unlabeled == ["no-licence 1.0.0"]
-    # Each is in the dependency list, as uv's own components are.
-    refs = {d["ref"] for d in sbom["dependencies"]}
-    assert set(npm) <= refs
+    # Each is in the dependency list, as uv's own components are, linked as
+    # npm resolves it: the root depends on the client's direct packages.
+    dependencies = {d["ref"]: d.get("dependsOn", []) for d in sbom["dependencies"]}
+    assert set(npm) <= set(dependencies)
+    assert dependencies["unified-kg-rag-on-aws-1"] == ["npm:react@19.3.1"]
+
+
+def test_npm_components_hang_off_the_root_as_npm_resolves_them() -> None:
+    # The root depends on a and b; a requires c, which a nested copy under
+    # a provides, and b requires c, which it finds at the top. The root's
+    # Python dependencies are kept.
+    lock = {
+        "packages": {
+            "": {"dependencies": {"a": "^1", "b": "^1"}},
+            "node_modules/a": {"version": "1.0.0", "dependencies": {"c": "^2"}},
+            "node_modules/a/node_modules/c": {"version": "2.0.0"},
+            "node_modules/b": {
+                "version": "1.0.0",
+                "dependencies": {"c": "^1"},
+                "optionalDependencies": {"missing": "^1"},
+            },
+            "node_modules/c": {"version": "1.0.0"},
+            "node_modules/dev-only": {"version": "1.0.0", "dev": True},
+        }
+    }
+    sbom = _sbom()
+    sbom["dependencies"] = [
+        {"ref": "unified-kg-rag-on-aws-1", "dependsOn": ["jinja2-1"]},
+        {"ref": "jinja2-1"},
+    ]
+    sbom_licenses.add_npm_components(sbom, lock, "lock.json")
+    dependencies = {d["ref"]: d.get("dependsOn") for d in sbom["dependencies"]}
+    assert dependencies == {
+        "unified-kg-rag-on-aws-1": ["jinja2-1", "npm:a@1.0.0", "npm:b@1.0.0"],
+        "jinja2-1": None,
+        "npm:a@1.0.0": ["npm:c@2.0.0"],
+        "npm:c@2.0.0": None,
+        "npm:b@1.0.0": ["npm:c@1.0.0"],
+        "npm:c@1.0.0": None,
+    }
 
 
 def test_main_adds_the_npm_lock_and_fails_on_an_empty_one(
@@ -247,6 +335,16 @@ def test_the_repositorys_console_lock_reaches_the_sbom() -> None:
         version = lock["packages"][f"node_modules/{name}"]["version"]
         assert f"pkg:npm/{name}@{version}" in purls
     assert unlabeled == []
+    # Every bundled package is reached from the root.
+    edges = {d["ref"]: d.get("dependsOn", []) for d in sbom["dependencies"]}
+    reached, todo = set(), ["unified-kg-rag-on-aws-1"]
+    while todo:
+        for ref in edges.get(todo.pop(), []):
+            if ref not in reached:
+                reached.add(ref)
+                todo.append(ref)
+    npm = {c["bom-ref"] for c in sbom["components"] if "bom-ref" in c}
+    assert npm and npm <= reached
 
 
 def test_the_release_publishes_the_licensed_sbom() -> None:
