@@ -483,7 +483,8 @@ class SchemaToolResult(BaseModel):
 class _AbsorbedQueryError(GraphRAGException):
     """The chain's error answer (``processing.ignore_errors``), raised with
     the class of the failure it absorbed (``error_class``): the message of
-    a caller-correctable one (``shows_error_text``) is the caller's."""
+    a caller-correctable one (``shows_error_text``) is the caller's, any
+    other's the masked text of its class and type (``masked_error_text``)."""
 
     def __init__(self, message: str, error_class: ErrorClass) -> None:
         super().__init__(message)
@@ -512,7 +513,12 @@ def describe_error(
         if ids
         else ""
     )
-    text = shown_error_text(error_class, error_text(exc, namespaces), audience="caller")
+    text = (
+        # Already the caller's text (_checked).
+        error_text(exc, namespaces)
+        if isinstance(exc, _AbsorbedQueryError)
+        else shown_error_text(exc, error_text(exc, namespaces), audience="caller")
+    )
     return (
         f"[{error_class.value}] {text}{suffix}",
         shows_error_text(error_class, "caller"),
@@ -1165,7 +1171,7 @@ class KnowledgeGraphTools:
             (
                 outcome.error_message or "The query was refused."
                 if shows_error_text(error_class, "caller")
-                else masked_error_text(error_class)
+                else masked_error_text(error_class, outcome.error_type)
             ),
             error_class,
         )

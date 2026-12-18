@@ -95,7 +95,7 @@ pip install '<wheel file>[mcp]'              # from the wheel a GitHub release a
 `[resource_exhausted]`(모델 처리 용량 부족: 나중에 다시 시도)는 호출자를 위한 메시지(바꿀 인자, 나중에 다시 할 호출)를,
 `[store_unreachable]`, `[model_unreachable]`, `[configuration]`, `[failure]`는 엔드포인트 없이
 오류 분류마다 정해진 메시지(연결할 수 없는 저장소나 모델 서버: 나중에 다시 시도, 서버 구성으로 처리할 수 없는
-호출, 예기치 않은 오류)를 담고, 자세한 내용은 서버 로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과
+호출, 질의에 필요한 저장소 읽기가 실패해 컨텍스트를 찾지 못함, 그 밖의 예기치 않은 오류)를 담고, 자세한 내용은 서버 로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과
 발생 위치이며 텍스트는 `DEBUG`). 그래서 에이전트가 다시 시도할 장애와 보고할 오류를
 구분할 수 있습니다. 도구가 받지 않는 인자는 무시하지 않고 거부합니다
 (`[invalid_argument] depth: Extra inputs are not permitted`. 모든 입력 스키마에
@@ -350,7 +350,8 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   `redact_patterns`를 적용한 뒤 기록합니다. 로그에는 질의 텍스트가 아니라 요약값(digest)만
   남습니다. 저장소나 모델 오류는 엔드포인트 없이 오류 분류의 메시지로 호출자에게 전달되고(`[store_unreachable] A store
   this server reads could not be reached; retry later ...`, `model_unreachable`도 같고, 거부된 설정은
-  `configuration`, 그 밖의 실패는 `The call failed with an unexpected error`), 자세한 내용은 서버
+  `configuration`, 저장소 읽기가 실패한 뒤 컨텍스트를 찾지 못한 질의는 `[failure] A store read this query
+  needed failed ...`, 그 밖의 실패는 `The call failed with an unexpected error`), 자세한 내용은 서버
   로그에 있습니다(장애는 텍스트, 예기치 않은 실패는 유형과 발생 위치이며 텍스트와
   traceback은 `DEBUG`). `--metrics-sink cloudwatch`를 주면 `kg_answer` 호출마다 질의 지표
   (`query_latency_ms`, `query_failed` 등)를 CloudWatch EMF로 로그와 함께 stderr에
@@ -375,5 +376,6 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
 | `Strategy '...' is not offered` / `does not hold` | `kg_describe_schema`를 호출해 목록에 있는 전략 선택 |
 | `holds no knowledge graph` | 네임스페이스를 `raptor`만으로 빌드함. 그래프 도구에는 graphrag, lightrag, hipporag 중 하나가 필요 |
 | `The call failed with an unexpected error` | 서버의 stderr 로그 확인 |
+| `A store read this query needed failed` | 저장소가 질의의 검색에 오류로 답함. 서버의 stderr 로그에서 실패한 읽기를 확인하고 저장소를 점검한 뒤 다시 호출 |
 | `could not be reached; retry later` | 저장소나 모델 서버가 내려가 있음. 다시 시도하고, 서버의 stderr 로그에서 대상 확인 |
 | `The server's configuration cannot serve this call` | 서버의 stderr 로그에서 거부한 저장소, 모델 또는 설정 확인 |
