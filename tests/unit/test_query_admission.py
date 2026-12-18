@@ -262,3 +262,127 @@ async def test_a_question_over_the_answer_budget_fails_before_any_model_call(
     finally:
         await chain.aclose()
     assert factory.models == 0
+
+
+async def test_the_refusal_names_max_context_tokens_when_it_binds() -> None:
+    # lp2 L6-5: at the defaults (max_context_tokens 30,000) the message
+    # named the answer model's window, which does not bind on a large
+    # window, and not the setting that lets the question through.
+    factory = _Factory()
+    chain = _chain(_Retriever({"default"}), factory, Config())
+    ceiling = chain.token_manager.context_ceiling_at(None)
+    assert chain.token_manager.context_ceiling_setting(None) == 30_000
+    question = "Vendor ships widgets to Buyer. " * ceiling
+    try:
+        with pytest.raises(InvalidArgumentError) as raised:
+            await chain.ainvoke(RAGInput(query=question))
+    finally:
+        await chain.aclose()
+    text = str(raised.value)
+    assert f"context budget is {ceiling} (search.token_manager." in text
+    assert "max_context_tokens = 30000, less the prompt's 512-token" in text
+    assert "Raise search.token_manager.max_context_tokens" in text
+    assert "window less its output" not in text
+
+
+async def test_the_refusal_names_the_window_when_no_setting_binds() -> None:
+    factory = _Factory()
+    config = Config()
+    config.search.token_manager.max_context_tokens = None
+    chain = _chain(_Retriever({"default"}), factory, config)
+    ceiling = chain.token_manager.context_ceiling_at(None)
+    assert chain.token_manager.context_ceiling_setting(None) is None
+    question = "Vendor ships widgets to Buyer. " * ceiling
+    try:
+        with pytest.raises(InvalidArgumentError, match="window less its output"):
+            await chain.ainvoke(RAGInput(query=question))
+    finally:
+        await chain.aclose()
+
+
+@pytest.mark.parametrize("strategy", [SearchStrategy.MIX, SearchStrategy.LOCAL])
+async def test_a_question_over_the_querys_own_budget_fails_before_any_model_call(
+    strategy: SearchStrategy,
+) -> None:
+    # lp2 L6-5: with RAGInput(max_tokens=2000) a 3,600-token question (under
+    # the ceiling) still sent mix's keyword extraction and local's entity
+    # extraction, then abstained no_context for want of budget.
+    factory = _Factory()
+    chain = _chain(_Retriever({"default"}), factory, Config())
+    question = "Vendor ships widgets to Buyer. " * 600
+    tokens = chain.token_manager.count_tokens(question)
+    assert 2_000 < tokens < chain.token_manager.context_ceiling_at(None)
+    try:
+        with pytest.raises(InvalidArgumentError) as raised:
+            await chain.ainvoke(
+                RAGInput(query=question, search_strategy=strategy, max_tokens=2_000)
+            )
+        assert "the query's context budget is 2000 (RAGInput.max_tokens)" in str(
+            raised.value
+        )
+        assert factory.models == 0
+        # A search builds no context: its max_tokens does not refuse it.
+        try:
+            await chain.asearch(
+                RAGInput(query=question, search_strategy=strategy, max_tokens=2_000)
+            )
+        except InvalidArgumentError as e:
+            pytest.fail(f"a search was refused: {e}")
+        except Exception:  # noqa: BLE001, S110 - the fake stores fail it later
+            pass
+    finally:
+        await chain.aclose()
+
+
+async def test_the_admission_counts_a_question_off_the_event_loop() -> None:
+    # lp2 L6-6: the admission counted each question inline; with an answer
+    # model whose counts are CountTokens round trips, every new question
+    # stalled every query in flight for one round trip, one after another.
+    import asyncio
+    import time
+
+    config = Config()
+    config.providers.rerank.kind = "none"
+    chain = _chain(_Retriever({"default"}), _Factory(), config)
+    inner = chain.token_manager._token_counter
+    round_trip = 0.3
+
+    class _RoundTrips:
+        counts_via_api = True
+
+        def count_tokens(self, text: str) -> int:
+            time.sleep(round_trip)
+            return int(inner.count_tokens(text))
+
+    chain.token_manager._token_counter = _RoundTrips()  # type: ignore[assignment]
+    gaps: list[float] = []
+    done = asyncio.Event()
+
+    async def beat() -> None:
+        last = time.monotonic()
+        while not done.is_set():
+            await asyncio.sleep(0.005)
+            now = time.monotonic()
+            gaps.append(now - last)
+            last = now
+
+    beating = asyncio.create_task(beat())
+    try:
+        await asyncio.gather(
+            *(
+                chain.asearch(
+                    RAGInput(
+                        query=f"Who ships order {i}?",
+                        search_strategy=SearchStrategy.NAIVE,
+                    )
+                )
+                for i in range(4)
+            ),
+            return_exceptions=True,
+        )
+    finally:
+        done.set()
+        await beating
+        await chain.aclose()
+    # Inline, the four counts stalled the loop for their sum (1.2 s).
+    assert max(gaps) < round_trip, max(gaps)
