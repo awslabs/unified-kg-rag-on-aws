@@ -1143,6 +1143,17 @@ class IndexingManager:
         raises."""
         return self._pending_writes.noted_ids(suffix, kind)
 
+    def pending_commit_ids(self, suffix: str) -> set[str]:
+        """The entity ids the commit note of ``suffix`` names (see
+        :meth:`note_pending_commit`): those an interrupted or failed commit
+        split, re-keyed or rewired and the old ids it retires, which one
+        store may hold and the other not until a later commit finishes them.
+        A failed read raises."""
+        note = self.vector_indexer.read_extraction_records(
+            [PENDING_COMMIT], suffix=suffix
+        ).get(PENDING_COMMIT)
+        return note_ids(note, "entity_ids") | note_ids(note, "retired_ids")
+
     def join_pending_writes(
         self,
         noted: NotedWrites,
