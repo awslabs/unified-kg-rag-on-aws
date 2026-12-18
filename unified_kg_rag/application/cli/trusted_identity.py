@@ -15,6 +15,9 @@ holds a control character is refused (401, naming which of the three
 :class:`IdentityRefusal` it is) and logged by the header's name and the
 path, never its value: a request that reaches the server without the
 header did not come through the proxy, or the proxy is misconfigured.
+``run-mcp-server`` exempts the health checks, which read nothing: ``GET
+/ping`` and a ``POST /mcp`` whose body is one JSON-RPC ``ping`` are served
+without a valid header (``build_mcp_app``).
 
 The header is trusted as it arrives: only a proxy that authenticates every
 request and replaces any copy of the header the client sent (removes or

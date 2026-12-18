@@ -220,8 +220,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Take each HTTP request's caller from this header, set by the "
         "authenticating proxy (for example x-amzn-oidc-identity behind an "
         "Application Load Balancer), as its queries' user_id; a request "
-        "without exactly one UTF-8 value with no comma is refused (401). Off "
-        "by default. Only behind a proxy that replaces (removes or "
+        "without exactly one UTF-8 value with no comma is refused (401), but "
+        "GET /ping and a POST /mcp of one JSON-RPC ping, which read nothing, "
+        "are served without a valid one. Off by default. Only behind a proxy that replaces (removes or "
         "overwrites, never appends to) any copy the client sends: otherwise "
         "a client names any user",
     )

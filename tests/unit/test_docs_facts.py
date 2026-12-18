@@ -562,3 +562,26 @@ def test_the_mcp_image_deployment_names_the_mcp_extra() -> None:
     assert paragraphs
     for paragraph in paragraphs:
         assert 'UV_EXTRAS="--extra mcp"' in paragraph, paragraph
+
+
+@pytest.mark.parametrize(
+    ("page", "sentence"),
+    [
+        ("README.md", r"`iterative` wraps [^.]*\."),
+        ("README.ko.md", r"`iterative`는 [^.]*\."),
+    ],
+)
+def test_the_readmes_name_every_base_iterative_wraps(page: str, sentence: str) -> None:
+    # lp2 L1-3: both READMEs said iterative wraps mix or local after ppr
+    # became its default base.
+    from typing import get_args
+
+    from unified_kg_rag.domain.models.config import IterativeSearchConfig
+
+    found = re.search(sentence, (REPO_ROOT / page).read_text(encoding="utf-8"))
+    assert found, page
+    named = set(re.findall(r"`(\w+)`", found.group(0))) - {"iterative"}
+    choices = set(get_args(IterativeSearchConfig.model_fields["base"].annotation))
+    assert named == choices, (page, found.group(0))
+    default = IterativeSearchConfig().base
+    assert re.search(rf"`{default}`\s*\((the default|기본값)\)", found.group(0)), page
