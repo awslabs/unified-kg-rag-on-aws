@@ -51,6 +51,7 @@ from unified_kg_rag.domain.ingestion.seed_graph import (
 )
 from unified_kg_rag.domain.models import Constants
 from unified_kg_rag.domain.retrieval.source_fields import (
+    document_filter_key,
     document_filter_value,
     refuse_keys_composed_twice,
 )
@@ -627,13 +628,15 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
     (``_LOWERCASE_FIELDS``) matches its lowercase form too, and a document
     filter's (``attr_<key>``, ``attributes.filters.<key>``: the path filters
     and a document's own) the NFC form ingestion stores
-    (``document_filter_value``), its key in that form only. Values of other
-    fields are unchanged.
+    (``document_filter_value``), its key in that form only, a document
+    filter key as every side takes one (``document_filter_key``). Values of
+    other fields are unchanged.
 
     Raises:
-        InvalidFilterError: A value is not a value of its field's type, or
-            two keys of a document filter compose to one in NFC
-            (:func:`refuse_keys_composed_twice`).
+        InvalidFilterError: A value is not a value of its field's type, two
+            keys of a document filter compose to one in NFC
+            (:func:`refuse_keys_composed_twice`), or a document filter's key
+            is no document filter key.
     """
     if not filters:
         return filters
@@ -644,7 +647,7 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
     for key, value in filters.items():
         kind = field_kind(key)
         if kind is FieldKind.DOCUMENT:
-            key = document_filter_value(key)
+            key = _document_filter(key)
         if kind is FieldKind.SOURCE_KINDS:
             typed[key] = (
                 [_source_kind(v) for v in value]
@@ -664,6 +667,18 @@ def typed_filter_values(filters: dict[str, Any] | None) -> dict[str, Any] | None
         else:
             typed[key] = _typed(key, kind, value)
     return typed
+
+
+def _document_filter(key: str) -> str:
+    """A document filter's ``key`` (``attr_<key>``,
+    ``attributes.filters.<key>``) with its document filter key composed and
+    checked (:func:`document_filter_key`)."""
+    prefix = (
+        ATTRIBUTE_KEY_PREFIX
+        if key.startswith(ATTRIBUTE_KEY_PREFIX)
+        else DOCUMENT_FILTERS_PREFIX
+    )
+    return prefix + document_filter_key(key[len(prefix) :])
 
 
 def document_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:

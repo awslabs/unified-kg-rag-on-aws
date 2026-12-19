@@ -264,6 +264,7 @@ ALLOWED: dict[str, str] = {
         "domain/models/graph_query.py:MAX_LIMIT",
         "domain/models/seed_graph.py:MAX_TYPE_CHARS",
         "domain/retrieval/citations.py:MAX_RANGE",
+        "domain/retrieval/source_fields.py:MAX_FILTER_KEY_LENGTH",
     ),
     "domain/ingestion/base_resolver.py:LSH_RECALL_AT_THRESHOLD": (
         "recall target: the share of name pairs at the threshold the LSH index "

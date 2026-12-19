@@ -49,7 +49,7 @@ processing:
 | `path` | required | A local file or directory, relative to the config file (also when set from the environment; a `file://` URL works too), an S3 object (`s3://bucket/key`) or an S3 prefix read as a directory (`s3://bucket/seed/`, the trailing `/` required), read with the run's AWS session. Other URLs fail |
 | `options` | `{}` | Settings of the kind ([Seed graph formats](../reference/seed-graph-formats.md)). An unknown option fails the import |
 | `secret_arn` | `null` | A Secrets Manager secret a registered service source reads; `jsonl`, `csv` and `rdf` refuse one |
-| `filters` | `{}` | Document filters of the seed's items, as a document's metadata filters (string, number or boolean values). `seed_graph: <name>` is always added, so the key `seed_graph` is reserved |
+| `filters` | `{}` | Document filters of the seed's items, as a document's metadata filters (string, number or boolean values). `seed_graph: <name>` is always added, so the key `seed_graph` is reserved; a key takes the rule of a document's own ([Path filters](../reference/filters.md#path-filters)) |
 | `on_name_collision` | `error` | Two nodes of the seed that are one entity by name: `error`, `merge` or `qualify` ([*Precedence*](#precedence-documents-decide)) |
 | `description_properties` | `[]` | Property keys written as `key: value` lines after the description, so answers can use them |
 | `confidence` | `1.0` | Confidence of the seed's statements; a node's own `confidence` wins |

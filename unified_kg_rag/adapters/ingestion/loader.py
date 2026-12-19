@@ -23,9 +23,9 @@ from unified_kg_rag.domain.models.document import (
     RUN_METADATA_KEYS,
     ignore_metadata_keys,
 )
-from unified_kg_rag.domain.retrieval.source_fields import refuse_keys_composed_twice
+from unified_kg_rag.domain.retrieval.source_fields import document_filter_keys_refusal
 from unified_kg_rag.shared import get_logger
-from unified_kg_rag.shared.exceptions import ConfigurationError, InvalidFilterError
+from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.utils import default_max_workers, first_names
 from unified_kg_rag.shared.utils.common import ascii_digits
@@ -268,20 +268,18 @@ class DirectoryLoader:
             return _Unloaded(Document.recorded_file_path(file_path))
         try:
             filters = doc.metadata.get(Constants.FILTERS.value)
-            if isinstance(filters, dict):
-                # Two keys of one NFC form would store one value: this file
-                # is refused (a failed file), not the run, and its document
-                # keeps what it indexed before.
-                try:
-                    refuse_keys_composed_twice(filters)
-                except InvalidFilterError:
-                    logger.warning(
-                        "Pre-parsed document '%s' gives a filter key twice, in "
-                        "two Unicode forms (composed and decomposed), which "
-                        "would store one value: not loaded; give it once",
-                        file_path,
-                    )
-                    return _Unloaded(doc.file_path)
+            # The keys an InputDocument and a seed graph may give: one this
+            # file's filters may not give refuses the file (a failed file),
+            # not the run, and its document keeps what it indexed before.
+            if isinstance(filters, dict) and (
+                refusal := document_filter_keys_refusal(filters)
+            ):
+                logger.warning(
+                    "Pre-parsed document '%s' gives %s: not loaded; fix its filters",
+                    file_path,
+                    refusal,
+                )
+                return _Unloaded(doc.file_path)
             # Only the run makes a stand-in for a file it did not parse (the
             # run parses the file a stand-in's file_path names) or a seed
             # graph's shard; the document's own index and filters stand:

@@ -73,7 +73,19 @@ side, since one value would replace the other: in a query (exit 2,
 `invalid_filter`), in a seed graph's `filters` (at config load), in
 `InputDocument.filters` (an invalid document, as a malformed key is), and
 in a pre-parsed document's `filters` metadata, whose file is then not loaded
-(a WARNING names it; the run counts it as a failed file).
+(a WARNING names it; the run counts it as a failed file, and an incremental
+run keeps what it indexed before).
+
+One rule makes a document filter key on every side: read in NFC, it is 1 to
+128 letters of any script with their combining marks (a Devanagari or Thai
+vowel sign, an Arabic haraka), digits, `_` and `-`, not starting with a mark.
+A key is one field name segment of the stores (`attr_<key>`), so a `.`, which
+an index reads as an object path, a space and any other sign are refused on
+the same four sides as the duplicate pair. `seed_graph` is reserved: every item of a seed
+graph carries it ([Seed graphs](../guides/seed-graphs.md)), so a document's
+own filters and a seed graph's `filters` cannot give it, and a query names it
+(`attr_seed_graph`) to keep what a seed states.
+
 A document indexed
 before 0.5.0 with a decomposed key or value of its own filters matches it
 only until it is stored composed: the next incremental run reads it as
