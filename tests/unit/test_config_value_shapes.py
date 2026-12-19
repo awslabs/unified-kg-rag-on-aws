@@ -261,7 +261,7 @@ def test_a_non_finite_number_nested_in_a_map_entry_is_refused(tmp_path: Path) ->
 def test_the_lucene_engine_s_hnsw_ceilings_are_refused_at_load(
     tmp_path: Path, key: str, most: int, engine: str
 ) -> None:
-    # lp3 L8-8: ef_search above OpenSearch's kNN k limit loaded, and every
+    # ef_search above OpenSearch's kNN k limit loaded, and every
     # lucene query then failed with advice about filters; ef_construction
     # and m above Lucene's limits failed the first document write. faiss
     # takes them (checked against OpenSearch 2.19.7).

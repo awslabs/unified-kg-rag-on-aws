@@ -684,7 +684,7 @@ def test_a_bare_path_filter_key_is_named_in_its_attr_spelling(config: Config) ->
     assert "Did you mean attr_folder?" in str(exc.value)
     assert "If category is a filter your documents carry" in str(exc.value)
     assert "attr_category?" not in str(exc.value)
-    # lp3 L8-9: a capitalised path key was told to write attr_File, which
+    # A capitalised path key was told to write attr_File, which
     # matches nothing (path filters are stamped lowercase, attr_ keys match
     # case-sensitively): exit 0 with no results.
     with pytest.raises(InvalidFilterError) as exc:

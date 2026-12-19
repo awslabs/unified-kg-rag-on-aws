@@ -1754,7 +1754,7 @@ def _lock_the_search_engine(
 async def test_a_query_whose_one_search_type_failed_answers_from_the_other(
     index: Index, monkeypatch: pytest.MonkeyPatch, only: str
 ) -> None:
-    # lp3 L8-7: one failed half of a hybrid search dropped the half that
+    # One failed half of a hybrid search dropped the half that
     # answered, so a kNN-only (or BM25-only) fault failed every hybrid query
     # (RetrievalFailedError) instead of degrading it.
     from unified_kg_rag.application.retrieval.rag_chain import RAGInput
