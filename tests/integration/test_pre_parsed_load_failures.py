@@ -7,11 +7,12 @@ A run without ``document_parsing`` reads pre-parsed ``Document`` JSON files.
 Such a document is keyed by the source path its JSON records (``file_path``)
 when that lies under the corpus root (JSON files kept next to the files they
 were parsed from), else by the JSON file's own path. A file the loader
-refuses (a filter key given in two Unicode forms) keeps its document's
-record, graph and text units under that key, and so does a file it cannot
-read at all (not JSON), whose document's key is unknown: the incremental run
-completes, counts the file failed and deletes nothing, and once the file is
-fixed its document reads unchanged (no extraction call).
+refuses (a filter key given in two Unicode forms, the reserved
+``seed_graph``, a key with a ``.``) keeps its document's record, graph and
+text units under that key, and so does a file it cannot read at all (not
+JSON), whose document's key is unknown: the incremental run completes,
+counts the file failed and deletes nothing, and once the file is fixed its
+document reads unchanged (no extraction call).
 """
 
 from __future__ import annotations
@@ -118,15 +119,22 @@ def _good(corpus: _PreParsedCorpus) -> dict[str, str]:
 
 
 def _failing(corpus: _PreParsedCorpus, failure: str) -> str:
-    if failure == "key in two forms":
-        # Refused by the loader: one value would replace the other.
-        nfd = unicodedata.normalize("NFD", KEY)
-        return corpus.document("a", {KEY: "contract", nfd: "other"})
+    # Refused by the loader: one value would replace the other, a seed
+    # graph's items carry the key, an index would read the key as a path.
+    keys = {
+        "key in two forms": unicodedata.normalize("NFD", KEY),
+        "reserved key": "seed_graph",
+        "dotted key": "budget.owner",
+    }
+    if failure in keys:
+        return corpus.document("a", {KEY: "contract", keys[failure]: "other"})
     return "{ not json"
 
 
 @pytest.mark.parametrize("under_root", [True, False], ids=["under-root", "outside"])
-@pytest.mark.parametrize("failure", ["key in two forms", "not json"])
+@pytest.mark.parametrize(
+    "failure", ["key in two forms", "reserved key", "dotted key", "not json"]
+)
 def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
     tmp_path: Path, under_root: bool, failure: str
 ) -> None:

@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import json
-import re
 from collections.abc import Collection, Mapping
 from enum import Enum
 from pathlib import Path, PurePosixPath
@@ -10,7 +9,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from unified_kg_rag.domain.retrieval.source_fields import refuse_keys_composed_twice
+from unified_kg_rag.domain.retrieval.source_fields import refuse_document_filter_keys
 from unified_kg_rag.shared.logging import get_logger
 from unified_kg_rag.shared.utils.files import atomic_write_text, read_user_text
 
@@ -476,11 +475,6 @@ class DocumentDelta(BaseModel):
         return self.new + self.changed
 
 
-# A document filter key: one OpenSearch field name segment (attr_<key>), so
-# no dot; letters of any script, digits, "_" and "-".
-_FILTER_KEY = re.compile(r"[\w-]{1,128}")
-# The filter every seed graph item carries (SEED_GRAPH_FILTER_KEY).
-_RESERVED_FILTER_KEYS = frozenset({"seed_graph"})
 # Document.metadata key holding the values of reserved keys a document gave
 # that ingestion ignores (``ignore_metadata_keys``), by key: kept for
 # inspection; no stage reads the values (the parsing stage's WARNING names
@@ -619,13 +613,8 @@ class InputDocument(BaseModel):
     def _check_filters(
         cls, value: dict[str, FilterValue | list[FilterValue]]
     ) -> dict[str, FilterValue | list[FilterValue]]:
-        for key in value:
-            if not _FILTER_KEY.fullmatch(key) or key in _RESERVED_FILTER_KEYS:
-                raise ValueError(
-                    f"filter key {key!r}: letters, digits, '_' and '-' only "
-                    f"(no '.'), at most 128, and not {sorted(_RESERVED_FILTER_KEYS)}"
-                )
-        refuse_keys_composed_twice(value)
+        # Read in NFC, as ingestion stores them (refuse_document_filter_keys).
+        refuse_document_filter_keys(value)
         return value
 
     @field_validator("metadata")

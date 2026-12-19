@@ -15,7 +15,7 @@ from pydantic import (
 from unified_kg_rag.domain.models.evidence import evidence
 from unified_kg_rag.domain.retrieval.source_fields import (
     document_filter_value,
-    refuse_keys_composed_twice,
+    refuse_document_filter_keys,
 )
 
 from ..retrieval import (
@@ -24,7 +24,8 @@ from ..retrieval import (
 from ._common import ConfigSection
 
 # The document filter every item of a seed graph carries, its name
-# (domain.ingestion.seed_graph.SEED_FILTER_KEY): reserved in its filters.
+# (domain.ingestion.seed_graph.SEED_FILTER_KEY): reserved in its filters
+# (source_fields.RESERVED_FILTER_KEYS).
 SEED_GRAPH_FILTER_KEY = "seed_graph"
 SeedNameCollision = Literal["error", "merge", "qualify"]
 # The default max_bytes of a seed graph, and of one of kind rdf: an RDF
@@ -242,11 +243,6 @@ class SeedGraphConfig(ConfigSection):
     def _check_filters(cls, value: Any) -> Any:
         if not isinstance(value, dict):
             return value
-        if SEED_GRAPH_FILTER_KEY in value:
-            raise ValueError(
-                f"'{SEED_GRAPH_FILTER_KEY}' is reserved: every item of a seed "
-                "graph carries its name under it"
-            )
         for key, item in value.items():
             if isinstance(item, float) and not math.isfinite(item):
                 raise ValueError(f"filter '{key}' is not a finite number")
@@ -259,8 +255,9 @@ class SeedGraphConfig(ConfigSection):
     ) -> dict[str, str | int | float | bool]:
         # Keys and text values in NFC, as a document's own filters are
         # stored and a query compares them (document_filter_value): a value
-        # pasted decomposed (a macOS file name) matched no typed query.
-        refuse_keys_composed_twice(value)
+        # pasted decomposed (a macOS file name) matched no typed query. The
+        # keys take the rule of a document's own (refuse_document_filter_keys).
+        refuse_document_filter_keys(value)
         return {
             document_filter_value(key): (
                 document_filter_value(item) if isinstance(item, str) else item

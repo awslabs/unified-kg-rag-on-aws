@@ -155,15 +155,110 @@ def refuse_keys_composed_twice(keys: Iterable[str]) -> None:
     Raises:
         InvalidFilterError: Two of ``keys`` compose to one, named in NFC.
     """
-    composed: dict[str, int] = {}
-    for key in keys:
-        name = document_filter_value(key)
-        composed[name] = composed.get(name, 0) + 1
-    if twice := sorted(name for name, count in composed.items() if count > 1):
+    if twice := _composed_twice(keys):
         raise InvalidFilterError(
             f"filter key {', '.join(repr(name) for name in twice)} given twice, "
             "in two Unicode forms (composed and decomposed); give it once"
         )
+
+
+def _composed_twice(keys: Iterable[str]) -> list[str]:
+    """The NFC keys two of ``keys`` compose to, sorted."""
+    composed: dict[str, int] = {}
+    for key in keys:
+        name = document_filter_value(key)
+        composed[name] = composed.get(name, 0) + 1
+    return sorted(name for name, count in composed.items() if count > 1)
+
+
+# A document filter key is one OpenSearch field name segment (attr_<key>):
+# no "." (an object path) and no space, at most this many characters.
+MAX_FILTER_KEY_LENGTH = 128
+# What a document filter key is, read in NFC (is_document_filter_key).
+FILTER_KEY_RULE = (
+    f"1 to {MAX_FILTER_KEY_LENGTH} letters of any script with their marks, "
+    "digits, '_' and '-' (no '.' or space)"
+)
+# The document filter every item of a seed graph carries, its name
+# (``domain.ingestion.seed_graph.SEED_FILTER_KEY``): what a query on it
+# keeps is what the seed states, so no document's own filters and no seed
+# graph's ``filters`` may give it. A query may name it (``attr_seed_graph``).
+RESERVED_FILTER_KEYS = frozenset({"seed_graph"})
+
+
+def _key_character(char: str) -> bool:
+    return char.isalnum() or char in "_-" or unicodedata.category(char)[0] == "M"
+
+
+def is_document_filter_key(name: str) -> bool:
+    """Whether ``name``, a key in NFC, is a document filter key
+    (:data:`FILTER_KEY_RULE`): letters of any script with their combining
+    marks (a Devanagari or Thai vowel sign, an Arabic haraka, an accent NFC
+    has no precomposed letter for), digits, ``_`` and ``-``, not starting
+    with a mark."""
+    return (
+        0 < len(name) <= MAX_FILTER_KEY_LENGTH
+        and unicodedata.category(name[0])[0] != "M"
+        and all(map(_key_character, name))
+    )
+
+
+def document_filter_key(key: str) -> str:
+    """``key`` as a document filter key: composed (NFC,
+    :func:`document_filter_value`) first, then checked
+    (:func:`is_document_filter_key`). The one rule of every side that names
+    one: a document's own filters (``InputDocument.filters``, a pre-parsed
+    document's ``filters`` metadata), a seed graph's ``filters`` and a
+    query's ``attr_<key>`` (``attributes.filters.<key>``), so a key one side
+    takes no other refuses.
+
+    Raises:
+        InvalidFilterError: The key is no document filter key, named in NFC.
+    """
+    name = document_filter_value(key)
+    if not is_document_filter_key(name):
+        raise InvalidFilterError(f"filter key {name!r}: {FILTER_KEY_RULE}")
+    return name
+
+
+def refuse_document_filter_keys(keys: Iterable[str]) -> None:
+    """Refuse the ``keys`` a document's own filters, or a seed graph's,
+    give: two that compose to one (:func:`refuse_keys_composed_twice`), one
+    that is no document filter key (:func:`document_filter_key`) and a
+    reserved one (:data:`RESERVED_FILTER_KEYS`).
+
+    Raises:
+        InvalidFilterError: A key is refused, named in NFC.
+    """
+    keys = list(keys)
+    refuse_keys_composed_twice(keys)
+    for key in keys:
+        if (name := document_filter_key(key)) in RESERVED_FILTER_KEYS:
+            raise InvalidFilterError(
+                f"filter key {name!r} is reserved: every item of a seed graph "
+                "carries its name under it"
+            )
+
+
+def document_filter_keys_refusal(keys: Iterable[str]) -> str | None:
+    """Why :func:`refuse_document_filter_keys` refuses ``keys``, naming no
+    key (a pre-parsed document's keys are its metadata, which a log line
+    leaves out), or ``None`` when it takes them."""
+    keys = list(keys)
+    if _composed_twice(keys):
+        return (
+            "a filter key twice, in two Unicode forms (composed and decomposed), "
+            "which would store one value"
+        )
+    names = [document_filter_value(key) for key in keys]
+    if not all(map(is_document_filter_key, names)):
+        return f"a filter key that is not {FILTER_KEY_RULE}"
+    if reserved := sorted(RESERVED_FILTER_KEYS.intersection(names)):
+        return (
+            f"the filter key {reserved[0]!r}, which every item of a seed graph "
+            "carries"
+        )
+    return None
 
 
 # A path that names a place, not a path under the corpus root: a Windows

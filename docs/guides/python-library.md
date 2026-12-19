@@ -124,7 +124,8 @@ if __name__ == "__main__":
 - An `id` is the document's key in its source scope, as a relative path
   is in a corpus directory (no `..`, no leading `/`); sources cite the
   document by `file_name`, else the id's last segment. `filters` are its
-  document attributes (queries filter on `attr_<key>`), beside the path
+  document attributes (queries filter on `attr_<key>`; a key is letters of
+  any script with their marks, digits, `_` and `-`), beside the path
   filters ingestion adds from the id (`file`, `folder`; a key `filters`
   gives keeps its value: [Path filters](../reference/filters.md#path-filters)).
   A mapping that is no valid document (an id that is no relative path, a
