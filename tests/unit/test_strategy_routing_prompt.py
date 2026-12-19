@@ -64,6 +64,26 @@ def test_the_iterative_entry_names_the_configured_base(base: SearchStrategy) -> 
     assert guide == f"1. {entry}"
 
 
+def test_the_global_entry_takes_thematic_questions_that_list_examples() -> None:
+    # A sensemaking question often names several of the items it surveys;
+    # under an entry naming themes alone the router sent most of them to mix,
+    # whose entry describes "a concept with a few named items". The entry
+    # routed on sensemaking, multi-hop and single-hop questions
+    # (docs/concepts/defaults-and-evidence.md, "The global entry and thematic
+    # questions that list examples") says what global reads and claims them.
+    entry = " ".join(STRATEGY_ROUTING_GUIDE[SearchStrategy.GLOBAL].split())
+    assert entry.startswith("GLOBAL SEARCH - Method: The community reports")
+    assert (
+        "themes, patterns, trends and comparisons that run through many documents"
+        in entry
+    )
+    assert (
+        "also when the question lists several of the items it surveys as examples"
+        in entry
+    )
+    assert "not for looking up specific facts" in entry
+
+
 def test_only_the_iterative_entry_depends_on_the_base() -> None:
     for strategy in set(STRATEGY_ROUTING_GUIDE) - {SearchStrategy.ITERATIVE}:
         assert routing_guide(strategy, iterative_base=SearchStrategy.MIX) == (
