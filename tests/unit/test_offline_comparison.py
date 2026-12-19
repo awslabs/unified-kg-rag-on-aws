@@ -1267,7 +1267,10 @@ def test_extracted_span_fallbacks_are_warned_per_strategy() -> None:
     }
     per_strategy, rates = comparison["warnings"]
     assert per_strategy.startswith("mix: 4/4 extracted answer spans fell back")
-    assert "fallback rates differ (local 0%, mix 100%)" in rates
+    assert (
+        "fallback rates differ beyond chance (local 0/4 (0%), mix 4/4 (100%); "
+        "lowest against highest, Fisher's exact p = 0.029)" in rates
+    )
     assert (
         "answer_span_fallbacks"
         not in paired_comparison(
@@ -1292,21 +1295,58 @@ def test_empty_extracted_spans_are_counted_and_warned_per_strategy() -> None:
     comparison = paired_comparison(
         {
             "local": [spans(_run(_BASE, "local"), 0)],
-            "mix": [spans(_run(_BASE, "mix"), 3)],
+            "mix": [spans(_run(_BASE, "mix"), 4)],
         },
         resamples=2000,
     )
     assert comparison["strategies"]["mix"]["answer_span_fallbacks"] == {
         "scored": 4,
         "fallbacks": 0,
-        "empty": 3,
+        "empty": 4,
     }
     warnings = comparison["warnings"]
     assert any(
-        w.startswith("mix: 3/4 extracted answer spans were empty") for w in warnings
+        w.startswith("mix: 4/4 extracted answer spans were empty") for w in warnings
     )
-    assert any("empty-span rates differ (local 0%, mix 75%)" in w for w in warnings)
+    assert any(
+        "empty-span rates differ beyond chance (local 0/4 (0%), mix 4/4 (100%)" in w
+        for w in warnings
+    )
     assert not any("fallback rates differ" in w for w in warnings)
+
+
+@pytest.mark.parametrize(
+    ("local", "mix", "warned"),
+    [
+        # One rate within chance (Fisher's exact p = 1.000): the
+        # per-strategy warnings name both counts, no rate warning.
+        (8, 9, False),
+        (0, 1, False),
+        # Beyond chance (p < 0.001).
+        (0, 20, True),
+    ],
+)
+def test_a_span_fallback_rate_difference_is_warned_beyond_chance_only(
+    local: int, mix: int, warned: bool
+) -> None:
+    queries = {f"q{i}": 0.5 for i in range(140)}
+
+    def spans(run: Any, fallbacks: int) -> Any:
+        for i, report in enumerate(run[0]):
+            report.metadata["answer_span"] = "extracted"
+            if i < fallbacks:
+                report.metadata["answer_span_fallback"] = "span model down"
+        return run
+
+    warnings = paired_comparison(
+        {
+            "local": [spans(_run(queries, "local"), local)],
+            "mix": [spans(_run(queries, "mix"), mix)],
+        },
+        resamples=200,
+    )["warnings"]
+    assert any(w.startswith(f"mix: {mix}/140 extracted answer spans") for w in warnings)
+    assert any("fallback rates differ" in w for w in warnings) is warned
 
 
 def test_a_failed_answer_is_not_filled_on_attributable_fraction() -> None:

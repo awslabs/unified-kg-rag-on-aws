@@ -335,7 +335,9 @@ strategies, or `--repeats`) saves every run's files and adds
   token F1 read different `answer_span`s, and, with `answer_span:
   extracted`, each strategy whose extracted spans fell back to the first
   line or were empty (`answer_span_fallbacks`: `scored`, `fallbacks`,
-  `empty`) and fallback or empty-span rates that differ). A
+  `empty`) and fallback or empty-span rates that differ beyond chance:
+  the lowest against the highest, two-sided Fisher's exact p below 0.05,
+  as for degraded answers). A
   difference is
   supported when its interval excludes 0; a 10-point difference on binary
   metrics is detected in 15% of runs with 50 queries and 59% with 200, so

@@ -1073,7 +1073,10 @@ def _span_fallbacks(strategy_runs: Sequence[Run]) -> dict[str, int] | None:
 def _span_fallback_warnings(summary: Mapping[str, Any]) -> list[str]:
     """Warnings on extracted spans that fell back to the first line or that
     the span model gave as none: per strategy that had any, and when the
-    strategies' rates differ."""
+    strategies' rates differ beyond chance (the lowest against the highest,
+    Fisher's exact p below ``RATE_DIFFERENCE_ALPHA``, as for degraded
+    answers): 8/140 against 9/140 is one rate, which the per-strategy
+    warnings already name."""
     rates = {
         s: stats["answer_span_fallbacks"]
         for s, stats in summary.items()
@@ -1095,15 +1098,37 @@ def _span_fallback_warnings(summary: Mapping[str, Any]) -> list[str]:
         if f.get("empty")
     ]
     for key, what in (("fallbacks", "fallback"), ("empty", "empty-span")):
-        shares = {s: f.get(key, 0) / f["scored"] for s, f in rates.items()}
-        if len(set(shares.values())) > 1:
-            listed = ", ".join(f"{s} {share:.0%}" for s, share in shares.items())
+        compared = _rates_compared(
+            {s: (f.get(key, 0), f["scored"]) for s, f in rates.items()}
+        )
+        if compared is not None and compared[1] < RATE_DIFFERENCE_ALPHA:
+            listed, p = compared
             warnings.append(
-                f"The strategies' extracted-span {what} rates differ ({listed}): "
-                f"their exact_match and token_f1 deltas compare the {what} "
-                "spans as well as the strategies."
+                f"The strategies' extracted-span {what} rates differ beyond "
+                f"chance ({listed}; lowest against highest, Fisher's exact "
+                f"{_p_text(p)}): their exact_match and token_f1 deltas compare "
+                f"the {what} spans as well as the strategies."
             )
     return warnings
+
+
+def _rates_compared(rates: Mapping[str, tuple[int, int]]) -> tuple[str, float] | None:
+    """When the runs' rates (``{run: (count, total)}``) are not all one and
+    not all 0: each listed ("local 2/40 (5%)") and the two-sided Fisher's
+    exact p of the lowest against the highest; else ``None``."""
+    shares = {s: f / n for s, (f, n) in rates.items()}
+    if not any(shares.values()) or len(set(shares.values())) < 2:
+        return None
+    listed = ", ".join(
+        f"{s} {rates[s][0]}/{rates[s][1]} ({share:.0%})" for s, share in shares.items()
+    )
+    lowest = rates[min(shares, key=shares.__getitem__)]
+    highest = rates[max(shares, key=shares.__getitem__)]
+    return listed, fisher_exact_p_value(*lowest, *highest)
+
+
+def _p_text(p: float) -> str:
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
 
 
 def _failed_metric_counts(strategy_runs: Sequence[Run]) -> dict[str, int]:
@@ -1196,16 +1221,10 @@ def _degraded_warnings(summary: Mapping[str, Any]) -> list[str]:
         ("rerank failure", reranks),
         ("degraded-answer", degraded),
     ):
-        shares = {s: f / n for s, (f, n) in rates.items()}
-        if any(shares.values()) and len(set(shares.values())) > 1:
-            listed = ", ".join(
-                f"{s} {rates[s][0]}/{rates[s][1]} ({share:.0%})"
-                for s, share in shares.items()
-            )
-            lowest = rates[min(shares, key=shares.__getitem__)]
-            highest = rates[max(shares, key=shares.__getitem__)]
-            p = fisher_exact_p_value(*lowest, *highest)
-            test = "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+        compared = _rates_compared(rates)
+        if compared is not None:
+            listed, p = compared
+            test = _p_text(p)
             if p < RATE_DIFFERENCE_ALPHA:
                 warnings.append(
                     f"NOT COMPARABLE AS IS: the compared runs' {what} rates "
