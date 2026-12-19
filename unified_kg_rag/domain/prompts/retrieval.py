@@ -618,11 +618,20 @@ STRATEGY_ROUTING_GUIDE: dict[SearchStrategy, str] = {
      of X born"), bridge-entity lookups, relationship mapping
    - Examples: "AWS S3 features and integrations", "Where was the founder of the company that acquired the startup
      born", "Which region contains the city the supplier is based in\"""",
+    # Thematic questions that list examples of what they survey went to mix
+    # under an entry naming themes only; this one was routed on sensemaking,
+    # multi-hop and single-hop questions (docs/concepts/defaults-and-evidence.md
+    # #the-global-entry-and-thematic-questions-that-list-examples).
     SearchStrategy.GLOBAL: """GLOBAL SEARCH
-   - Method: Community detection and high-level pattern analysis across knowledge graph
-   - Purpose: Broad thematic exploration and domain-wide pattern identification
-   - Optimal for: Trend analysis, domain overviews, comprehensive theme exploration
-   - Examples: "AI research trends", "Cloud computing evolution", "Sustainability practices across industries\"""",
+   - Method: The community reports (summaries of groups of related entities, written over the whole corpus) are
+     each read for the question, and the key points they give are ranked and combined into one answer
+   - Purpose: Questions about the corpus as a whole: themes, patterns, trends and comparisons that run through many
+     documents, answered as an overview rather than from a few passages
+   - Optimal for: Overviews, recurring themes and patterns, comparisons and contrasts across many documents or
+     cases, also when the question lists several of the items it surveys as examples; not for looking up
+     specific facts
+   - Examples: "What themes run through the incident reports", "How do the regional offices compare in how they
+     handle supplier audits", "What common causes of delay appear across the projects\"""",
     SearchStrategy.DRIFT: """DRIFT SEARCH
    - Method: Community reports draft a first answer and follow-up questions; each follow-up runs a local
      search whose answer raises further follow-ups, over several rounds

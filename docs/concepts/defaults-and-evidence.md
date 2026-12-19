@@ -626,18 +626,19 @@ be re-derived. A second sensemaking set routes otherwise: 50 questions
 written the same way (5 personas x 5 tasks x 2, by Opus 5.5) from the
 level-0 reports of the MuSiQue index of 1,895 paragraphs, routed on
 2026-12-18 by the router call alone (Claude Haiku 5.5, the default
-candidates, the current router prompt, three passes of each `iterative`
-entry below), went 14 to 16 of 50 to `global`, 33 to 35 to `mix` and the
-rest to `local`. With the router prompt of the 2026-11-06 run (commit
+candidates, the router prompt of commit `aeeb1a3c`, three passes of each
+`iterative` entry below), went 14 to 16 of 50 to `global`, 33 to 35 to `mix`
+and the rest to `local`. With the router prompt of the 2026-11-06 run (commit
 `85d7e6ec`; its output section and question template were rewritten since)
-18 or 19 of them went to `global`, so the question set, not the prompt,
-makes most of the difference. Its questions are thematic but name many
-items, which the guide entry of `mix` ("questions that mix a concept with a
-few named items") also describes (an inference from the entries, not
-measured question by question). So `iterative` stays routable, but the share
-of sensemaking questions `auto` leaves to `global` differed between the two
-sets: route a sample of your own questions with `run-eval --search-strategy
-auto` before relying on it, and ask overview questions with
+18 or 19 of them went to `global`, so the question set, not the prompt
+template, made most of the difference. Its questions are thematic but name
+many items, which the guide entry of `mix` ("questions that mix a concept
+with a few named items") also describes, while `global`'s entry then named
+themes and overviews only. Its entry was rewritten for them
+([below](#the-global-entry-and-thematic-questions-that-list-examples)). The
+share of sensemaking questions `auto` leaves to `global` still depends on the
+question set: route a sample of your own questions with `run-eval
+--search-strategy auto` before relying on it, and ask overview questions with
 `--search-strategy global` when they must read the community reports. Both
 2026-11 runs routed with the router answering the strategy name
 alone, as it does. A JSON answer (`{"strategy": ...}`, the same candidates
@@ -675,6 +676,38 @@ To keep `auto` off it, list the strategies without
 search:
   auto_routable_strategies: [local, mix, global]
 ```
+
+### The global entry and thematic questions that list examples
+
+`global`'s router entry read "Trend analysis, domain overviews,
+comprehensive theme exploration" until 2026-12-20. It now says that
+`global` reads the community reports written over the whole corpus, and
+claims questions about themes, patterns, trends and comparisons that run
+through many documents, also when the question lists several of the items
+it surveys as examples, and not the look-up of specific facts. The router
+call alone was run on 2026-12-20 on the M index's sets above (Claude Haiku
+5.5, the default candidates and `ppr` base, the router prompt of commit
+`96034f6e`, three passes of each entry, interleaved per question; 0 errors,
+every answer read):
+
+| Set | `global`, old entry | `global`, new entry | Other routes, new entry |
+|---|---|---|---|
+| 50 sensemaking | 14, 12, 16 of 50 | 44, 42, 44 of 50 | the rest `mix` |
+| 100 multi-hop | 0, 0, 0 | 0, 0, 0 | `iterative` 96, 95, 95 (old entry 94, 94, 97), the rest `local` |
+| 59 single-hop | 0, 0, 0 | 0, 0, 0 | `local` 56, 54, 56 (old 54, 52, 55), `mix` 2 to 4 (old 4 to 7), `iterative` 1, 1, 0 |
+
+A first wording that also said "not for a single fact or a chain of facts
+about a named entity" sent about as many sensemaking questions to `global` (46,
+45, 46 of 50) but moved multi-hop questions from `iterative` to `local` (91,
+89, 92 against 95, 94, 97 in the same run), so the shorter clause shipped.
+The routing alone was measured; the answers of the newly routed questions
+were not re-judged. Under the old entry, on 16 of these questions that it
+routed to `mix` (one repeat, 2026-12-19, differential pairwise judge Opus
+5.5, both orders), `auto`'s concise `mix` answer won against `global`'s
+comprehensive one on comprehensiveness 0.09 [0.00, 0.20] and diversity 0.08
+[0.00, 0.22] of the time, and on directness 0.80 [0.61, 0.95]. The
+sensemaking set and the router entry's examples share no question: the
+examples are written for the guide.
 
 ### A ppr base
 
