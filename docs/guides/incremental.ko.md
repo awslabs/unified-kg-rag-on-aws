@@ -254,7 +254,12 @@ Python에서 `DataIngestionPipeline.insert_documents`와 `delete_documents`는 �
   로더가 없어 건너뛴 파일(`docx` 같은 선택 extra를 설치하지 않았거나 이미지에서
   뺀 경우, 로더 플러그인을 가져오지 않은 경우. `Skipping N file(s) ... of a type no loader
   reads ...`, `total_files_skipped`)입니다. 이런 파일은 `failed`로 보고되며, 다음 실행에서
-  다시 읽을 때까지 인덱싱된 내용을 유지합니다. CDK 스택에서는 코퍼스를 만료되는
+  다시 읽을 때까지 인덱싱된 내용을 유지합니다. 미리 파싱된 `Document` JSON 파일은 그 문서의
+  키가 가리키는 내용을 유지합니다. 키는 JSON이 기록한 원본 경로(`file_path`)가 코퍼스 루트
+  아래에 있으면 그 경로이고, 아니면 JSON 파일 자신의 경로입니다. JSON이 아니거나 `file_path`를
+  기록하지 않은 파일은 기록된 원본 경로를 키로 하는 어떤 문서든 담고 있을 수 있으므로, 그 파일을
+  읽지 못하는 동안 실행은 그런 문서를 하나도 지우지 않습니다(WARNING이 파일을 알려 줍니다).
+  파일을 고치거나 치우면 다음 실행이 사라진 문서를 지웁니다. CDK 스택에서는 코퍼스를 만료되는
   `pipeline-runs/` 접두사 밖에 두세요([캐시와 접두사](../operations.md#caches-and-prefixes)(영문)).
 - **테넌트나 코퍼스 버전마다 네임스페이스와 설정 파일을 하나씩 두세요**
   ([범위와 네임스페이스: 네임스페이스](../concepts/scopes-and-namespaces.ko.md#네임스페이스)).

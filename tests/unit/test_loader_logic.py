@@ -170,6 +170,35 @@ def test_malformed_json_is_skipped_not_fatal(tmp_path: Path) -> None:
     docs = loader.load()
     assert {d.document_id for d in docs} == {"id-good"}
     assert loader.failed_files == [str(tmp_path / "bad.json")]
+    # It records no source path its document could be keyed by.
+    assert loader.recorded_paths == {str(tmp_path / "bad.json"): None}
+
+
+@pytest.mark.parametrize(
+    ("content", "recorded"),
+    [
+        # A JSON object whose other fields are no Document's keeps the
+        # source path it records.
+        (
+            {"document_id": "", "file_name": "x.pdf", "file_path": "/src/x.pdf"},
+            "/src/x.pdf",
+        ),
+        ({"page_content": "text", "file_path": "/src/x.pdf"}, "/src/x.pdf"),
+        ({"page_content": "text", "document_id": "x", "file_name": "x.pdf"}, None),
+        ({"page_content": "text", "file_path": 7}, None),
+        ({"page_content": "text", "file_path": "  "}, None),
+        (["/src/x.pdf"], None),
+    ],
+)
+def test_a_file_that_is_no_document_records_what_its_json_names(
+    tmp_path: Path, content: object, recorded: str | None
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(content), encoding="utf-8")
+    loader = DirectoryLoader(tmp_path)
+    assert loader.load() == []
+    assert loader.failed_files == [str(bad)]
+    assert loader.recorded_paths == {str(bad): recorded}
 
 
 # --------------------------------------------------------------------------- #
@@ -195,6 +224,8 @@ def test_a_document_whose_filter_key_is_given_in_two_forms_is_refused(
     assert [d.document_id for d in docs] == ["good"]
     assert loader.failed_files == [str(bad)]
     assert "bad.json' gives a filter key twice, in two Unicode forms" in caplog.text
+    # The refused document's source path, which keys it under the root.
+    assert loader.recorded_paths == {str(bad): str(bad)}
 
 
 def test_duplicate_documents_collapse(tmp_path: Path) -> None:

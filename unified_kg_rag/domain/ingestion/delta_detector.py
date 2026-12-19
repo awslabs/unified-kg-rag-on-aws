@@ -63,7 +63,8 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     compute_text_hash,
     is_local_path_scope,
     is_unparsed,
-    normalize_source_path,
+    keyed_relative_path,
+    names_pre_parsed_file,
     normalize_source_scope,
     path_filters,
     registry_namespace,
@@ -216,13 +217,14 @@ def assign_document_identity(
     if is_seed_document(document):
         relative = document.metadata[RELATIVE_PATH_KEY]
     else:
-        under_root = relative_source_path(document.file_path, source_root)
-        relative = (
-            under_root
-            or document.metadata.get(RELATIVE_PATH_KEY)
-            or normalize_source_path(document.file_path)
+        relative = keyed_relative_path(
+            document.file_path,
+            source_root,
+            document.metadata.get(RELATIVE_PATH_KEY),
         )
-        found = walked and under_root is not None
+        found = (
+            walked and relative_source_path(document.file_path, source_root) is not None
+        )
         stamp_path_filters(document, relative, under_root=found)
         # Only the walk says a drive-like first folder is a folder: a
         # document's own path of that shape names a drive.
@@ -362,6 +364,7 @@ def detect_delta(
     max_attempts: int | None = None,
     changes: DocumentChanges | None = None,
     report_settings_fingerprint: str | None = None,
+    unread_files: Collection[str] = (),
 ) -> tuple[DocumentDelta, dict[str, str]]:
     """Classify ``documents`` against the persisted registry.
 
@@ -400,6 +403,19 @@ def detect_delta(
         report_settings_fingerprint: The run's report settings
             fingerprint (``cache_keys.report_settings_fingerprint``),
             compared as ``attempts.still_excluded`` does.
+        unread_files: Pre-parsed ``Document`` JSON files of the corpus that
+            failed to load and record no source path (not JSON, no
+            ``file_path``), by relative path. A pre-parsed document is keyed
+            by the source path its JSON records when that lies under the
+            corpus root (``keyed_relative_path``), so such a file may hold
+            any stored document keyed by a path no pre-parsed file has
+            (``names_pre_parsed_file``): while there are any, a run of the
+            corpus (not of ``changes``) keeps every such document of the
+            scope it would delete, as ``failed``; seed graph shards follow
+            the configuration and are deleted as usual. A document keyed by
+            a pre-parsed file's path is that file's: kept by
+            ``failed_doc_ids`` when the file failed, else deleted when the
+            corpus no longer gives it.
 
     Returns:
         The :class:`DocumentDelta` plus the ``{doc_id: content_hash}``
@@ -431,12 +447,21 @@ def detect_delta(
     seeds = {document_doc_id(d) for d in documents if is_seed_document(d)}
     # The records of seed graph shards the corpus no longer has: a seed graph
     # taken out of processing.seed_graphs, or resharded.
+    unread_held: list[str] = []
     if delta.deleted:
         gone = doc_status.get_many(delta.deleted)
         held = held or any(map(committed_record, gone.values()))
         delta.seed_deleted = sorted(
             doc_id for doc_id, record in gone.items() if is_seed_path(record.file_path)
         )
+        if unread_files and changes is None:
+            # The run's own scope only: retired scopes are added below.
+            unread_held = sorted(
+                doc_id
+                for doc_id, record in gone.items()
+                if not is_seed_path(record.file_path)
+                and not names_pre_parsed_file(record.file_path)
+            )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).
     # Seed shards do not count: they follow the configuration, and a large
@@ -485,14 +510,28 @@ def detect_delta(
     delta.registry_held = held
     failed = set(failed_doc_ids) - set(fingerprints)
     if failed:
+        # Not counted: a pre-parsed file may give two keys (its own path and
+        # the source path its JSON records); the run counts the files.
+        logger.warning(
+            "Corpus files failed to parse or load, or were skipped for their "
+            "file type; their indexed content is kept (not treated as "
+            "deleted) until a run reads them"
+        )
+    if unread_held:
+        logger.warning(
+            "%d pre-parsed files could not be read as a document (%s), and "
+            "each may hold any document keyed by the source path it records: "
+            "the %d stored documents keyed so that no file of this run gives "
+            "are kept (not treated as deleted) until a run reads every file; "
+            "fix or remove those files",
+            len(unread_files),
+            first_names(map(repr, sorted(unread_files))),
+            len(unread_held),
+        )
+        failed.update(unread_held)
+    if failed:
         delta.deleted = [doc_id for doc_id in delta.deleted if doc_id not in failed]
         delta.failed = sorted(failed)
-        logger.warning(
-            "%d corpus files failed to parse or load, or were skipped for "
-            "their file type; their indexed content is kept (not treated as "
-            "deleted) until a run reads them",
-            len(failed),
-        )
     logger.info(
         "Delta detected: %d new, %d changed, %d unchanged, %d deleted, %d failed, "
         "%d quarantined, %d deferred",

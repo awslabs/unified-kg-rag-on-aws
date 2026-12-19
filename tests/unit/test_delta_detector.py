@@ -24,7 +24,12 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     scope_source,
     stored_attributes,
 )
-from unified_kg_rag.domain.ingestion.document_identity import compute_text_hash
+from unified_kg_rag.domain.ingestion.document_identity import (
+    compute_text_hash,
+    keyed_relative_path,
+    names_pre_parsed_file,
+)
+from unified_kg_rag.domain.ingestion.seed_graph import seed_relative_path
 from unified_kg_rag.domain.models import (
     DocStatus,
     DocStatusRecord,
@@ -443,3 +448,100 @@ class TestStoredAttributes:
         assert compute_content_hash(draft) == compute_content_hash(
             self._identified(category="draft")
         )
+
+
+class TestPreParsedKeys:
+    """A pre-parsed document is keyed by the source path its JSON records
+    when that lies under the corpus root, else by its JSON file's path."""
+
+    def test_a_recorded_path_under_the_root_keys_the_document(self) -> None:
+        assert keyed_relative_path("/corpus/dir/a.pdf", "/corpus", "a.json") == (
+            "dir/a.pdf"
+        )
+
+    def test_a_recorded_path_elsewhere_gives_way_to_the_json_file(self) -> None:
+        assert keyed_relative_path("/elsewhere/a.pdf", "/corpus", "a.json") == "a.json"
+        assert keyed_relative_path("/elsewhere/a.pdf", "/corpus") == "/elsewhere/a.pdf"
+
+    @pytest.mark.parametrize(
+        ("path", "names_file"),
+        [
+            ("a.json", True),
+            ("dir/A.JSON", True),
+            ("dir\\b.json", True),
+            ("a.pdf", False),
+            ("a.json.txt", False),
+            ("a.jsonl", False),
+            ("json", False),
+            (None, False),
+        ],
+    )
+    def test_only_a_json_path_names_the_file_a_document_was_read_from(
+        self, path: str | None, names_file: bool
+    ) -> None:
+        assert names_pre_parsed_file(path) is names_file
+
+
+class TestUnreadPreParsedFiles:
+    """A pre-parsed file that records no source path (not JSON, no
+    ``file_path``) may hold any stored document keyed by a source path:
+    while one is unread, a corpus run deletes none of those of its scope."""
+
+    SCOPE = "default|/corpus"
+    OLD = "default|/old"
+
+    def _store(self) -> FakeDocStatusStore:
+        store = FakeDocStatusStore()
+        for doc_id, file_path, scope in (
+            ("recorded", "a.pdf", self.SCOPE),
+            ("nested", "dir/b.docx", self.SCOPE),
+            ("no-path", None, self.SCOPE),
+            ("own-file", "c.json", self.SCOPE),
+            ("own-upper", "D.JSON", self.SCOPE),
+            ("seed", seed_relative_path("catalog", 0, 1), self.SCOPE),
+            ("retired", "e.pdf", self.OLD),
+        ):
+            store.put(
+                DocStatusRecord(
+                    doc_id=doc_id,
+                    content_hash="h",
+                    status=DocStatus.PROCESSED,
+                    scope=scope,
+                    file_path=file_path,
+                )
+            )
+        return store
+
+    def test_documents_keyed_by_a_source_path_are_kept_as_failed(self) -> None:
+        delta, _ = detect_delta(
+            [],
+            self._store(),
+            scope=self.SCOPE,
+            retired_scopes=[self.OLD],
+            unread_files=["x.json"],
+        )
+        assert delta.failed == ["nested", "no-path", "recorded"]
+        # Keyed by their own JSON files, which are gone; the seed shard
+        # follows the configuration and the retired scope was asked for.
+        assert sorted(delta.deleted) == ["own-file", "own-upper", "retired", "seed"]
+        # The mass-deletion share counts the scope's records before any is
+        # kept, the seed shard aside.
+        assert delta.scope_documents == 5
+
+    def test_every_file_read_deletes_them(self) -> None:
+        delta, _ = detect_delta(
+            [], self._store(), scope=self.SCOPE, retired_scopes=[self.OLD]
+        )
+        assert delta.failed == []
+        assert len(delta.deleted) == 7
+
+    def test_a_run_of_changes_deletes_what_it_names(self) -> None:
+        delta, _ = detect_delta(
+            [],
+            self._store(),
+            scope=self.SCOPE,
+            changes=DocumentChanges(delete={"recorded": "a.pdf"}),
+            unread_files=["x.json"],
+        )
+        assert delta.deleted == ["recorded"]
+        assert delta.failed == []

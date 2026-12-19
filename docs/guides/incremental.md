@@ -307,7 +307,13 @@ names them:
   such as `docx` not installed or dropped from the image, a loader
   plugin not imported; `Skipping N file(s) ... of a type no loader reads ...`,
   `total_files_skipped`). Such a file is reported as `failed` and keeps its
-  indexed content until a run reads it again. On the CDK stack, keep the
+  indexed content until a run reads it again. A pre-parsed `Document` JSON
+  file keeps the document it is keyed by: the source path its JSON records
+  (`file_path`) when that lies under the corpus root, else the JSON file's
+  own path. One that is not JSON, or records no `file_path`, may hold any
+  document keyed by a recorded source path, so while it is unread the run
+  deletes none of those (a WARNING names the file): fix or remove it, and
+  the next run deletes the documents that are gone. On the CDK stack, keep the
   corpus out of the expiring `pipeline-runs/` prefix
   ([Caches and prefixes](../operations.md#caches-and-prefixes)).
 - **One namespace and config file per tenant or corpus version**
