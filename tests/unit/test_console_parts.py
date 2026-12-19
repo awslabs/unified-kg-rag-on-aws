@@ -1547,7 +1547,7 @@ def test_the_dashboard_sums_and_prices_the_embedding_requests() -> None:
 
 # The console's file is opened, written and its errors typed as the embedded
 # stores' are (adapters/local/sqlite_util): it had its own connection, in the
-# rollback journal, and raised SQLite's own errors (fr-final B1-4).
+# rollback journal, and raised SQLite's own errors.
 
 
 def test_the_console_store_is_in_wal_mode(tmp_path: Path) -> None:

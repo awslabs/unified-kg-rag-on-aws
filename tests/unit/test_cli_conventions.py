@@ -3261,7 +3261,7 @@ def test_run_ingestion_estimate_table_keeps_model_ids_whole_at_80_columns(
 def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tier: str
 ) -> None:
-    # lp1 L6-1: the output rates are Sonnet 5.5's; a Haiku build was
+    # The output rates are Sonnet 5.5's; a Haiku build was
     # estimated 43% low with nothing on screen saying so.
     import io
 

@@ -97,7 +97,7 @@ def _sent_body(model_id: EmbeddingModelId, dimension: int) -> dict[str, Any]:
 
 @pytest.mark.parametrize("dimension", [256, 1024, 1536])
 def test_embed_v4_asks_for_its_dimension_under_cohere_s_key(dimension: int) -> None:
-    # av1 L8-1: the request carried no dimension (Bedrock's default, 1536,
+    # The request carried no dimension (Bedrock's default, 1536,
     # came back against a 1024 record), and Titan's key is refused.
     body = _sent_body(EmbeddingModelId.EMBED_V4, dimension)
     assert body["output_dimension"] == dimension

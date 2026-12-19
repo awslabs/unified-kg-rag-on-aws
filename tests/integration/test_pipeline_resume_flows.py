@@ -784,7 +784,7 @@ def test_a_model_the_provider_refuses_exits_2_naming_it(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # e2e-rv-2: a mistyped models.default (or a local model not pulled)
+    # A mistyped models.default (or a local model not pulled)
     # failed the extraction as "a failure of the model, its quota or the
     # service", exit 1, while run-rag and run-eval exit 2 naming the id.
     from unified_kg_rag.shared.exceptions import ModelConfigurationError

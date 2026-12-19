@@ -192,7 +192,7 @@ def _write_nested(path: Path, key: tuple[str, ...], text: str) -> None:
 def test_a_number_entry_of_a_free_form_map_refuses_infinity_and_nan(
     tmp_path: Path, text: str
 ) -> None:
-    # lp2 L8-2-reopened: the vector_search and index_settings maps took
+    # The vector_search and index_settings maps took
     # .inf and .nan from a file; ef_search: .inf then failed every lucene
     # query with an OverflowError naming no setting.
     from unified_kg_rag.domain.models import Config
@@ -261,7 +261,7 @@ def test_a_non_finite_number_nested_in_a_map_entry_is_refused(tmp_path: Path) ->
 def test_the_lucene_engine_s_hnsw_ceilings_are_refused_at_load(
     tmp_path: Path, key: str, most: int, engine: str
 ) -> None:
-    # lp3 L8-8: ef_search above OpenSearch's kNN k limit loaded, and every
+    # ef_search above OpenSearch's kNN k limit loaded, and every
     # lucene query then failed with advice about filters; ef_construction
     # and m above Lucene's limits failed the first document write. faiss
     # takes them (checked against OpenSearch 2.19.7).

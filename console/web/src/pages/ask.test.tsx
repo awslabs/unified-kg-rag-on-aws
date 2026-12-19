@@ -135,7 +135,7 @@ describe("a failure inside the server", () => {
   });
 
   it("says a question the server's shutdown stopped in the page's language", async () => {
-    // av1 L5-4: the stream ended with the start event only.
+    // The stream ended with the start event only.
     serveStream([
       { kind: "start", query_id: "0a1b2c3d4e5f", trace_id: null, trace_url: null },
       { kind: "error", error_kind: "shutdown", message: "The server is shutting down: the question was stopped before it answered; ask again once it is back" },

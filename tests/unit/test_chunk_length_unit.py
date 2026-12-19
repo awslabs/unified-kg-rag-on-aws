@@ -482,7 +482,7 @@ def test_output_floor_char_bound_follows_the_unit() -> None:
 def test_the_output_floors_cover_a_maximum_chunk_of_every_script(
     sizes: dict[str, Any], script: Script | None
 ) -> None:
-    # fr-final B1-2: the floors priced a character at 1.35 tokens, under the
+    # The floors priced a character at 1.35 tokens, under the
     # script table's own rates (Odia ~3.1): a maximum chunk sized in
     # characters got 0.44x of two copies of its estimate.
     from unified_kg_rag.domain.prompts.data_processing import TextTranslationPrompt

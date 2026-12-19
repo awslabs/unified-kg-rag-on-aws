@@ -413,7 +413,7 @@ def _extras(line: str) -> list[str]:
 
 
 def test_local_mode_says_a_wrong_embedding_dimension_stops_the_run() -> None:
-    # Regression (av1 L8-3): the guide said the local providers trust the
+    # Regression: the guide said the local providers trust the
     # configured dimension and a wrong one fails at the first vector write;
     # ingestion probes it and a query checks the index's, both before any
     # model call (DataIngestionPipeline._check_embedding_dimension).
@@ -459,7 +459,7 @@ def test_the_library_guides_ingesting_examples_guard_their_entry_point() -> None
 
 
 def test_the_library_guides_root_errors_are_exported_from_the_root() -> None:
-    # Regression (av1 L8-5): the list named ToolArgumentError, an alias the
+    # Regression: the list named ToolArgumentError, an alias the
     # package root does not export, so a caller could not catch it from there.
     import builtins
 
@@ -491,7 +491,7 @@ def test_the_library_guides_root_errors_are_exported_from_the_root() -> None:
 def test_the_token_rate_upgrading_step_says_indexed_documents_keep_their_chunks() -> (
     None
 ):
-    # Regression (fr-final B8-1): the step said the next build re-chunks a
+    # Regression: the step said the next build re-chunks a
     # corpus in the newly rated scripts and that `length_unit: chars` keeps
     # the old sizes. The per-document chunking key holds the chunking config
     # only, not the estimate's rates: an incremental run reports such a
@@ -572,7 +572,7 @@ def test_the_mcp_image_deployment_names_the_mcp_extra() -> None:
     ],
 )
 def test_the_readmes_name_every_base_iterative_wraps(page: str, sentence: str) -> None:
-    # lp2 L1-3: both READMEs said iterative wraps mix or local after ppr
+    # Both READMEs said iterative wraps mix or local after ppr
     # became its default base.
     from typing import get_args
 

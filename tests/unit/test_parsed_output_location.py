@@ -175,7 +175,7 @@ def test_explicit_target_directory_still_written(tmp_path: Path) -> None:
 def test_exports_of_files_of_one_stem_do_not_overwrite_each_other(
     tmp_path: Path,
 ) -> None:
-    # Regression (e2e-l1-3): a/notes.txt, b/notes.txt and a/notes.md were
+    # Regression: a/notes.txt, b/notes.txt and a/notes.md were
     # three documents and one parsed/notes.json, the last written, without a
     # warning.
     source, cache, target = tmp_path / "corpus", tmp_path / "cache", tmp_path / "out"
@@ -201,7 +201,7 @@ def test_exports_of_files_of_one_stem_do_not_overwrite_each_other(
 def test_an_export_name_too_long_for_its_directory_is_shortened_uniquely(
     tmp_path: Path,
 ) -> None:
-    # Regression (e2e-rv-4): a 253-byte file name plus ".json" is 258 bytes,
+    # Regression: a 253-byte file name plus ".json" is 258 bytes,
     # over the 255 a name may hold: "File name too long" was logged, the
     # run completed and the export was missing. Two names alike but for
     # their last characters get two exports.

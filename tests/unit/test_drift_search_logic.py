@@ -924,7 +924,7 @@ async def test_an_unreadable_primer_answer_is_a_degraded_step() -> None:
 
 @pytest.mark.parametrize("step", ["hyde", "primer"])
 async def test_a_filtered_report_reading_step_declines(step: str) -> None:
-    # fr-B2-1: the expansion reads a community report (its template), the
+    # The expansion reads a community report (its template), the
     # primer the reports: the content filter stopping it is the reports
     # refused, so the query declines (ContextContentFilteredError) instead of
     # failing as an unexpected error.

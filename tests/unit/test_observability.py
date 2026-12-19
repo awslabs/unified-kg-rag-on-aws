@@ -586,7 +586,7 @@ def test_a_stage_whose_calls_failed_for_no_item_of_theirs_blames_the_model(
 def test_a_stage_whose_calls_timed_out_names_the_timeout_and_its_settings(
     tracing: Tracing, error: Exception
 ) -> None:
-    # Regression (e2e-l4-2): a CPU host's calls passed the local preset's
+    # Regression: a CPU host's calls passed the local preset's
     # call timeout and the stage said only "a failure of the model, its
     # quota or the service", naming neither the timeout nor what to raise.
     tracing()

@@ -290,7 +290,7 @@ async def test_run_rag_says_a_decline_at_its_limits_and_the_steps_skipped() -> N
 async def test_run_rag_says_a_content_filtered_answer_was_declined_by_the_filter(
     plain: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """e2e-rv-6: a filtered answer printed only the fixed "I could not find
+    """A filtered answer printed only the fixed "I could not find
     relevant information" decline, which says the data holds no answer;
     only a WARNING on stderr named the filter."""
     metadata = {"abstained": True, "abstention_reason": "content_filtered"}

@@ -308,8 +308,7 @@ def test_invalid_documents_are_refused_before_a_run(
     setup, given: list[dict[str, Any]], match: str
 ) -> None:
     # An invalid argument (ErrorClass, a service's 400), a ValueError as
-    # documented; pydantic's ValidationError classified as a failure (av1
-    # L0-2).
+    # documented; pydantic's ValidationError classified as a failure.
     _, providers, pipeline = setup
     with pytest.raises(InvalidArgumentError, match=match) as raised:
         pipeline.insert_documents(given)

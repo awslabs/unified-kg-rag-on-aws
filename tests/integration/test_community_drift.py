@@ -147,7 +147,7 @@ def _flagged_reports() -> tuple[IndexingManager, IncrementalIndexer]:
 
 
 def test_a_flagged_report_the_run_deleted_is_not_counted_as_drift(caplog) -> None:
-    # e2e-l2-2: a flagged report the same run then deleted (every text unit
+    # A flagged report the same run then deleted (every text unit
     # it cites is gone) stayed in the run's outdated reports, so the drift
     # counted it, warned and recommended a reset with no stored report left
     # citing removed text.

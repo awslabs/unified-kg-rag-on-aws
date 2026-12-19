@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A completed ``run-ingestion --output-format json`` result prices its model
 calls (``cost_usd``) at ``models.prices``, as a query's metadata and a
-budget stop's status do (e2e-l1-5: a completed run with every model priced
+budget stop's status do (a completed run with every model priced
 had no ``cost_usd``; only the budget stop set it)."""
 
 from __future__ import annotations

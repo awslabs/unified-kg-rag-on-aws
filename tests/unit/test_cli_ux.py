@@ -243,7 +243,7 @@ def test_a_verbose_answer_lists_each_source_with_its_text(printed) -> None:
 def test_a_verbose_answer_numbers_each_source_by_the_marker_it_cites(
     printed,
 ) -> None:
-    # Regression (e2e-l4-3): the answer cited [1] and [31] and "Reference
+    # Regression: the answer cited [1] and [31] and "Reference
     # Sources" numbered its list 1..N by rank, so item 3 was an unrelated
     # text a reader took for the answer's [3].
     from unified_kg_rag.domain.models import Citation
@@ -518,7 +518,7 @@ def test_the_preflight_refuses_an_embedding_dimension_the_index_cannot_take() ->
 
 
 def test_the_dimension_refusal_names_the_configured_model_id() -> None:
-    # e2e-rv-7: a catalog model was named by its enum member, "The embedding
+    # A catalog model was named by its enum member, "The embedding
     # model 'EmbeddingModelId.EMBED_V4' returns vectors of dimension 1536".
     from unified_kg_rag.domain.models import EmbeddingModelId
     from unified_kg_rag.shared import ConfigurationError
@@ -829,7 +829,7 @@ async def test_interactive_a_stopped_question_returns_to_the_prompt(
 def test_the_settings_panel_digests_the_question_for_a_json_caller(
     printed, output_format: str
 ) -> None:
-    # Regression (e2e-l3-2): `run-rag --output-format json` wrote the
+    # Regression: `run-rag --output-format json` wrote the
     # question and the filter values to stderr in its settings panel, a log
     # stream on AWS (CloudWatch), where the log itself digests them.
     from unified_kg_rag.application.cli.conventions import json_output

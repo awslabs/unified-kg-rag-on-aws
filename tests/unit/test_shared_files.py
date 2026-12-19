@@ -100,7 +100,7 @@ def test_a_long_valid_name_is_written_atomically(tmp_path: Path, name: str) -> N
 def test_a_name_too_long_for_its_directory_fits_with_a_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # e2e-rv-4: an export named "<source name>.json" passed the 255 bytes a
+    # An export named "<source name>.json" passed the 255 bytes a
     # name may hold. 143 bytes: eCryptfs.
     monkeypatch.setattr(files, "name_max", lambda directory: 143)
     assert files.fitting_name("notes.txt", ".json", tmp_path) == "notes.txt.json"

@@ -1276,7 +1276,7 @@ async def test_iterative_is_refused_where_its_base_is_not_held() -> None:
 async def test_a_refusal_for_switched_off_relationship_vectors_names_the_switch(
     strategy: SearchStrategy,
 ) -> None:
-    # lp2 L1-4: a graphrag namespace built with relationship vectors off
+    # A graphrag namespace built with relationship vectors off
     # sent iterative (base ppr), ppr and mix to "add hipporag/lightrag to
     # indexing.methodologies"; doing so built graphrag only again (the
     # switch still off) and the next query got the same refusal, while

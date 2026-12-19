@@ -237,7 +237,7 @@ def test_a_report_records_the_shallowest_cut_it_belongs_to() -> None:
 
 
 def test_a_report_whose_community_is_absent_is_left_as_it_is() -> None:
-    # fr-final B7-5c: a stored report of a community the run does not hold
+    # A stored report of a community the run does not hold
     # keeps its hierarchy fields; the others get theirs.
     stray = CommunityReport(
         id="r-gone", name="gone", community_id="gone", full_content="x", depth=4

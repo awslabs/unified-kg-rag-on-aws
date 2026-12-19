@@ -7,7 +7,7 @@ library caller under ``asyncio.timeout``) reads the answer as a whole.
 langchain-aws runs an unstreamed Converse call on a worker thread that a
 cancellation does not reach, and the query's stop closes only event streams,
 so the call ran to its end, generating and billed, after the caller left
-(av1 L5-3; ADR-0007 says the stop closes the query's model responses). The
+(ADR-0007 says the stop closes the query's model responses). The
 loopback server (``tests.fixtures.stream_models``) takes ``whole_seconds``
 to generate an unstreamed answer, and streams one chunk by chunk: the
 caller is cancelled mid-generation, and the server must see the connection

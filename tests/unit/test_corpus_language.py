@@ -336,7 +336,7 @@ def test_an_incremental_run_samples_the_stored_corpus_too(caplog, fails: bool) -
 def test_the_warning_names_the_whole_index_language_fix(
     text: str, source: LanguageCode, code: str
 ) -> None:
-    # Regression (e2e-q-2): "set it to 'ko'" alone, with the default
+    # Regression: "set it to 'ko'" alone, with the default
     # translation on, made the next build translate a Korean corpus into
     # English, and a query on the corpus as built was translated away from
     # it (lexical hit@5 0.20 on Korean questions).

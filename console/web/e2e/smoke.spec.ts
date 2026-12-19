@@ -251,7 +251,7 @@ test("a source's passage links are 24 px targets", async ({ page, baseURL }) => 
 // name) in a citation chip, a source title or excerpt, a question or the
 // graph's trail banner widened the page past the viewport: 25 px at
 // 390x844 for a 60-character file name, 622 px at 1280x800 for a
-// 300-character token (lp1 L9-1). Each is written into the rendered answer
+// 300-character token. Each is written into the rendered answer
 // and banner, which must still fit the window.
 const LONG_FILE = "2024_annual_supply_chain_risk_assessment_report_final_v3.txt";
 const LONG_TOKEN = "x".repeat(300);
@@ -326,7 +326,7 @@ test("a long unbroken token wraps instead of widening the Ask and Graph pages", 
 // On the Graph page a long entity name in the side sheet's lists (the most
 // connected entities, the communities) widened the page by 73 px at 390x844
 // and 63 px at 1280x800 for a 60-character name, and the canvas legend cut a
-// long community label at the canvas edge (lp2 L9-1). Both wrap.
+// long community label at the canvas edge. Both wrap.
 test("a long entity name wraps in the Graph page's lists and legend", async ({ page, baseURL }) => {
   const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -554,7 +554,7 @@ test("the graph is the namespace's with two namespaces exported", async ({ page,
   await header.selectOption("default");
 });
 
-// Regression (e2e-l4-6, e2e-rv-3; WCAG 2.2 2.4.11 Focus Not Obscured): a
+// Regression (WCAG 2.2 2.4.11 Focus Not Obscured): a
 // control keyboard focus reaches sat under a sticky bar. Tabbing forward
 // left the suggested questions of an empty Ask page under the docked
 // composer at laptop heights (at 1280x600 all three); tabbing backward, or

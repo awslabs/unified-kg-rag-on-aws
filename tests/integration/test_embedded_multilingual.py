@@ -261,8 +261,8 @@ def test_a_translated_question_finds_documents_in_the_language_it_was_asked_in(
 ) -> None:
     # The defaults (source_language en, translation on) index a Korean corpus
     # as written and translate a Korean question to English before the
-    # search. BM25 found nothing in the Korean text for the English words
-    # (e2e-q-2); the lexical side also searches the question as asked.
+    # search. BM25 found nothing in the Korean text for the English words;
+    # the lexical side also searches the question as asked.
     _, names, text, question, entities = _CORPORA[LanguageCode.KO]
     translated = "Whose parts does the warehouse store?"
     config = e2e._config(tmp_path / "stores", tmp_path / "viz")

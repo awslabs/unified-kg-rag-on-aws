@@ -1047,7 +1047,7 @@ def test_caller_errors_keep_their_message_others_do_not() -> None:
 
 
 async def test_a_failed_store_read_is_named_without_its_reads() -> None:
-    # lp3 L8-9: a query that failed because a store read failed (decision
+    # A query that failed because a store read failed (decision
     # D1) read "an unexpected error" to an agent, as a bug does; its class
     # stays failure, its text says what happened, naming no index or
     # endpoint, raised and as the error answer of processing.ignore_errors.

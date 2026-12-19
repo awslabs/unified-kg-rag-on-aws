@@ -347,7 +347,7 @@ def test_a_gate_failed_by_refused_items_names_the_refusal(
 ) -> None:
     # A unit the embedding model refuses is refused again every run: the
     # gate says so, and what then happens to it, not "configuration or
-    # connectivity" (fr-final B2-3).
+    # connectivity".
     from unified_kg_rag.shared.exceptions import operator_error_text
 
     stage, _mgr = _indexing_stage(mocker, {})
