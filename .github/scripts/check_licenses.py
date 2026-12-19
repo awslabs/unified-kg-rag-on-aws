@@ -130,14 +130,11 @@ ALLOWED = {
         frozenset({"Mozilla Public License 2.0 (MPL 2.0)", "MPL-2.0"}),
         "MPL-2.0 (weak, file-level copyleft), unmodified",
     ),
-    "orjson": Review(
-        frozenset({"MPL-2.0 AND (Apache-2.0 OR MIT)"}),
-        "MPL-2.0 AND (Apache-2.0 OR MIT), unmodified",
-    ),
     "meteorjson": Review(
         frozenset({"MPL-2.0 AND (Apache-2.0 OR MIT)"}),
         "MPL-2.0 AND (Apache-2.0 OR MIT), unmodified: Trail of Bits' drop-in fork of"
-        " orjson that langsmith requires (maintained until 2027-05-31)",
+        " orjson that langsmith and langgraph-sdk require (maintained until"
+        " 2027-05-31)",
     ),
     "tqdm": Review(frozenset({"MPL-2.0 AND MIT"}), "MPL-2.0 AND MIT, unmodified"),
     **{
