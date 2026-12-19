@@ -8,9 +8,10 @@ import functools
 import re
 import string
 import unicodedata
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator
 from decimal import Decimal
+from itertools import accumulate
 from typing import NamedTuple
 
 from unified_kg_rag.domain.languages import (
@@ -1813,6 +1814,14 @@ _ENUMERATOR_AFTER = re.compile(r"[.)\]][ \t]+\S")
 # A citation marker ("[1]", "[2, 3]", "[4-6]").
 _CITATION_BEFORE = re.compile(r"\[[\d,\s–-]*$")
 _CITATION_AFTER = re.compile(r"[\d,\s–-]*\]")
+# Where they match over a whole text, found once (``_Surroundings``): a
+# marker's "[" and the digits, commas, spaces and dashes after it, and such
+# a run up to its "]", read from the run's first character only, so that
+# each run is scanned once.
+_CITATION_OPENS = re.compile(r"\[[\d,\s–-]*")
+_CITATION_CLOSES = re.compile(r"(?<![\d,\s–-])[\d,\s–-]*\]")
+# The most words ``_NOT_ONE_BEFORE`` reads.
+_NOT_ONE_WORDS = len("not even a single".split())
 
 
 def _ordinal_words(language: LanguageProfile) -> re.Pattern[str] | None:
@@ -1826,29 +1835,111 @@ def _ordinal_words(language: LanguageProfile) -> re.Pattern[str] | None:
     )
 
 
-def _number_at(
-    body: str, start: int, end: int, value: float, ordinal: re.Pattern[str] | None
-) -> float | None:
-    """``value``, read at ``body[start:end]``, as the number the text
-    states there: ``None`` for markup (a list enumerator, a citation
-    marker) and an ordinal ("두 번째", "三つ目", "第三", "twenty-first"); 0
-    for a one with "not" before it ("not one vendor"; "not one but three"
-    is one) or "even" after it ("한 곳도", "一社も")."""
-    before, after = body[:start], body[end:]
-    if _ENUMERATOR_BEFORE.search(before) and _ENUMERATOR_AFTER.match(after):
-        return None
-    if _CITATION_BEFORE.search(before) and _CITATION_AFTER.match(after):
-        return None
-    if _ORDINAL_BEFORE.search(before) or _ORDINAL_AFTER.match(after):
-        return None
-    if ordinal is not None and ordinal.match(after):
-        return None
-    if value == 1 and (
-        (_NOT_ONE_BEFORE.search(before) and not _BUT_AFTER.match(after))
-        or _NOT_EVEN_ONE.match(after)
-    ):
-        return 0.0
-    return value
+class _Spans:
+    """Spans of a text (``(start, end)``, overlapping or not) that tell
+    with one bisect whether one of them holds a stretch of the text: their
+    starts in order, and the greatest end of each span and those before
+    it."""
+
+    def __init__(self, spans: Iterable[tuple[int, int]]) -> None:
+        ordered = sorted(spans)
+        self._starts = [start for start, _ in ordered]
+        self._ends = list(accumulate((end for _, end in ordered), max))
+
+    def hold(self, start: int, end: int) -> bool:
+        """Whether a span starts at or before ``start`` and ends at or
+        after ``end``."""
+        index = bisect_right(self._starts, start) - 1
+        return index >= 0 and self._ends[index] >= end
+
+
+class _Surroundings:
+    """The text around the numbers of ``body`` that their reading turns on
+    (``number_at``), each pattern searched only as far back as it reaches:
+    an enumerator's to the spaces and the bracket before the number
+    (``_ENUMERATOR_BEFORE``), an ordinal's to the three characters before it
+    (``_ORDINAL_BEFORE``), a negated one's to its words after a space
+    (``_NOT_ONE_BEFORE``); the citation markers are found once over the
+    text (``_CITATION_OPENS``, ``_CITATION_CLOSES``). The readings are those
+    the patterns give over the whole text before and after each number, at
+    the cost of the text each touches, so a text reads in time linear in
+    its length; searching the whole text before every number took half a
+    minute on 80,000 characters of numbers."""
+
+    def __init__(self, body: str) -> None:
+        self.body = body
+        self._opens: _Spans | None = None
+        self._closes: _Spans | None = None
+
+    def number_at(
+        self, start: int, end: int, value: float, ordinal: re.Pattern[str] | None
+    ) -> float | None:
+        """``value``, read at ``body[start:end]``, as the number the text
+        states there: ``None`` for markup (a list enumerator, a citation
+        marker) and an ordinal ("두 번째", "三つ目", "第三", "twenty-first");
+        0 for a one with "not" before it ("not one vendor"; "not one but
+        three" is one) or "even" after it ("한 곳도", "一社も")."""
+        body = self.body
+        if _ENUMERATOR_BEFORE.search(
+            body, self._spaces_before(start), start
+        ) and _ENUMERATOR_AFTER.match(body, end):
+            return None
+        if self._in_citation(start, end):
+            return None
+        # Its match is "第" and a space at most, and ``$`` may stand before
+        # a newline: three characters.
+        if _ORDINAL_BEFORE.search(body, max(0, start - 3), start):
+            return None
+        if _ORDINAL_AFTER.match(body, end):
+            return None
+        if ordinal is not None and ordinal.match(body, end):
+            return None
+        if value == 1 and (
+            (self._not_before(start) and not _BUT_AFTER.match(body, end))
+            or _NOT_EVEN_ONE.match(body, end)
+        ):
+            return 0.0
+        return value
+
+    def _spaces_before(self, start: int) -> int:
+        """Where the spaces and tabs before ``body[start]`` (and a bracket
+        right before it) start, less the character before them: an
+        enumerator's line start, if any, is there."""
+        body, index = self.body, start
+        if index and body[index - 1] in "([":
+            index -= 1
+        while index and body[index - 1] in " \t":
+            index -= 1
+        return max(0, index - 1)
+
+    def _not_before(self, start: int) -> bool:
+        """Whether "not" (or "not even", "not a single") is right before
+        ``body[start]`` (``_NOT_ONE_BEFORE``). Its words end in a space, so
+        the words before one only are read, as many as it writes."""
+        body, index = self.body, start
+        if not (index and body[index - 1].isspace()):
+            return False
+        for _ in range(_NOT_ONE_WORDS):
+            while index and body[index - 1].isspace():
+                index -= 1
+            while index and not body[index - 1].isspace():
+                index -= 1
+        return _NOT_ONE_BEFORE.search(body, max(0, index - 1), start) is not None
+
+    def _in_citation(self, start: int, end: int) -> bool:
+        """Whether a citation marker holds ``body[start:end]``: its "[" and
+        then only digits, commas, spaces and dashes before the number
+        (``_CITATION_BEFORE``) and after it up to its "]"
+        (``_CITATION_AFTER``)."""
+        if self._opens is None:
+            self._opens = _Spans(m.span() for m in _CITATION_OPENS.finditer(self.body))
+        if not self._opens.hold(start - 1, start):
+            return False
+        if self._closes is None:
+            self._closes = _Spans(
+                m.span() for m in _CITATION_CLOSES.finditer(self.body)
+            )
+        return self._closes.hold(end, end + 1)
 
 
 def _english_count(words: str) -> int | None:
@@ -1993,15 +2084,14 @@ def _number_forms(
     )
     # A sum of money, and the ordinary runs outside one.
     sums = list(_cjk_sums(body, han.sum))
+    in_sum = _Spans(s.span() for s in sums)
     forms.append((iter(sums), signed(_sum_value)))
     forms.append(
         (
             (
                 match
                 for match in han.number.finditer(body)
-                if not any(
-                    s.start() <= match.start() and match.end() <= s.end() for s in sums
-                )
+                if not in_sum.hold(match.start(), match.end())
             ),
             signed(_cjk_value),
         )
@@ -2055,13 +2145,16 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
         for m in (grammar.zero.finditer(body) if grammar and grammar.zero else ())
     ]
     numbers: set[float] = {0.0} if nones else set()
+    held, surroundings = _Spans(nones), _Surroundings(body)
     for matches, read in _number_forms(body, language):
         for match in matches:
-            if any(a <= match.start() and match.end() <= b for a, b in nones):
+            if held.hold(match.start(), match.end()):
                 continue
             value = read(match)
             if value is not None:
-                value = _number_at(body, match.start(), match.end(), value, ordinal)
+                value = surroundings.number_at(
+                    match.start(), match.end(), value, ordinal
+                )
             if value is not None:
                 numbers.add(float(value))
     zeros = [_KOREAN_NONE, _CJK_NONE, _ABSENCES.get(reader)]

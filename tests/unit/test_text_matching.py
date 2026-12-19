@@ -4,12 +4,15 @@
 
 from __future__ import annotations
 
+import random
+import re
 import subprocess
 import sys
 import time
 
 import pytest
 
+from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.answer_match_evaluator import token_f1
 from unified_kg_rag.evaluation.text_matching import (
     is_spaceless_script,
@@ -1389,6 +1392,166 @@ class TestNumbersGluedToUnspacedText:
             subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
         except subprocess.TimeoutExpired:
             pytest.fail("glued numbers took over 60 s to read")
+
+
+class TestReadingTime:
+    """``stated_numbers`` reads each number's surroundings near it, with
+    the readings the patterns give over the whole text before and after it
+    (``_Surroundings``), so a long answer reads in time linear in its
+    length."""
+
+    # Texts that reach each pattern's edge: an enumerator after tabs or a
+    # bracket, a citation marker across lines or never closed, "第" before a
+    # space and a newline, "not" with its words across lines and runs of
+    # spaces, ordinals and "even" after a number, glued CJK and Thai text.
+    _CORPUS = (
+        "1. Acme\n2. Beta\n\t3) Gamma\n (4) Delta\n[5] Epsilon\n x6. Zeta",
+        "Acme [1], Beta [2, 3] and Gamma [4-6]: three vendors [7\n8].",
+        "[1, 2, 3 and 4] [5,\n 6] [7 [8] 9] ]10 [11",
+        "第3回, 第 3, 第\n3, 第 \n3, 第\t\n3, 第二, 三つ目, 3番目, 두 번째, 2번째",
+        "Not one vendor. not  even   a\nsingle one. Not one but three. not\n\none",
+        "It is not one of them; not one, but two; NOT A SINGLE one.",
+        "한 곳도 없습니다. 一社もありません。一家也没有。1 곳도. 1社も",
+        "twenty-first, vingt et unième, 21st, the 3rd, 4th of July",
+        "重1重1重1 共42人 ราคา500บาท ב-1990 و5 增长率为-3.2% 3억-5억 원",
+        "La population est de 3 500 habitants, aucun 2, kein 3.",
+        "\n\n  (1)\n\t[2]\n3.\n 4)",
+    )
+
+    @staticmethod
+    def _read_over_the_whole_text(
+        body: str, start: int, end: int, value: float, ordinal: re.Pattern[str] | None
+    ) -> float | None:
+        # The reading's definition: each pattern over all the text before
+        # and after the number.
+        before, after = body[:start], body[end:]
+        if tm._ENUMERATOR_BEFORE.search(before) and tm._ENUMERATOR_AFTER.match(after):
+            return None
+        if tm._CITATION_BEFORE.search(before) and tm._CITATION_AFTER.match(after):
+            return None
+        if tm._ORDINAL_BEFORE.search(before) or tm._ORDINAL_AFTER.match(after):
+            return None
+        if ordinal is not None and ordinal.match(after):
+            return None
+        if value == 1 and (
+            (tm._NOT_ONE_BEFORE.search(before) and not tm._BUT_AFTER.match(after))
+            or tm._NOT_EVEN_ONE.match(after)
+        ):
+            return 0.0
+        return value
+
+    @staticmethod
+    def _texts() -> list[str]:
+        # The corpus and texts drawn from the characters and words the
+        # patterns read, seeded.
+        pieces = [
+            *"[]()\n \t,-–.1203x第目째番도も社",
+            "not",
+            "even",
+            "a",
+            "single",
+            "one",
+            "but",
+            "of",
+            "Acme",
+            "  ",
+            "\n\n",
+            "12",
+            "1,",
+            "\t(",
+            "[1",
+            "]",
+        ]
+        rng = random.Random(7)
+        drawn = [
+            "".join(rng.choice(pieces) for _ in range(rng.randint(1, 30)))
+            for _ in range(1_000)
+        ]
+        return [*TestReadingTime._CORPUS, *drawn]
+
+    def test_each_place_reads_as_over_the_whole_text(self) -> None:
+        ordinal = tm._ORDINALS["en"]
+        wrong = []
+        for body in self._texts():
+            surroundings = tm._Surroundings(body)
+            for start in range(len(body) + 1):
+                for end in range(start, min(len(body), start + 3) + 1):
+                    for value in (1.0, 3.0):
+                        got = surroundings.number_at(start, end, value, ordinal)
+                        want = self._read_over_the_whole_text(
+                            body, start, end, value, ordinal
+                        )
+                        if got != want:
+                            wrong.append((body, start, end, value, got, want))
+        assert not wrong, wrong[:5]
+
+    def test_the_numbers_stated_are_those_over_the_whole_text(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        texts = self._texts()
+        languages = (None, "ko", "ja", "zh", "fr", "de")
+        stated = {
+            (t, lang): stated_numbers(t, lang) for t in texts for lang in languages
+        }
+
+        def over_the_whole_text(
+            self: tm._Surroundings,
+            start: int,
+            end: int,
+            value: float,
+            ordinal: re.Pattern[str] | None,
+        ) -> float | None:
+            return TestReadingTime._read_over_the_whole_text(
+                self.body, start, end, value, ordinal
+            )
+
+        monkeypatch.setattr(tm._Surroundings, "number_at", over_the_whole_text)
+        assert {key: stated_numbers(*key) for key in stated} == stated
+
+    # Number-dense answers (a start, a piece, how many of it, an end, the
+    # language): each number used to search the whole text before it with
+    # four patterns. A long citation marker, never closed and closed, and a
+    # long list of numbers read the markers' runs once.
+    _DENSE: tuple[tuple[str, str, int, str, str | None], ...] = (
+        ("", "1km/", 20_000, "", None),
+        ("", "重1", 20_000, "", None),
+        ("", "1°", 20_000, "", None),
+        ("", "字-1", 20_000, "", None),
+        ("", "ב5 ", 20_000, "", "he"),
+        ("", "ราคา500บาท", 8_000, "", "th"),
+        ("", "[1, ", 20_000, "", None),
+        ("[", "1, ", 40_000, "", None),
+        ("[", "1, ", 20_000, "]", None),
+        ("", "1, ", 20_000, "]", None),
+        ("", "not one ", 10_000, "", None),
+        ("", "三元，", 10_000, "", "zh"),
+        ("", "aucun 1 ", 10_000, "", "fr"),
+    )
+
+    def test_a_number_dense_text_reads_its_numbers(self) -> None:
+        # The timing check's inputs, read on every run, in a child process
+        # so that a quadratic reading fails at the timeout instead of
+        # hanging.
+        script = (
+            "from unified_kg_rag.evaluation.text_matching import stated_numbers\n"
+            f"for head, piece, count, end, language in {self._DENSE!r}:\n"
+            "    stated_numbers(head + piece * count + end, language)\n"
+        )
+        try:
+            subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            pytest.fail("stated_numbers took over 60 s on number-dense text")
+
+    @pytest.mark.perf
+    def test_a_number_dense_text_reads_in_linear_time(self) -> None:
+        # 80,000 characters of numbers took half a minute when each number
+        # searched the whole text before it; linear, they take a fraction of
+        # a second, and the bound only catches a quadratic regression. CPU
+        # time: a busy runner delays the process, it does not add to it.
+        for head, piece, count, end, language in self._DENSE:
+            started = time.process_time()
+            stated_numbers(head + piece * count + end, language)
+            assert time.process_time() - started < 3.0, head + piece
 
 
 class TestNumberValue:
