@@ -111,7 +111,6 @@ def _check(packages: list[dict[str, str]], monkeypatch: pytest.MonkeyPatch) -> i
 # (read from their Linux x86_64 wheels' METADATA): each passes.
 _REVIEWED = [
     ("certifi", "Mozilla Public License 2.0 (MPL 2.0)"),
-    ("orjson", "MPL-2.0 AND (Apache-2.0 OR MIT)"),
     ("meteorjson", "MPL-2.0 AND (Apache-2.0 OR MIT)"),
     ("tqdm", "MPL-2.0 AND MIT"),
     ("nvidia-cublas", "LicenseRef-NVIDIA-Proprietary"),
