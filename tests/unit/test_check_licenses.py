@@ -9,8 +9,10 @@ fields are read (no network), devDependencies left out.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -116,6 +118,7 @@ _REVIEWED = [
     ("nvidia-cuda-cupti", "Other/Proprietary License"),
     ("nvidia-cusparselt-cu13", "NVIDIA Proprietary Software"),
     ("cuda-toolkit", "UNKNOWN"),
+    ("pypdfium2", "BSD-3-Clause, Apache-2.0, dependency licenses"),
 ]
 
 
@@ -183,28 +186,82 @@ def test_an_allowed_name_under_another_licence_fails(
         "Sleepycat",
         "LicenseRef-Proprietary",
         "GNU Affero General Public License v3",
+        # Families no denylist named: the check fails closed on them, and
+        # on anything else it has not reviewed.
+        "CPAL-1.0",
+        "RPL-1.5",
+        "Reciprocal Public License",
+        "APSL-2.0",
+        "QPL-1.0",
+        "CC BY-NC 4.0",
+        "CC-BY-ND-4.0",
+        "JSON License",
+        "European Union Public Licence 1.2",
+        "Common Development and Distribution License 1.0",
+        "Redis Source Available License 2.0",
+        "RSALv2",
+        "Functional Source License 1.1",
+        "FSL-1.1-MIT",
+        "MS-RL",
+        "Microsoft Reciprocal License",
+        "Confluent Community License",
+        "Parity-7.0.0",
+        "Prosperity-3.0.0",
+        "Non Commercial",
+        "Commercial",
+        "Copyright (c) Foo. All rights reserved.",
+        "See LICENSE",
+        "GPL-2.0+",
+        "Apache-2.0 AND GPL-2.0-with-classpath-exception",
+        "Apache-2.0 WITH Classpath-exception-2.0",
+        "MIT AND",
+        "(MIT",
+        "UNKNOWN",
+        "",
     ],
 )
-def test_a_copyleft_or_source_available_spelling_is_denied(
+def test_a_licence_not_reviewed_is_denied(
     license_: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     package = {"Name": "new-package", "Version": "1", "License": license_}
     assert _check([package], monkeypatch) == 1
 
 
+def test_a_denied_licence_names_its_package(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    packages = [
+        {"Name": "ok", "Version": "1", "License": "MIT"},
+        {"Name": "odd", "Version": "2.0", "License": "Free for any use"},
+    ]
+    assert _check(packages, monkeypatch) == 1
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "DENIED odd 2.0: Free for any use"
+    ]
+
+
 @pytest.mark.parametrize(
     "license_",
     [
         "MIT",
+        "mit",
         "Apache-2.0",
         "Apache Software License",
+        "Apache Software License; MIT License",
         "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+        "BSD-2-Clause AND Apache-2.0 WITH LLVM-exception",
+        "(Apache-2.0 OR MIT) AND PSF-2.0",
+        # One permissive alternative is enough: the package may be used
+        # under it.
+        "MIT OR GPL-2.0-only",
         "MIT-CMU",
         "CC-BY-4.0",
         "OFL-1.1",
+        "BSL-1.0",
+        "Unlicense",
         "Python Software Foundation License",
-        # A licence text pip-licenses reads from a License field.
-        "Apache License Version 2.0 ... any and all other commercial damages",
+        "Apache 2.0",
+        "BSD",
     ],
 )
 def test_a_permissive_licence_passes(
@@ -212,6 +269,46 @@ def test_a_permissive_licence_passes(
 ) -> None:
     package = {"Name": "new-package", "Version": "1", "License": license_}
     assert _check([package], monkeypatch) == 0
+
+
+@pytest.mark.parametrize(
+    "license_",
+    [
+        "Apache Software License; GNU General Public License v3 (GPLv3)",
+        "MIT AND MPL-2.0",
+        "BSD License; Other/Proprietary License",
+    ],
+)
+def test_every_part_of_a_licence_must_be_permissive(
+    license_: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = {"Name": "new-package", "Version": "1", "License": license_}
+    assert _check([package], monkeypatch) == 1
+
+
+def test_a_licence_text_passes_only_as_reviewed_for_its_package(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # pip-licenses reads a License field that holds the whole text; one is
+    # reviewed by its hash, for its package, and any change fails.
+    text = (REPO_ROOT / "LICENSE").read_text(encoding="utf-8")
+    digest = "sha256:" + hashlib.sha256(" ".join(text.split()).encode()).hexdigest()
+    monkeypatch.setitem(
+        check_licenses.ALLOWED,
+        "texted",
+        check_licenses.Review(frozenset({digest}), "x"),
+    )
+    assert (
+        _check([{"Name": "texted", "Version": "1", "License": text}], monkeypatch) == 0
+    )
+    changed = text.replace("Apache", "Apache-ish", 1)
+    assert (
+        _check([{"Name": "texted", "Version": "1", "License": changed}], monkeypatch)
+        == 1
+    )
+    assert (
+        _check([{"Name": "other", "Version": "1", "License": text}], monkeypatch) == 1
+    )
 
 
 def test_every_locked_nvidia_library_is_reviewed_by_name() -> None:
@@ -229,6 +326,9 @@ def test_every_review_names_its_licences_and_reason() -> None:
     for key, entry in check_licenses.ALLOWED.items():
         assert entry.licenses, key
         assert entry.reason, key
+        for reviewed in entry.licenses:
+            if reviewed.startswith("sha256:"):
+                assert re.fullmatch(r"sha256:[0-9a-f]{64}", reviewed), key
     assert check_licenses.review_reason("nvidia_cufft") == (
         check_licenses.ALLOWED["nvidia-cufft"].reason
     )
