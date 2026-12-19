@@ -169,6 +169,14 @@ class TestConfig:
                 "1x is refused with vector_mode on_disk",
             ),
             ({"engine": "nmslib", "compression_level": "1x"}, "lucene or faiss"),
+            # The engine name in any case (OpenSearch reads it so).
+            ({"engine": "FAISS", "compression_level": "4x"}, "4x needs the lucene"),
+            ({"engine": "Lucene", "compression_level": "2x"}, "2x needs the faiss"),
+            (
+                {"engine": "LUCENE", "vector_mode": "on_disk"},
+                "lucene engine needs compression_level",
+            ),
+            ({"engine": "NMSLIB", "compression_level": "1x"}, "is 'nmslib'"),
         ],
     )
     def test_combinations_no_version_takes_are_refused(
@@ -176,6 +184,14 @@ class TestConfig:
     ) -> None:
         with pytest.raises(ValidationError, match=match):
             _config(**storage)
+
+    @pytest.mark.parametrize("engine", ["Faiss", "FAISS"])
+    def test_a_capitalised_faiss_takes_its_compression(self, engine: str) -> None:
+        # Refused before as "need the lucene or faiss engine".
+        config = _config(engine=engine, compression_level="2x")
+        assert config.indexing.opensearch.vector_storage() == {
+            "compression_level": "2x"
+        }
 
     def test_the_space_type_and_method_are_checked(self) -> None:
         config = Config()

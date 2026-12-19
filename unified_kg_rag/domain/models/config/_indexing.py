@@ -393,7 +393,9 @@ class OpenSearchIndexingConfig(ConfigSection):
             "numbers >= 1 (ef_search >= 2, OpenSearch's least for the index "
             "setting); with the lucene engine ef_search is at most 10000 "
             "(OpenSearch's kNN k limit), ef_construction at most 3200 and m "
-            "at most 512 (Lucene's HNSW limits). No number is inf or nan."
+            "at most 512 (Lucene's HNSW limits). No number is inf or nan. "
+            "The engine name is read in any case and without surrounding "
+            "spaces, as OpenSearch reads its case (Lucene is lucene)."
         ),
     )
     vector_mode: Literal["in_memory", "on_disk"] = Field(
@@ -591,6 +593,13 @@ class OpenSearchIndexingConfig(ConfigSection):
                 _check_whole(
                     f"{_PREFIX}.vector_search.{key}", setting, _HNSW_NUMBERS[key]
                 )
+        # OpenSearch reads the engine name in any case ("Lucene" builds a
+        # lucene index), while the engine rules here and the retriever's kNN
+        # k compare it lowercase: a capitalised name skipped them all. The
+        # one spelling is stored, so every reader sees it.
+        engine = value.get("engine")
+        if isinstance(engine, str):
+            value = {**value, "engine": engine.strip().lower()}
         return value
 
 
