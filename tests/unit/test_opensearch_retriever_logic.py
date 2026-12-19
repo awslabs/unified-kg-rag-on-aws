@@ -607,6 +607,17 @@ def test_knn_k_is_ef_search_on_lucene(
     assert lexical["size"] == knn["size"] == fetched
 
 
+@pytest.mark.parametrize("engine", ["Lucene", "LUCENE", " lucene "])
+def test_knn_k_is_ef_search_on_lucene_in_any_case(retriever, config, engine) -> None:
+    # OpenSearch builds a lucene index for "Lucene"; the k compared the name
+    # lowercase and was size (5), the recall cut the ef_search floor fixes.
+    opensearch = config.indexing.opensearch
+    opensearch.vector_search = {**opensearch.vector_search, "engine": engine}
+    q = SearchQuery(query="alice", search_type=SearchType.HYBRID)
+    _, knn = _bodies(retriever, q, [0.1], size=5)
+    assert knn["query"]["knn"]["name_embedding"]["k"] == 100
+
+
 def test_a_vector_only_search_fetches_size(retriever, config) -> None:
     config.indexing.opensearch.vector_search["engine"] = "faiss"
     q = SearchQuery(query="alice", search_type=SearchType.VECTOR)

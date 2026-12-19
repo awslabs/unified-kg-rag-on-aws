@@ -281,3 +281,39 @@ def test_the_lucene_engine_s_hnsw_ceilings_are_refused_at_load(
                 get_config(path)
         else:
             get_config(path)
+
+
+@pytest.mark.parametrize("engine", ["Lucene", "LUCENE", " lucene "])
+@pytest.mark.parametrize(
+    ("key", "value"), [("ef_search", 20_000), ("ef_construction", 5_000), ("m", 1_000)]
+)
+def test_the_lucene_ceilings_hold_for_the_engine_name_in_any_case(
+    tmp_path: Path, engine: str, key: str, value: int
+) -> None:
+    # OpenSearch builds a lucene index for "Lucene" (it stores the name
+    # lowercase), but the ceilings compared the name lowercase: these
+    # values loaded and failed every query or the first document write.
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "indexing:\n  opensearch:\n    vector_search:\n"
+        f"      engine: '{engine}'\n      {key}: {value}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(
+        ConfigurationError,
+        match=rf"vector_search\.{key} must be at most \d+ with the lucene engine",
+    ):
+        get_config(path)
+
+
+@pytest.mark.parametrize("engine", ["Faiss", "NMSLIB", " lucene "])
+def test_the_engine_name_is_stored_lowercase(tmp_path: Path, engine: str) -> None:
+    # Every reader (the engine rules, the retriever's kNN k, the mapping
+    # sent to OpenSearch) sees one spelling.
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        f"indexing:\n  opensearch:\n    vector_search:\n      engine: '{engine}'\n",
+        encoding="utf-8",
+    )
+    opensearch = get_config(path).indexing.opensearch
+    assert opensearch.vector_search_value("engine") == engine.strip().lower()
