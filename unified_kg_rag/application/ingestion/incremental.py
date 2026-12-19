@@ -85,6 +85,7 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     doc_id_namespace,
     is_local_path_scope,
     is_unparsed,
+    keyed_relative_path,
     normalize_source_path,
     normalize_source_scope,
     relative_source_path,
@@ -1876,8 +1877,25 @@ def unread_source_files(context: PipelineContext) -> list[str]:
     return [*context.failed_source_files, *context.skipped_source_files]
 
 
+def unread_pre_parsed_files(
+    recorded_paths: Mapping[str, str | None], source_directory: Path
+) -> list[str]:
+    """The pre-parsed files of ``recorded_paths`` (failed files, with the
+    source path each records) that record none, relative to the corpus
+    root: which documents they hold is unknown (``detect_delta``'s
+    ``unread_files``)."""
+    return sorted(
+        relative_source_path(path, source_directory) or normalize_source_path(path)
+        for path, recorded in recorded_paths.items()
+        if recorded is None
+    )
+
+
 def run_registry_scope(
-    config: Config, source_directory: Path, failed_source_files: list[str]
+    config: Config,
+    source_directory: Path,
+    failed_source_files: list[str],
+    recorded_paths: Mapping[str, str | None] | None = None,
 ) -> tuple[str, str, str, list[str]]:
     """The run's registry scope, namespace, source scope and failed files.
 
@@ -1889,20 +1907,37 @@ def run_registry_scope(
     directory), so a run never deletes another tenant's or another
     corpus's documents. The source scope is also part of every document's
     registry key, so two corpora written to one namespace never share a
-    record. Failed files are keyed the same way their documents would have
-    been.
+    record.
+
+    Failed files are keyed the same way their documents would have been,
+    so the delta never deletes what they indexed before. A corpus file is
+    keyed by its path relative to the root. A pre-parsed ``Document`` JSON
+    file (``recorded_paths``: each one the loader did not load, with the
+    source path its JSON records, ``file_path``) is keyed by its own path,
+    which keys its document when the JSON records a source path outside
+    the root, and, when it records one, as its document is
+    (``keyed_relative_path``: by that source path when it lies under the
+    root); so is a document the loader refused (a filter key it does not
+    take) or whose other fields do not validate. A file that records no
+    source path (not JSON, no ``file_path``) may hold any stored document
+    keyed by one: the delta keeps those of the scope too while such a file
+    is unread (``detect_delta``'s ``unread_files``, see
+    :func:`unread_pre_parsed_files`).
     """
     parsing = config.processing.document_parsing
     namespace = config_registry_namespace(config.indexing, parsing.namespace)
     root = source_directory
     source_scope = parsing.source_scope or root.as_posix()
+    recorded = recorded_paths or {}
+    keyed: list[str] = []
+    for path in failed_source_files:
+        own = relative_source_path(path, root) or normalize_source_path(path)
+        keyed.append(own)
+        if (source := recorded.get(path)) is not None:
+            keyed.append(keyed_relative_path(source, root, own))
     failed_doc_ids = [
-        compute_doc_id(
-            relative_source_path(path, root) or normalize_source_path(path),
-            namespace,
-            source_scope,
-        )
-        for path in failed_source_files
+        compute_doc_id(relative, namespace, source_scope)
+        for relative in dict.fromkeys(keyed)
     ]
     return (
         registry_scope(namespace, source_scope),
@@ -2634,6 +2669,7 @@ def filter_to_delta(
     deletions: Sequence[str] | None = None,
     read_unparsed: ReadUnparsed | None = None,
     deduplicated: Sequence[Document] = (),
+    recorded_paths: Mapping[str, str | None] | None = None,
 ) -> tuple[list[Document], int]:
     """Keep only new/changed documents per the DynamoDB doc-status registry.
 
@@ -2657,7 +2693,9 @@ def filter_to_delta(
     ``processing.deduplicate`` dropped as copies: those the registry holds
     are deleted in either kind of run (a document updated to a copy of
     another loses its earlier text), and the deletion question counts them
-    apart from the files gone from the corpus.
+    apart from the files gone from the corpus. ``recorded_paths`` are the
+    pre-parsed files the loader did not load, with the source path each
+    records: the delta keeps what they may hold (:func:`run_registry_scope`).
 
     An unparsed document (its file's source digest is its record's, see
     ``source_parsing``) the run processes after all is read by
@@ -2674,7 +2712,7 @@ def filter_to_delta(
     scopes' documents would be lost and every later run would rebuild.
     """
     scope, namespace, source_scope, failed_doc_ids = run_registry_scope(
-        config, source_directory, unread_source_files(context)
+        config, source_directory, unread_source_files(context), recorded_paths
     )
     changes = (
         None
@@ -2791,6 +2829,7 @@ def filter_to_delta(
             deletions=deletions,
             read_unparsed=read_unparsed,
             deduplicated=deduplicated,
+            recorded_paths=recorded_paths,
         )
 
     # Stored scopes an earlier lookup of the run read (the parsing stage's):
@@ -2819,6 +2858,9 @@ def filter_to_delta(
             extraction_fingerprint=extraction,
             changes=changes,
             report_settings_fingerprint=report_settings_fingerprint(config),
+            unread_files=unread_pre_parsed_files(
+                recorded_paths or {}, source_directory
+            ),
         )
     except (DocStatusRegistryError, ConfigurationError, DocumentNotFoundError):
         raise

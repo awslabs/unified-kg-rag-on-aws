@@ -114,6 +114,43 @@ def relative_source_path(file_path: str | Path, source_root: str | Path) -> str 
         return None
 
 
+def keyed_relative_path(
+    file_path: str | Path, source_root: str | Path, read_from: str | None = None
+) -> str:
+    """The relative path a document recording ``file_path`` is keyed by (its
+    registry key and ids): ``file_path`` relative to ``source_root`` when it
+    lies under the root, else ``read_from`` (the relative path of the file
+    the loader read the document from: a pre-parsed ``Document`` JSON's
+    own), else ``file_path`` as given.
+
+    So a pre-parsed document is keyed by the source path its JSON records
+    when that lies under the corpus root, and by its JSON file's path when
+    it records one elsewhere."""
+    return (
+        relative_source_path(file_path, source_root)
+        or read_from
+        or normalize_source_path(file_path)
+    )
+
+
+# The suffix of a pre-parsed ``Document`` JSON file, the files the loading
+# stage reads when the parsing stage does not run (``DirectoryLoader``).
+PRE_PARSED_SUFFIX = ".json"
+
+
+def names_pre_parsed_file(relative_path: str | None) -> bool:
+    """Whether a pre-parsed document keyed by ``relative_path`` (a registry
+    record's ``file_path``) is taken to be keyed by the JSON file it was read
+    from: a path with :data:`PRE_PARSED_SUFFIX`. Any other path is a source
+    path a document recorded for itself under the corpus root
+    (:func:`keyed_relative_path`), and which JSON file holds it is unknown."""
+    return (
+        relative_path is not None
+        and PurePosixPath(normalize_source_path(relative_path)).suffix.lower()
+        == PRE_PARSED_SUFFIX
+    )
+
+
 def compute_text_hash(text: str) -> str:
     """Content hash used for change detection and document-version ids."""
     return compute_hash(text, length=_ID_HASH_LENGTH)

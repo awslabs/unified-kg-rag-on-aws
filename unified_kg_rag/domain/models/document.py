@@ -301,8 +301,10 @@ class DocumentDelta(BaseModel):
     failed: list[str] = Field(
         default_factory=list,
         description="Doc ids of corpus files that failed to parse or load this "
-        "run. They are neither processed nor deleted: their indexed content, if "
-        "any, is kept until a run reads them successfully",
+        "run, and of the stored documents a pre-parsed file that records no "
+        "source path may hold (``detect_delta``'s ``unread_files``). They are "
+        "neither processed nor deleted: their indexed content, if any, is kept "
+        "until a run reads them successfully",
     )
     stored_scopes: list[str] = Field(
         default_factory=list,
@@ -644,6 +646,13 @@ class InputDocument(BaseModel):
         return self.file_name or PurePosixPath(self.id).name
 
 
+class _RecordedSource(BaseModel):
+    """The source path a pre-parsed ``Document`` JSON records, read from one
+    that is no valid ``Document`` (:meth:`Document.recorded_file_path`)."""
+
+    file_path: str
+
+
 class Document(BaseModel):
     """A parsed source document — a pure domain model (no LangChain base).
 
@@ -685,6 +694,21 @@ class Document(BaseModel):
         data = json.loads(_read_text_autodetect(path))
         data.setdefault("page_content", "")
         return cls.model_validate(data)
+
+    @staticmethod
+    def recorded_file_path(input_path: str | Path) -> str | None:
+        """The source path (``file_path``) the ``Document`` JSON file at
+        ``input_path`` records, as text, also when the file is no valid
+        ``Document`` (another field missing or invalid); ``None`` when it is
+        no JSON object or records none. A pre-parsed document is keyed by
+        that path when it lies under the corpus root, so a file that fails
+        to load still names its document's key."""
+        try:
+            data = json.loads(_read_text_autodetect(Path(input_path)))
+            recorded = _RecordedSource.model_validate(data).file_path
+        except Exception:  # noqa: BLE001 - a best-effort read of a failed file
+            return None
+        return recorded if recorded.strip() else None
 
     def to_json_file(self, output_path: str | Path | None = None, **kwargs: Any) -> str:
         kwargs.setdefault("indent", 2)

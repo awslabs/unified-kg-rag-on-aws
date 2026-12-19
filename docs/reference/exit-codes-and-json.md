@@ -275,7 +275,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
     WARNING names with the remedy.
   - `files_failed`: the corpus files that failed to parse or load (an empty
     or broken file, a binary file with a text suffix), not indexed; an
-    incremental run keeps what they indexed before.
+    incremental run keeps what they indexed before (for a pre-parsed
+    `Document` JSON, see
+    [Keep the corpus in place](../guides/incremental.md#keep-the-corpus-in-place)).
   - `documents_processed` and `entities_extracted`: the documents the run
     processed and the distinct entities their extraction found (a run that
     processed some and extracted none indexed no graph of them).

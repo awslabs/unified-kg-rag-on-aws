@@ -845,6 +845,9 @@ class DocumentLoadingStage(_RegistryStage):
         deletions = self.deletions() if self.deletions is not None else None
 
         failed_files: list[str] = []
+        # The pre-parsed files not loaded, each with the source path its JSON
+        # records (run_registry_scope); a parsed file is keyed by its path.
+        recorded_paths: dict[str, str | None] = {}
         if self._parsing_completed(context):
             documents = list(context.documents)
             input_count = len(documents)
@@ -872,6 +875,7 @@ class DocumentLoadingStage(_RegistryStage):
                     # directory: their path is their id.
                     document.file_path = document.metadata[RELATIVE_PATH_KEY]
             failed_files = self.loader.failed_files
+            recorded_paths = dict(self.loader.recorded_paths)
             context.failed_source_files = list(failed_files)
             context.skipped_source_files = []
 
@@ -912,7 +916,7 @@ class DocumentLoadingStage(_RegistryStage):
         delta_skipped = 0
         if incremental:
             documents, delta_skipped = self._apply_incremental_filter(
-                documents, context, deduplicated, keyed, deletions
+                documents, context, deduplicated, keyed, deletions, recorded_paths
             )
         elif corpus_is_seeds_only(documents):
             self._confirm_seeds_alone()
@@ -1070,12 +1074,14 @@ class DocumentLoadingStage(_RegistryStage):
         deduplicated: Sequence[Document] = (),
         config: Config | None = None,
         deletions: Sequence[str] | None = None,
+        recorded_paths: Mapping[str, str | None] | None = None,
     ) -> tuple[list[Document], int]:
         """Keep the new and changed documents (see ``incremental.filter_to_delta``;
         ``deduplicated``: the copies deduplication dropped; ``config``: the
         run's config keyed by the stored spelling of its source scope, once
         an earlier lookup resolved it; ``deletions``: the run's, read once
-        per run, None for a corpus run)."""
+        per run, None for a corpus run; ``recorded_paths``: the pre-parsed
+        files the loader did not load, with the source path each records)."""
         return filter_to_delta(
             documents,
             context,
@@ -1090,6 +1096,7 @@ class DocumentLoadingStage(_RegistryStage):
             deletions=deletions,
             read_unparsed=self._source_parser().read_unparsed,
             deduplicated=deduplicated,
+            recorded_paths=recorded_paths,
         )
 
     def _source_parser(self) -> SourceFileParser:

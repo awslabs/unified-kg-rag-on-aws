@@ -12,6 +12,8 @@ adapter for the diff contract).
 
 from __future__ import annotations
 
+import json
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -365,6 +367,141 @@ def test_a_json_file_that_fails_to_load_is_not_deleted(tmp_path, mocker) -> None
     assert delta.failed == [_doc_id(context, "b.json")]
     assert delta.unchanged == [_doc_id(context, "a.json")]
     assert store.get(_doc_id(context, "b.json")) is not None
+
+
+def _json_corpus(root: Path, sources: Path, names: tuple[str, ...]) -> None:
+    """Write a pre-parsed JSON file per name, each recording that it was
+    parsed from ``sources / <name>.pdf``."""
+    root.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        document = Document(
+            page_content=f"{name.upper()} trades goods with Buyer.",
+            document_id=name,
+            file_name=f"{name}.pdf",
+            file_path=str(sources / f"{name}.pdf"),
+        )
+        (root / f"{name}.json").write_text(document.model_dump_json(), encoding="utf-8")
+
+
+def test_a_refused_pre_parsed_document_keeps_the_record_its_source_path_keys(
+    tmp_path, mocker
+) -> None:
+    # The JSON files sit next to the files they were parsed from: each
+    # document is keyed by its recorded source path, not by its JSON file.
+    root = tmp_path / "corpus"
+    _json_corpus(root, root, ("a", "b"))
+    store = FakeDocStatusStore()
+    first = _load_json_corpus(root, store, _config(), mocker)
+    assert sorted(r.file_path for r in all_records(store)) == ["a.pdf", "b.pdf"]
+
+    # b's filters give one key composed and decomposed: the loader refuses it.
+    data = json.loads((root / "b.json").read_text(encoding="utf-8"))
+    data["metadata"] = {
+        "filters": {"분류": "x", unicodedata.normalize("NFD", "분류"): "y"}
+    }
+    (root / "b.json").write_text(json.dumps(data), encoding="utf-8")
+    context = _load_json_corpus(root, store, _config(), mocker)
+
+    assert context.failed_source_files == [str((root / "b.json").resolve())]
+    delta = context.incremental_delta
+    assert delta.deleted == []
+    # Its own path keeps a record a JSON recording a path elsewhere keyed.
+    assert set(delta.failed) == {_doc_id(context, "b.pdf"), _doc_id(context, "b.json")}
+    assert delta.unchanged == [_doc_id(first, "a.pdf")]
+    assert store.get(_doc_id(context, "b.pdf")) is not None
+
+
+def test_a_refused_json_whose_source_moved_under_the_root_keeps_its_record(
+    tmp_path, mocker
+) -> None:
+    # Indexed while its JSON recorded a path outside the corpus (keyed by the
+    # JSON file), then edited to record one under it and refused in the same
+    # step: the record its own path keys is kept.
+    root = tmp_path / "corpus"
+    _json_corpus(root, tmp_path / "source", ("a", "b"))
+    store = FakeDocStatusStore()
+    _load_json_corpus(root, store, _config(), mocker)
+    data = json.loads((root / "b.json").read_text(encoding="utf-8"))
+    data["file_path"] = str(root / "b.pdf")
+    data["metadata"] = {
+        "filters": {"분류": "x", unicodedata.normalize("NFD", "분류"): "y"}
+    }
+    (root / "b.json").write_text(json.dumps(data), encoding="utf-8")
+    context = _load_json_corpus(root, store, _config(), mocker)
+
+    delta = context.incremental_delta
+    assert delta.deleted == []
+    assert _doc_id(context, "b.json") in delta.failed
+    assert store.get(_doc_id(context, "b.json")) is not None
+
+
+def test_a_json_that_names_its_source_keeps_no_other_document(tmp_path, mocker) -> None:
+    root = tmp_path / "corpus"
+    _json_corpus(root, root, ("a", "b", "c"))
+    store = FakeDocStatusStore()
+    _load_json_corpus(root, store, _config(), mocker)
+
+    # b's JSON is no valid Document but still records its source path; c's
+    # JSON is removed from the corpus.
+    data = json.loads((root / "b.json").read_text(encoding="utf-8"))
+    data["document_id"] = ""
+    (root / "b.json").write_text(json.dumps(data), encoding="utf-8")
+    (root / "c.json").unlink()
+    context = _load_json_corpus(root, store, _config(), mocker)
+
+    delta = context.incremental_delta
+    assert set(delta.failed) == {_doc_id(context, "b.pdf"), _doc_id(context, "b.json")}
+    assert delta.deleted == [_doc_id(context, "c.pdf")]
+
+
+def test_an_unreadable_json_keeps_every_document_a_source_path_keys(
+    tmp_path, mocker
+) -> None:
+    # Which document a file that is not JSON holds is unknown: any one keyed
+    # by a source path may be it, so the run deletes none of them.
+    root = tmp_path / "corpus"
+    _json_corpus(root, root, ("a", "b", "c"))
+    store = FakeDocStatusStore()
+    _load_json_corpus(root, store, _config(), mocker)
+
+    (root / "b.json").write_text("{ not json", encoding="utf-8")
+    (root / "c.json").unlink()
+    context = _load_json_corpus(root, store, _config(), mocker)
+
+    delta = context.incremental_delta
+    assert delta.deleted == []
+    assert set(delta.failed) == {
+        _doc_id(context, "b.json"),
+        _doc_id(context, "b.pdf"),
+        _doc_id(context, "c.pdf"),
+    }
+    assert delta.unchanged == [_doc_id(context, "a.pdf")]
+
+    # Once every file reads, the document that is gone is deleted.
+    _json_corpus(root, root, ("b",))
+    context = _load_json_corpus(root, store, _config(), mocker)
+    delta = context.incremental_delta
+    assert (delta.failed, delta.deleted) == ([], [_doc_id(context, "c.pdf")])
+    assert len(delta.unchanged) == 2
+
+
+def test_an_unreadable_json_keeps_no_document_its_own_file_keys(
+    tmp_path, mocker
+) -> None:
+    # Documents parsed from files outside the corpus are keyed by their JSON
+    # files: one whose file is gone is deleted while another file is unread.
+    root = tmp_path / "corpus"
+    _json_corpus(root, tmp_path / "source", ("a", "b", "c"))
+    store = FakeDocStatusStore()
+    _load_json_corpus(root, store, _config(), mocker)
+
+    (root / "b.json").write_text("{ not json", encoding="utf-8")
+    (root / "c.json").unlink()
+    context = _load_json_corpus(root, store, _config(), mocker)
+
+    delta = context.incremental_delta
+    assert delta.failed == [_doc_id(context, "b.json")]
+    assert delta.deleted == [_doc_id(context, "c.json")]
 
 
 def test_a_subfolder_run_does_not_delete_the_parent_corpus(tmp_path, mocker) -> None:

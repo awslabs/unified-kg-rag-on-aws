@@ -9,11 +9,13 @@ from collections.abc import Callable
 from concurrent.futures import as_completed
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 from datasketch import MinHash, MinHashLSH
 
 from unified_kg_rag.domain.ingestion.base_resolver import jaccard, lsh_params
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
+from unified_kg_rag.domain.ingestion.document_identity import PRE_PARSED_SUFFIX
 from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.domain.models import Constants, Document
 from unified_kg_rag.domain.models.document import (
@@ -118,19 +120,35 @@ DEDUP_N_GRAMS = 3
 _DROPPED_NAMED = 20
 
 
+class _Unloaded(NamedTuple):
+    """A file the loader did not load, and the source path its JSON records
+    (``file_path``), when it records one (``Document.recorded_file_path``)."""
+
+    recorded_path: str | None
+
+
 class DirectoryLoader:
     """Load pre-parsed ``Document`` JSON files from a directory (recursively).
 
     Used by the loading stage when the parsing stage did not run; the stage
     also calls :meth:`deduplicate_documents` on the run's documents.
+
+    :attr:`failed_files` are the files it did not load, and
+    :attr:`recorded_paths` what each of them records of its document: the
+    source path (``file_path``) a pre-parsed document is keyed by when it
+    lies under the corpus root, so an incremental run keeps the document
+    that path keys (``incremental.run_registry_scope``), or ``None`` for a
+    file that records none (not JSON, no ``file_path``), which may be any
+    document keyed so (``delta_detector.detect_delta``'s ``unread_files``).
     """
 
-    SUPPORTED_EXTENSIONS = frozenset({".json"})
+    SUPPORTED_EXTENSIONS = frozenset({PRE_PARSED_SUFFIX})
 
     def __init__(self, source_directory: str | Path):
         self.source_directory = Path(source_directory).resolve()
         self.max_workers = default_max_workers()
         self.failed_files: list[str] = []
+        self.recorded_paths: dict[str, str | None] = {}
 
     def load(self) -> list[Document]:
         start_time = time.time()
@@ -147,6 +165,9 @@ class DirectoryLoader:
 
         docs, failed_paths = self._load_files_concurrently(discovered_files)
         self.failed_files = sorted(map(str, failed_paths))
+        self.recorded_paths = {
+            str(path): recorded for path, recorded in failed_paths.items()
+        }
 
         success_rate = (
             (len(docs) / len(discovered_files)) * 100 if discovered_files else 0
@@ -197,13 +218,16 @@ class DirectoryLoader:
 
     def _load_files_concurrently(
         self, file_paths: list[Path]
-    ) -> tuple[list[Document], list[Path]]:
-        """Load every file; documents come back in ``file_paths`` order.
+    ) -> tuple[list[Document], dict[Path, str | None]]:
+        """Load every file; documents come back in ``file_paths`` order,
+        with the files not loaded and the source path each records
+        (:class:`_Unloaded`).
 
         Completion order would make which copy deduplication keeps, and the
         order of everything downstream, vary from run to run.
         """
-        documents, failed_paths = [], []
+        documents: list[Document] = []
+        failed_paths: dict[Path, str | None] = {}
 
         with ContextThreadPoolExecutor(max_workers=self.max_workers) as executor:
             futures = [
@@ -212,10 +236,7 @@ class DirectoryLoader:
             ]
             for path, future in futures:
                 try:
-                    if doc := future.result():
-                        documents.append(doc)
-                    else:
-                        failed_paths.append(path)
+                    loaded = future.result()
                 except Exception as e:  # noqa: BLE001 - isolate one file's failure
                     log_failure(
                         logger,
@@ -225,17 +246,32 @@ class DirectoryLoader:
                         error=e,
                         traceback=True,
                     )
-                    failed_paths.append(path)
+                    loaded = _Unloaded(Document.recorded_file_path(path))
+                if isinstance(loaded, Document):
+                    documents.append(loaded)
+                else:
+                    failed_paths[path] = loaded.recorded_path
 
         return documents, failed_paths
 
-    def _load_and_enrich_single(self, file_path: Path) -> Document | None:
+    def _load_and_enrich_single(self, file_path: Path) -> Document | _Unloaded:
         try:
             doc = self.load_single(file_path)
+        except Exception as e:  # noqa: BLE001 - isolate one file's failure
+            log_failure(
+                logger,
+                logging.WARNING,
+                "Failed to load document '%s': %s",
+                file_path,
+                error=e,
+            )
+            return _Unloaded(Document.recorded_file_path(file_path))
+        try:
             filters = doc.metadata.get(Constants.FILTERS.value)
             if isinstance(filters, dict):
                 # Two keys of one NFC form would store one value: this file
-                # is refused (a failed file), not the run.
+                # is refused (a failed file), not the run, and its document
+                # keeps what it indexed before.
                 try:
                     refuse_keys_composed_twice(filters)
                 except InvalidFilterError:
@@ -245,7 +281,7 @@ class DirectoryLoader:
                         "would store one value: not loaded; give it once",
                         file_path,
                     )
-                    return None
+                    return _Unloaded(doc.file_path)
             # Only the run makes a stand-in for a file it did not parse (the
             # run parses the file a stand-in's file_path names) or a seed
             # graph's shard; the document's own index and filters stand:
@@ -275,7 +311,7 @@ class DirectoryLoader:
                 file_path,
                 error=e,
             )
-            return None
+            return _Unloaded(doc.file_path)
 
     def load_single(self, file_path: Path) -> Document:
         return Document.from_json_file(file_path)
