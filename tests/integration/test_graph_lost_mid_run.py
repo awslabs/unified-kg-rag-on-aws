@@ -243,3 +243,90 @@ def test_a_hub_citing_every_document_does_not_hide_a_graph_emptied_mid_run(
     assert context.status is PipelineStageStatus.FAILED
     assert "graph store does not hold" in e2e._errors(context)
     assert "indexing.reset" in e2e._errors(context)
+
+
+@pytest.mark.timeout(600)
+def test_an_entity_the_graph_holds_citing_other_units_is_no_loss(
+    tmp_path: Path,
+) -> None:
+    # The graph holds a probed entity under its id, but its vertex cites none
+    # of the text units its vector copy cites (written with another lineage):
+    # the probe finds it by id and the run completes. Read by the units alone
+    # it would count as lost, and every incremental run would stop.
+    from tests.fixtures.doc_status_records import all_records
+
+    namespace = kill._Namespace(tmp_path)
+    first = {
+        "a.txt": "Acme Inc and Depot trade cash 2.",
+        "b.txt": "Carrier and Buyer trade goods 1.",
+    }
+    namespace.run(first, "first")
+    (a_record,) = [
+        r
+        for r in all_records(namespace.providers.build_doc_status())
+        if r.file_path == "a.txt"
+    ]
+    graph = namespace.providers.build_graph_indexer()
+    try:
+        ids = {name: entity_id for entity_id, name in graph.read_entity_names()}
+        (depot,) = graph.read_entities([ids["Depot"]])
+        graph.upsert_entities(
+            [depot.model_copy(update={"text_unit_ids": ["unit-of-another-lineage"]})]
+        )
+        citing = graph.find_ids_citing(list(a_record.text_unit_ids)) or {}
+        assert ids["Depot"] not in citing and ids["Acme Inc"] in citing
+    finally:
+        graph.close()
+
+    _write(namespace, {**first, "d.txt": "Initech Corp and Carrier trade goods 2."})
+    context = _ingest(namespace, "second")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    assert e2e._registry(namespace.providers)["d.txt"].value == "processed"
+
+
+class _Killed(BaseException):
+    """The run died (no handler of the run catches it)."""
+
+
+@pytest.mark.timeout(600)
+def test_a_run_killed_before_its_community_writes_is_recovered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Why the probes compare entities, not the communities they name: a run
+    # writes the entities (naming their new communities) before the
+    # community vertices, so one killed between the two leaves entities
+    # naming communities the graph does not hold yet. Read as a loss, that
+    # would refuse the run that recovers it.
+    from unified_kg_rag.adapters.storage.sqlite_graph_indexer import (
+        SQLiteGraphIndexer,
+    )
+
+    def dangling() -> set[str]:
+        graph = namespace.providers.build_graph_indexer()
+        try:
+            ids = [entity_id for entity_id, _ in graph.read_entity_names()]
+            named = {c for e in graph.read_entities(ids) for c in e.community_ids or []}
+            return named - {c.id for c in graph.read_communities(sorted(named))}
+        finally:
+            graph.close()
+
+    namespace = kill._Namespace(tmp_path)
+    namespace.run(kill._FIRST, "first")
+    assert not dangling()
+    upsert = SQLiteGraphIndexer.upsert_communities
+    armed = [True]
+
+    def killed(self: SQLiteGraphIndexer, *args: Any, **kwargs: Any) -> Any:
+        if armed:
+            armed.clear()
+            raise _Killed
+        return upsert(self, *args, **kwargs)
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_communities", killed)
+    with pytest.raises(_Killed):
+        namespace.run(kill._SECOND, "under-test")
+    assert dangling()
+
+    monkeypatch.setattr(SQLiteGraphIndexer, "upsert_communities", upsert)
+    namespace.run(kill._SECOND, "under-test")
+    assert not dangling()

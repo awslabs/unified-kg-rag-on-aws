@@ -205,7 +205,11 @@ Differences from Neptune:
   (or deleting the registry). A restart while an incremental run writes fails
   that run before its registry commit, and the next run stops as well, also
   when the graph kept part of what it held (an entity the run wrote back
-  citing every document included: both checks compare entity ids).
+  citing every document included: both checks compare entity ids). A
+  community vertex is not compared: one lost while every probed entity was
+  kept is missing from the graph export and the console's graph until a run
+  re-clusters its community (retrieval reads the reports, which the vector
+  store keeps).
 - A list property written at vertex creation keeps duplicate values.
 - TinkerGraph has no transactions: keep `indexing.neptune.index_concurrency`
   at 1 (the default). With concurrent writers a retried edge rewrite can

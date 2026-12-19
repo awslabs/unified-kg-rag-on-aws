@@ -446,6 +446,17 @@ class IncrementalIndexer:
         any. The reverse, a registry that lost the namespace's documents over
         stores that hold them, is refused before the run's first model call
         (:func:`check_registry_holds_stores`).
+
+        Community vertices are not compared. A run writes its entities, which
+        name their new communities, before the community vertices (the
+        indexing manager's two phases), so a run killed between the two
+        leaves entities naming communities the graph does not hold yet,
+        which the run that recovers it writes: read as a loss, that would
+        refuse the recovery. So a graph that lost a community vertex while
+        every probed entity stayed is not refused; the vertex is missing
+        (from the graph export, the console's graph and a removal's graph
+        read, not from retrieval, which reads the reports in the vector
+        store) until a run re-clusters its community.
         """
         self._held_probes = {}
         stored = [*delta.unchanged, *delta.changed]
