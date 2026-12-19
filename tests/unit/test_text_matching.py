@@ -1066,6 +1066,331 @@ class TestStatedNumbers:
         assert stated_numbers(f"({dash}5)") == {5}
 
 
+class TestNumbersGluedToUnspacedText:
+    """Text written without spaces (Han, Hangul, Kana, Thai, Lao, Khmer)
+    may touch a number on either side, a word of Hebrew or Arabic
+    proclitics may come before one, and a minus sign glued to such text is
+    the number's sign: the number reader and the phrase rule read them
+    alike."""
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            ("บริษัทมีพนักงาน42คน", "th", {42}),
+            ("มีสาขา3แห่ง", "th", {3}),
+            ("ราคา500บาท", "th", {500}),
+            ("ราคา1,500บาทครับ", "th", {1500}),
+            ("ราคา๕๐๐บาท", "th", {500}),
+            ("ລາຄາ500ກີບ", "lo", {500}),
+            ("ມີ42ຄົນ", "lo", {42}),
+            ("តម្លៃ500រៀល", "km", {500}),
+            ("មាន42នាក់", "km", {42}),
+            # Han, Kana and Hangul as before.
+            ("重さは42kgです", "ja", {42}),
+            ("共42人", "zh", {42}),
+            ("42명이다", "ko", {42}),
+        ],
+    )
+    def test_digits_glued_to_unspaced_text_are_a_number(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            # Hebrew joins a proclitic to a numeral with a hyphen or a
+            # maqaf, or glues it; Arabic glues it.
+            ("החברה נוסדה ב-1990.", "he", {1990}),
+            ("נוסדה ב־1990", "he", {1990}),
+            ("יש ב5 מקומות", "he", {5}),
+            ("וב-5 מקומות", "he", {5}),
+            ("ל-3 חברות", "he", {3}),
+            # Pointed: the points are dropped, as normalization drops them.
+            ("בְּ-1990 נוסדה", "he", {1990}),
+            ("و5 مواقع", "ar", {5}),
+            ("وال7", "ar", {7}),
+        ],
+    )
+    def test_digits_after_a_word_of_proclitics_are_a_number(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "language"),
+        [
+            ("COVID-19", "en"),
+            ("A-5", "en"),
+            ("x-1990", "en"),
+            ("Zortal13", "en"),
+            ("3rd", "en"),
+            # A Hebrew or Arabic word that is no run of proclitics is a word
+            # the number is part of, as a Latin one is.
+            ("שנת-1990", "he"),
+            ("תאגיד שנה5", "he"),
+            ("تأسست الشركة عام1990", "ar"),
+            ("كتاب5", "ar"),
+        ],
+    )
+    def test_a_number_inside_a_word_stays_none(self, text: str, language: str) -> None:
+        assert stated_numbers(text, language) == set()
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            ("增长率为-3.2%。", "zh", {-3.2}),
+            ("気温は-5°Cです。", "ja", {-5}),
+            ("気温は−5℃です。", "ja", {-5}),
+            ("อุณหภูมิ-5°Cครับ", "th", {-5}),
+            ("อัตรา-๓.๒%ครับ", "th", {-3.2}),
+            # One sign rule, so a name that writes a dash before its number
+            # writes the number's sign too.
+            ("新冠-19疫情", "zh", {-19}),
+        ],
+    )
+    def test_a_minus_glued_after_unspaced_text_is_a_sign(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("순이익은 -3억 원이다.", {-300_000_000}),
+            ("利润为-12亿元。", {-1_200_000_000}),
+            ("利润为 -12亿元。", {-1_200_000_000}),
+            ("損益は-3億円です。", {-300_000_000}),
+            ("損益は−3億円です。", {-300_000_000}),
+            ("-5천만 원", {-50_000_000}),
+            ("去年为3亿元，今年为-3亿元", {300_000_000, -300_000_000}),
+            # Digits grouped by a plain space: each group and the whole,
+            # the first and the whole signed.
+            ("-3 500", {-3, 500, -3500}),
+        ],
+    )
+    def test_a_magnitude_keeps_its_sign(self, text: str, numbers: set[float]) -> None:
+        assert stated_numbers(text) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            # A dash between two numbers that write the same unit, past
+            # their magnitude numerals, joins a range.
+            ("2020年-2021年", {2020, 2021}),
+            ("3억-5억 원", {300_000_000, 500_000_000}),
+            ("5천만원-1억원", {50_000_000, 100_000_000}),
+            ("3억 원-5억 원", {300_000_000, 500_000_000}),
+            ("1万-2万円", {10_000, 20_000}),
+            ("9千-1万元", {9_000, 10_000}),
+            ("3명-5명", {3, 5}),
+            ("3วัน-5วัน", {3, 5}),
+            ("๓วัน-๕วัน", {3, 5}),
+            ("๓-๕", {3, 5}),
+            ("1990-1995年", {1990, 1995}),
+            # Another unit after the number, or a word before the dash: a
+            # sign, though a number opens the clause.
+            ("2023年净利润为-3亿元", {2023, -300_000_000}),
+            ("利润从3亿元降至-2亿元", {300_000_000, -200_000_000}),
+            # A range that writes its unit on its first number only reads
+            # as a number and a negative one.
+            ("2020年-2021", {2020, -2021}),
+        ],
+    )
+    def test_a_dash_between_two_numbers_is_a_range(
+        self, text: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text) == numbers
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            ("-3.2%", "增长率为-3.2%。", "zh", True),
+            ("3.2%", "增长率为-3.2%。", "zh", False),
+            ("-3.2%", "増加率は-3.2%です。", "ja", True),
+            ("3.2%", "増加率は-3.2%です。", "ja", False),
+            ("-3.2%", "อัตรา-3.2%ครับ", "th", True),
+            ("3.2%", "อัตรา-3.2%ครับ", "th", False),
+            ("-5 °C", "气温为-5°C。", "zh", True),
+            ("5 °C", "气温为-5°C。", "zh", False),
+            ("-5 °C", "気温は-5°Cです。", "ja", True),
+            ("5 °C", "気温は-5°Cです。", "ja", False),
+            ("-5 °C", "気温は−5℃です。", "ja", True),
+            ("5 °C", "気温は−5℃です。", "ja", False),
+            ("-5 °C", "อุณหภูมิ-5°Cครับ", "th", True),
+            ("5 °C", "อุณหภูมิ-5°Cครับ", "th", False),
+            ("-5", "気温は-5°Cです。", "ja", True),
+            ("5", "気温は-5°Cです。", "ja", False),
+            ("-3亿元", "2023年净利润为-3亿元", "zh", True),
+            ("3亿元", "2023年净利润为-3亿元", "zh", False),
+            # Spaced, and in English, as before.
+            ("-3.2%", "增长率为 -3.2%。", "zh", True),
+            ("3.2%", "增长率为 -3.2%。", "zh", False),
+            ("-3.2%", "성장률은 -3.2%이다.", "ko", True),
+            ("3.2%", "성장률은 -3.2%이다.", "ko", False),
+            ("-3.2%", "It fell -3.2%.", "en", True),
+            ("3.2%", "It fell -3.2%.", "en", False),
+        ],
+    )
+    def test_a_glued_minus_keeps_its_sign_in_a_phrase(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language"),
+        [
+            ("1990", "1990-1995年", "zh"),
+            ("1995", "1990-1995年", "zh"),
+            ("3", "3-5个", "zh"),
+            ("5", "3-5个", "zh"),
+            ("2021年", "2020年-2021年", "zh"),
+            ("2021", "2020年-2021年", "zh"),
+            ("5억 원", "3억-5억 원", "ko"),
+            ("5억 원", "3억 원-5억 원", "ko"),
+            ("1억원", "5천만원-1억원", "ko"),
+            ("5月", "3月-5月", "ja"),
+            ("5", "3วินาที-5วินาที", "th"),
+            # A compound dash after a Latin letter still joins.
+            ("COVID-19", "新型コロナCOVID-19の流行", "ja"),
+            ("19", "COVID-19", "en"),
+            ("第3回", "第3回大会", "ja"),
+        ],
+    )
+    def test_a_range_or_compound_in_a_phrase(
+        self, phrase: str, text: str, language: str
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is True
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # A dash glued between a letter of a script that writes no space
+            # between words and a number is the number's sign, in a name
+            # too: the name matches as written, its bare number and the name
+            # without the dash do not (a documented limit).
+            ("新冠-19", "新冠-19疫情", "zh", True),
+            ("19", "新冠-19疫情", "zh", False),
+            ("新冠19", "新冠-19疫情", "zh", False),
+            ("新冠-19", "新冠19疫情", "zh", False),
+            ("19", "コロナ-19の影響", "ja", False),
+        ],
+    )
+    def test_a_name_with_a_glued_dash_writes_a_sign(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # A sum of money glued to the text before it is a token of its
+            # own, its letters its magnitude.
+            ("$5m", "費用は$5mです", "ja", True),
+            ("$5M", "費用は$5Mです", "ja", True),
+            ("$5m", "费用为$5m", "zh", True),
+            ("$5m", "费用为$5m左右", "zh", True),
+            ("$5m", "ราคา$5mครับ", "th", True),
+            ("$5m", "비용은$5m입니다", "ko", True),
+            ("£5m", "費用は£5mでした", "ja", True),
+            ("€3bn", "売上は€3bnです", "ja", True),
+            ("$5", "費用は$5です", "ja", True),
+            ("$5m", "費用は $5m です", "ja", True),
+            # Two in one run: each cut where its own currency sign is.
+            ("$1m", "費用は$5m、手数料は$1mです", "ja", True),
+            ("$5m", "費用は$5m、手数料は$1mです", "ja", True),
+            # Still no unit, nor another unit.
+            ("$5m", "費用は$5m/sです", "ja", False),
+            ("5 m", "費用は$5mです", "ja", False),
+            ("5 m", "長さは5Mです", "ja", False),
+            ("5m", "5m/sです", "ja", False),
+        ],
+    )
+    def test_a_sum_of_money_glued_to_unspaced_text(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("코로나-19 확진자", {19}),
+            ("아리랑-3호 위성", {3}),
+            ("기온은-5°C이다.", {5}),
+            ("순이익은-3억 원이다.", {300_000_000}),
+            # A sign after a space or at the start is one.
+            ("기온은 -5°C이다.", {-5}),
+            ("순이익은 -3억 원이다.", {-300_000_000}),
+            ("-5천만 원", {-50_000_000}),
+        ],
+    )
+    def test_a_dash_glued_to_hangul_is_a_hyphen(
+        self, text: str, numbers: set[float]
+    ) -> None:
+        # Korean writes a space between words and before a minus sign, so a
+        # dash glued to a Hangul letter joins the word, as after a Latin
+        # letter; both readers read it so.
+        assert stated_numbers(text, "ko") == numbers
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            ("코로나-19", "코로나19 확진자", True),
+            ("코로나19", "코로나-19 확진자", True),
+            ("19", "코로나-19 확진자", True),
+            ("아리랑-3호", "아리랑 3호 위성", True),
+            ("3호", "아리랑-3호 위성", True),
+            ("5 °C", "기온은-5°C이다.", True),
+            ("-5 °C", "기온은-5°C이다.", False),
+            ("3.2%", "성장률은-3.2%이다.", True),
+            ("-3.2%", "성장률은-3.2%이다.", False),
+            ("-5 °C", "기온은 -5°C이다.", True),
+            ("5 °C", "기온은 -5°C이다.", False),
+            # A lone letter before it joins the number, as in "Type-A".
+            ("3", "제-3장", False),
+            ("제3장", "제-3장", True),
+        ],
+    )
+    def test_a_dash_glued_to_hangul_is_a_hyphen_in_a_phrase(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, "ko") is expected
+
+    def test_normalization_keeps_a_glued_sign(self) -> None:
+        assert tokenize("増加率は-3.2%です") == ["増加率は-3.2%です"]
+        assert tokenize("2020年-2021年") == ["2020年", "2021年"]
+        assert tokenize("3억 원-5억 원") == ["3억", "원", "5억", "원"]
+        assert tokenize("气温为−5°C") == ["气温为-5°c"]
+        # After Hangul a hyphen: a space, or nothing next to a lone letter.
+        assert tokenize("코로나-19") == ["코로나", "19"]
+        assert tokenize("제-3장") == ["제3장"]
+        # Token F1 reads the sign as part of the number.
+        assert token_f1("增长率为-3.2%", "3.2%") == 0.0
+        assert token_f1("增长率为-3.2%", "-3.2%") > 0.0
+
+    def test_glued_numbers_read_in_linear_time(self) -> None:
+        # A glued dash scans the letters before it, to the number or the
+        # word before them, once; a range compares the unit after the next
+        # number once; a number glued to a Hebrew or Arabic letter scans the
+        # word before it once. Long runs of each, in a child process, so that
+        # a quadratic scan fails at the timeout instead of hanging.
+        script = (
+            "from unified_kg_rag.evaluation.text_matching import"
+            " phrase_in_text, stated_numbers, tokenize\n"
+            "for text in ['字' * 200_000 + '-1', '가 ' * 100_000 + '가-1',"
+            " '1' + '年' * 200_000 + '-1' + '年' * 200_000, 'ב' * 200_000 + '5',"
+            " '字-' * 100_000 + '1', '費用は$5mです' * 20_000]:\n"
+            "    stated_numbers(text)\n"
+            "    phrase_in_text('$5m', text)\n"
+            "    phrase_in_text('-1', text)\n"
+            "    tokenize(text)\n"
+        )
+        try:
+            subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            pytest.fail("glued numbers took over 60 s to read")
+
+
 class TestNumberValue:
     """``number_value``: the one number a gold states, else ``None``."""
 
@@ -1080,11 +1405,14 @@ class TestNumberValue:
             ("0", 0),
             ("-5", -5),
             ("\u22125", -5),
+            ("-3억 원", -300_000_000),
+            ("500บาท", 500),
             # No number.
             ("", None),
             ("Acme", None),
             # Several: the gold is a phrase, not its first or least number.
             ("1990-1995", None),
+            ("2020年-2021年", None),
             ("2 or 3", None),
             ("Jan 5, 2024", None),
             ("3 (as of 2024)", None),

@@ -8,6 +8,7 @@ import functools
 import re
 import string
 import unicodedata
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Iterator
 from decimal import Decimal
 from typing import NamedTuple
@@ -21,10 +22,12 @@ from unified_kg_rag.domain.languages import (
 from unified_kg_rag.shared.utils.common import match_fold
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_LETTERS,
+    SCRIPTS,
     SPACELESS_SCRIPT_LETTERS,
+    Spacing,
     drop_dense_script_spaces,
+    drop_optional_marks,
     has_unspaced_script,
-    is_dense_script_char,
     is_hangul,
     is_hangul_syllable,
     is_unspaced_char,
@@ -83,21 +86,21 @@ def _nfkc(text: str) -> str:
 
 
 _DASHES = "\u002d\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
-# A dash between two word characters separates them: a range ("1990-1995"
-# is two numbers) or a compound ("5-year" equals "5 year").
-_JOINING_DASH = re.compile(rf"(?<=\w)[{_DASHES}](?=\w)")
+# Every dash: a minus sign, a range's or a compound's, or punctuation
+# (``_read_dash``).
+_DASH = re.compile(f"[{_DASHES}]")
 # The dashes written as a minus sign: all but the em-dash and the horizontal
 # bar, which set a number off ("3 vendors —2 in Seoul") and are punctuation.
 _MINUS_SIGNS = _DASHES.replace("\u2014", "").replace("\u2015", "")
-# A minus sign starting a number ("-5", "(−5)"); folded to ASCII "-".
-_LEADING_MINUS = re.compile(rf"(?<!\w)[{_MINUS_SIGNS}](?=\d)")
-# Punctuation that carries meaning and is kept: a leading minus ("-5" is not
-# "5"), a decimal point or comma between digits ("1.5" is not "15"), a percent
-# sign after a number ("3.5%" is not "3.5") and "+"/"#" ending a word ("C++",
-# "C#").
-_KEPT_PUNCTUATION = re.compile(
-    r"(?<!\w)-(?=\d)|(?<=\d)[.,](?=\d)|(?<=\d)%|(?<=\w)[+#]+"
-)
+# A dash before a digit: a minus sign where ``_is_minus_sign`` reads one.
+_DASH_BEFORE_DIGIT = re.compile(rf"[{_MINUS_SIGNS}](?=\d)")
+# Punctuation that carries meaning and is kept: a minus sign, the one "-"
+# before a digit ``_read_dash`` leaves ("-5" is not "5"), a decimal point or
+# comma between digits ("1.5" is not "15"), a percent sign after a number
+# ("3.5%" is not "3.5") and "+"/"#" ending a word ("C++", "C#").
+_KEPT_PUNCTUATION = re.compile(r"-(?=\d)|(?<=\d)[.,](?=\d)|(?<=\d)%|(?<=\w)[+#]+")
+# The number after a dash (``_closes_range``).
+_RANGE_END = re.compile(r"\d+(?:[.,]\d+)*")
 # "3.5 %" is written "3.5%".
 _SPACED_PERCENT = re.compile(r"(?<=\d)\s+%")
 _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*%?")
@@ -164,6 +167,133 @@ def _split_or_join_dash(match: re.Match[str]) -> str:
     return " "
 
 
+# The scripts whose text writes no space between words: the spaceless
+# alphabets (Thai, Lao, Myanmar, Khmer, Tai) and the dense scripts of
+# Chinese and Japanese (Han, Kana). A number there is a word of its own,
+# glued to the word before it with its sign ("增长率为-3.2%", "気温は-5°C",
+# "อุณหภูมิ-5°C"). Not Hangul, dense as it is: Korean writes a space
+# between words (its orthography's general rule 2), and before a minus
+# sign ("기온은 -5°C"), so a dash glued to a Hangul letter is a hyphen of
+# one word ("코로나-19", "아리랑-3호"), as one after a Latin letter is.
+_NO_SPACE_SCRIPTS = tuple(
+    script.name
+    for script in SCRIPTS
+    if script.spacing is not Spacing.SPACED and script.name != "hangul"
+)
+_NO_SPACE_LETTER = re.compile(f"[{letter_class(*_NO_SPACE_SCRIPTS)}]")
+
+
+def _is_minus_sign(text: str, index: int) -> bool:
+    """Whether the dash at ``text[index]`` is the minus sign of the number
+    after it: one of ``_MINUS_SIGNS`` before a digit, after no word
+    character ("-5", "(−5)", "= -5") or after a letter of a script that
+    writes no space between words (``_no_space_letter``), which writes a
+    number glued to the word before it, sign and all ("增长率为-3.2%",
+    "気温は-5°C", "อุณหภูมิ-5°C"), unless that letter closes a number the
+    dash ranges from (``_closes_range``: "2020年-2021年"). After a digit or
+    another letter it joins two words or numbers: a range ("3-5"), a
+    compound ("COVID-19", and in Korean, which writes a space before a
+    sign, "코로나-19") or a proclitic and its word (Hebrew "ב-1990"). The
+    one sign rule: an answer's normalization (``normalize_answer``) and
+    the numbers it states (``stated_numbers``) read it alike."""
+    if text[index] not in _MINUS_SIGNS or not text[index + 1 : index + 2].isdecimal():
+        return False
+    before = text[index - 1] if index else ""
+    if _no_space_letter(before):
+        return not _closes_range(text, index)
+    return not (before and _WORD_CHAR.match(before))
+
+
+def _no_space_letter(ch: str) -> bool:
+    """Whether ``ch`` is a letter or mark of a script that writes no space
+    between words (``_NO_SPACE_SCRIPTS``), not one of its digits: a number
+    glued to it is a word of its own, so a dash between them is its sign
+    (``_is_minus_sign``) and the phrase rule cuts the number off
+    (``_glued_number_at``)."""
+    return bool(ch) and _NO_SPACE_LETTER.match(ch) is not None and not ch.isdecimal()
+
+
+def _unspaced_letter(ch: str) -> bool:
+    """Whether ``ch`` is a letter or mark of a script of the dense or the
+    spaceless kind (``is_unspaced_char``: Han, Hangul, Kana, Thai, Lao,
+    Myanmar, Khmer, Tai), not one of its digits ("๕", "໕"), which its block
+    holds too. Such a letter may touch a number, which stays one: a word of
+    the scripts that write no space between words is glued to it
+    (``_no_space_letter``: "共42人", "มีพนักงาน42คน"), a Korean counter or
+    particle too ("3곳", "42명이다"). The number reader's test of a
+    neighbour (``_word_letter_before``), with a word of Hebrew or Arabic
+    proclitics before a number (``_proclitics_end``); a number's unit in a
+    range (``_closes_range``) and a sum of money glued to the word before it
+    (``_glued_number_at``) are read in these letters too."""
+    return bool(ch) and is_unspaced_char(ch) and not ch.isdecimal()
+
+
+def _closes_range(text: str, dash: int) -> bool:
+    """Whether the text written without spaces before ``text[dash]`` closes
+    the number the dash ranges from: a number before it and then that
+    number's unit, which the number after the dash writes too, each past
+    its magnitude numerals and a space (``_past_magnitude``:
+    "2020年-2021年", "3명-5명", "3억-5억 원", "5천만원-1억원", "3억 원-5억
+    원"). Then the dash joins two numbers, as one after a digit does
+    ("3-5"). Letters that no number comes before, or another unit after
+    the next number, are a word a sign follows ("增长率为-3.2%",
+    "2023年净利润为-3亿元"). Each dash scans the letters before it to the
+    number or word before them, once."""
+    start = dash
+    while start and (_unspaced_letter(text[start - 1]) or _line_space(text[start - 1])):
+        start -= 1
+    if not (start and text[start - 1].isdecimal()):
+        return False
+    unit = text[_past_magnitude(text, start, dash) : dash]
+    number = _RANGE_END.match(text, dash + 1)
+    after = _past_magnitude(text, dash + 1 if number is None else number.end())
+    return text.startswith(unit, after)
+
+
+def _line_space(ch: str) -> bool:
+    """Whether ``ch`` is whitespace within a line."""
+    return ch.isspace() and ch != "\n"
+
+
+def _past_magnitude(text: str, start: int, end: int | None = None) -> int:
+    """Where ``text[start:end]`` ends its run of the magnitude numerals a
+    number writes after its digits and of spaces ("억 " of "3억 원",
+    "천만" of "5천만원"; ``_CJK_CHARS``): its unit starts there."""
+    end = len(text) if end is None else end
+    while start < end and (text[start] in _CJK_CHARS or _line_space(text[start])):
+        start += 1
+    return start
+
+
+def _read_dash(match: re.Match[str]) -> str:
+    """A dash as normalization reads it: a minus sign (``_is_minus_sign``)
+    as ASCII "-"; a space between a number's unit and the next number of a
+    range (``_closes_range``: "2020年-2021年", "3억 원-5억 원"); between two
+    word characters a range's or a compound's, a space ("1990-1995" is two
+    numbers, "5-year" equals "5 year", "코로나-19" "코로나 19") or nothing
+    next to a lone letter (``_split_or_join_dash``); anything else is
+    punctuation, deleted later."""
+    text, index = match.string, match.start()
+    if _is_minus_sign(text, index):
+        return "-"
+    before = text[index - 1] if index else ""
+    after = text[index + 1 : index + 2]
+    if _unspaced_letter(before) and after.isdecimal() and _closes_range(text, index):
+        return " "
+    if before and after and _WORD_CHAR.match(before) and _WORD_CHAR.match(after):
+        return _split_or_join_dash(match)
+    return match.group()
+
+
+def _fold_minus_signs(text: str) -> str:
+    """``text`` with each minus sign (``_is_minus_sign``) as ASCII "-",
+    as ``normalize_answer`` folds it ("−5" is -5); every other dash as
+    written."""
+    return _DASH_BEFORE_DIGIT.sub(
+        lambda m: "-" if _is_minus_sign(m.string, m.start()) else m.group(), text
+    )
+
+
 def normalize_answer(text: str, language: str | None = None) -> str:
     """SQuAD-style answer normalization, preceded by the fold names and
     queries are compared by (``match_fold``).
@@ -178,12 +308,14 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     "strasse", as "STRASSE" is), delete
     punctuation, drop the English articles ``a``/``an``/``the``, and collapse
     whitespace. Unlike the official SQuAD v1.1 script, Unicode punctuation is
-    deleted too, and punctuation that changes meaning is kept: a leading
-    minus ("-5" stays distinct from "5"), a decimal point or comma between
-    digits ("1.5" from "15"), a percent sign after a number ("3.5%" from
-    "3.5") and a trailing "+"/"#" ("C++", "C#"). A dash between two words or
-    numbers becomes a space, so "1990-1995" is two numbers and "5-year"
-    equals "5 year"; next to a lone letter of either case it is deleted
+    deleted too, and punctuation that changes meaning is kept: a minus sign
+    ("-5" stays distinct from "5"; ``_is_minus_sign``: also one glued to a
+    word of a script that writes no space between words, "增长率为-3.2%"), a decimal
+    point or comma between digits ("1.5" from "15"), a percent sign after a
+    number ("3.5%" from "3.5") and a trailing "+"/"#" ("C++", "C#"). Another
+    dash between two words or numbers becomes a space, so "1990-1995" and
+    "2020年-2021年" are two numbers and "5-year" equals "5 year"; next to a
+    lone letter of either case it is deleted
     instead, so "Type-A", "type-a" and "TypeA" are one token that does not
     match "Type-B". A space is never deleted: a lone letter after one ("a
     vendor", "Vitamin A", "Yes I agree") is read as an article or a word,
@@ -221,8 +353,7 @@ def _normalized(
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)
-    text = _JOINING_DASH.sub(_split_or_join_dash, text)
-    text = _LEADING_MINUS.sub("-", text)
+    text = _DASH.sub(_read_dash, text)
     text = _SPACED_PERCENT.sub("%", text)
     kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
     if enclosing_breaks:
@@ -785,33 +916,58 @@ def _compact_window_matches(expected: str, actual: list[str]) -> bool:
     return False
 
 
+def _glued_number_at(text: str, index: int) -> bool:
+    """Whether ``text[index]`` (in a token as written) starts a number glued
+    to the text before it: its first digit after a letter of a script that
+    writes no space between words (``_no_space_letter``: "重さは42kgです"; a
+    Hangul letter before a digit is part of its word, "제3회"), or its sign,
+    a minus or a currency sign before the digit, after a letter of those or
+    Hangul (``_unspaced_letter``: "気温は-5°Cです", "費用は$5mです",
+    "비용은$5m입니다")."""
+    before = text[index - 1]
+    if text[index].isdigit():
+        return _no_space_letter(before)
+    sign = text[index] == "-" or _is_currency_sign(text[index])
+    return sign and _unspaced_letter(before) and text[index + 1 : index + 2].isdigit()
+
+
 def _split_before_numbers(
     tokens: list[str], written: list[str]
 ) -> tuple[list[str], list[str]]:
     """``tokens`` (and ``written``, the same tokens as written) split before
-    a number that Chinese, Japanese or Thai text writes glued to the word
-    before it ("重さは42kgです" as "重さは", "42kgです"), so the number and
-    its unit are read as a token (``_glued_units``). Not after Hangul, whose
-    letter before a number is part of its word ("제3회")."""
+    a number glued to the text before it (``_glued_number_at``: Chinese,
+    Japanese and Thai write it so, "重さは42kgです" as "重さは", "42kgです",
+    and Korean too a sum of money, "비용은$5m입니다"), so the number and its
+    unit are read as a token (``_glued_units``), as is a sum of money and its
+    magnitude ("費用は$5mです": ``_after_money``). The cuts are read as
+    written; the token as normalized lacks the currency signs that are
+    punctuation ("$"), so it is cut where they leave the same places, and a
+    token whose case folds to another length is left whole."""
     if len(tokens) != len(written):
         return tokens, written
     split: list[str] = []
     split_written: list[str] = []
     for token, as_written in zip(tokens, written, strict=True):
-        cuts = [
+        cuts = [i for i in range(1, len(as_written)) if _glued_number_at(as_written, i)]
+        dropped = [
             i
-            for i in range(1, len(token))
-            if token[i].isdigit()
-            and is_unspaced_char(token[i - 1])
-            and not is_hangul(token[i - 1])
+            for i, ch in enumerate(as_written if cuts else "")
+            if _is_currency_sign(ch) and _is_punctuation(ch)
         ]
-        if not cuts or len(token) != len(as_written):
+        if not cuts or len(token) != len(as_written) - len(dropped):
             split.append(token)
             split_written.append(as_written)
             continue
-        for start, end in zip([0, *cuts], [*cuts, len(token)], strict=True):
+        token_cuts = [cut - bisect_left(dropped, cut) for cut in cuts]
+        for start, end, written_start, written_end in zip(
+            [0, *token_cuts],
+            [*token_cuts, len(token)],
+            [0, *cuts],
+            [*cuts, len(as_written)],
+            strict=True,
+        ):
             split.append(token[start:end])
-            split_written.append(as_written[start:end])
+            split_written.append(as_written[written_start:written_end])
     return split, split_written
 
 
@@ -1557,20 +1713,55 @@ def _cjk_sums(body: str, pattern: re.Pattern[str]) -> Iterator[re.Match[str]]:
                 start += 1
 
 
+def _proclitics_end(text: str, end: int) -> bool:
+    """Whether ``text[:end]`` ends in a word that is a run of proclitics
+    (``_PROCLITIC_RUN``: Hebrew "ב", "וב", Arabic "و", "وال"), which a
+    number may follow glued ("ב5", "و5") or through a hyphen ("ב-1990"), as
+    a word does in the phrase rule (``_after_proclitics``). The word is
+    scanned only when its last letter is of a script that writes them."""
+    if (
+        _PROCLITIC_RUN is None
+        or _PROCLITIC_SCRIPT is None
+        or not end
+        or not _PROCLITIC_SCRIPT.match(text, end - 1)
+    ):
+        return False
+    start = end - 1
+    while start and text[start - 1].isalpha():
+        start -= 1
+    return _PROCLITIC_RUN.fullmatch(text, start, end) is not None
+
+
+def _word_letter_before(text: str, start: int) -> bool:
+    """Whether the letter right before ``text[start]`` is one of a word that
+    a number there would be part of ("Zortal13", "COVID-19" for the dash):
+    a letter of a script written with spaces between its words, but not the
+    last of a word of proclitics (``_proclitics_end``: "ב5", "و5"). A letter
+    of a script written without them (``_unspaced_letter``) is none: those
+    scripts write a number glued to the word before it ("共42人",
+    "มีพนักงาน42คน")."""
+    before = text[start - 1] if start else ""
+    return (
+        before.isalpha()
+        and not _unspaced_letter(before)
+        and not _proclitics_end(text, start)
+    )
+
+
 def _stands_alone(text: str, start: int, end: int) -> bool:
-    """Whether ``text[start:end]`` is no part of a Latin word or a longer
-    number: a Han, Hangul or Kana letter may touch it ("3곳", "3社"), and
-    so may a unit symbol after it (``_unit_symbol_end``: "5km", "130TW"), but
-    no other Latin letter or digit ("Zortal13", "3rd", "5k", "5M"), nor a
-    unit symbol after a sum of money ("$5m", "£5m": millions)."""
-
-    def joins(ch: str) -> bool:
-        return ch.isdigit() or (ch.isalpha() and not is_dense_script_char(ch))
-
+    """Whether ``text[start:end]`` is no part of a word or a longer number:
+    text written without spaces may touch it ("3곳", "3社", "มีพนักงาน42คน",
+    "ราคา500บาท") and a word of proclitics may come before it ("ב5", "و5";
+    ``_word_letter_before``), and so may a unit symbol after it
+    (``_unit_symbol_end``: "5km", "130TW"), but no other letter or digit
+    ("Zortal13", "3rd", "5k", "5M"), nor a unit symbol after a sum of money
+    ("$5m", "£5m": millions)."""
     before = text[start - 1] if start else ""
     after = text[end] if end < len(text) else ""
     if before and (
-        joins(before) or (before in ".," and start > 1 and text[start - 2].isdigit())
+        before.isdigit()
+        or _word_letter_before(text, start)
+        or (before in ".," and start > 1 and text[start - 2].isdigit())
     ):
         return False
     if (
@@ -1581,7 +1772,11 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
         return True
     return not (
         after
-        and (joins(after) or (after in ".," and text[end + 1 : end + 2].isdigit()))
+        and (
+            after.isdigit()
+            or (after.isalpha() and not _unspaced_letter(after))
+            or (after in ".," and text[end + 1 : end + 2].isdigit())
+        )
     )
 
 
@@ -1736,8 +1931,13 @@ def _number_forms(
 
     def digits(match: re.Match[str]) -> float | None:
         start, number = match.start(), match.group()
-        # A dash after a number joins a range ("3-5"), no sign.
-        if number.startswith("-") and start and body[start - 1].isdigit():
+        if number.startswith("-") and not _is_minus_sign(body, start):
+            # A dash that is no sign joins a range after a number or its
+            # unit ("3-5", "2020年-2021年") or a proclitic to the number
+            # ("ב-1990"); after another letter a compound, no number
+            # ("COVID-19", "A-5").
+            if _word_letter_before(body, start):
+                return None
             start, number = start + 1, number[1:]
         if not _stands_alone(body, start, match.end()):
             return None
@@ -1753,6 +1953,20 @@ def _number_forms(
             return None
         return float(match.group().replace(" ", ""))
 
+    def signed(
+        read: Callable[[re.Match[str]], float | None],
+    ) -> Callable[[re.Match[str]], float | None]:
+        # A minus sign before digits that ``read`` reads without it negates
+        # them ("-3 500", "-3억 원", "利润为-12亿元"; ``_is_minus_sign``).
+        def value(match: re.Match[str]) -> float | None:
+            number = read(match)
+            start = match.start()
+            if number is not None and start and _is_minus_sign(body, start - 1):
+                return -number
+            return number
+
+        return value
+
     def korean(match: re.Match[str]) -> float | None:
         if not (match.group("tens") or match.group("ones")):
             return None
@@ -1762,7 +1976,10 @@ def _number_forms(
 
     forms: list[
         tuple[Iterator[re.Match[str]], Callable[[re.Match[str]], float | None]]
-    ] = [(_DIGITS.finditer(body), digits), (_SPACE_GROUPED.finditer(body), grouped)]
+    ] = [
+        (_DIGITS.finditer(body), digits),
+        (_SPACE_GROUPED.finditer(body), signed(grouped)),
+    ]
     if grammar is None:
         forms.append((_ENGLISH_NUMBER.finditer(body), _english_value))
     else:
@@ -1776,7 +1993,7 @@ def _number_forms(
     )
     # A sum of money, and the ordinary runs outside one.
     sums = list(_cjk_sums(body, han.sum))
-    forms.append((iter(sums), _sum_value))
+    forms.append((iter(sums), signed(_sum_value)))
     forms.append(
         (
             (
@@ -1786,7 +2003,7 @@ def _number_forms(
                     s.start() <= match.start() and match.end() <= s.end() for s in sums
                 )
             ),
-            _cjk_value,
+            signed(_cjk_value),
         )
     )
     return forms
@@ -1796,16 +2013,20 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     """Every number ``text`` writes, in any position, with 0 where it states
     there is none.
 
-    The numbers: digits ("4,486", "3곳", "3社"), English number words
+    The numbers: digits ("4,486", "3곳", "3社", glued to any text written
+    without spaces, "มีพนักงาน42คน", or after Hebrew or Arabic proclitics,
+    "ב-1990", "و5"), English number words
     ("Three", "twenty-one", "three hundred and twelve"), a Korean native
     numeral before a counter ("세 곳", "열두 개사") and Han or Sino-Korean
-    numerals ("三社", "两家", "一万二千", "1만 2천", "3万"). With
+    numerals ("三社", "两家", "一万二千", "1만 2천", "3万"), digits with
+    their minus sign (``_is_minus_sign``: "-5", "气温为-5°C", "-3억 원" is
+    -3×10⁸; "3억-5억 원" is a range). With
     ``language`` German, Spanish, French, Italian, Portuguese or Russian,
     that language's written numbers count instead of English's ("drei",
     "vingt-quatre", "treinta y dos", "три тысячи", "около двадцати пяти";
     an article alone, "un fournisseur", is none, and so are two numbers
     side by side, "deux trois"). Not a number: one inside a word
-    ("Zortal13", "3rd"), a list enumerator ("1. Acme"), a citation marker
+    ("Zortal13", "3rd", "COVID-19"), a list enumerator ("1. Acme"), a citation marker
     ("[2]"), an ordinal ("두 번째", "三つ目", "第三", "twenty-first"), and
     anything on a Markdown heading line.
 
@@ -1817,11 +2038,12 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     Korean, Japanese and Chinese ones read in every language (없습니다, 한
     곳도, 一社も, 没有, いません/ありません). Spanish and Portuguese "no" is
     no 0. A year is a number like any other ("2019")."""
-    # A minus sign starting a number is ASCII "-", as ``normalize_answer``
-    # folds it ("\u22125" is -5).
+    # A minus sign is ASCII "-" (``_is_minus_sign``) and the marks a script
+    # writes at will are dropped, as ``normalize_answer`` reads them
+    # ("\u22125" is -5, "בְּ-1990" "ב-1990").
     body = "\n".join(
         line
-        for line in _LEADING_MINUS.sub("-", _nfkc(text)).splitlines()
+        for line in _fold_minus_signs(drop_optional_marks(_nfkc(text))).splitlines()
         if not re.match(r"\s*#{1,6}(?:\s|$)", line)
     )
     grammar = _LANGUAGE_NUMBERS.get(language or "")

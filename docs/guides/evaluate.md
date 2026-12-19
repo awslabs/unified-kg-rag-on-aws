@@ -140,6 +140,11 @@ A JSON array of objects. Only `question` is required; `expected_entities` /
   before a word that is no unit the prefix (`3兆的预算` reads 3) in an answer that is not Japanese; 亿亿 is not read (`一亿二千万亿元` reads
   220,000,000); 조 before a particle is 10¹² where it counts groups too (`2조로 나눴다` reads 2×10¹²); a space joins two amounts (`5万 3亿元` reads 5.0003×10¹², `2만 억원` 2×10¹²); and a run of financial
   forms with a decimal point is no sum, so a bare 万 left after it reads 10,000 (`壹点伍万元`).
+  Digits glued to Thai, Lao or Khmer text or after a Hebrew or Arabic proclitic are numbers too (`มีพนักงาน42คน`,
+  `ב-1990`), and a minus glued to a word of Chinese, Japanese or Thai is the number's sign (`增长率为-3.2%`,
+  `気温は-5°C`), in a name too: the gold 19 does not match `新冠-19`. Korean writes a space before a sign, so a dash
+  glued to Hangul is a hyphen (`코로나-19` states 19), and a sign after a space or at the start is kept (`-3억 원`).
+  A dash between two numbers that write the same unit is a range (`2020年-2021年`, `3억-5억 원`).
 - Mark a question the corpus cannot answer with
   `"metadata": {"answerable": false}`: no evaluator grades it; it counts only
   in `abstention_statistics`

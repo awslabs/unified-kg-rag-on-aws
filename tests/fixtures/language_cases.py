@@ -196,6 +196,24 @@ WORD_GAPS = (
     '"neuf" read as nine, "No." as a label, "ou"/"o" alternatives; '
     "pre-existing, outside this change)."
 )
+GLUED_SIGN = (
+    "A dash glued between a letter of a script that writes no space between "
+    "words (Han, Kana, Thai) and a digit is the number's minus sign, one "
+    'rule for the number reader and the phrase rule ("增长率为-3.2%"), so a '
+    'name that writes one ("新冠-19") states its number signed: only the '
+    "name as written matches."
+)
+HANGUL_HYPHEN = (
+    "Korean writes a space between words and before a minus sign "
+    '("기온은 -5°C"), so a dash glued to a Hangul letter is a hyphen, as one '
+    'after a Latin letter is ("코로나-19" states 19), in both readers: a sign '
+    'written glued to the word before it ("기온은-5°C") reads as none.'
+)
+ONE_UNIT_RANGE = (
+    "A dash glued after a number's unit is a range's only when the number "
+    'after it writes the unit too ("2020年-2021年"); written once, the unit '
+    'leaves a word a minus sign follows ("2023年净利润为-3亿元") from it.'
+)
 
 
 DETECTION: tuple[Case, ...] = (
@@ -2506,6 +2524,43 @@ NUMBERS: tuple[Case, ...] = (
         "rv14 query 5",
         Tradeoff((0.0, 100.0), NO_QUESTION),
     ),
+    # Digits glued to text written without spaces, or after a word of
+    # Hebrew or Arabic proclitics, are a number.
+    Case("บริษัทมีพนักงาน42คน", 42, "th", "number glued to Thai"),
+    Case("ລາຄາ500ກີບ", 500, "lo", "number glued to Lao"),
+    Case("តម្លៃ500រៀល", 500, "km", "number glued to Khmer"),
+    Case("החברה נוסדה ב-1990.", 1990, "he", "number after a Hebrew proclitic"),
+    Case("יש ב5 מקומות", 5, "he", "number after a Hebrew proclitic"),
+    Case("و5 مواقع", 5, "ar", "number after an Arabic proclitic"),
+    # A minus sign glued to the word before it, and a magnitude's sign.
+    Case("增长率为-3.2%。", -3.2, "zh", "minus glued to Chinese"),
+    Case("순이익은 -3억 원이다.", -300_000_000, "ko", "sign of a magnitude"),
+    Case("利润为-12亿元。", -1_200_000_000, "zh", "sign of a magnitude"),
+    Case("損益は-3億円です。", -300_000_000, "ja", "sign of a magnitude"),
+    Case("금액은 3억-5억 원이다.", 500_000_000, "ko", "range of magnitudes"),
+    Case("期间为2020年-2021年。", 2021, "zh", "range of numbers with units"),
+    Case("코로나-19 확진자가 늘었다.", 19, "ko", "hyphen glued to Hangul"),
+    Case(
+        "新冠-19疫情期间",
+        19,
+        "zh",
+        "dash glued before a number",
+        Tradeoff((-19.0,), GLUED_SIGN),
+    ),
+    Case(
+        "기온은-5°C이다.",
+        -5,
+        "ko",
+        "dash glued to Hangul",
+        Tradeoff((5.0,), HANGUL_HYPHEN),
+    ),
+    Case(
+        "期间为2020年-2021。",
+        2021,
+        "zh",
+        "range of numbers with units",
+        Tradeoff((-2021.0, 2020.0), ONE_UNIT_RANGE),
+    ),
 )
 
 ROUTER: tuple[Case, ...] = (
@@ -2719,6 +2774,35 @@ CONTAINS: tuple[Case, ...] = (
         "ko",
         "imp A8-1",
         gold="Stevie Winwood",
+    ),
+    # A minus sign glued to the word before it keeps its sign; a sum of
+    # money glued to it is one token, its letters its magnitude.
+    Case("増加率は-3.2%です。", 1.0, "ja", "minus glued to Japanese", gold="-3.2%"),
+    Case("増加率は-3.2%です。", 0.0, "ja", "minus glued to Japanese", gold="3.2%"),
+    Case("気温は-5°Cです。", 1.0, "ja", "minus glued to Japanese", gold="-5 °C"),
+    Case("気温は-5°Cです。", 0.0, "ja", "minus glued to Japanese", gold="5 °C"),
+    Case("费用为$5m左右", 1.0, "zh", "money glued to Chinese", gold="$5m"),
+    Case("ราคา$5mครับ", 1.0, "th", "money glued to Thai", gold="$5m"),
+    Case("費用は$5m/sです", 0.0, "ja", "money glued to Japanese", gold="$5m"),
+    Case("期间为2020年-2021年。", 1.0, "zh", "range of units", gold="2021年"),
+    Case("코로나-19 확진자가 늘었다.", 1.0, "ko", "hyphen glued", gold="코로나-19"),
+    Case("코로나-19 확진자가 늘었다.", 1.0, "ko", "hyphen glued", gold="코로나19"),
+    Case("코로나-19 확진자가 늘었다.", 1.0, "ko", "hyphen glued", gold="19"),
+    Case(
+        "新冠-19疫情期间",
+        1.0,
+        "zh",
+        "dash glued",
+        Tradeoff(0.0, GLUED_SIGN),
+        gold="19",
+    ),
+    Case(
+        "기온은-5°C이다.",
+        1.0,
+        "ko",
+        "dash glued to Hangul",
+        Tradeoff(0.0, HANGUL_HYPHEN),
+        gold="-5 °C",
     ),
 )
 

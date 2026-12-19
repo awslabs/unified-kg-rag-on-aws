@@ -1300,6 +1300,52 @@ def test_a_decimal_amount_matches_its_exact_gold(
     assert answer_match_evaluator.number_matches(answer, gold, language, None) == 1.0
 
 
+@pytest.mark.parametrize(
+    ("question", "answer", "gold", "contains"),
+    [
+        # Digits glued to text written without spaces are a number, as the
+        # phrase rule reads them on the same answer.
+        ("มีพนักงานกี่คน", "บริษัทมีพนักงาน42คน", "42", 1.0),
+        ("มีสาขากี่แห่ง", "มีสาขา3แห่ง", "3", 1.0),
+        ("ລາຄາເທົ່າໃດ", "ລາຄາ500ກີບ", "500", 1.0),
+        ("តម្លៃប៉ុន្មាន", "តម្លៃ500រៀល", "500", 1.0),
+        # So are digits after a word of Hebrew or Arabic proclitics,
+        # hyphenated or glued.
+        ("מתי נוסדה החברה?", "החברה נוסדה ב-1990.", "1990", 1.0),
+        ("כמה מקומות יש?", "יש ב5 מקומות", "5", 1.0),
+        ("كم موقعا؟", "و5 مواقع", "5", 1.0),
+        # A number inside a word is none.
+        ("What is it?", "It is COVID-19.", "19", 0.0),
+        ("What is it?", "It is Zortal13.", "13", 0.0),
+        # A magnitude keeps its sign, in the answer and in the gold.
+        ("순이익은 얼마인가?", "순이익은 -3억 원이다.", "3억 원", 0.0),
+        ("순이익은 얼마인가?", "순이익은 3억 원이다.", "-3억 원", 0.0),
+        ("순이익은 얼마인가?", "순이익은 -3억 원이다.", "-3억 원", 1.0),
+        ("利润是多少？", "利润为-12亿元。", "12亿元", 0.0),
+        ("利润是多少？", "利润为12亿元。", "-12亿元", 0.0),
+        ("利润是多少？", "利润为-12亿元。", "-12亿元", 1.0),
+        ("損益はいくらですか？", "損益は-3億円です。", "3億円", 0.0),
+        ("損益はいくらですか？", "損益は−3億円です。", "-3億円", 1.0),
+        # A minus glued to the word before it is a sign; a dash between two
+        # numbers with their units a range.
+        ("增长率是多少？", "增长率为-3.2%。", "-3.2", 1.0),
+        ("增长率是多少？", "增长率为-3.2%。", "3.2", 0.0),
+        ("금액은 얼마인가?", "금액은 3억-5억 원이다.", "5억 원", 1.0),
+        ("期间是哪几年？", "期间为2020年-2021年。", "2021", 1.0),
+        # Korean writes a space before a sign: a dash glued to Hangul joins
+        # the word, a spaced one is a sign.
+        ("아리랑 위성은 몇 호인가?", "아리랑-3호입니다.", "3", 1.0),
+        ("기온은 몇 도인가?", "기온은 -5°C이다.", "-5", 1.0),
+        ("기온은 몇 도인가?", "기온은 -5°C이다.", "5", 0.0),
+    ],
+)
+def test_a_number_item_reads_glued_and_signed_numbers(
+    config: Config, question: str, answer: str, gold: str, contains: float
+) -> None:
+    report = _report(config, answer, gold, {"answer_type": "number"}, question)
+    assert _values(report)["answer_contains"] == contains
+
+
 def test_answer_contains_reads_through_a_possessive() -> None:
     assert answer_contains("Depot's crew stores the widgets.", "Depot") == 1.0
     assert answer_contains("Depots store the widgets.", "Depot") == 0.0

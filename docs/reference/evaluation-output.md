@@ -833,12 +833,34 @@ list, top level or under `metadata`, which wins), taking the maximum.
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
   read).
+- **A number glued to text written without spaces.** Chinese, Japanese,
+  Thai, Lao, Myanmar and Khmer write no space between words, so a number
+  glued to the word before it is a word of its own, with its sign: a minus
+  glued to a letter of Han, Kana, Thai, Lao, Myanmar or Khmer is the
+  number's sign, as one after a space is (`-3.2%` matches `增长率为-3.2%`
+  and `3.2%` does not; `-5 °C` matches `気温は-5°Cです` and `5 °C` does
+  not). Korean writes a space between words and before a minus sign, so a
+  dash glued to a Hangul letter is a hyphen, as one after a Latin letter
+  is (`코로나-19` matches `코로나19` and `19`; `기온은-5°C이다` reads 5,
+  and `기온은 -5°C이다` -5). A sum of money glued to any of these is one
+  token, its letters its magnitude (`$5m` matches `費用は$5mです` and
+  `비용은$5m입니다`, not `費用は$5m/sです`). A dash between two numbers
+  that write the same unit, past their magnitude numerals, is a range's,
+  as one between two digits is (`2021年` matches `2020年-2021年`, `5억 원`
+  matches `3억-5억 원`). A Chinese or Japanese name that writes a sign's
+  dash before its number writes that number's sign too, so it matches
+  only as written: neither `19` nor `新冠19` matches `新冠-19`, nor
+  `新冠-19` `新冠19`.
 - **Structured golds.** An item's `metadata.answer_type` changes how
   `answer_contains` reads it: `number` reads the answer's first line
   (its extracted span, with `extracted`) and scores 1.0 on
   this rule only:
   - A gold other than 0 matches when that line writes it as a number,
-    anywhere: digits (`−5`, a Unicode minus or en-dash, is -5; an
+    anywhere: digits (glued to text written without spaces too,
+    `มีพนักงาน42คน`, or after a Hebrew or Arabic proclitic, glued or
+    hyphenated: `ב-1990`, `و5`; `−5`, a Unicode minus or en-dash, is -5,
+    and so is a minus glued to Chinese, Japanese or Thai text, `气温为-5°C`,
+    not one glued to Hangul, a hyphen, `코로나-19`; an
     em-dash is no minus: `3 vendors —2` writes 2), number words of the
     answer's language (English's for a language without them; a form of
     one that is also the article counts alone, with no word after it:
@@ -847,7 +869,9 @@ list, top level or under `metadata`, which wins), taking the maximum.
     개사`) or alone (`하나입니다`, `셋이에요`; not `하나은행`), or a Han or
     Sino-Korean numeral with its
     multipliers (`三社`, `十二台`, `一万二千台`, `만 이천 대`; digits a
-    multiplier scales: `1만 2천`, `3万`; `两`/`兩` is 2, and a space may
+    multiplier scales: `1만 2천`, `3万`, with their sign: `-3억 원` is
+    -3×10⁸ and does not match the gold `3억 원`, and `3억-5억 원` is a
+    range; `两`/`兩` is 2, and a space may
     stand before a Han counter: `三 社`). `Three: Acme, Beta and Gamma`,
     `Between 3 and 5`, `No, 3` and `Of the five vendors, 3 signed` all
     match the gold 3.
@@ -861,7 +885,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
     `No hay proveedores en el lote 7` asked `¿Cuántos proveedores hay en el
     lote 7?` is 0, but `No hay más de tres` and `Acme has 5 plants but no
     suppliers` are no 0: a number of its own may be the count.
-  - Not a number: one inside a word (`Zortal13`, `3rd`), a list enumerator
+  - Not a number: one inside a word (`Zortal13`, `3rd`, `COVID-19`,
+    `שנת-1990`), a list enumerator
     (`1. Acme`), a citation marker (`[2]`) and an ordinal (`두 번째`,
     `三つ目`, `第三`, `twenty-first`). A year is a number like any other.
   - A gold that states no number or several (`1990-1995`, `2 or 3`, `3 (as
@@ -884,7 +909,13 @@ list, top level or under `metadata`, which wins), taking the maximum.
     comma does), with a plain space also each group (`3 500` states 3500,
     3 and 500, since a plain space separates two numbers too). A Han
     numeral without a counter after it is no number (`答案是二十一。` states none;
-    `共有二十一家。` states 21).
+    `共有二十一家。` states 21). A dash glued after a letter of a script
+    that writes no space between words is a minus sign in a name too
+    (`新冠-19` states -19, so the gold 19 does not match it), one glued
+    after a Hangul letter a hyphen even where a sign was meant
+    (`기온은-5°C이다` states 5), and a range that writes its unit on its
+    first number only reads the second as negative (`2020年-2021` states
+    2020 and -2021).
 
   `set` scores 1.0 when every one of `metadata.answer_items` appears in the
   answer, in any order or layout (a numbered list too); with
