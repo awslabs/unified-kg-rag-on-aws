@@ -611,8 +611,37 @@ def test_a_query_past_its_time_limit_falls_back(harness: StoreHarness) -> None:
 
 
 def _ranked_graph(suffix: str) -> tuple[list[Entity], list[Relationship]]:
-    """Vendor k (rank k) supplies k buyers, k = 1..8: the top vendor is v8."""
-    entities, rels = [], []
+    """Vendor k (rank k) supplies k buyers, k = 1..8: the top vendor is v8.
+    The hubs h1 and h2 join vendors to buyers for the path plans."""
+    entities = [
+        Entity(id=hub, name=hub.upper(), type="HUB", attributes={"index": suffix})
+        for hub in ("h1", "h2")
+    ]
+    # Numbered by their target: they do not sort as their paths' vertex ids,
+    # so a store that compared the edge ids alone would cut elsewhere.
+    rels = [
+        Relationship(
+            id=rel_id,
+            source_id=source,
+            target_id=target,
+            type="SUPPLIES",
+            attributes={"index": suffix},
+        )
+        for rel_id, source, target in (
+            ("s01", "v1", "h1"),
+            ("s02", "v2", "h1"),
+            ("s03", "v1", "h2"),
+            ("s04", "v1", "h2"),
+            ("s05", "h1", "h2"),
+            ("s06", "h1", "h2"),
+            ("s07", "v3", "h2"),
+            ("s08", "h1", "b1-0"),
+            ("s09", "h2", "b1-0"),
+            ("s10", "h2", "b2-0"),
+            ("s11", "h2", "b2-0"),
+            ("s12", "h2", "b2-1"),
+        )
+    ]
     for k in range(1, 9):
         entities.append(
             Entity(
@@ -671,6 +700,61 @@ CAPPED_PLANS = {
         "nodes": [{"var": "v", "types": ["VENDOR"]}],
         "returns": {"kind": "rows", "limit": 2},
     },
+    # Paths, each page cut among paths of one length. A store that walks one
+    # start vertex at a time, and from a vertex one edge at a time, walks all
+    # that one edge leads to before the next; the port's page holds part, not
+    # all, of what each of two edges of one vertex leads to, so a store that
+    # cuts by length alone keeps other paths.
+    # v1 reaches b1-0 through h1 and over each of its two edges to h2; the
+    # buyer decides the cut (b1-0 before b2-0).
+    "two_hop_paths": {
+        "nodes": [{"var": "v", "types": ["VENDOR"]}, {"var": "b", "types": ["BUYER"]}],
+        "edges": [{"types": ["SUPPLIES"], "hops": [2, 2]}],
+        "returns": {"kind": "path", "limit": 3},
+    },
+    # The same, walked from the linked buyers: the page holds part of what
+    # b1-0 leads to through h1 and part of what it leads to through h2.
+    "two_hop_paths_from_the_last_node": {
+        "nodes": [
+            {"var": "v", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"], "mention": "Buyer"},
+        ],
+        "edges": [{"types": ["SUPPLIES"], "hops": [2, 2]}],
+        "returns": {"kind": "path", "limit": 3},
+    },
+    # v1 -> h1 -> h2 -> b2-0 over either edge from h1 to h2 and either edge from
+    # h2 to b2-0: the second edge decides the cut, and the third alone would
+    # decide it the other way.
+    "three_hop_paths": {
+        "nodes": [{"var": "v", "types": ["VENDOR"]}, {"var": "b", "types": ["BUYER"]}],
+        "edges": [{"types": ["SUPPLIES"], "hops": [3, 3]}],
+        "returns": {"kind": "path", "limit": 4},
+    },
+    # A hop range walked from the linked buyers: the page holds their one-hop
+    # paths, whose keys past their end yield "", and the two-hop paths of
+    # two_hop_paths' page.
+    "one_or_two_hop_paths_from_the_last_node": {
+        "nodes": [
+            {"var": "v", "types": ["VENDOR"]},
+            {"var": "b", "types": ["BUYER"], "mention": "Buyer"},
+        ],
+        "edges": [{"types": ["SUPPLIES"], "hops": [1, 2]}],
+        "returns": {"kind": "path", "limit": 6},
+    },
+}
+# The path plans' requests: a page (cap) as long as the plan's limit, so the
+# answer is the whole page, and the ids of a linked last node.
+CAPPED_PATH_REQUESTS: dict[str, dict[str, Any]] = {
+    "two_hop_paths": {"cap": 3},
+    "two_hop_paths_from_the_last_node": {
+        "cap": 3,
+        "linked": {"b": ("b1-0", "b2-0", "b2-1")},
+    },
+    "three_hop_paths": {"cap": 4},
+    "one_or_two_hop_paths_from_the_last_node": {
+        "cap": 6,
+        "linked": {"b": ("b1-0", "b2-0", "b2-1")},
+    },
 }
 
 
@@ -686,7 +770,7 @@ def test_a_capped_store_page_keeps_the_first_by_the_plan_order(
     harness.graph_indexer.index_relationships(rels)
     graph = property_graph(entities, rels)
     plan = _plan(CAPPED_PLANS[name], graph)
-    request = _request(plan, suffix, cap=3)
+    request = _request(plan, suffix, **CAPPED_PATH_REQUESTS.get(name, {"cap": 3}))
 
     async def run() -> Any:
         port = (
@@ -701,10 +785,20 @@ def test_a_capped_store_page_keeps_the_first_by_the_plan_order(
 
     result = asyncio.run(run())
     assert result.truncated
+    if request.operation == "paths":
+        uncut = request.model_copy(update={"limit": 10**6})
+        every = reference_operation(uncut, graph).paths
+        # The cut falls among paths of one length.
+        kept, dropped = every[request.limit - 1], every[request.limit]
+        assert len(kept.vertex_ids) == len(dropped.vertex_ids)
     answer = answer_from_result(plan, result)
-    full = reference_execute(plan, graph)
+    full = reference_execute(plan, graph, linked=request.linked)
     assert not answer.truncated
-    assert (answer.groups, answer.rows) == (full.groups, full.rows)
+    assert (answer.groups, answer.rows, answer.paths) == (
+        full.groups,
+        full.rows,
+        full.paths,
+    )
     if name == "top_vendor":
         assert [(g.key, g.count) for g in answer.groups] == [("v8", 8)]
 

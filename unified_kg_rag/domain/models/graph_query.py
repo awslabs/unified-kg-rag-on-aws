@@ -335,8 +335,9 @@ class ValidatedPlan(_Closed):
 # paths: the walks. Every list is at most ``limit + 1`` long (one more than
 # kept: the result is then ``truncated``), and the store cuts it in one
 # order (``domain.retrieval.graph_query``): groups by count (``order``) then
-# key, tuples by the first node's rank (desc) then the ids, paths by length
-# then their ids, so a cut keeps the same rows on every backend.
+# key, tuples by the first node's rank (desc) then the ids, paths by length,
+# then their vertex ids in the plan's order, then their edge ids, so a cut
+# keeps the same rows on every backend.
 GraphOperation = Literal["count", "group", "tuples", "paths"]
 
 

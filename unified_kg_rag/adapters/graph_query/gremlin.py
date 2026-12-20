@@ -304,16 +304,18 @@ class GremlinQuery:
                 .by(__.label())
                 .by(__.outV().hasLabel(self.label).values(ID))
             )
-            # Shortest first, as the domain orders them.
-            return (
+            # By length, then the vertex ids, then the edge ids: the domain's order.
+            ordered = (
                 traversal.path()
                 .by(__.values(ID))
                 .by(edge_projection)
                 .dedup()
                 .order()
                 .by(__.count(Scope.local), Order.asc)
-                .limit(limit)
             )
+            for path_key in self._path_keys():
+                ordered = ordered.by(path_key, Order.asc)
+            return ordered.limit(limit)
         # By the first node's rank (desc), then the ids: the domain's order.
         keys = list(request.vars)
         projected = traversal.project(*keys, "_r")
@@ -326,6 +328,31 @@ class GremlinQuery:
         for var in keys:
             ordered = ordered.by(__.select(var), Order.asc)
         return ordered.limit(limit)
+
+    def _path_keys(self) -> list[GraphTraversal]:
+        """The ``order()`` keys after the length: the id at each vertex
+        position of a projected path ``[v0, e0, v1, ...]`` of the longest
+        walk, then at each edge position. A reversed walk holds the plan's
+        nodes from the last, so there both lists run from the path's end. A
+        key past a shorter path's end yields ``""`` for every path of that
+        length; the length key, compared first, sets those paths apart from
+        longer ones."""
+        steps = sum(edge.max_hops for edge in self.edges)
+        vertex_positions = [2 * i for i in range(steps + 1)]
+        edge_positions = [2 * j + 1 for j in range(steps)]
+        if self.reversed:
+            vertex_positions.reverse()
+            edge_positions.reverse()
+        # Every path holds the positions up to least; a key yielding nothing
+        # drops the path.
+        least = 2 * sum(edge.min_hops for edge in self.edges)
+        keys = []
+        for position in vertex_positions + edge_positions:
+            key = __.unfold().skip(position).limit(1)
+            if position % 2:
+                key = key.select("id")
+            keys.append(key if position <= least else __.coalesce(key, __.constant("")))
+        return keys
 
     # --- decoding ------------------------------------------------------------------
 
