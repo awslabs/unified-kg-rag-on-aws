@@ -67,8 +67,10 @@ What the text output shows:
   request that failed for this query only (an HTTP 500 of one search) is
   such a step too (`retrieval`, the index it searched); of a hybrid
   search's two requests, a failed kNN or lexical one leaves the other's
-  hits, ranked alone. A query that then
-  found no context fails (`RetrievalFailedError`, exit 1) rather than
+  hits, ranked alone, and is named by its half (`retrieval (kNN search on
+  <index>)`). A query that is then left with no context (none found, or
+  none kept: a global map that kept no point of the reports it read) fails
+  (`RetrievalFailedError`, exit 1, naming the failed read) rather than
   declining as if the corpus held no answer, and so does a `--mode search`
   that then found no results, rather than returning none.
 - **`--output-format json`** prints the result as one document; an answer's

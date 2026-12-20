@@ -2127,7 +2127,13 @@ async def test_one_failed_half_of_a_hybrid_search_keeps_the_other_s_hits(
         results = await retriever.aretrieve(_text_units_query(config))
     assert [r.source for r in results] == ["t1"]
     ((step, reason),) = _degraded(ledger)
-    assert step == "retrieval" and reason.startswith("search on ")
+    # Named by the half that failed (a failed query's message reads it),
+    # not as the whole search: the other half's hits were read.
+    alias = retriever._get_name(
+        config.indexing.opensearch.text_units_index_prefix, None
+    )
+    half = {"knn": "kNN", "lexical": "lexical"}[failing]
+    assert step == "retrieval" and reason == f"{half} search on {alias}"
 
 
 async def test_an_absorbed_failure_is_a_failure_of_the_read_it_was_made_for(

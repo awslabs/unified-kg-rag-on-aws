@@ -4564,23 +4564,25 @@ def _raise_if_reads_failed(reason: str) -> None:
 
 
 def _retrieval_failed(failed: list[tuple[str, BaseException]]) -> RetrievalFailedError:
-    """The failure of a query that found no context after the store reads
+    """The failure of a query left with no context after the store reads
     ``failed`` (``failed_store_reads``) failed: named by their count and the
-    first's label and error name (never its text, which may quote a store's
-    endpoint or a document), the first's error as its cause."""
+    first's label (the half of a hybrid search that failed, the other one
+    answering: ``kNN search on <index>``) and error name (never its text,
+    which may quote a store's endpoint or a document), the first's error as
+    its cause. It says no context, not none found: global's map may have
+    read reports the failed half did not rank and kept no point of them."""
     label, first = failed[0]
     # By label: a retriever called once per index pool fails alike on each.
     others = len({read for read, _ in failed}) - 1
     error = RetrievalFailedError(
-        f"Retrieval found no context while a store read it needed failed "
-        f"({label}: {error_name(first)}"
+        f"A store read the query needed failed ({label}: {error_name(first)}"
         + (
             f"; {others} other read{'s' if others > 1 else ''} failed too"
             if others
             else ""
         )
-        + "): the query fails rather than declining as if the corpus held no "
-        "answer; the log names the failed reads."
+        + ") and it has no context: it fails rather than declining as if the "
+        "corpus held no answer; the log names the failed reads."
     )
     error.__cause__ = first
     return error

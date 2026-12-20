@@ -941,6 +941,22 @@ def test_the_failure_names_its_reads_by_count_and_the_first_by_label() -> None:
     assert three.__cause__ is first
 
 
+def test_the_failure_leads_with_the_failed_half_not_a_corpus_without_context() -> None:
+    # A kNN-only fault left global the lexical half's reports, and a map
+    # that kept no point of them failed the query with "Retrieval found no
+    # context", which reads as an empty corpus slice, not as the failed half.
+    from unified_kg_rag.application.retrieval.rag_chain import _retrieval_failed
+
+    error = _retrieval_failed(
+        [("kNN search on reports-index", RuntimeError("circuit breaker"))]
+    )
+    assert str(error).startswith(
+        "A store read the query needed failed (kNN search on reports-index: "
+        "RuntimeError) and it has no context"
+    )
+    assert "found no context" not in str(error)
+
+
 async def test_a_search_that_found_nothing_after_a_failed_read_fails(
     config: Config,
 ) -> None:
