@@ -39,8 +39,9 @@ from typing import NamedTuple
 
 # The SPDX licence ids reviewed as permissive (no copyleft, no field-of-use
 # or source-available terms), compared case-insensitively as SPDX does. Weak
-# copyleft (MPL-2.0) is not among them: each such package gets an explicit
-# review below.
+# copyleft (MPL-2.0) and the font licence OFL-1.1 (a modified font stays
+# under the OFL, and the font may not be sold by itself) are not among them:
+# each such package gets an explicit review below.
 PERMISSIVE_IDS = frozenset(
     {
         "0BSD",
@@ -56,7 +57,6 @@ PERMISSIVE_IDS = frozenset(
         "MIT",
         "MIT-0",
         "MIT-CMU",
-        "OFL-1.1",
         "PSF-2.0",
         "Python-2.0",
         "Unlicense",
@@ -124,6 +124,22 @@ _NVIDIA = {
     "nvidia-nvtx": "Other/Proprietary License",
 }
 
+# The fonts the console's web client bundles, each under OFL-1.1 in its
+# lockfile entry: served as the vendor ships them, with the licence text
+# (console/web/public/licenses/, which stage_console_web.py requires in the
+# build). A new font, or one of these under another licence, fails until it
+# is reviewed.
+_FONT_REASON = (
+    "a font served unmodified, its OFL-1.1 text in console/web/public/licenses"
+)
+_FONTS = (
+    "@fontsource-variable/atkinson-hyperlegible-mono",
+    "@fontsource-variable/atkinson-hyperlegible-next",
+    "@fontsource/jetbrains-mono",
+    "pretendard",
+    "pretendard-jp",
+)
+
 # name -> the review
 ALLOWED = {
     "certifi": Review(
@@ -141,6 +157,7 @@ ALLOWED = {
         name: Review(frozenset({licence}), _NVIDIA_REASON)
         for name, licence in _NVIDIA.items()
     },
+    **{name: Review(frozenset({"OFL-1.1"}), _FONT_REASON) for name in _FONTS},
     "cuda-toolkit": Review(
         # cuda-toolkit carries no licence metadata.
         frozenset({"UNKNOWN"}),
