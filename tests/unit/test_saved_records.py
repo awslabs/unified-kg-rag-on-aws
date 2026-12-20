@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""A kept evaluation record rebuilds alone (imp A8-3 steps 1 and 3): its
+"""A kept evaluation record rebuilds alone: its
 comparison's prices price it when the config gives none, and its files may
 be kept gzip-compressed."""
 

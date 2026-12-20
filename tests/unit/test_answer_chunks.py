@@ -727,7 +727,7 @@ def _screened_chain(config: Config) -> tuple[GraphRAGChain, Any, _PassingGuard]:
 
 
 async def test_a_screened_answer_streams_once_screened(config: Config) -> None:
-    # Regression (W2 review S1/S2): under check_output the answer model is
+    # Regression: under check_output the answer model is
     # still streamed (its first chunk bounded), nothing is shown before the
     # guardrail screened the whole answer, then the screened answer is one
     # chunk, its sources before it.
@@ -743,7 +743,7 @@ async def test_a_screened_answer_streams_once_screened(config: Config) -> None:
 async def test_a_screened_query_its_reader_stopped_saves_nothing(
     config: Config, stop_at: str
 ) -> None:
-    # Regression (W2 review S1): the screened sources were sent after the
+    # Regression: the screened sources were sent after the
     # query had written its memory, so a reader that stopped there (never
     # shown the answer) left the turn in memory.
     chain, memory, _ = _screened_chain(config)

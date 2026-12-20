@@ -4,7 +4,7 @@
 
 Only run-rag did: ``run-ingestion ... > out.txt`` wrote the banner, the
 settings panel, "Initializing pipeline...", the tables and an error line to
-stdout (imp A10-11, maintainer decision D5). The chatter now goes to stderr
+stdout. The chatter now goes to stderr
 there, as in JSON mode, and the result alone to stdout."""
 
 from __future__ import annotations

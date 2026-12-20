@@ -596,7 +596,7 @@ async def test_the_closed_book_arm_answers_at_the_items_effort_and_checks_it(
 def test_the_interleaved_progress_rule_names_strategies_not_runs(
     planned: list[tuple[str, int]], said: str
 ) -> None:
-    # imp A10-17: "2 Queries x 2 runs, interleaved" read as two strategies
+    # "2 Queries x 2 runs, interleaved" read as two strategies
     # also when they were one strategy's two repeats.
     from unified_kg_rag.application.cli.run_evaluation import _interleaved_plan
 

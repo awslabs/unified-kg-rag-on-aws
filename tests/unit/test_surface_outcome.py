@@ -434,7 +434,7 @@ def test_an_answer_without_an_error_reports_no_error_type() -> None:
 
 @pytest.mark.parametrize("reason", sorted(ABSTENTION_REASONS))
 async def test_run_rag_explains_every_abstention_reason(reason: str) -> None:
-    # imp A2-12: the text output explained only query_limit and
+    # The text output explained only query_limit and
     # content_filtered of the six reasons; the console all six.
     metadata = {"abstained": True, "abstention_reason": reason}
     runner = object.__new__(run_rag_chain.RAGChainRunner)

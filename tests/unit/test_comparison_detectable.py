@@ -1,8 +1,8 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """What a comparison could detect: the minimum detectable difference of each
-delta and the split of its variance between questions and repeats (imp
-A8-5). "Not significant" at n = 12 read as "no difference" while only about
+delta and the split of its variance between questions and repeats.
+"Not significant" at n = 12 read as "no difference" while only about
 25 points were detectable."""
 
 from __future__ import annotations

@@ -102,7 +102,7 @@ def test_the_first_sentence_ends_inside_the_text(sample: LanguageSample) -> None
 def test_a_question_in_a_script_no_profile_writes_is_in_another_script(
     script: str,
 ) -> None:
-    # Regression (imp A6-2): its words tell no language, so it was searched
+    # Regression: its words tell no language, so it was searched
     # as written, and on an English index its BM25 half found nothing.
     question = UNPROFILED_SCRIPT_QUESTIONS[script]
     for code in PROFILES:

@@ -831,7 +831,7 @@ def test_a_factory_builds_only_the_clients_its_calls_use() -> None:
 
 
 async def test_a_call_started_in_a_task_that_ended_settles_once() -> None:
-    # Regression (W2 review S4): LangChain starts a streamed model call in a
+    # Regression: LangChain starts a streamed model call in a
     # short-lived task and ends it in the task that read the stream. The
     # call was let go when the first task ended, so its end found nothing
     # and counted a second call (the estimate of the first stayed).
@@ -1414,7 +1414,7 @@ async def test_a_local_embedding_request_is_counted_with_estimated_tokens() -> N
 
 
 def test_a_one_hour_cache_write_is_priced_at_the_price_list_s_rate() -> None:
-    # imp A5-7: Bedrock bills a 1-hour cache write apart (Claude Haiku 4.5 on
+    # Bedrock bills a 1-hour cache write apart (Claude Haiku 4.5 on
     # a us. profile: 2.20 USD per M against 1.375 for a 5-minute one); the
     # meter added both into cache_write_input_tokens and priced it at the
     # 5-minute rate, 37.5% under. A live 1h-TTL call (cacheDetails ttl 1h,

@@ -38,7 +38,7 @@ def test_api_reference_is_up_to_date() -> None:
 
 
 def test_every_export_is_documented_once_with_its_defining_module() -> None:
-    # Regression (imp A10-4): 14 exported names were named on no doc page.
+    # Regression: 14 exported names were named on no doc page.
     text = _generator().render()
     for name in unified_kg_rag.__all__:
         if name == "__version__":

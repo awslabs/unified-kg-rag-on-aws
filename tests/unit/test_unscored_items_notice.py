@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""A dataset whose items the run cannot score says so (imp A8-7 steps 1-2).
+"""A dataset whose items the run cannot score says so.
 
 A walkthrough on ``prepare-benchmark assertions`` output scored no answer
 and said nothing: answer_match and graph_aware skipped every item, the 56
@@ -117,7 +117,7 @@ def test_a_judge_only_dataset_selects_the_assertion_judge(
     config_evaluators: list[str] | None,
     selected: bool,
 ) -> None:
-    # E7 (imp A8-7 step 3): items that carry assertions and no gold answer
+    # Items that carry assertions and no gold answer
     # can only be judged; with the evaluators left at their defaults the run
     # adds the assertion judge (the walkthrough: 4 commands -> 3).
     from unified_kg_rag.domain.models import Config

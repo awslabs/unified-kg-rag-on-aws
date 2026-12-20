@@ -1342,7 +1342,7 @@ def test_a_respelled_scope_reads_the_namespace_scopes_once(
 
 def test_a_documents_own_filter_values_are_stored_composed(tmp_path: Path) -> None:
     """A filter value given decomposed (NFD Hangul from a macOS name) is
-    stored in NFC, so the value a user types matches it (L7-3)."""
+    stored in NFC, so the value a user types matches it."""
     config = _config(tmp_path / "stores", tmp_path / "viz")
     server = FakeOllama(_respond, ANSWER, DIM)
     providers = _providers(config, server, FakeCrossEncoder("rerank"))

@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""``run-eval --export bedrock-rag`` (imp A8-14): saved answers as the dataset
+"""``run-eval --export bedrock-rag``: saved answers as the dataset
 of an Amazon Bedrock retrieve-and-generate evaluation job that brings its
 own inference responses, checked against the documented record format."""
 

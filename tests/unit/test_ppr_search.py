@@ -372,7 +372,7 @@ async def test_without_the_relationship_index_entity_hits_seed() -> None:
 
 
 async def test_an_entity_focus_seeds_the_entities_it_names() -> None:
-    # imp A7-1: iterative hands its bridge entities to the base it reruns as
+    # iterative hands its bridge entities to the base it reruns as
     # entity_focus; ppr seeded from the question's hits alone, so a ppr
     # follow-up round ignored them. Bob is named by no fact of the question.
     config = _config()

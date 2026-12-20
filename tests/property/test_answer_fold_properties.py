@@ -97,5 +97,5 @@ def test_a_variant_the_name_key_folds_is_the_same_answer(
     ],
 )
 def test_the_measured_misses_are_one_answer(answer: str, gold: str) -> None:
-    # Regression (imp A6-3): each scored 0.
+    # Regression: each scored 0.
     assert normalize_answer(answer) == normalize_answer(gold)

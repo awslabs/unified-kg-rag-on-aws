@@ -136,7 +136,7 @@ def test_configuration_arms_are_answered_paired_and_rebuilt(
     finally:
         chain.close()
     assert code == 0, out
-    # imp A10-19: the result names each file it wrote (a script globbed the
+    # The result names each file it wrote (a script globbed the
     # <strategy>_<stamp>_<random> names), relative to output_directory.
     files = out["files"]
     root = Path(out["output_directory"])

@@ -999,7 +999,7 @@ async def test_no_reports_is_said_only_when_the_store_answered_the_probe() -> No
     # Regression: a store failing every report search (an HTTP 500 the
     # retriever logs and answers with no hits) read as a namespace without
     # reports, so the query declined "no_reports" (exit 0, "ingest with
-    # GraphRAG") instead of failing as a failed read (decision D1).
+    # GraphRAG") instead of failing as a failed read.
     from unified_kg_rag.adapters.retrieval.base import (
         failed_store_reads,
         query_scope,

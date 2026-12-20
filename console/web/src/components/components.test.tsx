@@ -665,7 +665,7 @@ describe("a running job", () => {
   });
 
   it("announces its progress and its end in one live region present from the start", async () => {
-    // Regression (imp A10-14): only a progressbar, and an end notice
+    // Regression: only a progressbar, and an end notice
     // inserted with its text, which several screen readers do not read.
     const { JobPanel } = await import("./JobPanel");
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));

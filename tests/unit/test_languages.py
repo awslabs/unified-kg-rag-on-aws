@@ -586,7 +586,7 @@ def test_the_count_numerals_are_the_profiles() -> None:
 
 
 def test_a_new_profile_module_needs_no_list_entry() -> None:
-    # Regression (imp A6-13): the registry listed its modules twice and two
+    # Regression: the registry listed its modules twice and two
     # config field descriptions spelled the profiled codes out, so a new
     # language edited four more places than its module and its code.
     import importlib

@@ -692,7 +692,7 @@ class TestGatesAndReport:
 
 
 def test_the_diagnostics_are_tested_in_no_family() -> None:
-    # imp A8-8: attributable_fraction never varied on 1,243 kept pairs, yet
+    # attributable_fraction never varied on 1,243 kept pairs, yet
     # every comparison tested it as secondary, adding 1 to m per strategy.
     rng = np.random.default_rng(4)
 

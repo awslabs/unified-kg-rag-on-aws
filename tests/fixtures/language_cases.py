@@ -1535,14 +1535,14 @@ NUMBERS: tuple[Case, ...] = (
     Case("2024년에 세 곳", 3, "ko", "rv11 probe"),
     # 조 (10^12) and 경 (10^16) multiply as 억 does; before another word
     # they start it, and the statute article 제3조 states no number.
-    Case("매출은 3조 원입니다.", 3 * 10**12, "ko", "imp A6-1"),
-    Case("3조 2천억 원", 3.2 * 10**12, "ko", "imp A6-1"),
-    Case("1.5조 원", 1.5 * 10**12, "ko", "imp A6-1"),
-    Case("자산이 3조에 달한다", 3 * 10**12, "ko", "imp A6-1"),
-    Case("3경 원", 3 * 10**16, "ko", "imp A6-1"),
-    Case("제3조에 따르면", None, "ko", "imp A6-1"),
-    Case("3조각으로 나눴다", 3, "ko", "imp A6-1"),
-    Case("3경기에 출전했다", 3, "ko", "imp A6-1"),
+    Case("매출은 3조 원입니다.", 3 * 10**12, "ko", "#1133"),
+    Case("3조 2천억 원", 3.2 * 10**12, "ko", "#1133"),
+    Case("1.5조 원", 1.5 * 10**12, "ko", "#1133"),
+    Case("자산이 3조에 달한다", 3 * 10**12, "ko", "#1133"),
+    Case("3경 원", 3 * 10**16, "ko", "#1133"),
+    Case("제3조에 따르면", None, "ko", "#1133"),
+    Case("3조각으로 나눴다", 3, "ko", "#1133"),
+    Case("3경기에 출전했다", 3, "ko", "#1133"),
     Case("공급업체는 없습니다", 0, "ko", "rv11 probe"),
     Case("0.5만 명", 5000, "ko", "rv11 probe"),
     Case("3.5개 공장", None, "ko", "rv11 probe", Tradeoff((3.5,), SCALE_DIGITS)),
@@ -2759,20 +2759,18 @@ CONTAINS: tuple[Case, ...] = (
         "스티브 윈우드(Steve Winwood)가 불렀다.",
         1.0,
         "ko",
-        "imp A8-1",
+        "#1212",
         gold="Steve Winwood",
     ),
-    Case(
-        "아크메(Acme Corp)의 대표가 서명했다.", 1.0, "ko", "imp A8-1", gold="Acme Corp"
-    ),
-    Case("甲醇钠的化学式写作“CHONa”[1]。", 1.0, "zh", "imp A8-1", gold="CHONa"),
+    Case("아크메(Acme Corp)의 대표가 서명했다.", 1.0, "ko", "#1212", gold="Acme Corp"),
+    Case("甲醇钠的化学式写作“CHONa”[1]。", 1.0, "zh", "#1212", gold="CHONa"),
     # A gold that holds brackets itself is read the same way.
-    Case("曹操（魏王）是一位诗人。", 1.0, "zh", "imp A8-1", gold="曹操（魏王）"),
+    Case("曹操（魏王）是一位诗人。", 1.0, "zh", "#1212", gold="曹操（魏王）"),
     Case(
         "스티브 윈우드(Stevie Wonder)가 불렀다.",
         0.0,
         "ko",
-        "imp A8-1",
+        "#1212",
         gold="Stevie Winwood",
     ),
     # A minus sign glued to the word before it keeps its sign; a sum of

@@ -1635,7 +1635,7 @@ async def test_a_kg_answer_cut_at_the_backstop_is_recorded_once(
 async def test_a_caller_that_asks_for_progress_is_sent_the_steps(
     tools: KnowledgeGraphTools,
 ) -> None:
-    # imp A10-2: kg_answer sent nothing until its result, so a client could
+    # kg_answer sent nothing until its result, so a client could
     # not tell a slow call from a hung one, nor learn the query id early.
     from mcp import Client
 

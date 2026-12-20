@@ -2400,7 +2400,7 @@ class _BlockingInputGuard:
 async def test_a_blocked_query_is_counted_under_the_strategy_it_asked_for(
     streamed: bool,
 ) -> None:
-    # Regression (W2 review S3): a query the input guardrail blocked was
+    # Regression: a query the input guardrail blocked was
     # published as Strategy=invalid: its output's strategy is "blocked",
     # which no strategy is. It ran none: the requested one names it.
     from unified_kg_rag.shared import metrics

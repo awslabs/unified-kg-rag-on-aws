@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""An evidence run packed as one release asset (maintainer decision E10):
+"""An evidence run packed as one release asset, as the maintainer uploads it:
 the runs and their comparison in ``<name>.tar.gz`` with a ``record.json``
 index, rebuildable alone, and refused for a dataset that is not a public
 benchmark."""

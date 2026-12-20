@@ -6,7 +6,7 @@ on the embedded stores (the harness of ``test_seed_graph_embedded``).
 The export names each statement's documents as its named graphs, so the
 provenance survives in a form RDF tools query; loading the file into an
 empty namespace as a seed graph gives the same entities and relationships,
-by id and type (imp A10-3)."""
+by id and type."""
 
 from __future__ import annotations
 

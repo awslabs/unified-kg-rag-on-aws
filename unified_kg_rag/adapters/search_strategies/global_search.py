@@ -868,7 +868,7 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         request included); raise when the stored reports predate the
         hierarchy fields. Only a probe the store answered says ``no_reports``:
         one that failed leaves the query a ``no_context`` that failed reads
-        fail (decision D1).
+        fail: a failed store read tells nothing of what the corpus holds.
 
         Such reports match no cut, so global search would answer from nothing
         on every query rather than on this one.

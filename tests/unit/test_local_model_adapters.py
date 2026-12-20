@@ -1398,7 +1398,7 @@ def test_an_ingestion_model_sends_no_request_once_its_call_is_stopped(
 def test_a_preset_reranker_without_the_extra_logs_at_info(
     mocker, caplog, data: dict[str, Any], level: int
 ) -> None:
-    # imp A10-18: every process of the documented quickstart warned with
+    # Every process of the documented quickstart warned with
     # the full install text, even at UKR__LOGGING__LEVEL=WARNING.
     from unified_kg_rag.shared import logging as shared_logging
 
@@ -1420,7 +1420,7 @@ def test_a_preset_reranker_without_the_extra_logs_at_info(
 def test_an_ingestion_floor_leaves_reasoning_room_only_for_a_model_that_may_reason(
     capabilities: list[str], room: int
 ) -> None:
-    # imp A5-8: the floors reserved the tier effort's budget for every model;
+    # The floors reserved the tier effort's budget for every model;
     # the factory now adds it where the model may reason (Ollama lists
     # "thinking"; an OpenAI-compatible server does not say, so it may).
     server = FakeServer(capabilities=capabilities)

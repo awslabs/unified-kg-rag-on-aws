@@ -1254,7 +1254,7 @@ def test_run_eval_missing_dataset_exits_2(config, mocker, tmp_path, capsys) -> N
         run_evaluation.main()
     assert exc.value.code == 2
     out, err = capsys.readouterr()
-    # On a stdout that is no terminal (capsys) the error is stderr's (D5).
+    # On a stdout that is no terminal (capsys) the error is stderr's.
     assert "invalid evaluation dataset" in err and "unexpected" not in err
     assert "invalid evaluation dataset" not in out
     # The runner reuses main's config instead of loading it again.
@@ -1539,7 +1539,7 @@ async def test_eval_failure_budget_message_explains_a_total_failure(
     )
     runner = run_evaluation.EvaluationRunner(args, _DictChain(True), config)
     assert await runner.run() == 1
-    # The breach is an error: stderr's on a stdout that is no terminal (D5).
+    # The breach is an error: stderr's on a stdout that is no terminal.
     out = " ".join(capsys.readouterr().err.split())
     # Not "allowed failure rate: 1.0" next to 1/1 failed.
     assert "allowed failure rate" not in out

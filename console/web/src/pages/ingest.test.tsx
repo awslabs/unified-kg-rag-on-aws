@@ -53,14 +53,14 @@ describe("rebuild due", () => {
     expect(await screen.findByText("default is due for a rebuild")).toBeInTheDocument();
     const items = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
     const reports = items.find((text) => text.includes("community reports or description summaries"));
-    // The console's own option, not a config key (W2 review E9).
+    // The console's own option, not a config key.
     expect(reports).toContain("Only a run with “Rebuild the namespace” (More options) applies it.");
     expect(reports).toContain("community_report");
     const extraction = items.find((text) => text.includes("extraction settings changed"));
     expect(extraction).toContain("The next run applies it");
   });
 
-  it("names reports kept after a deletion apart from re-clustering (X2)", async () => {
+  it("names reports kept after a deletion apart from re-clustering", async () => {
     serve({ ...held, rebuild: [{ kind: "outdated_reports", remedy: "next_run", detail: "2 community reports were kept", settings: ["community_reports"] }] });
     page("en");
     await screen.findByText("default is due for a rebuild");
@@ -141,7 +141,7 @@ describe("rebuild due", () => {
 });
 
 describe("a finished run that advises a rebuild", () => {
-  // Regression (W2 review E1): the card said the communities had drifted
+  // Regression: the card said the communities had drifted
   // for any reason a reset applies (stale reports too): it names the run's
   // own reasons (its result's rebuild_due).
   const job = (reasons: { kind: string; remedy: string }[], extra: Partial<JobRecord> = {}) =>

@@ -115,7 +115,7 @@ def test_counts_the_roots_every_cut_gains() -> None:
 
 
 def test_the_cuts_gain_the_first_pass_communities_not_the_coarser_ones() -> None:
-    # A1-1: a coarser community above the first Leiden pass (negative depth)
+    # A coarser community above the first Leiden pass (negative depth)
     # is in no cut; the first pass's communities (depth 0) under it are.
     first = _community("a", 0, ["x", "y", "z"]).model_copy(
         update={"parent": "top", "depth": 0}

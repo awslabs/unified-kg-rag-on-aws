@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """The N-Quads export writer: a statement in the named graph of each of its
-documents, stored IRIs kept, minted ones parseable (imp A10-3)."""
+documents, stored IRIs kept, minted ones parseable."""
 
 from __future__ import annotations
 

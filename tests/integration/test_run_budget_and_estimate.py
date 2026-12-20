@@ -317,7 +317,7 @@ def test_the_estimate_prices_with_models_prices(tmp_path: Path) -> None:
     assert estimate.unpriced_models == [] and estimate.usd is not None
     expected = (estimate.input_tokens * 2.0 + estimate.output_tokens * 10.0) / 1e6
     assert estimate.usd == pytest.approx(expected)
-    # imp A5-4: the reports were 32-38% of three held-out runs' USD and the
+    # The reports were 32-38% of three held-out runs' USD and the
     # estimate left them out (23-41% low); they are priced at their rate
     # per output token the extraction is estimated to write, about (per
     # text-unit token, their calls were 40-64% low on the
@@ -530,7 +530,7 @@ class _Slow(_Counting):
 def test_concurrent_budget_stops_resume_paying_each_call_once(
     tmp_path: Path, budget: int, slow_cache: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Regression (W1 review L1, D1): a budget stop did not wait for the calls
+    # Regression: a budget stop did not wait for the calls
     # in flight (it is a KeyboardInterrupt), so their paid responses were
     # never cached and a resume asked again, and a resume's cache hits held
     # budget slots while in flight, so a resume could stop without progress.

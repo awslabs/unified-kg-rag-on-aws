@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""An evidence record as one release asset (maintainer decision E10).
+"""An evidence record as one release asset.
 
 The numbers of ``docs/concepts/defaults-and-evidence.md`` come from
 ``run-eval`` comparisons; a kept record lets anyone rebuild them with

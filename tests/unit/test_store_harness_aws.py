@@ -310,7 +310,7 @@ def test_another_threads_sleep_does_not_move_the_teardown_clock(clock: _Clock) -
 def test_a_teardown_fails_on_an_index_of_its_namespace_left_behind(
     clock: _Clock,
 ) -> None:
-    # A4-5: tests that wrote under suffixes the harness never handed out
+    # Tests that wrote under suffixes the harness never handed out
     # (``"t1"``, ``harness.suffix("tree") + "-2"``) left indices and labels
     # on the shared stores, run after run; the teardown cleared only the
     # suffixes it knew. It now lists what its namespace still holds.

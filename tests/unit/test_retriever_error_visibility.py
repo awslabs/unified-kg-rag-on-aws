@@ -2074,7 +2074,7 @@ async def test_a_failed_index_read_cancels_the_reads_beside_it(
     assert cancelled == started[1:]
 
 
-# --- an absorbed store failure is a degraded step (imp A2-2) ---------------
+# --- an absorbed store failure is a degraded step -------------------------
 #
 # A store failing every search answered "no context" with nothing in
 # ``degraded``: the retrievers logged the failed request and returned no hits

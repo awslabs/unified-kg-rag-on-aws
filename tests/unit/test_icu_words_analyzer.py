@@ -5,10 +5,10 @@
 ``standard`` kept a whole run of these scripts (written without spaces
 between words) as one token, so a lexical query for a word inside it found
 nothing: on FLORES-200 dev a query word's documents were found at 0.04-0.14
-recall, 0.33-0.50 with OpenSearch's ``icu_tokenizer`` (imp A6-6, maintainer
-decision D6). New indexes map those languages to the indexer's
-``icu_words``; an index built before keeps ``standard``, and a cluster
-without the ``analysis-icu`` plugin keeps it too.
+recall, 0.33-0.50 with OpenSearch's ``icu_tokenizer``. New indexes map
+those languages to the indexer's ``icu_words``; an index built before keeps
+``standard``, and a cluster without the ``analysis-icu`` plugin keeps it
+too.
 """
 
 from __future__ import annotations

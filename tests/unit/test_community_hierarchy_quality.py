@@ -213,7 +213,7 @@ def test_partition_tree_matches_graspologic_hierarchical_leiden(name: str) -> No
 
 @pytest.mark.parametrize("name", ["planted-40x50", "lfr-0"])
 def test_depth_zero_is_graspologic_level_zero(name: str) -> None:
-    """A1-1: ``community_depth`` counts as MS GraphRAG's ``community_level``.
+    """``community_depth`` counts as MS GraphRAG's ``community_level``.
 
     Upstream's level 0 is the first pass of ``hierarchical_leiden``
     (``graphrag/graphs/hierarchical_leiden.py:29-40``, whose

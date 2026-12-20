@@ -4,7 +4,7 @@
 server's ``kg_get_entity`` and ``kg_neighbors`` return, from the CLI.
 
 Before it, a CLI or library user who wanted "what does the index say about
-X" had to run an MCP server (imp A10-5)."""
+X" had to run an MCP server."""
 
 from __future__ import annotations
 

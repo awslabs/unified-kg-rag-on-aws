@@ -229,7 +229,7 @@ NAME_GROUNDING_CASES = [
     ("AB전자", "XAB전자는 부품을 공급한다.", False),
     ("Vendor 벤더", "Vendor(벤더)는 납품한다.", True),
     # Penn Treebank quote marks (tokenized Wikipedia text) are quotation
-    # marks (imp A7-8: 95 of the 174 names the M build's replay missed).
+    # marks (95 of the 174 names a MuSiQue build's replay missed).
     ("The Poker Game", "the episode ``The Poker Game'' aired", True),
     ("The Poker Game", "the episode ``The Poker Game '' aired", True),
     ("Poker Game", "the episode ``The Poker Face'' aired", False),

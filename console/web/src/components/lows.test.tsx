@@ -72,7 +72,7 @@ describe("small copy", () => {
   });
 
   it("says a budget stop once and counts its model calls from its stages", () => {
-    // Regression (W1 review D10): the generic "The run failed" notice stood
+    // Regression: the generic "The run failed" notice stood
     // above the budget notice, and the calls read "-" (a stopped run's
     // status has no token_usage).
     const stopped = {

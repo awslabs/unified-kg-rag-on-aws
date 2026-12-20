@@ -599,7 +599,7 @@ def test_a_channel_logger_is_the_package_s() -> None:
         get_channel_logger("audit")
 
 
-# --- one outcome, stamped once (imp A2-7) --------------------------------
+# --- one outcome, stamped once -------------------------------------------
 
 
 async def test_every_query_end_stamps_its_audit_outcome(audit: _Captured) -> None:

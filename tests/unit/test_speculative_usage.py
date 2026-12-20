@@ -555,7 +555,7 @@ async def test_an_input_token_limit_starts_no_speculative_extraction() -> None:
 async def test_unread_extractions_are_kept_only_until_the_lowered_deadline(
     stream: bool,
 ) -> None:
-    # Regression (W1 review L10): the speculative extractions the route did
+    # Regression: the speculative extractions the route did
     # not read were kept until the config's deadline, not the query's own
     # limits.deadline_seconds.
     from unified_kg_rag import QueryLimits

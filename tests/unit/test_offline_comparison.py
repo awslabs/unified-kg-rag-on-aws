@@ -2138,7 +2138,7 @@ def _rescored_reports(target: Path) -> dict[str, dict[str, Any]]:
 def test_rescore_reuses_the_saved_spans_of_the_same_span_setting(
     tmp_path: Path, mocker
 ) -> None:
-    # imp A8-2: --rescore asked the span model again for every answer, so a
+    # --rescore asked the span model again for every answer, so a
     # re-score of the same answers moved 19 EM and 42 F1 values of 560 and
     # flipped a Holm verdict. With the run's span model, effort and prompt
     # the saved spans are scored again: no span call, no score moves.
@@ -2193,7 +2193,7 @@ def test_rescore_reuses_the_saved_spans_of_the_same_span_setting(
 def test_a_rescore_with_an_unreachable_span_model_fails_the_run(
     tmp_path: Path, mocker
 ) -> None:
-    # imp A8-6: 560/560 spans fell back to the first line in 5 s, status
+    # 560/560 spans fell back to the first line in 5 s, status
     # completed, exit 0. Every exact_match and token_f1 now fails, so the
     # default failure budget fails the run; answer_contains is scored.
     import httpx

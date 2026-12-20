@@ -429,7 +429,7 @@ class _PassingGuard:
 async def test_a_stream_without_a_first_chunk_fails_at_the_model_timeout(
     monkeypatch: pytest.MonkeyPatch, screened: bool
 ) -> None:
-    # Under the output guardrail too (W2 review S2): its answer is streamed
+    # Under the output guardrail too: its answer is streamed
     # and held back, not asked unstreamed, so the first-chunk bound holds.
     model = _SlowChatModel(first_delay=600)
     config = _config(query_timeout_seconds=600, model_timeout_seconds=300)
@@ -1047,7 +1047,7 @@ def test_a_caller_deadline_bounds_a_query_without_its_own_timeout() -> None:
 
 @pytest.mark.parametrize("throttled", [0, 1, 3])
 async def test_a_deadline_passed_during_throttling_says_so(throttled: int) -> None:
-    # imp A2-11: throttling retries that outlasted the deadline read as a
+    # Throttling retries that outlasted the deadline read as a
     # plain timeout ("did not finish within 15 s"), though the usage meter
     # counted the throttled requests.
     from unified_kg_rag.application.retrieval.deadline import _QueryDeadline

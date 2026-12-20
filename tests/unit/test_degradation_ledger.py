@@ -129,7 +129,7 @@ def test_an_unresolved_lineage_read_degrades_no_answer() -> None:
 
 
 def test_an_entry_names_the_class_of_its_error() -> None:
-    # imp A2-13: a throttled map call and a bug in one looked alike.
+    # A throttled map call and a bug in one looked alike.
     from unified_kg_rag.shared import StoreConnectionError
     from unified_kg_rag.shared.exceptions import QueryTimeoutError
 
