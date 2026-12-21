@@ -292,7 +292,7 @@ pin `OPENSEARCH_2_13` for the deploys that upgrade the stack, then put back
 **The Neptune engine version is not pinned.** A new cluster starts on
 Neptune's default engine version at creation; pinning one now would change the
 engine of every deployed cluster not on it. The client is pinned instead
-(`gremlinpython` below 3.8 until Neptune supports TinkerPop 3.8). To fix a
+(`gremlinpython` below 3.8, so an engine needs TinkerPop below 3.8). To fix a
 version for a new deployment, set `engine_version` in `storage_stack.py` before
 its first deploy. Minor versions upgrade in the maintenance window; a major
 version is an upgrade you start

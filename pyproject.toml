@@ -47,13 +47,13 @@ dependencies = [
     # itself is not a dependency (its import loads its embed stack, and boto3
     # through gensim/smart_open).
     "graspologic-native>=1.2.1",
-    # Pinned below 3.8: that release added the `discard()` step and routes
-    # `Cardinality.single` property writes through it, which Neptune (engine
-    # 1.4.7.0, TinkerPop 3.6/3.7) rejects with
-    # `InternalFailureException: Could not locate method:
-    # NeptuneGraphTraversal.discard()`. Every vertex and edge write fails, so a
-    # real ingest indexes 0 entities. Unit tests use a fake Neptune client and
-    # cannot see this. Raise only once Neptune's engine reports TinkerPop 3.8.
+    # Kept below 3.8: the Neptune indexer does not import on 3.8 (it builds a
+    # source with `Graph().traversal()`, which 3.8 removed). Raise it only with
+    # the change that moves the client to 3.8 and makes the indexer import on
+    # it. On 3.8, iterate() appends discard(), which Neptune engine 1.4 refuses
+    # (`InternalFailureException: Could not locate method:
+    # NeptuneGraphTraversal.discard()`, or `InvalidParameterException` for a
+    # drop); run_traversal does not send it, because a write ends in count().
     "gremlinpython>=3.6.3,<3.8.0",
     # LangChain 1.x. The floors are the releases that carry the fixes for
     # GHSA-qh6h-p6c9-ff54 (langchain-core path traversal), GHSA-gr75-jv2w-4656
