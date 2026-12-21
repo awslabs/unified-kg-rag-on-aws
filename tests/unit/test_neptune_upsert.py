@@ -309,7 +309,7 @@ def test_a_failed_delete_batch_counts_each_of_its_ids(indexer, mocker) -> None:
     indexer.config.retry.graph_store.max_attempts = 1  # the first batch's drop fails
     g = mocker.MagicMock()
     drop = g.E.return_value.has.return_value.where.return_value.drop.return_value
-    drop.iterate.side_effect = [RuntimeError("timed out"), None]
+    drop.count.return_value.toList.side_effect = [RuntimeError("timed out"), []]
     indexer.neptune_client.g = g
 
     stats = indexer.delete_by_id(["a", "b", "c"], suffix="default")

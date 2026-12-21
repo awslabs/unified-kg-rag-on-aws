@@ -280,15 +280,24 @@ def run_traversal(
     request without an answer) the connection is dropped (``reset``) and the
     error raised as a ``StoreConnectionError``. gremlinpython never reopens a
     pooled websocket the server closed, so reusing it failed every retry.
-    Without ``results`` the traversal is iterated (nothing sent back) and
-    ``[]`` is returned.
+    Without ``results`` the traversal is sent with ``count()`` as its last
+    step (one number comes back, and the code ignores it) and ``[]`` is
+    returned.
     """
     g = client.g
     try:
         traversal = build(g)
         if results:
             return list(traversal.toList())
-        traversal.iterate()
+        # count(), not iterate(): iterate() ends the request in none() on
+        # gremlinpython 3.7 and in discard() on 3.8. Neptune engine 1.5
+        # refuses none(), and engine 1.4 refuses discard(). The server runs
+        # the write for every traverser before count() returns one number,
+        # which the code does not read. The line calls the step method and
+        # not traversal.bytecode.add_step(): the source has a bytecode but no
+        # count(), so if build returns the source itself, the call raises
+        # and adds no step to the shared source.
+        traversal.count().toList()
         return []
     except Exception as e:
         error = neptune_request_error(

@@ -743,7 +743,8 @@ def test_clear_raises_the_failure(indexer, monkeypatch) -> None:
 class _LostOnce:
     """A traversal source whose first request fails as a lost connection.
 
-    Every later request answers ``rows``; a drop answers nothing.
+    Every later request answers ``rows``; the code does not read the rows of
+    a drop.
     """
 
     def __init__(self, rows: list) -> None:
@@ -752,11 +753,11 @@ class _LostOnce:
 
     def __getattr__(self, name: str):
         def step(*args, **kwargs):
-            if name in ("toList", "iterate"):
+            if name == "toList":
                 self.requests += 1
                 if self.requests == 1:
                     raise ConnectionResetError("connection reset by peer")
-                return list(self.rows) if name == "toList" else None
+                return list(self.rows)
             return self
 
         return step
