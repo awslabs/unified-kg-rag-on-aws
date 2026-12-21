@@ -49,17 +49,23 @@ _CME = _neptune_error("ConcurrentModificationException")
 
 
 class _FlakyTraversal:
-    """A fake GraphTraversal whose ``iterate()`` fails ``fail_times`` times."""
+    """A fake GraphTraversal whose ``toList()`` fails ``fail_times`` times.
+
+    A write calls ``count()`` first, which returns this fake."""
 
     def __init__(self, fail_times: int, exc: Exception) -> None:
         self._fail_times = fail_times
         self._exc = exc
         self.calls = 0
 
-    def iterate(self) -> None:
+    def count(self) -> _FlakyTraversal:
+        return self
+
+    def toList(self) -> list:  # noqa: N802 - gremlin-python method name
         self.calls += 1
         if self.calls <= self._fail_times:
             raise self._exc
+        return []
 
 
 class _ResultTraversal(_FlakyTraversal):
@@ -70,7 +76,7 @@ class _ResultTraversal(_FlakyTraversal):
         self._result = result
 
     def toList(self) -> list:  # noqa: N802 - gremlin-python method name
-        self.iterate()
+        super().toList()
         return self._result
 
 

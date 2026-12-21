@@ -28,11 +28,13 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # 3.8 added the `discard()` step and sends `Cardinality.single` writes
-      # through it; Neptune rejects the step, so every graph write fails and an
-      # ingest indexes 0 entities. This bump WAS merged and only a real-AWS run
-      # caught it — the fake Neptune client in the unit suite cannot. Raise when
-      # Neptune's engine supports TinkerPop 3.8.
+      # Ignored until the client moves to 3.8: the Neptune indexer does not
+      # import on 3.8 (`Graph().traversal()` was removed). Change this entry
+      # only in the change that moves the client to 3.8, together with the pin
+      # in pyproject.toml. On 3.8, iterate() appends discard(), which Neptune
+      # engine 1.4 refuses; writes do not send it (run_traversal ends them in
+      # count()). An earlier 3.8 bump WAS merged, and only a real-AWS run
+      # caught the failure.
       - dependency-name: "gremlinpython"
         versions: [">=3.8.0"]
 
