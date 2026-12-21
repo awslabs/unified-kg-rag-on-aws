@@ -75,6 +75,7 @@ GREMLIN_STEPS = frozenset(
         "fold",
         "unfold",
         "limit",
+        "skip",
         "order",
         "union",
         "simplePath",

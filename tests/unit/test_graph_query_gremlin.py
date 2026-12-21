@@ -9,16 +9,21 @@ as bytecode. The suites over Gremlin Server and Neptune are
 
 from __future__ import annotations
 
+import random
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from gremlin_python.process.graph_traversal import __
-from gremlin_python.process.traversal import Bytecode
+from gremlin_python.process.traversal import Bytecode, Order, Scope
 from gremlin_python.structure.graph import Graph
 from hypothesis import given, settings
 
-from tests.fixtures.graph_query import CONFORMANCE_PLANS, validated
+from tests.fixtures.graph_query import (
+    CONFORMANCE_PLANS,
+    reference_operation,
+    validated,
+)
 from tests.property.test_graph_query_properties import plans
 from unified_kg_rag.adapters.graph_query.checks import GREMLIN_DENIED, check_gremlin
 from unified_kg_rag.adapters.graph_query.gremlin import (
@@ -27,7 +32,13 @@ from unified_kg_rag.adapters.graph_query.gremlin import (
     profile_traversal,
 )
 from unified_kg_rag.adapters.retrievers.neptune_retriever import NeptuneRetriever
-from unified_kg_rag.domain.models.graph_query import GraphQueryPlan, GraphQueryRequest
+from unified_kg_rag.domain.models.graph_query import (
+    GraphEdgeRecord,
+    GraphQueryPlan,
+    GraphQueryRequest,
+    PathRow,
+    PropertyGraph,
+)
 from unified_kg_rag.domain.retrieval.filters import KindsRule
 from unified_kg_rag.domain.retrieval.graph_query import (
     hydrate_keys,
@@ -550,3 +561,151 @@ def test_groups_of_an_integral_float_and_its_int_are_one() -> None:
         (True, 9),
     ]
     assert type(decoded["groups"][0].key) is int
+
+
+# Hop ranges up to the grammar's 4 hops, each walked from the first node
+# and, with only the last node linked, from the last node (a reversed walk).
+PATH_CASES = [
+    pytest.param(hops, linked_last, id=f"{hops[0]}-{hops[1]}{suffix}")
+    for hops in ([1, 1], [1, 3], [3, 3], [1, 4], [4, 4])
+    for linked_last, suffix in ((False, ""), (True, "-from-the-last-node"))
+]
+
+
+def _path_query(
+    hops: list[int], linked_last: bool, linked: tuple[str, ...]
+) -> GremlinQuery:
+    buyer: dict[str, Any] = {"var": "b", **BUYER}
+    if linked_last:
+        buyer["mention"] = "Acme"
+    raw = {
+        "nodes": [{"var": "a", **VENDOR}, buyer],
+        "edges": [{**SUPPLIES, "hops": hops}],
+        "returns": {"kind": "path"},
+    }
+    query = _query(raw, linked={"b": linked} if linked_last else {})
+    assert query.reversed is linked_last
+    return query
+
+
+def _order_keys(query: GremlinQuery) -> list[Bytecode]:
+    """The traversals of the paths' order() step, in their order."""
+    steps = _top(query)
+    start = [s[0] for s in steps].index("order")
+    assert steps[-1][0] == "limit"
+    keys = steps[start + 1 : -1]
+    assert all(s[0] == "by" and s[2] == Order.asc for s in keys), keys
+    return [s[1] for s in keys]
+
+
+def _run(code: Bytecode, stream: list[Any]) -> list[Any]:
+    """What ``code`` yields from ``stream`` by TinkerPop's semantics of the
+    steps the order keys use. A select() from anything but a map fails."""
+    for name, *args in code.step_instructions:
+        if name == "unfold":
+            assert all(isinstance(item, list) for item in stream), stream
+            stream = [obj for item in stream for obj in item]
+        elif name == "skip":
+            stream = stream[args[0] :]
+        elif name == "limit":
+            stream = stream[: args[0]]
+        elif name == "select":
+            assert all(isinstance(item, dict) for item in stream), stream
+            stream = [item[args[0]] for item in stream]
+        elif name == "count" and args == [Scope.local]:
+            stream = [len(item) for item in stream]
+        elif name == "coalesce":
+            stream = [value for item in stream for value in _first(args, item)]
+        elif name == "constant":
+            stream = [args[0] for _ in stream]
+        else:
+            raise AssertionError(f"no model of {name}{args}")
+    return stream
+
+
+def _first(children: list[Bytecode], item: Any) -> list[Any]:
+    """coalesce(): what the first child that yields anything yields."""
+    for child in children:
+        if out := _run(child, [item]):
+            return out
+    return []
+
+
+def _projected(path: PathRow, reversed_walk: bool) -> list[Any]:
+    """What ``path().by(values(ID)).by(edge projection)`` holds for
+    ``path``: its vertex ids and edge maps in walk order."""
+    vertices = list(path.vertex_ids)
+    edges = [{"id": e.id, "type": e.type, "source": e.source_id} for e in path.edges]
+    if reversed_walk:
+        vertices.reverse()
+        edges.reverse()
+    objects: list[Any] = [vertices[0]]
+    for edge, vertex in zip(edges, vertices[1:], strict=True):
+        objects += [edge, vertex]
+    return objects
+
+
+def _path_graph() -> PropertyGraph:
+    """A seeded graph of three vertex types and SUPPLIES edges, some of
+    them parallel, with ids that do not follow the order of writing."""
+    rng = random.Random(11)
+    kinds = ("VENDOR", "BUYER", "PRODUCT")
+    vertices = {
+        f"{rng.choice('pqrs')}{n:02d}": {"type": [kinds[n % 3]]} for n in range(14)
+    }
+    for vid, value_map in vertices.items():
+        value_map["id"] = [vid]
+    ids = list(vertices)
+    ends = [tuple(rng.sample(ids, 2)) for _ in range(24)]
+    ends += rng.sample(ends, 12)
+    vendors, buyers = (ids[0], ids[3]), (ids[1], ids[4])
+    ends += [(v, b) for v in vendors for b in buyers]
+    ends += [(b, v) for v in vendors for b in buyers]
+    ends += [(vendors[0], buyers[0]), (buyers[0], vendors[0])]
+    edges = [
+        GraphEdgeRecord(
+            id=f"e{rng.randrange(1000):03d}-{n}",
+            type="SUPPLIES",
+            source_id=source,
+            target_id=target,
+        )
+        for n, (source, target) in enumerate(ends)
+    ]
+    return PropertyGraph(vertices=vertices, edges=edges)
+
+
+@pytest.mark.parametrize(("hops", "linked_last"), PATH_CASES)
+def test_the_paths_order_keys_order_paths_as_the_domain(
+    hops: list[int], linked_last: bool
+) -> None:
+    """The order() keys, run on each path the server would hold, sort the
+    paths as the domain orders them: by length, then the vertex ids in the
+    plan's order, then the edge ids, on forward and reversed walks."""
+    graph = _path_graph()
+    buyers = tuple(v for v, m in graph.vertices.items() if m["type"] == ["BUYER"])
+    query = _path_query(hops, linked_last, buyers)
+    uncut = query.request.model_copy(update={"limit": 10**6})
+    want = list(reference_operation(uncut, graph).paths)
+    # Ties the length alone leaves: paths of one length, and paths through
+    # the same vertices over parallel edges.
+    assert len({len(p.vertex_ids) for p in want}) < len(want)
+    assert len({p.vertex_ids for p in want}) < len(want)
+    rows = [_projected(p, query.reversed) for p in want]
+    random.Random(11).shuffle(rows)  # the server's own order
+    # The decoder reads the projection back.
+    assert {query.decode([row])["paths"][0] for row in rows} == set(want)
+    # Cut by length alone (equal keys keep the server's order), the paths
+    # would come in another order than the domain's.
+    by_length = sorted(rows, key=len)
+    assert [query.decode([row])["paths"][0] for row in by_length] != want
+    keys = _order_keys(query)
+
+    def key(row: list[Any]) -> tuple[Any, ...]:
+        values = [_run(k, [row]) for k in keys]
+        # One value each: a key that yields none drops the path. A server
+        # takes a key's first value; the model also refuses a second one.
+        assert all(len(v) == 1 for v in values), values
+        return tuple(v[0] for v in values)
+
+    got = [query.decode([row])["paths"][0] for row in sorted(rows, key=key)]
+    assert got == want

@@ -208,11 +208,12 @@ The store answers one of four operations (`plan_operation`):
 | `count` | distinct bindings (of all or one node), exact | `count`, `count_distinct` |
 | `group` | `(key, distinct bindings)` by a node's vertex or a property, ordered by count then key, `limit + 1` | `group_count` |
 | `tuples` | distinct bindings of the named nodes, by the first node's `rank` (desc) then the ids, `limit + 1`, with one property value per row when asked | `rows`, `exists`, `aggregate` |
-| `paths` | the walks, shortest first, `limit + 1` | `path` |
+| `paths` | the walks, shortest first, then by the vertex ids, then the edge ids, `limit + 1` | `path` |
 
 Every store cuts its page in the same order (groups by count, in the
 plan's `order`, then by key; tuples by the first node's `rank`, then the
-ids; paths by length), so a page shorter than the matches still holds the
+ids; paths by length, then the vertex ids in the plan's order, then the
+edge ids), so a page shorter than the matches still holds the
 plan's exact top: the group counts and the top rows are exact whenever the
 plan's `limit` fits the page (`max_scan_rows`), and the answer says when
 more matched. A group key is canonical (`canonical_scalar`): an integral
