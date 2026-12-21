@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from unified_kg_rag.domain.models.config import ModelRole
 from unified_kg_rag.domain.models.retrieval import SearchStrategy
@@ -660,8 +660,9 @@ STRATEGY_ROUTING_GUIDE: dict[SearchStrategy, str] = {
    - Examples: "What does the warranty clause say", "When was the policy published\"""",
     # Measured on multi-hop questions only (docs/concepts/defaults-and-
     # evidence.md#iterative-follow-up-rounds): the entry keeps it to them.
-    # {base} and {base_method} name the configured search.iterative_search.base
-    # and its own entry's method (routing_guide).
+    # A wrapper's entry: {base} and {base_method} name the strategy it runs
+    # (search.iterative_search.base) and its own entry's method
+    # (routing_guide).
     SearchStrategy.ITERATIVE: """ITERATIVE SEARCH
    - Method: A {base} search ({base_method}),
      then up to a few follow-up searches for the entities a first look at the context says the answer still depends on
@@ -709,25 +710,40 @@ def _guide_method(strategy: SearchStrategy) -> str:
     return method[:1].lower() + method[1:]
 
 
-def routing_guide(strategy: SearchStrategy, *, iterative_base: SearchStrategy) -> str:
-    """The router's entry for ``strategy``. ``iterative`` names the base it
-    runs (``search.iterative_search.base``), described by that base's own
-    entry, so the router reads what the configured strategy does."""
+def routing_guide(
+    strategy: SearchStrategy, *, bases: Mapping[SearchStrategy, SearchStrategy]
+) -> str:
+    """The router's entry for ``strategy``. A wrapper's (a strategy of
+    ``bases``, the strategy each wrapper runs under the config:
+    ``strategy_registry.wrapper_bases``) names the base it runs, described by
+    that base's own entry, so the router reads what the configured strategy
+    does.
+
+    Raises:
+        ValueError: ``strategy``'s entry names a base and ``bases`` gives it
+            none.
+    """
     guide = STRATEGY_ROUTING_GUIDE[strategy]
-    if strategy is SearchStrategy.ITERATIVE:
-        guide = guide.format(
-            base=iterative_base.value, base_method=_guide_method(iterative_base)
+    base = bases.get(strategy)
+    if base is not None:
+        guide = guide.format(base=base.value, base_method=_guide_method(base))
+    elif "{base}" in guide:
+        raise ValueError(
+            f"The router entry of '{strategy.value}' names the base it runs: "
+            "pass it in bases."
         )
     return guide
 
 
 def describe_routable_strategies(
-    strategies: Sequence[SearchStrategy], *, iterative_base: SearchStrategy
+    strategies: Sequence[SearchStrategy],
+    *,
+    bases: Mapping[SearchStrategy, SearchStrategy],
 ) -> str:
     """Numbered router guide for exactly ``strategies``, in the given order
     (``routing_guide``)."""
     return "\n\n".join(
-        f"{number}. {routing_guide(strategy, iterative_base=iterative_base)}"
+        f"{number}. {routing_guide(strategy, bases=bases)}"
         for number, strategy in enumerate(strategies, start=1)
     )
 

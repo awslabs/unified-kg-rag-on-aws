@@ -188,3 +188,31 @@ def test_a_lookup_in_a_fresh_process_finds_the_built_in_strategies() -> None:
         Config().search.auto_routable_strategies[0].value,
         "LightRAGSearchStrategy",
     ]
+
+
+def test_every_wrapper_runs_the_base_its_one_setting_names() -> None:
+    # The router's entries, the console and a methodology refusal read the
+    # strategy a wrapper runs from the registry (wrapper_bases), and the
+    # refusal names the setting and its choices as
+    # search.<wrapper>_search.base: every wrapper's wraps follows that
+    # setting, whose choices are strategies.
+    from typing import get_args
+
+    from unified_kg_rag.adapters.retrieval.strategy_registry import (
+        wrapped_strategy,
+        wrapper_bases,
+    )
+
+    config = Config()
+    bases = wrapper_bases(config)
+    assert set(bases) == {SearchStrategy.ITERATIVE}
+    for wrapper, base in bases.items():
+        section = getattr(config.search, f"{wrapper.value}_search")
+        choices = get_args(type(section).model_fields["base"].annotation)
+        assert choices and {SearchStrategy(c) for c in choices} <= set(SearchStrategy)
+        assert base is SearchStrategy(section.base)
+        for choice in choices:
+            other = config.model_copy(deep=True)
+            getattr(other.search, f"{wrapper.value}_search").base = choice
+            assert wrapper_bases(other)[wrapper] is SearchStrategy(choice)
+            assert wrapped_strategy(wrapper, other) is SearchStrategy(choice)

@@ -831,6 +831,19 @@ _NAME_TRUNCATION = any_of(
     _head_written_whole,
 )
 
+
+def _wrapper_base_read(node: ast.AST) -> bool:
+    """``config.search.iterative_search.base`` read off the config: the
+    strategy a wrapper runs, which every reader but the wrapper's registered
+    ``wraps`` takes from the registry."""
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == "base"
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "iterative_search"
+    )
+
+
 GUARDS = [
     SourceGuard(
         name="G1 degradation ledger keys",
@@ -1214,6 +1227,15 @@ GUARDS = [
         "and aws.region_name)",
         owners=("adapters/aws/session.py",),
         find=calls("boto3.Session", "boto3.session.Session"),
+        allowed={},
+    ),
+    SourceGuard(
+        name="G14 the strategy a wrapper runs",
+        use="adapters.retrieval.strategy_registry.wrapped_strategy (every "
+        "wrapper's: wrapper_bases), which reads the wrapper's registered wraps",
+        # The function iterative registers as its wraps.
+        owners=("adapters/search_strategies/iterative_search.py",),
+        find=nodes(_wrapper_base_read),
         allowed={},
     ),
 ]

@@ -32,7 +32,8 @@ def test_every_selectable_strategy_has_a_guide_entry() -> None:
 
 def test_guide_lists_only_the_given_strategies_in_order() -> None:
     guide = describe_routable_strategies(
-        [SearchStrategy.MIX, SearchStrategy.SIMPLE], iterative_base=SearchStrategy.PPR
+        [SearchStrategy.MIX, SearchStrategy.SIMPLE],
+        bases={SearchStrategy.ITERATIVE: SearchStrategy.PPR},
     )
     assert guide.startswith("1. MIX SEARCH")
     assert "\n\n2. SIMPLE SEARCH" in guide
@@ -51,7 +52,9 @@ def test_the_iterative_entry_names_the_configured_base(base: SearchStrategy) -> 
     # iterative runs its configured base (search.iterative_search.base):
     # the router reads that base's name and its own entry's method, and no
     # other base.
-    entry = routing_guide(SearchStrategy.ITERATIVE, iterative_base=base)
+    entry = routing_guide(
+        SearchStrategy.ITERATIVE, bases={SearchStrategy.ITERATIVE: base}
+    )
     method = STRATEGY_ROUTING_GUIDE[base].split("- Method: ", 1)[1].split("\n   - ")[0]
     assert f"Method: A {base.value} search (" in entry
     assert " ".join(method.split())[1:] in " ".join(entry.split())
@@ -59,7 +62,7 @@ def test_the_iterative_entry_names_the_configured_base(base: SearchStrategy) -> 
     assert not any(f"{other} search" in entry.casefold() for other in others)
     assert "{" not in entry
     guide = describe_routable_strategies(
-        [SearchStrategy.ITERATIVE], iterative_base=base
+        [SearchStrategy.ITERATIVE], bases={SearchStrategy.ITERATIVE: base}
     )
     assert guide == f"1. {entry}"
 
@@ -85,10 +88,17 @@ def test_the_global_entry_takes_thematic_questions_that_list_examples() -> None:
 
 
 def test_only_the_iterative_entry_depends_on_the_base() -> None:
+    bases = {SearchStrategy.ITERATIVE: SearchStrategy.MIX}
     for strategy in set(STRATEGY_ROUTING_GUIDE) - {SearchStrategy.ITERATIVE}:
-        assert routing_guide(strategy, iterative_base=SearchStrategy.MIX) == (
+        assert routing_guide(strategy, bases=bases) == (
             STRATEGY_ROUTING_GUIDE[strategy]
         )
+
+
+def test_a_wrapper_entry_without_its_base_is_refused() -> None:
+    # Given no base, the entry would reach the router with "{base}" in it.
+    with pytest.raises(ValueError, match="'iterative' names the base it runs"):
+        routing_guide(SearchStrategy.ITERATIVE, bases={})
 
 
 def test_prompt_names_no_strategy_of_its_own() -> None:

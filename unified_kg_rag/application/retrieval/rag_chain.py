@@ -96,6 +96,7 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import (
     query_inputs,
     run_records,
     wrapped_strategy,
+    wrapper_bases,
 )
 from unified_kg_rag.adapters.retrieval.token_manager import (
     EMPTY_CONTEXT_PLACEHOLDER,
@@ -1424,12 +1425,9 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         )
 
     def _routing_guide(self, routable: tuple[SearchStrategy, ...]) -> str:
-        """The router's entries for ``routable``, ``iterative``'s naming
-        its configured base."""
-        return describe_routable_strategies(
-            routable,
-            iterative_base=SearchStrategy(self.config.search.iterative_search.base),
-        )
+        """The router's entries for ``routable``, a wrapper's naming the base
+        it runs under this config (``wrapper_bases``)."""
+        return describe_routable_strategies(routable, bases=wrapper_bases(self.config))
 
     def _check_allowed(self, strategy: SearchStrategy) -> None:
         """Refuse ``strategy`` outside ``allowed_strategies``, before any
