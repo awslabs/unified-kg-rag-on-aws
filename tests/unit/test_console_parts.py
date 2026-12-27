@@ -1191,6 +1191,52 @@ _OLD_QUERIES = (
 )
 
 
+def test_an_older_store_gains_the_failed_steps_column_and_keeps_its_rows(
+    tmp_path: Path,
+) -> None:
+    """A store a console wrote before the partial-answer column opens with
+    it added; its rows read as given without a failed step, a new row keeps
+    its failed steps' names, and the dashboard counts it."""
+    import sqlite3
+    from contextlib import closing
+
+    path = tmp_path / "console.sqlite3"
+    old = sqlite3.connect(path)
+    old.executescript(
+        _OLD_QUERIES + ";"
+        "INSERT INTO queries (id, created, question, requested_strategy, outcome) "
+        "VALUES ('q0', 1.0, 'Who ships?', 'auto', 'answered');"
+    )
+    old.close()
+    store = ConsoleStore(path)
+    try:
+        with closing(sqlite3.connect(path)) as db:
+            columns = {r[1] for r in db.execute("PRAGMA table_info(queries)")}
+        assert "failed_steps" in columns
+        store.record_query(
+            {
+                "id": "q1",
+                "created": 2.0,
+                "question": "Who stores?",
+                "requested_strategy": "mix",
+                "strategy": "mix",
+                "outcome": "answered",
+                "failed_steps": ["retrieval"],
+            }
+        )
+        rows = {row["id"]: row for row in store.queries()}
+        assert (rows["q0"]["failed_steps"], rows["q1"]["failed_steps"]) == (
+            [],
+            ["retrieval"],
+        )
+        summary = dashboard.summarize(store, [], Config())
+        assert (summary["totals"]["answered"], summary["totals"]["partial"]) == (2, 1)
+        by_strategy = {s["strategy"]: s["partial"] for s in summary["strategies"]}
+        assert by_strategy == {"mix": 1, "auto": 0}
+    finally:
+        store.close()
+
+
 def _open_store(path: str, barrier: object, results: object) -> None:
     barrier.wait()  # type: ignore[attr-defined]
     try:

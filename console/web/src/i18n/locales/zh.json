@@ -549,6 +549,8 @@
   "dashboard.refused": "已拒绝",
   "dashboard.cancelled": "已取消",
   "dashboard.cancelledHint": "已取消统计在回答之前离开的问题（关闭了页面或点了停止）：其模型调用计入成本以及按模型、按角色的行，但不计入时间或各策略每个问题的令牌数和成本。",
+  "dashboard.partial": "部分回答",
+  "dashboard.partialHint": "部分回答统计在缺少失败步骤（存储检索、策略的模型调用等）的情况下作答或拒答的问题，回答的提示中也已注明；它们不计入错误。为不超出查询的限额而跳过的步骤不计入。",
   "dashboard.cost": "费用",
   "dashboard.noPricesTitle": "计算费用需要价格",
   "dashboard.noPrices": "在设置的 models.prices 下添加模型价格，即可查看以 USD 计的费用；在此之前，仪表板只统计 Token。",

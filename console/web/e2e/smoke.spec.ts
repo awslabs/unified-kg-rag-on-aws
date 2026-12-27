@@ -453,6 +453,48 @@ test("an opened source keeps the line break between two highlights", async ({ pa
   expect(tops[1]!).toBeGreaterThan(tops[0]!);
 });
 
+// A persistent fault of one step (a k-NN circuit breaker failing every
+// vector search) answered each question from the rest of its evidence: the
+// dashboard read them all as answered, with no error. The server counts
+// partial answers (every strategy row names its count, 0 included), and the
+// page shows them apart from the errors, in the strategy rows too, without
+// widening the page at 390 px.
+test("the dashboard counts partial answers apart from the errors", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+  await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+  const served: { totals?: Record<string, unknown>; strategies?: Record<string, unknown>[] } = {};
+  await page.route(
+    (url) => url.pathname === "/api/dashboard",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { totals: Record<string, unknown>; strategies: Record<string, unknown>[] };
+      served.totals = body.totals;
+      served.strategies = body.strategies;
+      body.totals = { ...body.totals, partial: 2 };
+      body.strategies = body.strategies.map((row, i) => ({ ...row, partial: i === 0 ? 2 : 0 }));
+      await route.fulfill({ response, json: body });
+    },
+  );
+  const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  // A question first, so the dashboard has a strategy row of its own.
+  await page.goto(token ? `/ask?token=${encodeURIComponent(token)}` : "/ask");
+  await page.getByLabel("Question").fill("Who carries the lidar units to Kestrel Depot?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".answer-meta").first()).toBeVisible({ timeout: 60_000 });
+  await page.goto("/dashboard");
+  const header = page.getByRole("columnheader", { name: "Partial answers" });
+  await expect(header).toBeVisible({ timeout: 60_000 });
+  expect(Object.keys(served.totals ?? {})).toContain("partial");
+  expect(served.strategies?.length ?? 0).toBeGreaterThan(0);
+  for (const row of served.strategies ?? []) expect(Object.keys(row)).toContain("partial");
+  const tile = page.locator(".stat", { hasText: "Partial answers" });
+  await expect(tile).toContainText("2");
+  await expect(page.getByText(/Partial answers counts the questions answered or declined without a step that failed/)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settleNav(page);
+  expect(await pageOverflow(page), "dashboard at 390px").toBeLessThanOrEqual(0);
+});
+
 // Regression: the Entity panel's relationship types (RELATED_TO,
 // DELIVERS_TO) shrank to one or two letters per line beside a long
 // description at 1440 px. Each type now keeps one line.

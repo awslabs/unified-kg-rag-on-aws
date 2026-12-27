@@ -85,8 +85,10 @@ def _counter(column: str, name: str) -> str:
 
 
 # Each question of the window with what the figures read of it: its
-# strategy, day (local time), whether it was served, stopped, failed or
-# declined at a query limit, its latency (served only), cost and tokens.
+# strategy, day (local time), whether it was served, stopped, failed,
+# declined at a query limit or given without a step that failed (a partial
+# answer, its ``failed_steps``), its latency (served only), cost and
+# tokens.
 # Written once per view into a temporary table (of the connection, rolled
 # back with the view's read snapshot) that every figure's statement reads:
 # a common table expression is evaluated again by each statement, its JSON
@@ -109,6 +111,10 @@ WITH recent AS (
         outcome NOT IN {_UNSERVED_IN} AS served,
         abstained != 0 AS abstained,
         abstained != 0 AND COALESCE(abstention_reason = :limit_reason, 0) AS limited,
+        COALESCE(
+            json_array_length(CASE WHEN json_valid(failed_steps) THEN failed_steps END),
+            0
+        ) > 0 AS partial,
         CASE WHEN outcome NOT IN {_UNSERVED_IN} THEN latency_seconds END AS latency,
         cost_usd,
         {_counter("usage", "input_tokens")} + {_counter("usage", "output_tokens")}
@@ -222,6 +228,7 @@ def summarize(
                 TOTAL(failed),
                 TOTAL(refused),
                 TOTAL(stopped),
+                TOTAL(partial AND served AND NOT failed),
                 AVG(latency),
                 TOTAL(cost_usd),
                 COUNT(cost_usd)
@@ -239,6 +246,7 @@ def summarize(
                 TOTAL(abstained AND NOT limited),
                 TOTAL(limited),
                 TOTAL(failed),
+                TOTAL(partial AND served AND NOT failed),
                 TOTAL(cost_usd),
                 COUNT(cost_usd),
                 TOTAL(served),
@@ -266,6 +274,7 @@ def summarize(
         errors,
         refused,
         cancelled,
+        partial,
         latency_mean,
         total_cost,
         priced_queries,
@@ -278,6 +287,7 @@ def summarize(
             "abstained": int(declined),
             "limited": int(at_limit),
             "errors": int(failed),
+            "partial": int(given_partial),
             "latency_p50": by_strategy.get(name, {}).get(0.5),
             "latency_p95": by_strategy.get(name, {}).get(0.95),
             # None when none was served (each was cancelled): no per-question
@@ -293,6 +303,7 @@ def summarize(
             declined,
             at_limit,
             failed,
+            given_partial,
             cost,
             priced,
             served,
@@ -336,6 +347,11 @@ def summarize(
             # closed or stopped it): their spend counts in the cost and the
             # model rows, not in the latencies or the per-question figures.
             "cancelled": int(cancelled),
+            # Questions answered (or declined) without a step that failed, a
+            # partial answer each (a store search, a model call of the
+            # strategy): counted in answered (or abstained) too, so a
+            # persistent fault of one step shows here, not in errors.
+            "partial": int(partial),
             "latency_p50": overall.get(0.5),
             "latency_p95": overall.get(0.95),
             "latency_mean": latency_mean,

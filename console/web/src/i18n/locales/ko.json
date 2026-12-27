@@ -549,6 +549,8 @@
   "dashboard.refused": "거부됨",
   "dashboard.cancelled": "취소됨",
   "dashboard.cancelledHint": "취소됨은 답변 전에 떠난 질문(페이지를 닫았거나 중지한 질문)을 셉니다. 그 질문의 모델 호출은 비용과 모델·역할별 행에 들어가지만 시간과 전략별 질문당 토큰·비용에는 들어가지 않습니다.",
+  "dashboard.partial": "부분 답변",
+  "dashboard.partialHint": "부분 답변은 실패한 단계(저장소 검색, 전략의 모델 호출 등) 없이 답변하거나 거절한 질문 수입니다. 답변 알림에도 그렇게 표시되며, 오류로는 세지 않습니다. 쿼리 한도를 지키려고 건너뛴 단계는 세지 않습니다.",
   "dashboard.cost": "비용",
   "dashboard.noPricesTitle": "비용을 보려면 가격이 필요합니다",
   "dashboard.noPrices": "설정의 models.prices에 모델 가격을 추가하면 USD 비용이 표시됩니다. 그전까지는 토큰만 집계합니다.",

@@ -232,9 +232,10 @@ def _outcome_lines(
         # environment, not the Python API's RAGInput.limits.
         limits = ", ".join(f"{key} or {env_var(key)}" for key in QUERY_LIMIT_SETTINGS)
         lines.append(f"Declined: {abstention_text(abstention_reason, limits=limits)}")
-    degraded = outcome.degraded if outcome.partial else []
-    failed = [d for d in degraded if not skipped_at_limit(d.reason)]
-    skipped = [d for d in degraded if skipped_at_limit(d.reason)]
+    failed = outcome.failed_steps()
+    skipped = [
+        d for d in outcome.degraded if outcome.partial and skipped_at_limit(d.reason)
+    ]
     if failed:
         steps = "; ".join(f"{d.step} ({d.reason})" for d in failed)
         lines.append(f"Partial answer: given without steps that failed: {steps}")
