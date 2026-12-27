@@ -256,6 +256,14 @@ models:
   the judge stays on the `default` tier (and is warned about when it judges
   its own answers). The CDK stack grants every Bedrock model by default; a
   scoped `bedrock_model_arns` must list the judge model too.
+- **Claude 5.6 can refuse what 5.5 answers.** The safeguards of Opus and
+  Sonnet 5.6 can decline more biology requests, and more research in
+  cryptography, math and theoretical computer science, than those of the 5.5
+  models
+  ([refusal categories](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories)).
+  A refused extraction fails its text unit, and a refused answer is
+  [declined](../guides/query.md#declined-answers), so ingest and query a
+  sample of a corpus in these fields before you switch it.
 - The embedding model (`models.embedding.model_id`) serves the indices, the
   queries and RAGAS; changing it or its
   `dimension` needs a re-index. On Bedrock, embedding and rerank ids are a
