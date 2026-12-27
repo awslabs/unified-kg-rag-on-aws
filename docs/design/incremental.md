@@ -460,7 +460,8 @@ whose processing kills the task would stop every later run the same way.
   outside the delta, and one whose `document_loading` inputs changed since
   the delta was computed (a retry or corpus setting; WARNING
   `Rewinding resume point from ... to 'document_loading'`). A changed corpus
-  alone (a file added, edited or removed under the same settings, which the
+  alone (a file added, edited or removed under the same settings, or a
+  `delete_documents` call that names other ids, which the
   context records as `incremental_loading_settings_key`, without
   `indexing.reset`: `cache_keys.loading_settings_key`) is the expected
   case, and so is the run after a reset (or after the rebuild an added
@@ -800,13 +801,19 @@ stage hands `filter_to_delta` the ids to delete (none for an insert):
 hold from `deleted` to `kept` (and `unchanged`: downstream, a kept document
 is an unchanged one, so the graph stages treat the run as an incremental
 delta, never as a full build), deletes only the named ones and refuses one
-the scope does not hold (`DocumentNotFoundError`; a retry under the
-`pipeline_id` of an interrupted deletion takes an id its saved delta deletes
-as deleted); no mass-deletion
-question is asked, since the caller named them. A call needs the registry
-(without it every run is a full build of its documents) and refuses
-`indexing.reset`, or a run the pipeline would rebuild to add a methodology
-(read from the build record before the lease, `missing_artifacts`):
+the scope does not hold (`DocumentNotFoundError`; an id the saved delta of
+the same `pipeline_id` deletes is taken as deleted, and stays in the new
+delta for the retry after this one); no mass-deletion question is asked,
+since the caller named them. No staged file shows an id to delete, so the
+ids are part of the call's cache keys (`cache_keys.deletions_fingerprint`):
+under a `pipeline_id` used before, a deletion of the same ids resumes and
+one of others diffs again. A document the last run of that id left
+`PENDING` and the call does not name is not finished unasked, since the
+caller did not ask for it now: `filter_to_delta` names it in a WARNING. A
+call needs the registry (without it every run is a full build of its
+documents) and refuses `indexing.reset`, or a run the pipeline would rebuild
+to add a methodology (read from the build record before the lease,
+`missing_artifacts`):
 either would rebuild the namespace from the call's documents alone. A
 rebuild of an API scope from its stored text units is not offered: the
 units are chunks, not the documents, and their boundaries depend on the

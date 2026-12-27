@@ -145,11 +145,15 @@ if __name__ == "__main__":
   was new, changed, deleted and `kept`. `delete_documents` raises
   `DocumentNotFoundError`, before any write, for an id the registry does
   not hold in the scope (naming the other spelling of the scope an id is
-  under, if any: one call deletes under one spelling); retried with the `pipeline_id` of an interrupted
-  deletion, it takes the ids that run already deleted as done and finishes
-  the others. Without the registry, or with `indexing.reset`,
-  both raise `ConfigurationError`: a full build of the given documents
-  would replace the rest of the namespace.
+  under, if any: one call deletes under one spelling). Without the
+  registry, or with `indexing.reset`, both raise `ConfigurationError`: a
+  full build of the given documents would replace the rest of the namespace.
+- Retry an interrupted deletion under its `pipeline_id`: the ids that run
+  already deleted are taken as done and the others are finished. A call does
+  what it names, also under a `pipeline_id` used before: a document an
+  interrupted call was changing and this one leaves out stays as it was left
+  (deleted or indexed in part), with a WARNING naming it, until a call names
+  it again.
 - A methodology added to `indexing.methodologies` that builds what the
   namespace does not hold (`graphrag`'s communities and reports on a
   `lightrag` namespace) is refused too, before any model call: adding it

@@ -30,6 +30,7 @@ from __future__ import annotations
 import logging
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -2677,10 +2678,11 @@ def filter_to_delta(
     confirm: Callable[[str], bool] | None = None,
     confirm_deletions: Callable[[str], bool] | None = None,
     guard_reset_deletions: bool = False,
-    deletions: Sequence[str] | None = None,
+    deletions: Mapping[str, bool] | None = None,
     read_unparsed: ReadUnparsed | None = None,
     deduplicated: Sequence[Document] = (),
     recorded_paths: Mapping[str, str | None] | None = None,
+    last_delta: DocumentDelta | None = None,
 ) -> tuple[list[Document], int]:
     """Keep only new/changed documents per the DynamoDB doc-status registry.
 
@@ -2700,13 +2702,17 @@ def filter_to_delta(
     documents are added or updated, the documents of the scope with these
     relative paths (ids) are deleted, and the scope's other documents are
     kept (``DocumentChanges``); no mass deletion is asked for the ids the
-    caller named. Such a run cannot reset. ``deduplicated`` are the documents
-    ``processing.deduplicate`` dropped as copies: those the registry holds
-    are deleted in either kind of run (a document updated to a copy of
-    another loses its earlier text), and the deletion question counts them
-    apart from the files gone from the corpus. ``recorded_paths`` are the
-    pre-parsed files the loader did not load, with the source path each
-    records: the delta keeps what they may hold (:func:`run_registry_scope`).
+    caller named. Each id is mapped to whether the last run of this pipeline
+    id deleted it already. ``last_delta`` is that run's: what it left
+    unfinished and this one does not name is warned about
+    (:func:`_warn_about_unfinished_changes`). Such a run cannot reset.
+    ``deduplicated`` are the documents ``processing.deduplicate`` dropped as
+    copies: those the registry holds are deleted in either kind of run (a
+    document updated to a copy of another loses its earlier text), and the
+    deletion question counts them apart from the files gone from the corpus.
+    ``recorded_paths`` are the pre-parsed files the loader did not load, with
+    the source path each records: the delta keeps what they may hold
+    (:func:`run_registry_scope`).
 
     An unparsed document (its file's source digest is its record's, see
     ``source_parsing``) the run processes after all is read by
@@ -2732,7 +2738,12 @@ def filter_to_delta(
             delete={
                 compute_doc_id(given, namespace, source_scope): given
                 for given in deletions
-            }
+            },
+            deleted=frozenset(
+                compute_doc_id(given, namespace, source_scope)
+                for given, deleted in deletions.items()
+                if deleted
+            ),
         )
     )
     if changes is not None and config.indexing.reset:
@@ -2755,7 +2766,7 @@ def filter_to_delta(
         assign_registry_source(document, source_scope)
     copies = frozenset(document_doc_id(document) for document in deduplicated)
     if changes is not None:
-        changes = DocumentChanges(delete=changes.delete, copies=copies)
+        changes = replace(changes, copies=copies)
     settings = extraction_settings(config)
     context.incremental_extraction_settings = settings
     context.incremental_extraction_fingerprint = settings.fingerprint
@@ -2841,6 +2852,7 @@ def filter_to_delta(
             read_unparsed=read_unparsed,
             deduplicated=deduplicated,
             recorded_paths=recorded_paths,
+            last_delta=last_delta,
         )
 
     # Stored scopes an earlier lookup of the run read (the parsing stage's):
@@ -2916,6 +2928,13 @@ def filter_to_delta(
         batch=changes is not None,
     )
     _warn_about_a_shared_seed(doc_status, documents, delta, namespace, scope)
+    if changes is not None and last_delta is not None:
+        _warn_about_unfinished_changes(
+            store,
+            last_delta,
+            {*fingerprints, *changes.delete, *changes.copies},
+            context.pipeline_id,
+        )
     to_read = set(delta.to_process)
     documents = _read_unparsed(
         documents,
@@ -3030,6 +3049,39 @@ def record_source_digests(
             len(stale),
         )
     return len(stale)
+
+
+def _warn_about_unfinished_changes(
+    store: DocStatusPort,
+    last_delta: DocumentDelta,
+    named: Collection[str],
+    pipeline_id: str,
+) -> None:
+    """Name the documents the last run of ``pipeline_id`` (``last_delta``)
+    left unfinished that this run of document changes does not mention
+    (``named``: registry doc ids). It was interrupted, and their records are
+    still the ``PENDING`` ones it wrote before it changed the stores.
+
+    They are not finished unasked: the caller named other documents, and
+    one of them may be live again (then another run wrote its record, and it
+    is not listed)."""
+    others = {*last_delta.to_process, *last_delta.deleted}.difference(named)
+    if not others:
+        return
+    unfinished = sorted(
+        record.file_path or record.doc_id
+        for record in store.get_many(sorted(others)).values()
+        if record.status is DocStatus.PENDING and record.written_by == pipeline_id
+    )
+    if unfinished:
+        logger.warning(
+            "The last run of pipeline id '%s' did not finish documents this "
+            "call does not name: %s. They stay as it left them (deleted or "
+            "indexed in part, or not at all) until a call names them again, "
+            "or their corpus is run again",
+            pipeline_id,
+            first_names(map(repr, unfinished)),
+        )
 
 
 def _reset_deletions(

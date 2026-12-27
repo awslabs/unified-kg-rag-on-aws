@@ -56,17 +56,15 @@ pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
 no_aws = embedded.no_aws
 
 
-@pytest.fixture
-def setup(tmp_path: Path) -> Iterator[tuple[Config, Any, DataIngestionPipeline]]:
-    config = _config(tmp_path / "stores", tmp_path / "viz")
-    providers = _providers(
-        config, FakeOllama(_respond, ANSWER, DIM), FakeCrossEncoder("rerank")
-    )
+def _pipeline(
+    config: Config, providers: Any, cache: Path, **settings: Any
+) -> DataIngestionPipeline:
     pipeline = DataIngestionPipeline(
         config,
         PipelineConfig(
             stages_enabled=dict.fromkeys(PipelineStageType, True),
-            local_directory=tmp_path / "cache",
+            local_directory=cache,
+            **settings,
         ),
         providers=providers,
     )
@@ -74,6 +72,16 @@ def setup(tmp_path: Path) -> Iterator[tuple[Config, Any, DataIngestionPipeline]]
         if isinstance(stage, ps.GraphResolutionStage):
             stage.resolver.entity_resolver.use_process_pool = False
             stage.resolver.relationship_resolver.use_process_pool = False
+    return pipeline
+
+
+@pytest.fixture
+def setup(tmp_path: Path) -> Iterator[tuple[Config, Any, DataIngestionPipeline]]:
+    config = _config(tmp_path / "stores", tmp_path / "viz")
+    providers = _providers(
+        config, FakeOllama(_respond, ANSWER, DIM), FakeCrossEncoder("rerank")
+    )
+    pipeline = _pipeline(config, providers, tmp_path / "cache")
     yield config, providers, pipeline
     pipeline.close()
 
@@ -551,7 +559,7 @@ class _Killed(BaseException):
 
 @pytest.mark.parametrize("after", [False, True], ids=["first-only", "both"])
 def test_a_deletion_killed_after_its_first_record_delete_is_retried(
-    setup, mocker, after: bool
+    setup, mocker, caplog: pytest.LogCaptureFixture, after: bool
 ) -> None:
     # The registry deletes the documents' records one by one, last. A run
     # killed after the first left the others: retried under its pipeline
@@ -586,8 +594,12 @@ def test_a_deletion_killed_after_its_first_record_delete_is_retried(
     mocker.stopall()
     assert len(_records(providers)) == (1 if after else 2)
 
-    _ok(pipeline.delete_documents(["a", "b"], pipeline_id="del-1"))
+    caplog.set_level(logging.INFO)
+    # Whatever the order it names them in.
+    _ok(pipeline.delete_documents(["b", "a"], pipeline_id="del-1"))
 
+    # Where the killed run stopped: its earlier stages are not run again.
+    assert "will start from stage: 'indexing'" in caplog.text
     assert set(_records(providers)) == {"c"}
     assert _entity_names(providers) == {"Carrier", "Buyer"}
     assert _stored_texts(config, providers) == {"Carrier ships widgets for Buyer."}
@@ -595,6 +607,182 @@ def test_a_deletion_killed_after_its_first_record_delete_is_retried(
     # are taken as done.
     with pytest.raises(DocumentNotFoundError, match="'a'"):
         pipeline.delete_documents(["a", "c"], pipeline_id="del-2")
+
+
+_FOUR = {
+    "a": "Vendor supplies widgets to Buyer.",
+    "b": "Depot stores widgets for Vendor.",
+    "c": "Carrier ships widgets for Buyer.",
+    "d": "Depot rents gadgets to Carrier.",
+}
+
+
+def _given(*names: str) -> list[dict[str, Any]]:
+    return [{"id": name, "text": _FOUR[name]} for name in names]
+
+
+def _holds(config: Config, providers: Any, *names: str) -> None:
+    """The registry and the text index hold these documents of ``_FOUR``,
+    whole, and no other."""
+    assert _records(providers) == dict.fromkeys(names, DocStatus.PROCESSED)
+    assert _stored_texts(config, providers) == {_FOUR[name] for name in names}
+
+
+@pytest.mark.parametrize("given", ["argument", "config"])
+@pytest.mark.parametrize("pipelines", ["one", "one per call"])
+def test_every_deletion_under_one_pipeline_id_deletes_what_it_names(
+    setup, tmp_path: Path, caplog: pytest.LogCaptureFixture, given: str, pipelines: str
+) -> None:
+    # Regression: a deletion's cache keys left out the ids it names, so the
+    # second one under a pipeline id (PipelineConfig(pipeline_id=...), or the
+    # argument) restored the first one's delta, deleted nothing and returned
+    # COMPLETED with one document deleted.
+    config, providers, _ = setup
+    settings = {"pipeline_id": "run-001"} if given == "config" else {}
+    argument = {} if given == "config" else {"pipeline_id": "run-001"}
+    shared = _pipeline(config, providers, tmp_path / "cache", **settings)
+
+    def call(method: str, *args: Any, **kwargs: Any) -> PipelineContext:
+        if pipelines == "one":
+            return _ok(getattr(shared, method)(*args, **kwargs))
+        own = _pipeline(config, providers, tmp_path / "cache", **settings)
+        try:
+            return _ok(getattr(own, method)(*args, **kwargs))
+        finally:
+            own.close()
+
+    try:
+        call("insert_documents", _given("a", "b", "c", "d"))
+        call("delete_documents", ["a"], **argument)
+        _holds(config, providers, "b", "c", "d")
+        call("delete_documents", ["b"], **argument)
+        _holds(config, providers, "c", "d")
+        # Only "a" and "b" stated Vendor.
+        assert _entity_names(providers) == {"Carrier", "Buyer", "Depot"}
+        # A job that sends its growing list again: what its last run deleted
+        # is taken as deleted, on every later call too.
+        listed = call("delete_documents", ["b", "c"], **argument)
+        _holds(config, providers, "d")
+        assert len(listed.incremental_delta.deleted) == 2
+        call("delete_documents", ["b", "c", "d"], **argument)
+        _holds(config, providers)
+        assert _entity_names(providers) == set()
+        # An id its last run did not delete is refused as under a new id.
+        with pytest.raises(DocumentNotFoundError, match="'a'"):
+            call("delete_documents", ["a", "d"], **argument)
+        # Every run finished: none left a document to name again.
+        assert not _unfinished(caplog)
+    finally:
+        shared.close()
+
+
+def test_deletions_of_two_scopes_under_one_pipeline_id_are_told_apart(setup) -> None:
+    config, providers, pipeline = setup
+    for scope, name in (("first", "a"), ("second", "b")):
+        document = {"id": "same", "text": _FOUR[name]}
+        _ok(pipeline.insert_documents([document], source_scope=scope))
+    for scope, left in (("first", {_FOUR["b"]}), ("second", set())):
+        _ok(
+            pipeline.delete_documents(["same"], source_scope=scope, pipeline_id="del-1")
+        )
+        assert _stored_texts(config, providers) == left
+
+
+def _interrupt(mocker, call: Any, *args: Any, **kwargs: Any) -> None:
+    """Kill the run ``call`` starts at its first graph deletion, after it
+    wrote its documents' PENDING records."""
+    from unified_kg_rag.adapters.storage.sqlite_graph_indexer import SQLiteGraphIndexer
+
+    mocker.patch.object(SQLiteGraphIndexer, "delete_by_id", side_effect=_Killed)
+    with pytest.raises(_Killed):
+        call(*args, **kwargs)
+    mocker.stopall()
+
+
+def _interrupt_deletion(
+    mocker, pipeline: DataIngestionPipeline, names: list[str]
+) -> None:
+    _interrupt(mocker, pipeline.delete_documents, names, pipeline_id="del-1")
+
+
+def _unfinished(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [m for m in caplog.messages if "did not finish documents" in m]
+
+
+def test_an_interrupted_deletion_is_retried_with_one_more_id(
+    setup, mocker, caplog: pytest.LogCaptureFixture
+) -> None:
+    config, providers, pipeline = setup
+    _ok(pipeline.insert_documents(_given("a", "b", "c")))
+    _interrupt_deletion(mocker, pipeline, ["a"])
+    assert _records(providers)["a"] is DocStatus.PENDING
+
+    _ok(pipeline.delete_documents(["a", "b"], pipeline_id="del-1"))
+
+    _holds(config, providers, "c")
+    assert _entity_names(providers) == {"Carrier", "Buyer"}
+    assert not _unfinished(caplog)
+
+
+@pytest.mark.parametrize("text", [_FOUR["a"], "Vendor rents a crane to Carrier."])
+def test_a_deletion_spares_a_document_its_interrupted_id_was_deleting(
+    setup, mocker, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    # Regression: "a", inserted again since, is live. The deletion of "b"
+    # under the interrupted deletion's id deleted "a" and kept "b".
+    config, providers, pipeline = setup
+    _ok(pipeline.insert_documents(_given("a", "b", "c")))
+    _interrupt_deletion(mocker, pipeline, ["a"])
+    _ok(pipeline.insert_documents([{"id": "a", "text": text}]))
+
+    _ok(pipeline.delete_documents(["b"], pipeline_id="del-1"))
+
+    assert _records(providers) == dict.fromkeys("ac", DocStatus.PROCESSED)
+    assert _stored_texts(config, providers) == {text, _FOUR["c"]}
+    assert not _unfinished(caplog)
+
+
+@pytest.mark.parametrize("method", ["delete_documents", "insert_documents"])
+def test_a_call_names_what_its_interrupted_id_left_unfinished(
+    setup, mocker, caplog: pytest.LogCaptureFixture, method: str
+) -> None:
+    # The interrupted deletion's other document stays partly deleted, as
+    # under a new id: finishing it unasked could delete one that is live
+    # again. The call says so, and naming it again finishes it.
+    config, providers, pipeline = setup
+    _ok(pipeline.insert_documents(_given("a", "b", "c")))
+    _interrupt_deletion(mocker, pipeline, ["a", "b"])
+
+    changes = ["b"] if method == "delete_documents" else _given("b", "d")
+    _ok(getattr(pipeline, method)(changes, pipeline_id="del-1"))
+
+    (warning,) = _unfinished(caplog)
+    assert "'del-1' did not finish documents this call does not name: 'a'." in warning
+    assert _records(providers)["a"] is DocStatus.PENDING
+
+    caplog.clear()
+    _ok(pipeline.delete_documents(["a"]))
+    left = "c" if method == "delete_documents" else "bcd"
+    _holds(config, providers, *left)
+    assert not _unfinished(caplog)
+
+
+def test_a_call_does_not_name_what_another_run_left_unfinished(
+    setup, mocker, caplog: pytest.LogCaptureFixture
+) -> None:
+    config, providers, pipeline = setup
+    _ok(pipeline.insert_documents(_given("a", "b", "c")))
+    _interrupt_deletion(mocker, pipeline, ["a", "b"])
+    edited = [{"id": "a", "text": "Vendor rents a crane to Carrier."}]
+    _interrupt(mocker, pipeline.insert_documents, edited, pipeline_id="ins-1")
+    assert _records(providers)["a"] is DocStatus.PENDING
+
+    _ok(pipeline.delete_documents(["b"], pipeline_id="del-1"))
+
+    # "a" is the insert's to finish.
+    assert not _unfinished(caplog)
+    _ok(pipeline.insert_documents(edited, pipeline_id="ins-1"))
+    assert _stored_texts(config, providers) == {edited[0]["text"], _FOUR["c"]}
 
 
 def test_a_deletion_names_the_documents_it_removes(
@@ -938,7 +1126,7 @@ def test_a_record_inserted_through_a_symlink_by_0_3_0_stays_reachable(
     link.symlink_to(corpus, target_is_directory=True)
     _ok(
         pipeline._run_changes(
-            [InputDocument(id="old.txt", text=_STORAGE)], (), str(link), None
+            [InputDocument(id="old.txt", text=_STORAGE)], {}, str(link), None
         )
     )
     assert _scopes(providers) == {str(link)}
@@ -969,7 +1157,7 @@ def _insert_as_0_3_0(
         patched.setattr(
             incremental, "stored_scope_spelling", lambda given, *a, **k: given
         )
-        _ok(pipeline._run_changes([InputDocument(id=name, text=text)], (), scope, None))
+        _ok(pipeline._run_changes([InputDocument(id=name, text=text)], {}, scope, None))
 
 
 def _by_scope(providers: Any) -> dict[str, set[str]]:

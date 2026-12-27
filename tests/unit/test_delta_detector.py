@@ -153,6 +153,34 @@ class TestDocumentChanges:
         with pytest.raises(DocumentNotFoundError, match="'z.txt'"):
             detect_delta([], store, changes=DocumentChanges(delete={missing: "z.txt"}))
 
+    def test_a_document_the_last_run_deleted_is_listed_deleted(self) -> None:
+        # A retried deletion names what its last run deleted already: the
+        # registry need not hold it, and the saved delta must list it for
+        # the retry after this one. No record of the scope, it is not
+        # counted as one.
+        store, (a, b, c) = self._store()
+        gone = compute_doc_id("/z.txt")
+        delta, _ = detect_delta(
+            [],
+            store,
+            changes=DocumentChanges(
+                delete={c: "c.txt", gone: "z.txt"}, deleted=frozenset({gone})
+            ),
+        )
+        assert sorted(delta.deleted) == sorted([c, gone])
+        assert sorted(delta.kept) == sorted([a, b])
+        assert delta.scope_documents == 3
+
+    def test_a_document_deleted_before_and_held_again_is_listed_once(self) -> None:
+        store, (a, b, c) = self._store()
+        delta, _ = detect_delta(
+            [],
+            store,
+            changes=DocumentChanges(delete={c: "c.txt"}, deleted=frozenset({c})),
+        )
+        assert delta.deleted == [c]
+        assert sorted(delta.kept) == sorted([a, b])
+
 
 class _CountingStore(FakeDocStatusStore):
     def __init__(self) -> None:

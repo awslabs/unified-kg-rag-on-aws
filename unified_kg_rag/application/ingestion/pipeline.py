@@ -97,6 +97,7 @@ from unified_kg_rag.application.storage.visualization_export import (
 )
 from unified_kg_rag.domain.ingestion.cache_keys import (
     corpus_manifest_fingerprint,
+    deletions_fingerprint,
     loading_settings_key,
     report_settings_fingerprint,
     seed_corpus_fingerprint,
@@ -413,8 +414,9 @@ class DataIngestionPipeline:
     # (_rebuild_for_added_artifacts): indexing.reset is set for it alone.
     _reset_for_run: bool = False
     # The ids a run of document changes deletes (insert_documents,
-    # delete_documents: an empty tuple deletes none); None for a corpus run.
-    _deletions: tuple[str, ...] | None = None
+    # delete_documents: empty when it deletes none), each with whether the
+    # last run of its pipeline id deleted it already; None for a corpus run.
+    _deletions: Mapping[str, bool] | None = None
     # The source scope documents given from memory belong to by default.
     API_SOURCE_SCOPE = "api"
     _checkpointing: bool = False
@@ -898,7 +900,7 @@ class DataIngestionPipeline:
             raise InvalidArgumentError(
                 f"document ids given more than once: {first_names(map(repr, repeated))}"
             )
-        return self._run_changes(given, (), source_scope, pipeline_id)
+        return self._run_changes(given, {}, source_scope, pipeline_id)
 
     def delete_documents(
         self,
@@ -915,14 +917,17 @@ class DataIngestionPipeline:
         relative paths and ``source_scope`` its scope.
 
         A deletion is retried under its ``pipeline_id``: an id the registry
-        no longer holds because the run interrupted before deleted its
+        no longer holds because the last run of that pipeline id deleted its
         record (its saved delta lists it) is taken as deleted, and the
-        others are finished.
+        others are finished. Each call deletes the ids it names, whatever an
+        earlier call under the same ``pipeline_id`` named: a document an
+        interrupted call was deleting and this one leaves out stays partly
+        deleted, with a WARNING naming it, until a call names it again.
 
         Raises:
             DocumentNotFoundError: An id the registry does not hold for the
                 index namespace and ``source_scope`` (nothing is deleted),
-                that no earlier run of ``pipeline_id`` deleted.
+                and that the last run of ``pipeline_id`` did not delete.
             InvalidArgumentError: No id, or an empty ``source_scope``.
             ConfigurationError, ValueError, NamespaceLeaseError,
             StoreConnectionError, PipelineExecutionError: As for
@@ -935,6 +940,8 @@ class DataIngestionPipeline:
             # The id rule of insert_documents (a relative path).
             InputDocument(id=name, text="-")
         self._check_changes_run(source_scope)
+        # The id the run resumes under (_resolve_pipeline_id).
+        pipeline_id = pipeline_id or self.pipeline_config.pipeline_id
         # Before the run takes the lease: the loading stage checks again
         # under it (detect_delta).
         namespace = config_registry_namespace(
@@ -954,12 +961,11 @@ class DataIngestionPipeline:
                     close()
         if done:
             logger.info(
-                "%d of the documents to delete were deleted by the interrupted "
-                "run '%s' already; finishing the others",
+                "%d of the documents to delete were deleted by the last run of "
+                "'%s' already; deleting the others",
                 len(done),
                 pipeline_id,
             )
-            names = [name for doc_id, name in doc_ids.items() if doc_id not in done]
         missing = [doc_ids[doc_id] for doc_id in gone if doc_id not in done]
         if missing:
             # The ids another spelling of the scope holds, by that spelling:
@@ -979,7 +985,12 @@ class DataIngestionPipeline:
                     for spelling, held in under.items()
                 )
             )
-        return self._run_changes([], tuple(names), source_scope, pipeline_id)
+        return self._run_changes(
+            [],
+            {name: doc_id in done for doc_id, name in doc_ids.items()},
+            source_scope,
+            pipeline_id,
+        )
 
     def _deletion_scope(
         self,
@@ -991,7 +1002,7 @@ class DataIngestionPipeline:
     ) -> tuple[str, dict[str, str], list[str], set[str], dict[str, str]]:
         """The spelling of ``source_scope`` that holds the ``names`` to
         delete, with their doc ids (to name), the ids the registry does not
-        hold, those of them the interrupted run ``pipeline_id`` deleted, and
+        hold, those of them the last run of ``pipeline_id`` deleted, and
         the other spelling each name it does not hold is under, if any.
 
         The scope as given is looked up first. When it does not hold every
@@ -1032,9 +1043,9 @@ class DataIngestionPipeline:
         return (*best, elsewhere)
 
     def _deleted_by(self, pipeline_id: str | None, doc_ids: list[str]) -> set[str]:
-        """The ``doc_ids`` the saved delta of the run ``pipeline_id`` deletes
-        (none without an earlier run of that id, or one that saved none): a
-        deletion it was interrupted in already deleted their records."""
+        """The ``doc_ids`` the saved delta of the last run of ``pipeline_id``
+        deletes (none without an earlier run of that id, or one that saved
+        none): it deleted their records, interrupted later or not."""
         if not pipeline_id or not doc_ids:
             return set()
         try:
@@ -1058,14 +1069,15 @@ class DataIngestionPipeline:
     def _run_changes(
         self,
         documents: Sequence[InputDocument],
-        deletions: tuple[str, ...],
+        deletions: Mapping[str, bool],
         source_scope: str,
         pipeline_id: str | None,
     ) -> PipelineContext:
         """Run ``documents`` and ``deletions`` as a set of document changes
-        of ``source_scope`` (see ``incremental.filter_to_delta``): staged as
-        pre-parsed ``Document`` JSON in a temporary directory, read by the
-        loading stage without the parsing stage."""
+        of ``source_scope`` (see ``incremental.filter_to_delta``, which says
+        what each id's flag is): staged as pre-parsed ``Document`` JSON in a
+        temporary directory, read by the loading stage without the parsing
+        stage."""
         self._check_changes_run(source_scope)
         parsing = self.config.processing.document_parsing
         indexing = self.config.indexing
@@ -2001,18 +2013,21 @@ class DataIngestionPipeline:
         return self.resume_manager.validate_pipeline_integrity(pipeline_id)
 
     def _compute_corpus_fingerprint(self, source_directory: Path) -> str:
-        """Fingerprint the files this run can ingest and the seed graphs it
-        imports (see cache_keys)."""
+        """Fingerprint the files this run can ingest, the ids it deletes by
+        name and the seed graphs it imports (see cache_keys)."""
         extensions = {*ParserFactory.get_supported_extensions(), ".json"}
         owned = [Path(self.pipeline_config.local_directory)]
         if self.target_directory is not None:
             owned.append(self.target_directory)
         fingerprint = seed_corpus_fingerprint(
-            corpus_manifest_fingerprint(
-                source_directory,
-                extensions,
-                owned,
-                functools.partial(fingerprint_digest, config=self.config),
+            deletions_fingerprint(
+                corpus_manifest_fingerprint(
+                    source_directory,
+                    extensions,
+                    owned,
+                    functools.partial(fingerprint_digest, config=self.config),
+                ),
+                self._deletions or (),
             ),
             [conversion.digest for conversion in self.seed_conversions],
         )

@@ -738,7 +738,7 @@ class DocumentLoadingStage(_RegistryStage):
     confirm: Callable[[str], bool] | None = None
     confirm_deletions: Callable[[str], bool] | None = None
     rebuild_for_artifacts: Callable[[], bool] | None = None
-    deletions: Callable[[], Sequence[str] | None] | None = None
+    deletions: Callable[[], Mapping[str, bool] | None] | None = None
 
     def __init__(
         self,
@@ -750,7 +750,7 @@ class DocumentLoadingStage(_RegistryStage):
         confirm: Callable[[str], bool] | None = None,
         confirm_deletions: Callable[[str], bool] | None = None,
         rebuild_for_artifacts: Callable[[], bool] | None = None,
-        deletions: Callable[[], Sequence[str] | None] | None = None,
+        deletions: Callable[[], Mapping[str, bool] | None] | None = None,
     ):
         super().__init__(PipelineStageType.DOCUMENT_LOADING, config, providers)
         # The run's seed graphs (bootstrap.load_seed_graphs): their shards
@@ -767,8 +767,10 @@ class DocumentLoadingStage(_RegistryStage):
         # artifact the namespace lacks (not the user's): its deletions are
         # asked like an incremental run's.
         self.rebuild_for_artifacts = rebuild_for_artifacts
-        # The ids a run of document changes deletes (DataIngestionPipeline.
-        # insert_documents / delete_documents); None for a corpus run.
+        # The ids a run of document changes deletes, each with whether the
+        # last run of its pipeline id deleted it already
+        # (DataIngestionPipeline.insert_documents / delete_documents); None
+        # for a corpus run.
         self.deletions = deletions
         # Without parsing, the directory holds pre-parsed Document JSON.
         # Deduplication runs in this stage, after document identity is
@@ -834,6 +836,7 @@ class DocumentLoadingStage(_RegistryStage):
         # so that delta no longer describes it: drop it before (re)deriving one,
         # or a run with the registry now disabled (or a failed diff under
         # continue_on_error) would index against stale fingerprints.
+        last_delta = context.incremental_delta
         context.incremental_delta = None
         context.incremental_fingerprints = {}
         context.incremental_scope = None
@@ -916,7 +919,13 @@ class DocumentLoadingStage(_RegistryStage):
         delta_skipped = 0
         if incremental:
             documents, delta_skipped = self._apply_incremental_filter(
-                documents, context, deduplicated, keyed, deletions, recorded_paths
+                documents,
+                context,
+                deduplicated,
+                keyed,
+                deletions,
+                recorded_paths,
+                last_delta,
             )
         elif corpus_is_seeds_only(documents):
             self._confirm_seeds_alone()
@@ -1073,15 +1082,17 @@ class DocumentLoadingStage(_RegistryStage):
         context: PipelineContext,
         deduplicated: Sequence[Document] = (),
         config: Config | None = None,
-        deletions: Sequence[str] | None = None,
+        deletions: Mapping[str, bool] | None = None,
         recorded_paths: Mapping[str, str | None] | None = None,
+        last_delta: DocumentDelta | None = None,
     ) -> tuple[list[Document], int]:
         """Keep the new and changed documents (see ``incremental.filter_to_delta``;
         ``deduplicated``: the copies deduplication dropped; ``config``: the
         run's config keyed by the stored spelling of its source scope, once
         an earlier lookup resolved it; ``deletions``: the run's, read once
         per run, None for a corpus run; ``recorded_paths``: the pre-parsed
-        files the loader did not load, with the source path each records)."""
+        files the loader did not load, with the source path each records;
+        ``last_delta``: the delta of the pipeline id's last run)."""
         return filter_to_delta(
             documents,
             context,
@@ -1097,6 +1108,7 @@ class DocumentLoadingStage(_RegistryStage):
             read_unparsed=self._source_parser().read_unparsed,
             deduplicated=deduplicated,
             recorded_paths=recorded_paths,
+            last_delta=last_delta,
         )
 
     def _source_parser(self) -> SourceFileParser:
