@@ -1,8 +1,8 @@
 # Model Catalog
 
 Which Bedrock models the framework knows, how it shapes requests for each
-provider, and how to describe a model it does not know. For which models to
-enable before a first run, see
+provider, and how to describe a model it does not know. For the models a
+default deployment calls and what an account's first call of one needs, see
 [Required models](../getting-started/aws.md#required-models); for the two
 model tiers and per-role overrides, see
 [Model selection notes](#model-selection-notes) below.

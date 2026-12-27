@@ -118,7 +118,7 @@ console it started.
 |---|---|---|
 | `fake` | A deterministic model server on a loopback port: the extraction finds the corpus' names, answers quote the context sentences closest to the question. For screenshots, recordings and tests; illustrative prices show the cost columns | Nothing |
 | `ollama` | A running Ollama with the local preset's models (`--model-base-url` for another server) | `ollama pull qwen2.5:7b-instruct` and `bge-m3` |
-| `bedrock` | Amazon Bedrock in `--region` (default `AWS_REGION`, else `us-west-2`) with your credentials (an SSO session, an instance role); the stores stay local | Model access in the region; every call is billed |
+| `bedrock` | Amazon Bedrock in `--region` (default `AWS_REGION`, else `us-west-2`) with your credentials (an SSO session, an instance role); the stores stay local | Credentials that may call the [required models](../getting-started/aws.md#required-models) in the region; every call is billed |
 
 The script prints the console's address with its access token. The
 workspace is `.console-demo/` (`--workspace` to change it). Running
