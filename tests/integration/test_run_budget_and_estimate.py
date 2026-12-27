@@ -341,6 +341,58 @@ def test_the_estimate_prices_with_models_prices(tmp_path: Path) -> None:
     assert "community_detection" not in off.not_estimated
 
 
+def test_a_row_writes_its_models_measured_output_ratio(tmp_path: Path) -> None:
+    # Every output rate is Sonnet 5.5's, and Haiku 5.5 for every role wrote
+    # 1.7 to 2.8 times it: its builds were estimated 32% to 45% low. A row
+    # on a model with a measured ratio is that model's output, priced at
+    # it; a row on a model without one keeps the rate's amount (None).
+    from unified_kg_rag.domain.ingestion.estimate import OUTPUT_RATIOS
+
+    config = _config()
+    config.graph.community_detection.report_generation.enabled = True
+    price = ModelPrice(input_per_million_tokens=1.0, output_per_million_tokens=5.0)
+    corpus = _corpus(tmp_path)
+    estimates = []
+    for model in (
+        "anthropic.claude-sonnet-5-5",
+        "global.anthropic.claude-haiku-5-5",
+        "anthropic.claude-haiku-4-5-20251001-v1:0",
+    ):
+        config.models.default = model
+        config.models.prices = {model: price}
+        estimates.append(estimate_ingestion(config, corpus))
+    sonnet, haiku, unmeasured = ({r.stage: r for r in e.stages} for e in estimates)
+    ratios = OUTPUT_RATIOS["anthropic.claude-haiku-5-5"]
+    assert {PipelineStageType(stage) for stage in haiku} >= set(ratios)
+    for stage, base in sonnet.items():
+        ratio = ratios.get(PipelineStageType(stage))
+        row, kept = haiku[stage], unmeasured[stage]
+        # The calls and input are not the model's: a gleaning round reads
+        # the extraction at the rate's amount (an upper bound on Haiku too)
+        # and the reports' rates were fitted on both models' builds.
+        assert (row.calls, row.input_tokens) == (base.calls, base.input_tokens)
+        assert row.usd == pytest.approx(
+            (row.input_tokens * 1.0 + row.output_tokens * 5.0) / 1e6
+        )
+        assert kept.output_tokens == base.output_tokens
+        assert kept.output_ratio is None
+        if ratio is None:
+            # Claims: no output measured, the extraction's rate kept.
+            assert stage == "claim_extraction"
+            assert row.output_tokens == base.output_tokens
+            assert row.output_ratio is base.output_ratio is None
+            continue
+        assert base.output_ratio == 1.0
+        assert row.output_ratio == ratio
+        assert row.output_tokens == round(base.output_tokens * ratio)
+    assert (
+        haiku["graph_extraction"].output_tokens
+        > sonnet["graph_extraction"].output_tokens
+    )
+    assert estimates[1].output_tokens == sum(r.output_tokens for r in haiku.values())
+    assert estimates[1].usd == pytest.approx(sum(r.usd or 0 for r in haiku.values()))
+
+
 def test_a_run_stops_at_its_call_budget_and_resumes_from_the_cache(
     tmp_path: Path,
 ) -> None:
@@ -842,3 +894,30 @@ def test_the_measured_output_rates_are_the_documented_ones() -> None:
         stage.value: (rate.per_call, rate.per_text_token)
         for stage, rate in STAGE_OUTPUT_RATES.items()
     } == documented
+
+
+def test_the_output_ratios_are_the_documented_ones() -> None:
+    # Each model's table on the page: headed by its id and the stages it
+    # scales, its "Output ratio" row the ratios (a refit or an edit fails
+    # here, as a model measured and not documented does).
+    from unified_kg_rag.domain.ingestion.estimate import OUTPUT_RATIOS
+
+    page = Path(__file__).parents[2] / "docs" / "guides" / "ingest.md"
+    documented: dict[str, dict[str, float]] = {}
+    header: list[str] | None = None
+    for line in page.read_text(encoding="utf-8").splitlines():
+        if not line.strip().startswith("|"):
+            header = None
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if header is None:
+            header = cells
+        elif cells[0] == "Output ratio" and "`" in header[0]:
+            documented[header[0].split("`")[1]] = {
+                stage.split("`")[1]: float(value)
+                for stage, value in zip(header[1:], cells[1:], strict=True)
+            }
+    assert documented == {
+        model: {stage.value: ratio for stage, ratio in ratios.items()}
+        for model, ratios in OUTPUT_RATIOS.items()
+    }

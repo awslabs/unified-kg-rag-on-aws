@@ -198,9 +198,8 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   extraction within it (-3%), while the gleaning USD estimate stayed above
   the build. What a call writes grows with the text it reads, not with its
   prompt: an extraction writes about 2,500 tokens for a paragraph and
-  6,500 for a lead section. Another model writes another amount (Haiku 5.5
-  as the extraction model wrote 3-4 times Sonnet's on the same text). In
-  USD (MuSiQue M and S-smoke, KorQuAD/JSQuAD/CMRC, the Korean leads) the
+  6,500 for a lead section. Another model writes another amount (its
+  output ratio, below). In USD (MuSiQue M and S-smoke, KorQuAD/JSQuAD/CMRC, the Korean leads) the
   extraction came within +3% to +10% of the builds, and gleaning above them
   by 38% to 46%: its row prices every round and no prompt-cache
   discount, where a run re-sends only the units the last round added to
@@ -218,29 +217,59 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
 
   | Stage | Calls per extraction output token | Input per extraction output token | Output per extraction output token | Builds: calls estimated against made |
   |---|---|---|---|---|
-  | `community_detection` | 0.000545 | 2.26 | 0.96 | -13% to +6% (each large build left out of the fit: -17% to +12%); small builds -44% to +63% |
+  | `community_detection` | 0.000545 | 2.26 | 0.96 | -13% to +6% (each large build left out of the fit: -17% to +12%); small builds -44% to +63%; later held-out builds -11% to +32% |
 
   The large builds: MuSiQue M (1,895 paragraphs) and the Korean, Japanese
   and Chinese Wikipedia leads (453 units) on Sonnet 5.5, and two
   MuSiQue L slices (600 and 250 paragraphs) on Haiku 5.5 for every role;
-  the output rate is the Sonnet builds' only. Per text-unit token, the rate
-  before (0.0044 a token, fitted on one 15,743-token build) put their
-  calls 40% to 64% low. Five small held-out builds (6 and 16 units of two
-  English Wikipedia articles, three extraction models) came within -44% to
-  +63%: a small graph's community count varies with the model that
-  extracts it.
-- What the whole run estimate is worth, on those nine builds: from -34% to
-  +25% of the run's USD. Two errors pull it apart. Every row prices input
-  at the full input rate, while 47% to 57% of a large build's real input was
-  prompt-cache reads, billed at a tenth or less (on the Sonnet builds the
-  estimate is 18% and 25% high for it). And every output rate is the
-  default models' (the estimate's table and JSON name the model each row's
-  rate was measured on, `output_rate_model`, and the table says so when a
-  row's model is another): Haiku 5.5 wrote about 1.8 times Sonnet 5.5's
-  extraction and gleaning output and 2.4 times its report output on the
-  same corpus, so a Haiku build is estimated 32% to 34% low. Read the
-  estimate as a band of about ±35%, and set `processing.max_run_usd` with
-  room over it.
+  the output rate is the Sonnet builds' only (Haiku 5.5's is its output
+  ratio, below). Per text-unit token, the rate before (0.0044 a token,
+  fitted on one 15,743-token build) put their calls 40% to 64% low. Five
+  small held-out builds (6 and 16 units of two English Wikipedia articles,
+  three extraction models) came within -44% to +63%: a small graph's
+  community count varies with the model that extracts it. Three later
+  held-out builds on Haiku 5.5 for every role (505 and 152 KorQuAD
+  contexts, 561 one-sentence MuSiQue units) came within -11% to +32%.
+- Every output rate above is the default models' (`output_rate_model`
+  names the model each row's rate was measured on). A row on another
+  model is at that model's output ratio to it where one was measured
+  (`OUTPUT_RATIOS` in `unified_kg_rag/domain/ingestion/estimate.py`, under
+  any inference-profile prefix; each row's `output_ratio`, and a note
+  under the table names them); a row on a model without one keeps the
+  rate's amount, which that model does not write, and a warning under the
+  table names its rows. A ratio is the real output of the two MuSiQue L slices
+  built on Haiku 5.5 for every role (about 120 text tokens a unit) over
+  their estimate at the rates; the calls and input tokens stay the
+  rates'. Each row below is the estimate at the ratio against the output
+  of a build (`tests/fixtures/estimate_builds.py`):
+
+  | Haiku 5.5 (`anthropic.claude-haiku-5-5`) | `graph_extraction` | `gleaning` | `community_detection` |
+  |---|---|---|---|
+  | Output ratio | 1.79 | 1.83 | 2.42 |
+  | MuSiQue L, 600 and 250 units (fitted) | -1% to +2% | -3% to +7% | -4% to +2% |
+  | KorQuAD, 505 and 152 units of about 400 text tokens | -15% to -14% | -20% to -19% | -13% to -5% |
+  | Two English Wikipedia articles, 16 and 6 units of about 1,000 to 1,100 | +1% to +4% | +51% to +112% | +44% to +62% |
+  | MuSiQue L first sentences, 561 units of about 40 | +74% | +108% | +44% |
+
+  The ratio holds on units like those it was fitted on. On the KorQuAD
+  contexts the extraction and gleaning came 14% to 20% low, and on the
+  one-sentence units Haiku wrote about the rates' own amount; the gleaning
+  of the small builds and of the one-sentence units also stopped early
+  (50% to 69% of the rounds the row counts, against 89% to 99% on MuSiQue
+  L and KorQuAD), which the row's `at most` bound allows.
+- What the whole run estimate is worth, on those twelve builds, against
+  the run's USD: the Sonnet 5.5 builds +10% to +25%, the Haiku 4.5 builds
+  (no ratio measured) -0.4% and +4%, and the Haiku 5.5 builds -8% to +13%
+  on 150 or more units of a paragraph or longer (MuSiQue L, KorQuAD; 32%
+  to 45% low at the rates alone), +43% and +65% on the two small builds
+  and +95% on the one-sentence units. Two errors pull it apart. Every row
+  prices input at the full input rate, while 47% to 57% of a large build's
+  real input was prompt-cache reads, billed at a tenth or less (on the
+  Sonnet builds the estimate is 18% and 25% high for it). And what a model
+  writes varies with the corpus more than one ratio follows (above). Read
+  the estimate as a band of about -10% to +25% on a corpus like those, up
+  to twice the run's USD on a small corpus or very short units, and set
+  `processing.max_run_usd` with room over it.
 - Named, not estimated: the other stages whose calls depend on the
   extracted graph (the description summaries of the resolution and the
   summary tree).

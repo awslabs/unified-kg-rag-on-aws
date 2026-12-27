@@ -16,10 +16,13 @@ estimated.
 Output tokens are not known before the calls: each stage's are estimated
 at its measured rate (:data:`STAGE_OUTPUT_RATES`): a number of tokens per
 call plus a number per token of the text the call reads, measured on the
-default models' real builds. The USD figure prices both at
-``models.prices`` (``domain.pricing``); a model without a price leaves it
-out. Each row names the model its output rate was measured on
-(:data:`OUTPUT_RATE_MODELS`): another model writes another amount.
+default models' real builds. Each row names the model its output rate was
+measured on (:data:`OUTPUT_RATE_MODELS`); a row on another model is that
+model's output where its ratio to the rate's model was measured
+(:data:`OUTPUT_RATIOS`), else the rate's model's amount, which that model
+does not write (``output_ratio`` is then ``None``). The USD figure prices
+both at ``models.prices`` (``domain.pricing``); a model without a price
+leaves it out.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from unified_kg_rag.domain.models import (
     ModelRole,
     PipelineStageType,
 )
+from unified_kg_rag.domain.models.config import bare_model_id
 from unified_kg_rag.domain.pricing import (
     ModelPrice,
     price_of,
@@ -48,6 +52,7 @@ __all__ = [
     "GRAPH_DEPENDENT_RATES",
     "GRAPH_DEPENDENT_STAGES",
     "OUTPUT_RATE_MODELS",
+    "OUTPUT_RATIOS",
     "EstimateBound",
     "GraphRate",
     "OutputRate",
@@ -58,6 +63,7 @@ __all__ = [
     "STAGE_MODEL_ROLES",
     "graph_dependent_calls",
     "graph_dependent_rows",
+    "output_ratio",
     "price_stages",
     "run_model_roles",
     "unpriced_run_models",
@@ -94,11 +100,10 @@ class OutputRate(NamedTuple):
 # (docs/guides/ingest.md, Run budget and cost estimate). The output a call
 # writes grows with the text it reads, not with its prompt: an extraction
 # writes about 2.5 times more for a lead section than for a paragraph.
-# Another model writes another amount (Haiku 5.5 as the extraction model
-# wrote 3-4 times Sonnet's on the same text). Claims and translation were
-# not measured: a claim extraction is counted at the extraction's rate (the
-# same unit read for the same kind of record), and a translation at its
-# text, which it restates.
+# Another model writes another amount (OUTPUT_RATIOS). Claims and
+# translation were not measured: a claim extraction is counted at the
+# extraction's rate (the same unit read for the same kind of record), and a
+# translation at its text, which it restates.
 STAGE_OUTPUT_RATES: dict[PipelineStageType, OutputRate] = {
     PipelineStageType.TEXT_CHUNKING: OutputRate(per_call=0.0, per_text_token=0.36),
     PipelineStageType.TRANSLATION: OutputRate(per_call=0.0, per_text_token=1.0),
@@ -138,15 +143,17 @@ class GraphRate(NamedTuple):
 # MuSiQue L slices (600 and 250 paragraphs) on Haiku 5.5 for every role:
 # 4,751 calls and 19.7 M input tokens over 8.72 M estimated extraction
 # output tokens; the output on the two Sonnet builds only (6.36 M over
-# 6.61 M), as every rate here is the default models'. The fit's calls came
-# within -13% to +6% of each build; on the text-unit tokens (the rate
-# before, 0.0044 a token, fitted on one 15,743-token build) they were 40%
-# to 64% low. Five small held-out builds (2026-12-15, 6 and 16 units of two
+# 6.61 M), as every rate here is the default models' (another model's
+# output is its ratio to it, OUTPUT_RATIOS). The fit's calls came within
+# -13% to +6% of each build; on the text-unit tokens (the rate before,
+# 0.0044 a token, fitted on one 15,743-token build) they were 40% to 64%
+# low. Five small held-out builds (2026-12-15, 6 and 16 units of two
 # English Wikipedia articles, three extraction models) came within -44% to
 # +63% in calls: a small graph's community count varies (docs/guides/
-# ingest.md, Run budget and cost estimate). Input is priced at the full
-# input rate, as every row (31% to 33% of the fitted builds' report input
-# was prompt-cache reads).
+# ingest.md, Run budget and cost estimate); three later ones on Haiku 5.5
+# (KorQuAD contexts, one-sentence units) within -11% to +32%. Input is
+# priced at the full input rate, as every row (31% to 33% of the fitted
+# builds' report input was prompt-cache reads).
 GRAPH_DEPENDENT_RATES: dict[PipelineStageType, GraphRate] = {
     PipelineStageType.COMMUNITY_DETECTION: GraphRate(
         calls=0.000545, input=2.26, output=0.96
@@ -154,16 +161,53 @@ GRAPH_DEPENDENT_RATES: dict[PipelineStageType, GraphRate] = {
 }
 
 # The model each stage's output rate was measured on (the default models of
-# the 2026-12 builds): an estimate row on another model is the output that
-# model would write if it wrote as much, which it does not (Haiku 5.5 wrote
-# 1.8 times Sonnet's extraction and gleaning output and 2.4 times its
-# report output on the same corpus).
+# the 2026-12 builds). A row on another model is priced at that model's
+# measured ratio to it (OUTPUT_RATIOS), else at this model's amount, which
+# the other model does not write.
 OUTPUT_RATE_MODELS: dict[PipelineStageType, str] = {
     PipelineStageType.TEXT_CHUNKING: "anthropic.claude-haiku-5-5",
     PipelineStageType.GRAPH_EXTRACTION: "anthropic.claude-sonnet-5-5",
     PipelineStageType.GLEANING: "anthropic.claude-sonnet-5-5",
     PipelineStageType.COMMUNITY_DETECTION: "anthropic.claude-sonnet-5-5",
 }
+
+# The output a model writes against the amount its rate's model
+# (OUTPUT_RATE_MODELS) is estimated to write, per stage: the real output of
+# its builds over their estimate at the rates above, pooled. Haiku 5.5's are
+# fitted on the two held-back MuSiQue L slices of the 2026-12 campaign built
+# on Haiku 5.5 for every role (600 and 250 paragraphs, about 120 text tokens
+# a unit; two of the builds the report rate's calls are fitted on), recorded
+# in tests/fixtures/estimate_builds.py, from which a test refits each ratio.
+# On five held-out Haiku 5.5 builds a stage's output at its ratio came 5%
+# to 20% low on KorQuAD contexts of about 400 tokens a unit, and up to 2.1
+# times the real output on two small Wikipedia builds (their gleaning
+# stopped early) and on one-sentence units (Haiku wrote about the rates'
+# own amount): docs/guides/ingest.md, Run budget and cost estimate. A row
+# on a model with no ratio here keeps its rate's model's amount
+# (output_ratio None; run-ingestion warns).
+OUTPUT_RATIOS: dict[str, dict[PipelineStageType, float]] = {
+    "anthropic.claude-haiku-5-5": {
+        PipelineStageType.GRAPH_EXTRACTION: 1.79,
+        PipelineStageType.GLEANING: 1.83,
+        PipelineStageType.COMMUNITY_DETECTION: 2.42,
+    },
+}
+
+
+def output_ratio(stage: PipelineStageType, model: str) -> float | None:
+    """The ratio a row of ``stage`` on ``model`` writes to the output its
+    rate is estimated at: 1.0 on the model the rate was measured on
+    (:data:`OUTPUT_RATE_MODELS`; under any inference-profile prefix), the
+    measured ratio of a model :data:`OUTPUT_RATIOS` has one for, ``None``
+    for any other model (its row keeps the rate's amount) or a stage whose
+    output was not measured (claims, translation)."""
+    measured_on = OUTPUT_RATE_MODELS.get(stage)
+    if measured_on is None:
+        return None
+    model = bare_model_id(model)
+    if model == measured_on:
+        return 1.0
+    return OUTPUT_RATIOS.get(model, {}).get(stage)
 
 
 # Whether a config's run summarizes descriptions over the threshold: the
@@ -322,6 +366,9 @@ def graph_dependent_rows(
     units, ``about``, since the graph they read is not known yet."""
     if sum(unit_tokens) <= 0:
         return []
+    # At the rate's amount whatever model extracts: the rates are fitted on
+    # it over the builds of both models (a report model's output ratio is
+    # applied to the row's output when it is priced, price_stages).
     extraction_output = STAGE_OUTPUT_RATES[PipelineStageType.GRAPH_EXTRACTION].tokens(
         len(unit_tokens), sum(unit_tokens)
     )
@@ -355,7 +402,8 @@ class StageCalls(BaseModel):
         ge=0,
         description="Their estimated output tokens (the stage's "
         "STAGE_OUTPUT_RATES over its calls and the text they read, or its "
-        "GRAPH_DEPENDENT_RATES over the extraction's estimated output)",
+        "GRAPH_DEPENDENT_RATES over the extraction's estimated output; a "
+        "priced row's times its output_ratio, when its model has one)",
     )
     bound: EstimateBound = Field(
         description="exact; at most (a stage that may make fewer: gleaning "
@@ -378,6 +426,14 @@ class StageEstimate(StageCalls):
         "(OUTPUT_RATE_MODELS); another model writes another amount. None for "
         "a stage whose output was not measured (claims, translation)",
     )
+    output_ratio: float | None = Field(
+        default=None,
+        description="What its output tokens are of the amount the rate gives: "
+        "1.0 on output_rate_model, its model's measured ratio to it "
+        "(OUTPUT_RATIOS), or None where none was measured for its model (its "
+        "output is output_rate_model's amount, which its model does not "
+        "write) and for a stage whose output was not measured",
+    )
 
 
 class RunEstimate(BaseModel):
@@ -398,7 +454,8 @@ class RunEstimate(BaseModel):
     unpriced_models: list[str] = Field(description="The models without a price")
     output_tokens_per_input_token: float = Field(
         description="The estimate's output tokens per input token, from the "
-        "stages' measured output rates (STAGE_OUTPUT_RATES); 0 without a call"
+        "stages' measured output rates (STAGE_OUTPUT_RATES) and the models' "
+        "output ratios (OUTPUT_RATIOS); 0 without a call"
     )
 
 
@@ -411,28 +468,33 @@ def price_stages(
     unit_tokens: Sequence[int],
     not_estimated: Mapping[str, str] | None = None,
 ) -> RunEstimate:
-    """The estimate of a run that makes ``stages``' calls: each priced on
-    its role's model (``model_of``) at ``prices``."""
+    """The estimate of a run that makes ``stages``' calls: each on its
+    role's model (``model_of``), its output that model's (``output_ratio``),
+    priced at ``prices``."""
     priced: list[StageEstimate] = []
     unpriced: set[str] = set()
     for stage in stages:
         if not stage.calls:
             continue
         model = model_of(stage.role)
+        stage_type = PipelineStageType(stage.stage)
+        ratio = output_ratio(stage_type, model)
+        output_tokens = (
+            stage.output_tokens if ratio is None else round(stage.output_tokens * ratio)
+        )
         price = price_of(prices, model)
         usd = None
         if price is not None and price.input_per_million_tokens is not None:
-            usd = tokens_cost_usd(price, stage.input_tokens, stage.output_tokens)
+            usd = tokens_cost_usd(price, stage.input_tokens, output_tokens)
         else:
             unpriced.add(model)
         priced.append(
             StageEstimate(
-                **stage.model_dump(),
+                **{**stage.model_dump(), "output_tokens": output_tokens},
                 model=model,
                 usd=usd,
-                output_rate_model=OUTPUT_RATE_MODELS.get(
-                    PipelineStageType(stage.stage)
-                ),
+                output_rate_model=OUTPUT_RATE_MODELS.get(stage_type),
+                output_ratio=ratio,
             )
         )
     input_tokens = sum(s.input_tokens for s in priced)
