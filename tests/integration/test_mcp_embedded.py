@@ -1447,11 +1447,6 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
 
 
 @requires_mcp
-@pytest.mark.quarantine(
-    issue=1177,
-    expires="2026-12-29",
-    reason="under load the slot frees before the timeout",
-)
 async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_caller(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1484,9 +1479,20 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
             await release.wait()
         return await real_screen(self, *args, **kwargs)
 
+    waiting = asyncio.Event()
+
+    class WatchedSlots(asyncio.Semaphore):
+        """Says when a call starts to wait for a slot."""
+
+        async def acquire(self) -> Any:
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
     monkeypatch.setattr(GraphRAGChain, "_screen_input", held_first)
     chain = index.chain()
     tools = KnowledgeGraphTools(chain, settings=McpServerConfig(max_concurrent_calls=1))
+    monkeypatch.setattr(tools, "_slots", WatchedSlots(1))
     header = "x-user"
     host = "127.0.0.1"
     served = ServedPorts(monkeypatch)
@@ -1533,9 +1539,16 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
                 client.post(url, json=call("kg_answer", filters=None))
             )
             await asyncio.wait_for(holding.wait(), 30)
-            # Its client leaves while it waits for the one slot.
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(client.post(url, json=call("kg_answer")), 0.5)
+            # Its client leaves once its call waits for the one slot, not
+            # after a guessed time (#1177): on a slow host it could leave
+            # before the call started, which records nothing, or not leave
+            # at all, as a cancel that comes due in the same loop step as
+            # anyio's own connect timer is lost.
+            leaving = asyncio.create_task(client.post(url, json=call("kg_answer")))
+            await asyncio.wait_for(waiting.wait(), 30)
+            leaving.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await leaving
             await until(1)
             timed_out = [
                 await client.post(url, json=call(tool, **deadline))
