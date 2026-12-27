@@ -144,6 +144,10 @@ _RELEVANCE_ORDER: list[dict[str, Any]] = [
     {"_score": {"order": "desc"}},
     {"id": {"order": "asc"}},
 ]
+# The two requests of a hybrid search, in the order _build_search_bodies
+# makes them and _fuse weighs them: one that failed while the other answered
+# is named by its half in the degraded step and a failed query's message.
+_HYBRID_HALVES = ("lexical", "kNN")
 # The section a hit of each vector-store artifact's index reads as.
 _ARTIFACT_SECTIONS: dict[IndexArtifact | None, SectionType] = {
     IndexArtifact.TEXT_UNITS: SectionType.TEXT,
@@ -1536,8 +1540,11 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
         failed = [outcome for outcome in outcomes if isinstance(outcome, Exception)]
         if len(failed) == len(outcomes):
             return await self._degraded_search(alias, suffix, failed[0])
-        for error in failed:
-            await self._degraded_search(alias, suffix, error)
+        if failed:
+            # A hybrid's other request answered: what failed is that half.
+            for half, outcome in zip(_HYBRID_HALVES, outcomes, strict=True):
+                if isinstance(outcome, Exception):
+                    await self._degraded_search(alias, suffix, outcome, half=half)
         responses = [[] if isinstance(o, Exception) else o for o in outcomes]
         if len(responses) == 1:
             found = responses[0]
@@ -1690,8 +1697,16 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
             return e
 
     async def _degraded_search(
-        self, alias: str, suffix: str | None, error: Exception
+        self,
+        alias: str,
+        suffix: str | None,
+        error: Exception,
+        *,
+        half: str | None = None,
     ) -> list[RetrievalResult]:
+        """No hits for a search on ``alias`` that failed with ``error``
+        (``half``: the one request of a hybrid search that failed, the other
+        answering), logged and recorded as the query's failed read."""
         if is_index_not_found(error):
             await self._require_ingested_suffix(suffix, error)
             # A missing alias is a config/index mismatch (the index was
@@ -1705,8 +1720,22 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
                 error=error,
             )
             return []
-        log_error(logger, logging.ERROR, "Search failed on %s: %s", alias, error=error)
-        record_absorbed_failure(f"search on {alias}", error)
+        if half is None:
+            log_error(
+                logger, logging.ERROR, "Search failed on %s: %s", alias, error=error
+            )
+            record_absorbed_failure(f"search on {alias}", error)
+            return []
+        log_error(
+            logger,
+            logging.ERROR,
+            "The %s request of a hybrid search failed on %s (the other "
+            "request's hits are ranked alone): %s",
+            half,
+            alias,
+            error=error,
+        )
+        record_absorbed_failure(f"{half} search on {alias}", error)
         return []
 
     async def ahas_index(self, prefix: str, suffix: str | None) -> bool | None:

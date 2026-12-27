@@ -763,6 +763,60 @@ async def test_a_cut_no_depth_fits_maps_the_most_similar_reports() -> None:
     assert similar.filters == store.calls[0].filters
 
 
+@pytest.mark.parametrize("kept", [True, False])
+async def test_a_failed_knn_half_maps_the_reports_the_lexical_half_found(
+    kept: bool,
+) -> None:
+    # A kNN-only fault (a k-NN circuit breaker) on the most-similar report
+    # search: the retriever ranks the lexical half's hits alone and records
+    # the kNN half as the query's failed read. Global answers from the
+    # reports it read; when the map kept no point of them the query failed
+    # with "Retrieval found no context", which read as an empty corpus
+    # slice rather than as the failed half.
+    from unified_kg_rag.adapters.retrieval.base import (
+        failed_store_reads,
+        query_scope,
+        record_absorbed_failure,
+    )
+    from unified_kg_rag.application.retrieval.rag_chain import _raise_if_reads_failed
+    from unified_kg_rag.domain.retrieval.abstention import REASON_NO_CONTEXT
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    class _KnnHalfFailing(_ReportStore):
+        async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
+            if query.query:  # the most-similar search, a hybrid one
+                record_absorbed_failure(
+                    "kNN search on reports", RuntimeError("circuit breaker")
+                )
+            return await super().aretrieve(query)
+
+    strat = _strategy(
+        _KnnHalfFailing(_documents()),
+        max_reports_per_level=1,
+        # The map's every point scores 50: kept or not.
+        map_relevance_threshold=0 if kept else 100,
+    )
+    with query_scope():
+        result = await strat.asearch(SearchQuery(query="C1 themes"))
+        assert _mapped(strat) == {"C1"}
+        assert [label for label, _ in failed_store_reads()] == ["kNN search on reports"]
+        assert [d["reason"] for d in result.metadata["degraded"]] == [
+            "kNN search on reports"
+        ]
+        if kept:
+            assert result.results
+            assert result.metadata["map_reduce_applied"] is True
+            return
+        assert result.results == []
+        assert result.metadata["map_reduce_no_relevant_points"] is True
+        with pytest.raises(RetrievalFailedError) as raised:
+            _raise_if_reads_failed(REASON_NO_CONTEXT)
+    assert str(raised.value).startswith(
+        "A store read the query needed failed (kNN search on reports: RuntimeError)"
+    )
+    assert "found no context" not in str(raised.value)
+
+
 async def test_a_report_key_filter_over_the_cap_maps_the_most_similar() -> None:
     # Regression: the cut stepped down to depth 1, where the leaves the
     # filter names are only B, and mapped B alone as the complete cut.

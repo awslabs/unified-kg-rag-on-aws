@@ -543,11 +543,12 @@ class ModelConfigurationError(ConfigurationError, ModelError):
 
 
 class RetrievalFailedError(GraphRAGException):
-    """A query found no context while store reads it needed had failed: what
+    """A query had no context while store reads it needed had failed: what
     they would have read is unknown, so it fails rather than declining as if
     the corpus held no answer (``no_context``). Its message is the package's
-    own (how many reads failed, the first one's label and error name); the
-    first failed read's error is its cause."""
+    own (how many reads failed, the first one's label, which names the half
+    of a hybrid search that failed, and error name); the first failed read's
+    error is its cause."""
 
     own_text = True
 

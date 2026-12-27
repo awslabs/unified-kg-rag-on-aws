@@ -58,9 +58,10 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
   실패하면 `Some citations name no document`가 붙습니다. `--verbose`는 답변이 인용할 수 있는 모델 작성 섹션(global 검색의
   핵심 요점, DRIFT의 중간 답변)도 나열합니다. 이 질의에서만 실패한 저장소 요청(검색 하나의
   HTTP 500)도 그런 단계입니다(`retrieval`, 검색한 인덱스). 하이브리드 검색의 두 요청 중 kNN이나 어휘 요청 하나가
-  실패하면 다른 요청의 결과만으로 순위를 매겨 남깁니다. 그 뒤 컨텍스트를 찾지 못한 질의는
-  코퍼스에 답이 없는 것처럼 거절하지 않고 실패합니다(`RetrievalFailedError`, 종료 코드 1). 그 뒤 결과를 찾지 못한
-  `--mode search`도 빈 결과를 반환하지 않고 같이 실패합니다.
+  실패하면 다른 요청의 결과만으로 순위를 매겨 남기고, 실패한 쪽을 이름으로 알립니다(`retrieval (kNN search on
+  <index>)`). 그 뒤 컨텍스트가 남지 않은 질의(찾은 것이 없거나, global 맵이 읽은 리포트에서 요점을 하나도 남기지
+  않은 경우)는 코퍼스에 답이 없는 것처럼 거절하지 않고 실패한 읽기를 알리며 실패합니다(`RetrievalFailedError`,
+  종료 코드 1). 그 뒤 결과를 찾지 못한 `--mode search`도 빈 결과를 반환하지 않고 같이 실패합니다.
 - **`--output-format json`**은 결과를 문서 하나로 출력합니다. 답변의 `search_results`에서는
   `sources`와 겹치는 `results`를 빼며, `--verbose`를 주면 남깁니다(컨텍스트 예산에서 잘린
   결과도 들어 있습니다). 콘솔과 MCP 서버가 보여 주는 `degraded`, `degraded_error`,
