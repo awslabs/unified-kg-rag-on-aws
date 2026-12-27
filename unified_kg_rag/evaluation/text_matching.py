@@ -810,35 +810,34 @@ def _compound_unit_slashes(text: str) -> Iterator[int]:
 def _number_suffix_keeps_value(
     suffix: str, *, strict: bool = False, written: str | None = None
 ) -> bool:
-    """True if ``suffix`` after a number is a unit and/or a particle: a
-    Korean unit (``_KOREAN_UNITS``) or, without ``strict``, any run of
-    Hangul syllables that starts with no magnitude numeral ("130테라와트이다"),
-    or a unit symbol (``_unit_symbol_end``, without ``strict``: "5km",
-    "8848.86m입니다", "42kgです": text of a script written without spaces
-    may follow it),
-    read from ``written``, the suffix as written (its
-    case; ``None``: no unit symbol, a sum of money's suffix). Without
-    ``strict`` another number may follow a unit: normalization deleted the
-    bracket of "1912년(6월 23일)"."""
+    """True if ``suffix`` after a number is a unit and/or a particle: text
+    that starts with a Hangul syllable but with no magnitude numeral
+    ("130테라와트이다"), or with a unit symbol (``_unit_symbol_end``: "5km",
+    "8848.86m입니다", "42kgです"; ``_token_goes_on_after``), read from
+    ``written``, the suffix as written (its case; ``None``: no unit symbol,
+    a sum of money's suffix). With ``strict`` only a Korean unit
+    (``_KOREAN_UNITS``) and/or a particle to the end."""
     if not suffix or suffix[0] in _KOREAN_MAGNITUDES:
         return False
     if not strict:
+        if is_hangul_syllable(suffix[0]):
+            return True
         end = None if written is None else _unit_symbol_end(written, 0)
-        follows: Callable[[str], bool] = is_unspaced_char
-        if end is None:
-            run = next(
-                (i for i, ch in enumerate(suffix) if not is_hangul_syllable(ch)),
-                len(suffix),
-            )
-            end, follows = run or None, is_hangul_syllable
-        if end is not None:
-            rest = suffix[end:]
-            return not rest or rest[0].isdigit() or all(follows(ch) for ch in rest)
+        return end is not None and _token_goes_on_after(suffix, end)
     for unit in _KOREAN_UNITS:
         if suffix.startswith(unit):
             rest = suffix[len(unit) :]
-            return not rest or _is_particle(rest, strict=strict)
-    return _is_particle(suffix, strict=strict)
+            return not rest or _is_particle(rest, strict=True)
+    return _is_particle(suffix, strict=True)
+
+
+def _token_goes_on_after(token: str, end: int) -> bool:
+    """Whether a number's unit symbol may end at ``token[end]``: at the
+    token's end or before text of a script written without spaces, which
+    touches it ("42kgです", "5kg的产品"). Only the character after the symbol
+    decides: whatever comes later in such text is another word, a Latin name
+    too ("5kg的产品由AWS提供")."""
+    return end == len(token) or is_unspaced_char(token[end])
 
 
 def _token_matches(
@@ -866,7 +865,7 @@ def _token_matches(
     if (
         not strict
         and _with_unit_symbol(expected)
-        and all(is_unspaced_char(ch) for ch in suffix)
+        and _token_goes_on_after(actual, len(expected))
     ):
         # "42kg" in "42kgです": Japanese, Chinese or Thai text after a unit.
         return True
@@ -1039,7 +1038,7 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
         ):
             unit = written[index + 1]
             end = _unit_symbol_end(unit, 0)
-            if end is not None and all(is_unspaced_char(ch) for ch in unit[end:]):
+            if end is not None and _token_goes_on_after(unit, end):
                 glued.append(token + tokens[index + 1])
                 glued_written.append(as_written + unit)
                 index += 2

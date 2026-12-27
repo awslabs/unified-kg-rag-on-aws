@@ -801,8 +801,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   unit symbol matches glued to its number or spaced from it, either way round
   (`8,848.86m` matches `8,848.86 m`, `5 kg` matches `5kg`, also before a Korean
   particle: `8,848.86 m이다`, or Japanese, Chinese or Thai text, which may
-  touch the number too: `重さは42 kgです` states `42 kg`), as `%` and the Korean
-  units do, and in its case on both sides (`5 m` and `5m` do not match `5M`).
+  touch the number too: `重さは42 kgです` states `42 kg`, whatever word comes
+  later in that text: `重量为5kg的产品由AWS提供` states `5kg`), as `%` and the
+  Korean units do, and in its case on both sides (`5 m` and `5m` do not match
+  `5M`).
   The symbols read are the SI
   ones (prefixed, with an exponent: `km2`) and their compounds with `/`
   (`120 km/h` matches `120km/h` and `120km/h로`; `10 m/s` does not match

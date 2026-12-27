@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Property-based tests for the numbers and phrases an answer states
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
-state."""
+state, and a word later in a clause leaves an amount as it was."""
 
 from __future__ import annotations
 
@@ -58,3 +58,22 @@ def test_a_dash_between_two_units_of_a_measure_joins_a_range_that_grows(
     # Before a smaller unit the dash is the sign of a value.
     assert phrase_in_text(closing, text, language) is grows
     assert phrase_in_text(f"-{closing}", text, language) is not grows
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    number=st.integers(min_value=1, max_value=9999),
+    space=st.sampled_from(["", " "]),
+    unit=st.sampled_from(["kg", "km/h", "ms", "GB", "°C", "m", "M", "k", "名"]),
+    glued=st.sampled_from(["的产品由", "で", "ของ"]),
+    later=st.sampled_from(["AWS", "Acme2", "X", "公司", "会社", "บริษัท", "회사"]),
+    tail=st.sampled_from(["", "提供", "が払う", "に3台"]),
+)
+def test_a_word_later_in_unspaced_text_leaves_an_amount_as_it_was(
+    number: int, space: str, unit: str, glued: str, later: str, tail: str
+) -> None:
+    clause = f"重量は{number}{space}{unit}{glued}"
+    for gold in (f"{number}{unit}", f"{number} {unit}", str(number)):
+        assert phrase_in_text(gold, clause + later + tail) is phrase_in_text(
+            gold, clause
+        ), gold

@@ -305,6 +305,48 @@ class TestSpacelessScriptsAndUnitExponents:
         assert phrase_in_text(phrase, text, language) is expected
 
     @pytest.mark.parametrize(
+        ("phrase", "text", "later", "same_script", "language"),
+        [
+            # A unit glued to the number or spaced from it, a compound one,
+            # the degree sign, a sum of money and the bare number.
+            ("5kg", "重量为5kg的产品由{}提供。", "AWS", "公司", "zh"),
+            ("5 kg", "重量为 5 kg的产品由{}提供。", "AWS", "公司", "zh"),
+            ("200ms", "延迟为200ms低于{}要求。", "SLA", "服务", "zh"),
+            ("300km/h", "最高速度は300km/hで{}は2基です。", "CPU", "装置", "ja"),
+            ("135°", "角度は135°で{}との間です。", "AB", "二点", "ja"),
+            ("5", "距離は5kmで{}の近くです。", "AWS", "駅", "ja"),
+            ("$5m", "費用は$5mで{}が支払う。", "AWS", "会社", "ja"),
+            ("5kg", "น้ำหนัก5kgของ{}", "AWS", "บริษัท", "th"),
+            ("5kg", "무게는 5kg이고{}가 옮긴다.", "AWS", "회사", "ko"),
+            ("3", "모두 3명이고{}가 뽑았다.", "AWS", "회사", "ko"),
+        ],
+    )
+    def test_a_later_word_leaves_the_unit_before_unspaced_text(
+        self, phrase: str, text: str, later: str, same_script: str, language: str
+    ) -> None:
+        # Regression: a Latin word anywhere later in the unspaced run hid
+        # the amount; one of the text's own script did not.
+        assert phrase_in_text(phrase, text.format(same_script), language) is True
+        assert phrase_in_text(phrase, text.format(later), language) is True
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language"),
+        [
+            # The character after the symbol still decides: another unit, a
+            # magnitude in capitals or letters that are no unit.
+            ("5m", "速度为5m/s的产品由AWS提供。", "zh"),
+            ("5 m", "費用は5Mで、AWSが支払う。", "ja"),
+            ("5", "費用は5kで、AWSが支払う。", "ja"),
+            ("5kg", "重量为5kgs的产品由AWS提供。", "zh"),
+            ("5m", "費用は$5m/sでAWSが支払う。", "ja"),
+        ],
+    )
+    def test_another_unit_before_unspaced_text_is_no_match(
+        self, phrase: str, text: str, language: str
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is False
+
+    @pytest.mark.parametrize(
         ("phrase", "text", "expected"),
         [
             # The SI writes the litre "l" or "L", prefixed too.
