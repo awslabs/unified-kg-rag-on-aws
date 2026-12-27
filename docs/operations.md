@@ -597,7 +597,7 @@ All times are UTC; set them to the deployment's quiet hours.
 
 | Store | When | Key (default) |
 |---|---|---|
-| Neptune cluster and instances | Weekly maintenance: minor engine upgrades (`auto_minor_version_upgrade`), patches | `neptune_maintenance_window` (`sun:20:00-sun:21:00`) |
+| Neptune cluster and instances | Weekly maintenance: minor engine upgrades (`auto_minor_version_upgrade`), patches, and the upgrade of an engine version at its end of life ([Upgrading Neptune](#upgrading-neptune)) | `neptune_maintenance_window` (`sun:20:00-sun:21:00`) |
 | Neptune | Daily automated backup | `neptune_backup_window` (`18:00-19:00`; apart from the maintenance window) |
 | OpenSearch | Daily 10-hour off-peak window: service software updates, Auto-Tune | `opensearch_off_peak_start` (unset: the service default, 10:00 P.M. local time of the region) |
 
@@ -610,9 +610,17 @@ listed by `aws opensearch list-scheduled-actions --domain-name <domain>`.
 ### Upgrading Neptune
 
 Minor versions upgrade in the maintenance window. A major version (1.3 to
-1.4, say) is never applied by itself, and the stack does not pin
-`engine_version` (a pin would change every deployed cluster), so you start
-it with the CLI and CloudFormation sees no change:
+1.4, say) is not applied by itself, with one exception: an engine version
+that reaches its end of life is upgraded in the maintenance window. At least
+3 months before the end of life, AWS sends a notice by email and in the AWS
+Health Dashboard. The notice names the target version
+([end-of-life planning](https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases.html#eol-planning)).
+The version table of
+[Neptune engine releases](https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases.html)
+gives some versions a newer major version under *Upgrade to:*.
+The stack does not pin `engine_version` (a pin would change every deployed
+cluster), so you start a major upgrade with the CLI, and CloudFormation sees
+no change:
 
 1. Check the path and the client: `aws neptune describe-db-engine-versions
    --engine neptune --engine-version <current> --query
@@ -629,18 +637,36 @@ it with the CLI and CloudFormation sees no change:
 2. Try it on a copy first: restore the latest cluster snapshot to a new
    cluster (`aws neptune restore-db-cluster-from-snapshot`, then add an
    instance), upgrade the copy, and run a query and an incremental ingestion
-   against it with `UKR__AWS__NEPTUNE__ENDPOINT` pointed there. Delete the
-   copy afterwards.
+   against it with `UKR__AWS__NEPTUNE__ENDPOINT` pointed there. That
+   variable points only the graph at the copy. The ingestion also writes to
+   the deployment's OpenSearch domain and, when `providers.doc_status` is
+   enabled (the stack's image enables it), to its doc-status table. A query
+   alone does not test the writes: an engine can accept a client's reads and
+   refuse its writes. Delete the copy afterwards.
 3. Stop ingestion (no `RUNNING` execution) and take a manual snapshot:
    `aws neptune create-db-cluster-snapshot --db-cluster-identifier
    <cluster> --db-cluster-snapshot-identifier <cluster>-pre-<version>`.
-   It is the way back: a major upgrade cannot be rolled back in place.
+   Write `<version>` with hyphens (`1-4-0-0` for 1.4.0.0): an identifier
+   takes only letters, digits and hyphens. The snapshot is the way back: a
+   major upgrade cannot be rolled back in place.
+   Wait until the snapshot is `available` (`aws neptune
+   describe-db-cluster-snapshots --db-cluster-snapshot-identifier
+   <cluster>-pre-<version> --query 'DBClusterSnapshots[].Status'`). A
+   restore of it holds no write made after the snapshot, so keep ingestion
+   stopped until you decide to keep the upgrade. The ingestion of step 5 is
+   the only exception.
 4. Upgrade: `aws neptune modify-db-cluster --db-cluster-identifier <cluster>
    --engine-version <target> --allow-major-version-upgrade
-   --apply-immediately`. Every instance restarts; the cluster is
-   unavailable until the upgrade ends (typically minutes, longer for a large
-   graph), so queries fail meanwhile. Neptune first takes a snapshot of
-   its own, `preupgrade-<cluster>-<from>-to-<to>-...` (`aws neptune
+   --apply-immediately`. Every instance restarts. Plan for the cluster to
+   be unavailable until the upgrade ends (typically minutes, longer for a
+   large graph): queries fail while it restarts. Between restarts the
+   cluster can answer, first on the old engine and then on the new one. No
+   restore to the old engine holds a write that the cluster acknowledged
+   after the cluster event `Upgrade in progress: Creating pre-upgrade
+   snapshot [preupgrade-...].` (`aws neptune describe-events --source-type
+   db-cluster --source-identifier <cluster> --duration 20160`, the last 14
+   days). That event names the snapshot that Neptune takes before it
+   upgrades, `preupgrade-<cluster>-<from>-to-<to>-...` (`aws neptune
    describe-db-cluster-snapshots --db-cluster-identifier <cluster>
    --snapshot-type manual`). Like the one of step 3, it is a manual
    snapshot: it bills for its storage until you delete it, and
@@ -683,7 +709,11 @@ it with the CLI and CloudFormation sees no change:
    resource. Do the deploy above immediately after it.
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
    `available`, run a query and one incremental ingestion before the next
-   large run.
+   large run. A restore of a Neptune snapshot or of a point in time restores
+   only the graph. If you restore one after this ingestion, the writes of
+   this ingestion to OpenSearch and to the doc-status table stay
+   ([Backup and restore](#backup-and-restore): restore the stores to one
+   common point or not at all).
 
 ### Korean with Nori
 

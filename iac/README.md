@@ -295,7 +295,7 @@ engine of every deployed cluster not on it. The client is pinned instead
 (`gremlinpython` below 3.8 until Neptune supports TinkerPop 3.8). To fix a
 version for a new deployment, set `engine_version` in `storage_stack.py` before
 its first deploy. Minor versions upgrade in the maintenance window; a major
-version is an upgrade you start
+version is an upgrade you start, except at an engine version's end of life
 ([Upgrading Neptune](../docs/operations.md#upgrading-neptune)).
 
 ### Fargate Spot
