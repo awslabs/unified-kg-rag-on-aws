@@ -270,7 +270,7 @@ class InvalidArgumentError(GraphRAGException, ValueError):
 
 
 # The name before 0.3.0 (MCP's): deprecated, the same class, read through
-# the module's __getattr__ so each use warns (decision D14).
+# the module's __getattr__ so each use warns.
 if TYPE_CHECKING:
     ToolArgumentError = InvalidArgumentError
 else:

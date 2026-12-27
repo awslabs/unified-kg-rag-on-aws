@@ -146,7 +146,7 @@ def test_a_refused_model_or_credential_is_a_configuration_error(
     ],
 )
 def test_a_legacy_model_s_refusal_names_its_lifecycle(code: str, message: str) -> None:
-    # imp A5-3: Bedrock refuses a Legacy model to an account that has not
+    # Bedrock refuses a Legacy model to an account that has not
     # called it in 30 days with ResourceNotFoundException; the remedy said to
     # check the id and the region, both of which were right.
     error = bedrock_configuration_error(

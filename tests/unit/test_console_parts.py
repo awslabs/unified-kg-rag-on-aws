@@ -1376,7 +1376,7 @@ def test_every_console_error_code_is_named_in_the_page_s_language() -> None:
 
 def test_every_error_class_is_named_in_every_locale() -> None:
     """The Ask page titles an error by its class (``ask.error.<class>``);
-    a class without a key showed the raw key (imp A2-6: two classes
+    a class without a key showed the raw key (when two classes were
     added)."""
     from unified_kg_rag.shared.exceptions import ErrorClass
 

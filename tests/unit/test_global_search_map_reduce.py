@@ -325,7 +325,7 @@ def test_pack_caps_points_at_token_budget() -> None:
 
 
 def test_the_default_reduce_budget_keeps_a_sensemaking_query_s_points() -> None:
-    # imp A7-5 / E5: 8,000 dropped the lowest-scored points of 6 of 50
+    # 8,000 dropped the lowest-scored points of 6 of 50
     # sensemaking queries (their ranked points held up to 9,249 tokens);
     # the default is MS GraphRAG's 12,000 (data_max_tokens).
     from unified_kg_rag.domain.models.config import GlobalSearchConfig

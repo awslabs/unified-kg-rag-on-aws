@@ -1047,8 +1047,8 @@ def test_caller_errors_keep_their_message_others_do_not() -> None:
 
 
 async def test_a_failed_store_read_is_named_without_its_reads() -> None:
-    # A query that failed because a store read failed (decision
-    # D1) read "an unexpected error" to an agent, as a bug does; its class
+    # A query that failed because a store read failed read "an
+    # unexpected error" to an agent, as a bug does; its class
     # stays failure, its text says what happened, naming no index or
     # endpoint, raised and as the error answer of processing.ignore_errors.
     from unified_kg_rag.shared.exceptions import RetrievalFailedError
@@ -1491,7 +1491,7 @@ async def test_the_schema_is_resolved_once_and_its_error_returned(
     assert resolved == [1]
     assert (first.schema_error, second.schema_error) == ("SchemaSourceError",) * 2
     assert first.extraction_schema is None
-    # The ceiling a call's own limits lower (W1 review D8).
+    # The ceiling a call's own limits lower.
     assert first.query_limits == tools.chain.config.search.query_limits()
 
 
@@ -1584,7 +1584,7 @@ async def test_a_slot_wait_past_the_deadline_times_out_at_the_deadline(
 
 
 async def test_a_callers_own_deadline_covers_its_wait_for_a_slot() -> None:
-    # Regression (W1 review L5): limits.deadline_seconds was applied inside
+    # Regression: limits.deadline_seconds was applied inside
     # the chain only, so a call asking for 0.2 s could wait the server's
     # whole deadline for a slot first.
     release = asyncio.Event()

@@ -404,7 +404,7 @@ def test_main_reports_an_invalid_dataset_and_exits_2(
     assert exc.value.code == 2
     # The console line wraps at the terminal's width (a long path breaks it
     # between words); the log line names the error by type and digest only.
-    # Off a terminal (capsys) the error is stderr's, stdout the result's (D5).
+    # Off a terminal (capsys) the error is stderr's, stdout the result's.
     captured = capsys.readouterr()
     assert "invalid evaluation dataset" not in captured.out
     out = " ".join(captured.err.split())

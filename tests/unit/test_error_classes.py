@@ -61,7 +61,7 @@ _CASES: list[tuple[BaseException, x.ErrorClass, int, bool]] = [
     (x.StoreConnectionError("down"), x.ErrorClass.STORE_UNREACHABLE, 1, False),
     (x.StoreTimeoutError("slow"), x.ErrorClass.STORE_UNREACHABLE, 1, False),
     (x.ModelUnreachableError("m"), x.ErrorClass.MODEL_UNREACHABLE, 1, False),
-    # imp A2-6: two conditions of what was failure, named (X2, additive).
+    # Two conditions of what was failure, named (an additive change).
     (x.ModelCapacityError("throttled"), x.ErrorClass.RESOURCE_EXHAUSTED, 1, True),
     (x.LLMContentFilteredError("filtered"), x.ErrorClass.CONTENT_REFUSED, 1, True),
     (x.GuardrailError("g"), x.ErrorClass.FAILURE, 1, False),
@@ -84,7 +84,7 @@ def test_every_surface_reads_one_classification(
     message = describe_error(error)[0]
     assert message.startswith(f"[{error_class.value}] ")
     if not callers:
-        # The class's own masked text (imp A2-4): an unreachable store or a
+        # The class's own masked text: an unreachable store or a
         # refused setting is no "unexpected error", and names no endpoint.
         assert message == f"[{error_class.value}] {x.masked_error_text(error_class)}"
         assert ("unexpected error" in message) is (error_class is x.ErrorClass.FAILURE)
@@ -125,7 +125,7 @@ def test_every_class_has_an_exit_code() -> None:
     assert x.error_class_of("unknown") is x.ErrorClass.FAILURE
 
 
-# What each class meant before the one class table (imp A2-5): the
+# What each class meant before the one class table: the
 # derived views keep every value.
 _SURFACES = {
     # class: (exit code, console HTTP status, caller's fault, caller sees text)
@@ -139,7 +139,7 @@ _SURFACES = {
     "store_unreachable": (1, 503, False, False),
     "model_unreachable": (1, 503, False, False),
     "failure": (1, 500, False, False),
-    # imp A2-6 (X2, additive): two named conditions of what was failure.
+    # Two named conditions of what was failure (an additive change).
     "content_refused": (1, 422, False, True),
     "resource_exhausted": (1, 503, False, True),
 }
@@ -161,7 +161,7 @@ def test_every_surface_reads_the_one_class_table() -> None:
 
 
 def test_every_class_s_masked_text_says_what_the_class_means() -> None:
-    # imp A2-4: one masked text served every class a caller may not read,
+    # One masked text served every class a caller may not read,
     # "an unexpected error", also for the expected outcome of an
     # unreachable store.
     meanings = {
@@ -733,7 +733,7 @@ def _client_error(code: str, status: int) -> BaseException:
 
 
 def test_a_model_out_of_capacity_is_named_resource_exhausted() -> None:
-    # imp A2-6: throttling, a spent quota and an unavailable model were
+    # Throttling, a spent quota and an unavailable model were
     # failure (masked as an unexpected error), so a caller could neither
     # tell them from a bug nor retry only them.
     from botocore.exceptions import EventStreamError

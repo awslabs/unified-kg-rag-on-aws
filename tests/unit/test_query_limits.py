@@ -354,7 +354,7 @@ async def test_the_configured_limit_is_named_and_streams_obey_it() -> None:
     streamed = [chunk async for chunk in roomy.astream(_follow_up())]
     assert "".join(streamed).strip() == _ANSWER
     # One call short: the rewrite's repair is not asked (it would take the
-    # answer's call), and the query answers (W1 review L4).
+    # answer's call), and the query answers.
     tight = _chain(Config(search={"query_max_model_calls": calls - 1}), _Factory(model))
     assert (await tight.ainvoke(_follow_up())).answer == _ANSWER
     streamed = [chunk async for chunk in tight.astream(_follow_up())]
@@ -740,7 +740,7 @@ class _ManyResults:
 async def test_an_input_token_limit_cuts_the_context_so_the_answer_fits(
     limit: int,
 ) -> None:
-    # Regression (W1 review L2): the context was cut to the tokens left less
+    # Regression: the context was cut to the tokens left less
     # the headroom, but the answer prompt's own templates and question were
     # not subtracted, so under any limit below about 8k tokens the answer
     # call was refused exactly where the cut should have made it fit.
@@ -773,7 +773,7 @@ async def test_an_input_token_limit_cuts_the_context_so_the_answer_fits(
 
 
 def test_a_fan_out_keeps_the_answer_prompts_tokens_for_the_answer() -> None:
-    # Regression (W1 review L2): global's and DRIFT's token reserves counted
+    # Regression: global's and DRIFT's token reserves counted
     # the answer's context only, so a fan-out could leave the answer no room
     # for its own prompt.
     # rv33: and neither counted the question each call and the answer carry.
@@ -809,7 +809,7 @@ def test_a_fan_out_keeps_the_answer_prompts_tokens_for_the_answer() -> None:
 
 
 def test_auto_counts_the_query_extractions_each_candidate_reads() -> None:
-    # Regression (W1 review L3, D5): a candidate's fewest calls left out the
+    # Regression: a candidate's fewest calls left out the
     # query extraction it reads (local's entities, mix's keywords) and the
     # translation, so under a call limit of 1 auto picked local (two calls)
     # and failed where naive (the answer alone) fitted.
@@ -828,8 +828,8 @@ def test_auto_counts_the_query_extractions_each_candidate_reads() -> None:
         ) == ((SearchStrategy.LOCAL,), ["mix", "naive"])
     # A question to translate first costs one call more for every one: none
     # fits whole, so auto routes as if its optional calls (the translation
-    # and extractions, skipped under the limit) were not made (W2 review
-    # S5: it refused a query that local answered with one call).
+    # and extractions, skipped under the limit) were not made (it refused
+    # a query that local answered with one call).
     korean = {"query": "공급업체는 무엇을 공급합니까?"}
     with usage.usage_scope(usage.UsageLimits(max_llm_calls=1)):
         routed, dropped = chain._routes_within_limits(candidates, korean)
@@ -841,7 +841,7 @@ def test_auto_counts_the_query_extractions_each_candidate_reads() -> None:
 
 
 def test_auto_refuses_naming_the_limit_and_its_value() -> None:
-    # Regression (W1 review D3): the refusal named max_model_calls and the
+    # Regression: the refusal named max_model_calls and the
     # calls left, where every other refusal names the setting and its value.
     chain = _router_chain()
     limits = usage.UsageLimits(
@@ -858,7 +858,7 @@ def test_auto_refuses_naming_the_limit_and_its_value() -> None:
 
 
 def test_an_output_repair_never_takes_the_call_kept_for_the_answer() -> None:
-    # Regression (W1 review L4): the fan-out reserved the answer's call, but
+    # Regression: the fan-out reserved the answer's call, but
     # a reply that did not parse asked the output fixer, which took that
     # call, and the answer was refused. A query's limits keep one call for
     # the answer (UsageLimits.reserved_calls): a repair is an optional call
@@ -899,7 +899,7 @@ def test_an_output_repair_never_takes_the_call_kept_for_the_answer() -> None:
 def test_a_model_without_the_usage_callback_is_warned_of_once(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Regression (W1 review L9): a custom LLMFactoryPort whose models carry
+    # Regression: a custom LLMFactoryPort whose models carry
     # no UsageCallbackHandler made every query limit and run budget count
     # nothing, without a word.
     from langchain_core.language_models.fake_chat_models import FakeListChatModel
@@ -1245,7 +1245,7 @@ def test_an_optional_call_past_a_limit_keeping_nothing_is_skipped(
 
 
 async def test_a_streamed_answer_counts_one_call_as_an_unstreamed_one() -> None:
-    # Regression (W2 review S4): a streamed answer counted two calls (and an
+    # Regression: a streamed answer counted two calls (and an
     # estimate), so its usage and cost read twice ainvoke's.
     from unified_kg_rag import QueryResult
 

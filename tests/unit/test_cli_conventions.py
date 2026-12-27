@@ -3203,7 +3203,7 @@ def test_run_ingestion_estimate_reads_enabled_stages_and_notes_only_its_stages(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Regression (W1 review L12, D11): --estimate priced every configured
+    # Regression: --estimate priced every configured
     # stage whatever --enabled-stages ran, and its gleaning footnote showed
     # with gleaning off.
     monkeypatch.setattr(console, "stderr", console.stderr)
@@ -3290,7 +3290,7 @@ def test_a_budget_stop_prints_the_pipeline_id_to_resume_with(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Regression (W1 review L11): the text said "re-run with the same
+    # Regression: the text said "re-run with the same
     # pipeline id" without naming it (a generated one, without
     # --pipeline-id).
     from types import SimpleNamespace
@@ -3578,7 +3578,7 @@ def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
 
 
 async def test_an_answer_document_always_names_whether_it_declined(mocker) -> None:
-    # imp A10-12: metadata.abstained and abstention_reason were absent on an
+    # metadata.abstained and abstention_reason were absent on an
     # answer (the MCP result always has them), so a script read
     # `.metadata.abstained // false` here and `.abstained` there.
     from unified_kg_rag.application.retrieval.rag_chain import (

@@ -759,7 +759,7 @@ def test_a_failed_run_says_which_stage_failed(
     monkeypatch.setattr(ps.GraphExtractionStage, "execute", execute)
     caplog.set_level(logging.INFO)
     assert harness.run() == 1
-    # Off a terminal (capsys) the error is stderr's, stdout the result's (D5).
+    # Off a terminal (capsys) the error is stderr's, stdout the result's.
     captured = capsys.readouterr()
     assert "Error:" not in captured.out
     out = " ".join(captured.err.split())
@@ -826,7 +826,7 @@ def test_extraction_cut_at_its_output_limit_names_the_cut_and_the_setting(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # imp A2-3: every extraction response cut at the output-token limit
+    # Every extraction response cut at the output-token limit
     # failed the stage with "processed 2 inputs but produced 0 outputs.
     # Check the stage configuration and input data quality", while a 500
     # named its cause.

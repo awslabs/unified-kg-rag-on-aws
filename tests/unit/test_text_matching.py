@@ -187,7 +187,7 @@ class TestSpacelessScriptsAndUnitExponents:
         ("phrase", "text", "language", "expected"),
         [
             # A unit symbol matches glued to its number or spaced from it,
-            # on either side, as "%" and the Korean units do (L7-5).
+            # on either side, as "%" and the Korean units do.
             ("8,848.86m", "It is 8,848.86 m tall.", "en", True),
             ("8,848.86 m", "It is 8,848.86m tall.", "en", True),
             ("5km", "about 5 km away", "en", True),
@@ -440,7 +440,7 @@ class TestLatinInsideChineseAndJapanese:
             ("2024", "合同于2024年签订。"),
             ("C++", "用C++编写"),
             # A bracket ends the word: the gloss after it is another word
-            # (imp A8-1; the deleted bracket glued "ai인공지능").
+            # (the deleted bracket glued "ai인공지능").
             ("AI", "AI(인공지능)"),
         ],
     )

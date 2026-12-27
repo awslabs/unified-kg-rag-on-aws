@@ -220,7 +220,7 @@ def test_a_snapshot_without_usage_has_no_cost() -> None:
 async def test_a_wall_clock_step_back_leaves_the_processing_time_right(
     monkeypatch: pytest.MonkeyPatch, search: bool
 ) -> None:
-    # imp A1-7: processing_time was time.time() - start_time, so a wall
+    # processing_time was time.time() - start_time, so a wall
     # clock stepped back during the query (NTP) made it negative.
     import time as time_module
 

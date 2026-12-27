@@ -2453,9 +2453,9 @@ def test_incremental_run_maps_the_findings_of_an_earlier_reports_index(
 def test_a_cut_holds_no_coarser_report_above_the_first_pass(
     harness: StoreHarness,
 ) -> None:
-    # A1-1: the depth counts from the first Leiden pass; a coarser level
+    # The depth counts from the first Leiden pass; a coarser level
     # above it is stored at a negative depth, which no cut at a depth of 0
-    # or more holds, on every store. RV1-A1: a cut at a negative depth holds
+    # or more holds, on every store. A cut at a negative depth holds
     # it, and a first-pass community no coarser one groups ("alone").
     (report,) = _reports(None)
 

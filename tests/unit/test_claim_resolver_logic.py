@@ -1023,7 +1023,7 @@ def test_a_claim_s_description_is_its_most_frequent_spelling() -> None:
 def test_a_date_in_native_digits_is_a_calendar_date(
     text: str, start: str, end: str
 ) -> None:
-    # Regression (imp A6-10): native digits kept the date as written.
+    # Regression: native digits kept the date as written.
     assert claim_date_value(text) == start
     assert claim_date_value(text, end=True) == end
 

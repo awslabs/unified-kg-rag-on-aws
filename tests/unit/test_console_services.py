@@ -970,7 +970,7 @@ async def test_an_unexpected_failure_shows_no_text_and_keeps_its_ids(
     events = await _drain(service, "q")
     event = events[-1]
     assert (event["kind"], event["error_kind"]) == ("error", "failure")
-    # Named by its type, as run-rag prints it (imp A2-9): the operator
+    # Named by its type, as run-rag prints it: the operator
     # reads both, and the type tells a throttle from a bug.
     assert event["message"] == f"RuntimeError: {INTERNAL_ERROR_MESSAGE}"
     # The console's own id (the chain reuses it), and the trace's.
@@ -1317,7 +1317,7 @@ def test_a_failed_job_s_error_is_its_last_error_event_not_a_banner() -> None:
 async def test_the_rebuild_reasons_are_those_of_the_methodologies_picked(
     tmp_path: Path,
 ) -> None:
-    # Regression (W2 review E2): the Ingest page's rebuild notice read the
+    # Regression: the Ingest page's rebuild notice read the
     # loaded config, whatever methodologies were picked, so picking LightRAG
     # alone (a run that drops the reports) still said the reports were
     # stale and a reset would write every one again.

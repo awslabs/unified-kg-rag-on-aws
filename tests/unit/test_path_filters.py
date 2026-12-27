@@ -460,7 +460,7 @@ def test_a_documents_own_path_filters_are_nfc_too() -> None:
     assert given.metadata["filters"] == {
         "file": ["서류", 3],
         "folder": "서류",
-        # Every other document key's text too (L7-3).
+        # Every other document key's text too.
         "region": "서류",
     }
     # Also where no path is stamped.

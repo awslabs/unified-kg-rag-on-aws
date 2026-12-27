@@ -103,7 +103,7 @@ describe("formats", () => {
 
 describe("the catalogs", () => {
   it("load on demand but English", () => {
-    // Regression (imp A10-9): all ten were in the main chunk (916 kB).
+    // Regression: all ten were in the main chunk (916 kB).
     const imported = [...source.matchAll(/^import \w+ from "\.\/locales\/(\w+)\.json";$/gm)].map((m) => m[1]);
     expect(imported).toEqual(["en"]);
   });

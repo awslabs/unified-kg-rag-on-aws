@@ -190,7 +190,7 @@ def test_an_incremental_record_keeps_its_full_build_s_answers() -> None:
 
 
 def test_reports_a_narrower_config_does_not_write_are_not_stale() -> None:
-    # Regression (W2 review E2): the reasons read what the namespace holds,
+    # Regression: the reasons read what the namespace holds,
     # not what the config builds of it, so a LightRAG-only config (whose run
     # removes the reports) reported stale community reports.
     config = Config()
@@ -209,7 +209,7 @@ def test_reports_a_narrower_config_does_not_write_are_not_stale() -> None:
 
 
 def test_summaries_switched_on_since_the_build_say_so() -> None:
-    # W2 review E5: "were made under other settings" was wrong for answers
+    # "were made under other settings" was wrong for answers
     # the full build never wrote.
     off = Config()
     off.processing.graph_extraction.description_summarization.enabled = False

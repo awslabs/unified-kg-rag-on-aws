@@ -956,7 +956,7 @@ async def test_a_query_reads_what_the_namespace_holds_before_refusing() -> None:
 
 
 async def test_a_wrapper_s_refusal_names_its_base() -> None:
-    # imp A7-1 / E4: iterative reads ppr's hipporag by default; a namespace
+    # iterative reads ppr's hipporag by default; a namespace
     # without the relationship vectors (graphrag alone) holds neither it nor
     # mix's lightrag, and the refusal says which base and which setting.
     from unified_kg_rag.shared import MethodologyNotIndexedError

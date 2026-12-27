@@ -562,7 +562,7 @@ async def test_a_verdict_written_as_a_string_is_read(
 
 
 async def test_a_failed_controller_call_fails_without_ignore_errors() -> None:
-    # imp A1-2 / E2: the controller's failure was absorbed with
+    # The controller's failure was absorbed with
     # processing.ignore_errors off, unlike every other step's.
     script = _Script(controller=[INSUFFICIENT, RuntimeError("throttled")])
     strategy, *_ = _strategy(script)
@@ -795,7 +795,7 @@ def test_the_decomposition_settings_are_unknown_keys(section: dict[str, Any]) ->
     [
         ("local", QueryInput.ENTITIES, LocalSearchStrategy, ()),
         ("mix", QueryInput.DUAL_KEYWORDS, LightRAGSearchStrategy, (SectionType.TEXT,)),
-        # imp A7-1: ppr extracts nothing (the bridge entities seed it).
+        # ppr extracts nothing (the bridge entities seed it).
         ("ppr", None, PPRSearchStrategy, ()),
     ],
 )

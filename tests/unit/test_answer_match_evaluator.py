@@ -909,7 +909,7 @@ class TestExtractedSpan:
     async def test_a_span_model_failure_no_answer_causes_fails_em_and_f1(
         self, mocker, config, error: str
     ) -> None:
-        # imp A8-6: with the span model out of reach every span fell back to
+        # With the span model out of reach every span fell back to
         # the first line, the run said answer_span: extracted and exited 0.
         import httpx
 

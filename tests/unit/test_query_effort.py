@@ -225,7 +225,7 @@ def test_an_older_claude_thinks_on_the_effort_s_budget(
 def test_every_reasoning_family_leaves_room_for_the_query_s_effort(
     monkeypatch, recorded_chat, model  # noqa: F811 - the fixture
 ) -> None:
-    # Regression (W2 review E3): only older Claude raised max_tokens for a
+    # Regression: only older Claude raised max_tokens for a
     # query's effort; at max (32,768 reasoning tokens) an adaptive Claude or
     # GPT answer kept the 16,384 default and could be cut off after the
     # retrieval ran. One rule: a request's reasoning plus the answer's
@@ -268,7 +268,7 @@ def test_an_effort_never_raises_max_tokens_past_the_model_s_maximum(
 
 
 def test_the_deprecation_is_shown_under_the_default_warning_filters() -> None:
-    # Regression (W2 review E4): stacklevel=2 inside the pydantic validator
+    # Regression: stacklevel=2 inside the pydantic validator
     # named a pydantic frame, which Python's default filters hide: a caller
     # setting enable_thinking saw nothing. The warning names the caller's
     # line, so the default filters show it (as from __main__).
@@ -297,7 +297,7 @@ def test_the_deprecation_is_shown_under_the_default_warning_filters() -> None:
 
 
 async def test_a_search_takes_an_effort_it_never_spends(config: Config) -> None:
-    # W2 review E6: a search makes no answer, so an effort the answer model
+    # A search makes no answer, so an effort the answer model
     # cannot apply is no reason to refuse it.
     factory = _ModelInfoFactory(provider="other", supports_thinking=False)
     chain, _, _ = _make_chain(config, factory=factory)

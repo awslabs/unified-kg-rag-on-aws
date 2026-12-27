@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""One result envelope for every search strategy (imp A1-6).
+"""One result envelope for every search strategy.
 
 Each strategy wrote its own ``SearchResult``: timing, count and a label
 literal of its own ("simple_search", "ppr_search", "lightrag_naive") that the

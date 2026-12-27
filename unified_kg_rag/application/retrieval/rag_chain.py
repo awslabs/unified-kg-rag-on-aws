@@ -4558,7 +4558,7 @@ def _raise_if_reads_failed(reason: str) -> None:
     """Fail a query (an answer or a search) that found nothing for
     ``reason`` ``no_context`` while store reads it needed had failed
     (``failed_store_reads``): what they would have read is unknown, so it is
-    no corpus without an answer (decision D1)."""
+    no corpus without an answer."""
     if reason == REASON_NO_CONTEXT and (failed := failed_store_reads()):
         raise _retrieval_failed(failed)
 

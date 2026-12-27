@@ -61,7 +61,7 @@ def test_version_prints_what_the_parser_prints(
 
 @pytest.mark.parametrize("command", ["run-rag", "run-mcp-server"])
 def test_version_imports_no_cli_module(command: str) -> None:
-    # Regression (imp A10-10): --version imported the whole CLI first.
+    # Regression: --version imported the whole CLI first.
     code = (
         "import sys\n"
         f"sys.argv = [{command!r}, '--version']\n"

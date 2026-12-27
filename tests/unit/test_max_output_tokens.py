@@ -84,7 +84,7 @@ def test_prompt_floor_raises_the_cap_up_to_the_model_maximum() -> None:
     floor = GraphExtractionPrompt.output_floor(Config())
     assert floor == 15000
     # Sonnet 5.5 always reasons: an ingestion call's floor gets its tier's
-    # high-effort budget on top (imp A5-8); Haiku 4.5 does not reason there.
+    # high-effort budget on top; Haiku 4.5 does not reason there.
     cfg = factory._build_model_config(
         sonnet,
         f"us.{SONNET.value}",
@@ -280,7 +280,7 @@ def test_every_floor_leaves_its_models_thinking_budget(
     "model_id", list(LanguageModelId), ids=[m.value for m in LanguageModelId]
 )
 def test_only_a_model_that_reasons_gets_the_reasoning_room(model_id: Any) -> None:
-    # imp A5-8: every ingestion floor reserved the tier effort's thinking
+    # Every ingestion floor reserved the tier effort's thinking
     # budget for every model; Haiku 4.5 extraction asked max_tokens 23,192
     # where its answer floor is 15,000, and Bedrock reserves input +
     # max_tokens against the tokens-per-minute quota. A model that always
@@ -381,7 +381,7 @@ def test_ingestion_chains_request_the_derived_floor(
 
 
 def test_the_claude_tokenizer_factor_has_one_definition() -> None:
-    # imp A5-10: the Claude 4.7+ tokenizer factor was written twice with two
+    # The Claude 4.7+ tokenizer factor was written twice with two
     # values (1.3 in the catalog, 1.35 in the floors); both now read the one
     # documented rule, its typical factor and its upper bound.
     from unified_kg_rag.adapters.aws import bedrock_models

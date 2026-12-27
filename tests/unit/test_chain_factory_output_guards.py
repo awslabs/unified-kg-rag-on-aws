@@ -223,7 +223,7 @@ _STOP_TABLE = [
 def test_every_documented_stop_value_is_an_answer_or_a_named_non_answer(
     key, value, expected, caplog
 ) -> None:
-    # imp A2-1: a stop value outside the known non-answer values (vLLM's
+    # A stop value outside the known non-answer values (vLLM's
     # abort, Converse's malformed_model_output) was read as an answer.
     chain = _chain(_COMPLETE, {key: value})
     if expected is None:
@@ -253,7 +253,7 @@ def test_every_documented_stop_value_is_an_answer_or_a_named_non_answer(
 def test_a_cut_response_names_the_setting_that_raises_its_limit(
     metadata, remedy
 ) -> None:
-    # imp A2-3: the cut was reported as an unexpected error; the fix (raise
+    # The cut was reported as an unexpected error; the fix (raise
     # the output limit) appeared nowhere.
     from unified_kg_rag.shared.exceptions import operator_error_text, shown_error_text
 

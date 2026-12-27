@@ -3,7 +3,7 @@
 """The console compresses what it reads out, never the Ask stream.
 
 The Graph page's payload (4.2 MB for a 19,668-entity namespace) crossed the
-documented SSH forward uncompressed (imp A10-8)."""
+documented SSH forward uncompressed."""
 
 from __future__ import annotations
 
