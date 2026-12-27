@@ -89,13 +89,10 @@ invocation needs no reindex.
 All of these are inference-profile-only. Only OpenAI's proprietary GPT models
 are offered; the open-weight `gpt-oss` models are not.
 
-The first call of one of them in an account also subscribes the account to
-it, which takes `aws-marketplace:Subscribe` and
+An account's first call of one of them also subscribes the account to it,
+which takes a role with `aws-marketplace:Subscribe` and
 `aws-marketplace:ViewSubscriptions`
-([Request access to models](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
-Make it once with a role that has them (the Bedrock console's playground
-will do) before a role with `bedrock:InvokeModel` alone, such as the CDK
-task roles, uses the model.
+([Required models](../getting-started/aws.md#required-models)).
 
 Four things differ for Claude 4.7-and-later models:
 
@@ -161,12 +158,6 @@ OpenAI GPT models differ from Claude in these ways:
 - Explicit prompt-cache markers are not sent: Converse supports only implicit
   caching for these models. Bedrock CountTokens does not support them, so the
   retrieval context budget uses the local token estimate.
-- The cards of GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna also ask for
-  `bedrock:InvokeModel` on the account's default project
-  (`arn:aws:bedrock:<region>:<account>:project/default`). Add it when a role
-  scoped to model and profile ARNs gets `AccessDeniedException` on one of
-  them; for the CDK task roles, set `bedrock_model_arns` to
-  `arn:aws:bedrock:*::foundation-model/*` and that ARN.
 
 ### Models that need a data retention mode
 

@@ -466,8 +466,7 @@ def bedrock_configuration_error(
     elif code == "AccessDeniedException":
         remedy = (
             "allow the role bedrock:InvokeModel on it and on its inference "
-            "profile (for some GPT models on the account's default project "
-            "too); the account's first call of a model also subscribes the "
+            "profile; the account's first call of a model also subscribes the "
             "account to it, which takes a role with aws-marketplace:Subscribe "
             "and aws-marketplace:ViewSubscriptions (in GovCloud, enable it on "
             "the Model access page of the Amazon Bedrock console)"
