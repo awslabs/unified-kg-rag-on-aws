@@ -5,7 +5,9 @@ provider, and how to describe a model it does not know. For the models a
 default deployment calls and what an account's first call of one needs, see
 [Required models](../getting-started/aws.md#required-models); for the two
 model tiers and per-role overrides, see
-[Model selection notes](#model-selection-notes) below.
+[Model selection notes](#model-selection-notes) below; to add a model to the
+curated table, see the
+[Extension Guide](../guides/extend.md#15-extension-guide).
 
 ## Model ids and capability records
 
