@@ -321,10 +321,15 @@ document, printed while it serves, has no `exit_code`. The document holds:
 - **`run-ingestion --estimate`** (nothing is run): `documents` (those
   left after `processing.deduplicate`), `text_units`, `text_unit_tokens`,
   `stages` (each estimated stage's `stage`, `role`, `model`, `calls`,
-  `input_tokens`, `output_tokens`, `usd`, `null` without a price, and
+  `input_tokens`, `output_tokens`, `usd`, `null` without a price;
   `bound`: `exact`, `at most` or `about`, over the units of an intelligent
   chunking, text translated into another language or the community reports,
-  counted at their measured rate per text-unit token), their totals `calls`, `input_tokens`, `output_tokens` and `usd`
+  counted at their measured rate per output token the extraction is
+  estimated to write; `output_rate_model`, the model its output rate was
+  measured on, `null` for a stage whose output was not measured; and
+  `output_ratio`, what its `output_tokens` are of that rate's amount: `1.0`
+  on that model, its model's measured ratio, or `null` where none was
+  measured), their totals `calls`, `input_tokens`, `output_tokens` and `usd`
   (`null` when a model has no price), the `unpriced_models`, `not_estimated`
   (the graph-dependent stages without a measured rate, each with what it
   calls the model for) and

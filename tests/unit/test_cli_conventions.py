@@ -3257,12 +3257,20 @@ def test_run_ingestion_estimate_table_keeps_model_ids_whole_at_80_columns(
     assert "\u2026" not in printed
 
 
-@pytest.mark.parametrize("tier", ["fast", "default"])
+@pytest.mark.parametrize(
+    ("model", "note"),
+    [
+        ("anthropic.claude-sonnet-5-5", None),
+        ("global.anthropic.claude-haiku-5-5", "ratio"),
+        ("anthropic.claude-haiku-4-5-20251001-v1:0", "warning"),
+    ],
+)
 def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tier: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, model: str, note: str | None
 ) -> None:
-    # The output rates are Sonnet 5.5's; a Haiku build was
-    # estimated 43% low with nothing on screen saying so.
+    # The output rates are Sonnet 5.5's; a Haiku build was estimated 43% low
+    # with nothing on screen saying so. A model with a measured output ratio
+    # is estimated at it, which a note names; one without is warned of.
     import io
 
     from rich.console import Console
@@ -3271,7 +3279,7 @@ def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
     monkeypatch.setattr(run_ingestion_pipeline, "console", Console(file=out, width=200))
     config = Config()
     config.processing.chunking.chunker_type = "simple"  # type: ignore[assignment]
-    config.models.default = config.tier_model_id(tier)
+    config.models.default = model
     monkeypatch.setattr(run_ingestion_pipeline, "load_cli_config", lambda _args: config)
     src = tmp_path / "src"
     src.mkdir()
@@ -3282,7 +3290,16 @@ def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
     run_ingestion_pipeline.main()
     printed = " ".join(out.getvalue().split())
     noted = "rates measured on anthropic.claude-sonnet-5-5" in printed
-    assert noted is (tier == "fast"), printed
+    scaled = (
+        f"times the output ratio measured for {model} (graph_extraction 1.79x, "
+        "gleaning 1.83x, community_detection 2.42x)" in printed
+    )
+    warned = f"no output ratio was measured for {model}" in printed
+    assert (noted, scaled, warned) == (
+        note is not None,
+        note == "ratio",
+        note == "warning",
+    ), printed
 
 
 def test_a_budget_stop_prints_the_pipeline_id_to_resume_with(

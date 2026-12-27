@@ -72,7 +72,7 @@ from unified_kg_rag.application.cli.query_args import (
 from unified_kg_rag.application.config import load_cli_dotenv, resolve_relative_paths
 from unified_kg_rag.application.ingestion.pipeline_manager import INTEGRITY_QUESTIONS
 from unified_kg_rag.domain.ingestion.delta_detector import document_doc_id
-from unified_kg_rag.domain.ingestion.estimate import unpriced_run_models
+from unified_kg_rag.domain.ingestion.estimate import OUTPUT_RATIOS, unpriced_run_models
 from unified_kg_rag.domain.ingestion.methodologies import (
     selected_stages,
     writes_graph_store,
@@ -405,9 +405,13 @@ class CommandLineInterface:
             "print the model calls, input and output tokens and USD a full "
             "build of it would cost per stage (of --enabled-stages, when "
             "given), priced by models.prices; the community reports at their "
-            "measured rate per text-unit token (about), and the other stages "
-            "whose calls depend on the extracted graph (description summaries, "
-            "the summary tree) named, not estimated. Nothing is run",
+            "measured rate per output token the extraction is estimated to "
+            "write (about), and the other stages whose calls depend on the "
+            "extracted graph (description summaries, the summary tree) named, "
+            "not estimated. Output tokens are at the rates measured on the "
+            "default models, times a row's model's measured output ratio where "
+            f"one was measured ({', '.join(sorted(OUTPUT_RATIOS))}); a note "
+            "names the rows on a model without one. Nothing is run",
         )
         parser.add_argument(
             "--enabled-stages",
@@ -1118,22 +1122,33 @@ class IngestionPipelineRunner:
                 )
                 + ".[/dim]"
             )
-            # A row on another model than its output rate's: that model's
-            # output is another amount (Haiku 5.5 wrote about twice Sonnet's).
-            elsewhere = sorted(
-                {
-                    (stage.output_rate_model, stage.model)
-                    for stage in estimate.stages
-                    if stage.output_rate_model
-                    and stage.output_rate_model not in stage.model
-                }
-            )
-            for measured, model in elsewhere:
+            # The rows on another model than their output rate's: at that
+            # model's measured ratio to it (OUTPUT_RATIOS), else at the rate's
+            # own amount, which that model does not write.
+            scaled: dict[tuple[str, str], list[str]] = {}
+            unmeasured: dict[tuple[str, str], list[str]] = {}
+            for stage in estimate.stages:
+                if stage.output_rate_model is None or stage.output_ratio == 1.0:
+                    continue
+                pair = (stage.output_rate_model, stage.model)
+                if stage.output_ratio is None:
+                    unmeasured.setdefault(pair, []).append(stage.stage)
+                else:
+                    scaled.setdefault(pair, []).append(
+                        f"{stage.stage} {stage.output_ratio:g}x"
+                    )
+            for (measured, model), ratios in sorted(scaled.items()):
                 console.print(
-                    f"[yellow]Output tokens of the {markup_safe(model)} rows are at the "
-                    f"rates measured on {markup_safe(measured)}; another model writes "
-                    "another amount (Haiku 5.5 wrote 1.8 to 2.4 times Sonnet 5.5's)."
-                    "[/yellow]"
+                    f"[dim]Output tokens of the {markup_safe(model)} rows: the rates "
+                    f"measured on {markup_safe(measured)} times the output ratio "
+                    f"measured for {markup_safe(model)} ({', '.join(ratios)}).[/dim]"
+                )
+            for (measured, model), names in sorted(unmeasured.items()):
+                console.print(
+                    f"[yellow]Output tokens of the {markup_safe(model)} rows "
+                    f"({', '.join(names)}) are at the rates measured on "
+                    f"{markup_safe(measured)}: no output ratio was measured for "
+                    f"{markup_safe(model)}, which writes another amount.[/yellow]"
                 )
             if estimate.unpriced_models:
                 console.print(

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.fixtures.estimate_builds import LARGE, SMALL, SONNET
+from tests.fixtures.estimate_builds import HELD_OUT, LARGE, SMALL, SONNET
 from unified_kg_rag.domain.ingestion.estimate import (
     GRAPH_DEPENDENT_RATES,
     STAGE_OUTPUT_RATES,
@@ -72,6 +72,13 @@ def test_each_small_held_out_build_is_within_its_documented_band(build) -> None:
     # docs/guides/ingest.md: a small graph's community count varies, -44% to
     # +63% on 6 and 16 units.
     assert -0.45 <= _calls_error(build) <= 0.64
+
+
+@pytest.mark.parametrize("build", HELD_OUT, ids=lambda b: b.name)
+def test_each_later_held_out_build_is_within_its_documented_band(build) -> None:
+    # docs/guides/ingest.md: -11% to +32% on the KorQuAD contexts and the
+    # one-sentence units (Haiku 5.5 for every role).
+    assert -0.12 <= _calls_error(build) <= 0.33
 
 
 def test_per_text_unit_token_the_large_builds_disagree() -> None:
