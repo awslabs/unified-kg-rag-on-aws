@@ -113,7 +113,7 @@ uv run --no-dev --extra console --extra local python console/demo/demo.py --mode
 |---|---|---|
 | `fake` | 루프백 포트의 결정적 모델 서버. 추출은 코퍼스의 이름을 찾고, 답변은 질문과 가장 가까운 컨텍스트 문장을 인용합니다. 스크린샷, 녹화, 테스트용이며 예시 가격으로 비용 열을 보여 줍니다 | 없음 |
 | `ollama` | 로컬 프리셋 모델을 띄운 Ollama(다른 서버는 `--model-base-url`) | `ollama pull qwen2.5:7b-instruct`와 `bge-m3` |
-| `bedrock` | `--region`(기본값 `AWS_REGION`, 없으면 `us-west-2`)의 Amazon Bedrock과 사용자의 자격 증명(SSO 세션, 인스턴스 역할). 저장소는 로컬에 둡니다 | 해당 리전의 모델 액세스. 모든 호출에 요금이 부과됩니다 |
+| `bedrock` | `--region`(기본값 `AWS_REGION`, 없으면 `us-west-2`)의 Amazon Bedrock과 사용자의 자격 증명(SSO 세션, 인스턴스 역할). 저장소는 로컬에 둡니다 | 해당 리전의 [필수 모델](../getting-started/aws.ko.md#필수-모델)을 호출할 수 있는 자격 증명. 모든 호출에 요금이 부과됩니다 |
 
 스크립트는 접근 토큰이 붙은 콘솔 주소를 출력합니다. 작업 공간은
 `.console-demo/`입니다(`--workspace`로 바꿉니다). 스크립트를

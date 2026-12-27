@@ -38,6 +38,11 @@ Prerequisites:
   taken"), which is harmless. The stack does not create the role, because a
   service-linked role that a stack creates fails the deploy in every account
   that already has it.
+- Each Bedrock model of the config called once in the account. The task roles
+  have no `aws-marketplace` permissions, so in an account that has never
+  called a third-party model (Claude, Cohere) the first ingestion can fail
+  with `AccessDeniedException`: call it first with a role that has them
+  ([Required models](../docs/getting-started/aws.md#required-models)).
 
 ```bash
 cd iac

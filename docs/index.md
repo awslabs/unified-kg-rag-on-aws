@@ -59,7 +59,7 @@ the project? Read the [Overview](./concepts/overview.md) first.
 | Try it without an AWS account | [Getting started locally](./getting-started/local.md) |
 | Use it in a browser | [Console](./guides/console.md) |
 | Deploy the whole stack on AWS | [`iac/README.md`](../iac/README.md#quick-start) |
-| Enable the Bedrock models it needs | [Required models](./getting-started/aws.md#required-models) |
+| See the Bedrock models it calls and what their first call needs | [Required models](./getting-started/aws.md#required-models) |
 | Change a model or a setting | [Configuration](./guides/configure.md), [Model selection notes](./reference/models.md#model-selection-notes), [Configuration Reference](./reference/configuration.md) |
 | Screen queries and answers | [Guardrail](./guides/guardrail.md) |
 | Trace queries and ingestion runs | [Observability](./guides/observability.md) |

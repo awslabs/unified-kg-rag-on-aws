@@ -61,7 +61,7 @@
 | AWS 계정 없이 써 보기 | [로컬에서 시작하기](./getting-started/local.ko.md) |
 | 브라우저에서 쓰기 | [콘솔](./guides/console.ko.md) |
 | AWS에 전체 스택 배포 | [`iac/README.md`](../iac/README.md#quick-start)(영문) |
-| 필요한 Bedrock 모델 활성화 | [필수 모델](./getting-started/aws.ko.md#필수-모델) |
+| 호출하는 Bedrock 모델과 첫 호출에 필요한 것 확인 | [필수 모델](./getting-started/aws.ko.md#필수-모델) |
 | 모델이나 설정 변경 | [설정](./guides/configure.ko.md), [모델 선택 참고 사항](./reference/models.md#model-selection-notes)(영문), [설정 레퍼런스](./reference/configuration.md)(영문) |
 | 질의와 답변 검사 | [Guardrail](./guides/guardrail.md)(영문) |
 | 질의와 수집 실행 추적 | [Observability](./guides/observability.md)(영문) |

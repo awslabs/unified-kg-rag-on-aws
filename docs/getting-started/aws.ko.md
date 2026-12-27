@@ -26,7 +26,7 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 
 | 서비스 | 필수 여부 | 용도 |
 |---|---|---|
-| **Amazon Bedrock** | 필수 | 모든 LLM 호출, 임베딩, 재순위화(설정한 모델 ID의 모델 액세스를 활성화해야 함) |
+| **Amazon Bedrock** | 필수 | 모든 LLM 호출, 임베딩, 재순위화([필수 모델](#필수-모델)) |
 | **Amazon Neptune** | 필수 | 지식 그래프와 질의 시점의 다중 홉 순회 |
 | **Amazon OpenSearch** | 필수 | 벡터 인덱스와 BM25 어휘 인덱스(텍스트 단위, 엔티티, 커뮤니티 리포트, 관계, 주장) |
 | **Amazon S3** | `--s3-sync`나 `s3://` 경로를 쓸 때만 | 단계 캐시 동기화, `s3://` 데이터셋, CDK 코퍼스 |
@@ -47,8 +47,8 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 
 ## 필수 모델
 
-처음 실행하기 전에 다음 Bedrock 모델의 액세스를 활성화하세요(코드 기본값이며, 다른
-모델을 설정하면 그 행의 모델이 바뀝니다).
+수집, 질의, 평가는 다음 Bedrock 모델을 호출합니다(코드 기본값이며, 다른 모델을
+설정하면 그 행의 모델이 바뀝니다).
 
 | 역할 | 기본 모델 ID | 설정 키 |
 |---|---|---|
@@ -57,6 +57,25 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 | 빠른 계층(청킹, 번역, 요약, 라우팅, map 단계) | `anthropic.claude-haiku-5-5` | `models.fast` |
 | 임베딩(인덱싱, 질의, 평가) | `amazon.titan-embed-text-v2:0` | `models.embedding.model_id` |
 | 재순위화 | `cohere.rerank-v3-5:0` | `models.rerank` |
+
+- **모델의 첫 호출.** 상용 리전에서는 이 모델들의 액세스를 따로 신청하지 않습니다. 타사
+  모델(Claude와 Cohere Rerank)은 계정에서 처음 호출할 때 AWS Marketplace를 통해 구독되고,
+  라이선스 조건에도 동의한 것으로 처리됩니다
+  ([Request access to models](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html), 영문).
+  첫 호출은 `aws-marketplace:Subscribe`와 `aws-marketplace:ViewSubscriptions` 권한이 있는
+  역할로, 유효한 결제 수단이 등록된 계정에서 실행하세요. 구독된 뒤에는 CDK 태스크 역할처럼
+  이 권한이 없는 역할도 그 모델을 호출할 수 있습니다. Haiku 4.5처럼 Opus 4.7보다 오래된
+  Claude 모델은 Anthropic의 사용 사례 양식도 계정마다 한 번 제출해야 합니다. AWS GovCloud
+  (US)에서는 Bedrock 콘솔의 **Model access** 페이지에서 액세스를 신청합니다.
+- **오래 걸리는 실행 전에 확인.** 이 가운데 하나라도 빠지면 호출이 최대 15분 동안 성공하다가
+  `AccessDeniedException`으로 실패할 수 있습니다. 계정이 구독한 모델이면 다음 명령이
+  `AVAILABLE`을 출력합니다.
+
+  ```bash
+  aws bedrock get-foundation-model-availability --region us-west-2 \
+    --model-id anthropic.claude-sonnet-5-5 \
+    --query agreementAvailability.status --output text
+  ```
 
 - **리전.** 모든 Bedrock 호출은 `aws.bedrock.region_name`(기본값은
   `aws.region_name`인 `us-west-2`이며 다섯 모델이 모두 있음)으로 갑니다. 재순위화 모델이
@@ -148,8 +167,9 @@ Word 파일을 읽으려면 `--build-arg UV_EXTRAS="--extra docx"`로, `unstruct
 CLI를 실행하는 주체에는 Bedrock(설정한 모델 ID와 임베딩에 대한 `InvokeModel`,
 `InvokeModelWithResponseStream`, `CountTokens`. `CountTokens`가 없으면 토큰 수를
 추정함), Neptune(`use_iam: true`일 때 connect / SigV4), OpenSearch(설정한 인덱스
-읽기·쓰기), S3(설정한 버킷), DynamoDB(증분 인덱싱을 켠 경우) 권한이 필요합니다. Bedrock
-작업 세 가지는 별도 정책 문이 필요합니다.
+읽기·쓰기), S3(설정한 버킷), DynamoDB(증분 인덱싱을 켠 경우) 권한이 필요합니다. 계정이
+타사 모델을 처음 호출할 때는 AWS Marketplace 작업 두 가지도 필요합니다
+([필수 모델](#필수-모델)). Bedrock 작업 세 가지는 별도 정책 문이 필요합니다.
 
 - **`Resource: "*"`에 `bedrock:Rerank`.** Rerank API는 `InvokeModel`과 다른 리소스
   형태로 인가하므로 모델 ARN이나 추론 프로파일 ARN으로 범위를 좁힌 정책 문으로는

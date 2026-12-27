@@ -29,7 +29,7 @@ component.
 
 | Service | Required? | Used for |
 |---|---|---|
-| **Amazon Bedrock** | Yes | Every LLM call, embeddings and reranking (enable model access for the model ids you configure) |
+| **Amazon Bedrock** | Yes | Every LLM call, embeddings and reranking ([Required models](#required-models)) |
 | **Amazon Neptune** | Yes | The knowledge graph and multi-hop traversal at query time |
 | **Amazon OpenSearch** | Yes | Vector and BM25 lexical indices (text units, entities, community reports, relationships, claims) |
 | **Amazon S3** | Only for `--s3-sync` or `s3://` paths | Stage-cache sync, `s3://` datasets and the CDK corpus |
@@ -53,8 +53,8 @@ component.
 
 ## Required models
 
-Enable access to these Bedrock models (the code defaults; a model you
-configure replaces the one in its row) before the first run:
+Ingestion, queries and evaluation call these Bedrock models (the code
+defaults; a model you configure replaces the one in its row):
 
 | Role | Default model id | Config key |
 |---|---|---|
@@ -63,6 +63,28 @@ configure replaces the one in its row) before the first run:
 | Fast tier (chunking, translation, summarization, routing, map steps) | `anthropic.claude-haiku-5-5` | `models.fast` |
 | Embeddings (indexing, queries and evaluation) | `amazon.titan-embed-text-v2:0` | `models.embedding.model_id` |
 | Reranking | `cohere.rerank-v3-5:0` | `models.rerank` |
+
+- **First call of a model.** In a commercial region these models need no
+  access request: an account's first call of a third-party one (Claude and
+  Cohere Rerank) subscribes the account to it through AWS Marketplace and
+  accepts its license terms
+  ([Request access to models](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
+  Make that call with a role that has `aws-marketplace:Subscribe` and
+  `aws-marketplace:ViewSubscriptions`, in an account with a valid payment
+  method; once the account is subscribed, a role without them, such as the
+  CDK task roles, can call the model too. A Claude model older than Opus 4.7,
+  such as Haiku 4.5, also needs Anthropic's use case form, once per account.
+  In AWS GovCloud (US), request access on the Bedrock console's
+  **Model access** page.
+- **Check before a long run.** With any of this missing, calls can succeed
+  for up to 15 minutes and then fail with `AccessDeniedException`. For a
+  model the account is subscribed to, this prints `AVAILABLE`:
+
+  ```bash
+  aws bedrock get-foundation-model-availability --region us-west-2 \
+    --model-id anthropic.claude-sonnet-5-5 \
+    --query agreementAvailability.status --output text
+  ```
 
 - **Region.** Every Bedrock call goes to `aws.bedrock.region_name`
   (default: `aws.region_name`, `us-west-2`, which offers all five). Where
@@ -166,7 +188,9 @@ The principal running the CLIs needs Bedrock (`InvokeModel`,
 embeddings; without `CountTokens` token counts are estimated), Neptune
 (connect / SigV4 with `use_iam: true`), OpenSearch (read and write the
 configured indices), S3 (the configured bucket) and DynamoDB (with incremental
-indexing). Three Bedrock actions need statements of their own:
+indexing). An account's first call of a third-party model also needs two AWS
+Marketplace actions ([Required models](#required-models)). Three Bedrock
+actions need statements of their own:
 
 - **`bedrock:Rerank` on `Resource: "*"`.** The Rerank API authorizes against
   another resource shape than `InvokeModel`, so a statement scoped to model or
