@@ -72,6 +72,13 @@ class LanguageProfile:
     # order ("2024年3月15日", "2024년 3월 15일"); a language that writes dates
     # otherwise has none.
     date_units: tuple[str, str, str] | None = None
+    # The words it writes after a number for the units of each measure (time,
+    # angle, length, area, mass, volume): a measure's units from the smallest
+    # to the largest, the words of one size together. A range may change its
+    # unit to a larger one ("6个月-1年", "500米-2公里";
+    # ``text_matching._closes_range``). Only a language that writes no space
+    # between words needs them: in another a dash after a letter is a hyphen.
+    measure_units: tuple[tuple[tuple[str, ...], ...], ...] = ()
     # The weekday words it writes in parentheses after a day ("(金)",
     # "(金曜日)", "(星期五)", "(금요일)").
     weekday_words: tuple[str, ...] = ()

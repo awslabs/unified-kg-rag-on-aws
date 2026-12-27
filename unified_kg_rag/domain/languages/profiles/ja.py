@@ -34,6 +34,36 @@ PROFILE = LanguageProfile(
     ),
     open_date_words=("未定", "現在", "進行中"),
     date_units=("年", "月", "日"),
+    measure_units=(
+        # Time: a length ("か月") before the point of its size ("月"), which
+        # no range from the point ends in, and a century with the year
+        # ("8世紀-1349年").
+        (
+            ("秒", "秒間"),
+            ("分", "分間"),
+            ("時", "時間"),
+            ("日", "日間"),
+            ("週", "週間"),
+            tuple(
+                f"{counter}月{span}"
+                for counter in ("か", "カ", "ヶ", "ヵ", "ケ", "箇")
+                for span in ("", "間")
+            ),
+            ("月",),
+            ("四半期",),
+            ("年", "年間", "世紀"),
+        ),
+        (("秒",), ("分",), ("度",)),
+        (
+            ("ミリ", "ミリメートル"),
+            ("センチ", "センチメートル"),
+            ("メートル",),
+            ("キロ", "キロメートル"),
+        ),
+        (("平方メートル",), ("ヘクタール",), ("平方キロ", "平方キロメートル")),
+        (("ミリグラム",), ("グラム",), ("キロ", "キログラム"), ("トン",)),
+        (("ミリリットル",), ("リットル",)),
+    ),
     # The weekday's character, with or without 曜 or 曜日.
     weekday_words=tuple(
         f"{day}{suffix}" for day in "月火水木金土日" for suffix in ("", "曜", "曜日")

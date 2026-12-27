@@ -232,23 +232,65 @@ def _unspaced_letter(ch: str) -> bool:
 def _closes_range(text: str, dash: int) -> bool:
     """Whether the text written without spaces before ``text[dash]`` closes
     the number the dash ranges from: a number before it and then that
-    number's unit, which the number after the dash writes too, each past
-    its magnitude numerals and a space (``_past_magnitude``:
-    "2020年-2021年", "3명-5명", "3억-5억 원", "5천만원-1억원", "3억 원-5억
-    원"). Then the dash joins two numbers, as one after a digit does
-    ("3-5"). Letters that no number comes before, or another unit after
-    the next number, are a word a sign follows ("增长率为-3.2%",
-    "2023年净利润为-3亿元"). Each dash scans the letters before it to the
-    number or word before them, once."""
+    number's unit, of which the number after the dash writes the same or a
+    larger one, each past its magnitude numerals and a space
+    (``_past_magnitude``): the same letters ("2020年-2021年", "3명-5명",
+    "3억-5억 원", "5천만원-1억원", "3억 원-5억 원"), or a unit as large of
+    the same measure ("2020年1月1日-2022年12月31日", "9時30分-17時",
+    "6个月-1年", "500米-2公里"; ``_unit_grows``). Then the dash joins two
+    numbers, as one after a digit does ("3-5"). Letters that no number
+    comes before, or a unit after the next number that is smaller or of
+    another measure, are a word a sign follows ("增长率为-3.2%",
+    "2023年净利润为-3亿元", "3月-5分"). Each dash scans the letters before
+    it to the number or word before them, once."""
     start = dash
     while start and (_unspaced_letter(text[start - 1]) or _line_space(text[start - 1])):
         start -= 1
     if not (start and text[start - 1].isdecimal()):
         return False
-    unit = text[_past_magnitude(text, start, dash) : dash]
     number = _RANGE_END.match(text, dash + 1)
-    after = _past_magnitude(text, dash + 1 if number is None else number.end())
-    return text.startswith(unit, after)
+    after = dash + 1 if number is None else number.end()
+    unit = text[_past_magnitude(text, start, dash) : dash]
+    return text.startswith(unit, _past_magnitude(text, after)) or _unit_grows(
+        text, start, dash, after
+    )
+
+
+def _unit_grows(text: str, start: int, end: int, after: int) -> bool:
+    """Whether ``text[start:end]`` is the unit of a measure and
+    ``text[after:]`` starts with one of the same measure, as large or larger
+    (``_MEASURES``): a range that changes its unit changes it to a larger
+    one, while a smaller one after a date is a value beside it ("3月-5分",
+    "2023年-5天"). The unit before the last number tells the measure of one
+    that two of them write ("28度10分-32度13分", an angle; "8时30分-5度", a
+    value beside a time). A date's unit may be qualified before another
+    date's ("1548年頃-1636年", "9月下旬-10月上旬")."""
+    unit = _MEASURE_UNIT.match(text, start, end)
+    closing = _MEASURE_UNIT.match(text, after)
+    if unit is None or closing is None:
+        return False
+    opened, closed = unit.group(1), closing.group(1)
+    if unit.end() < end and not {opened, closed} <= _DATE_UNITS:
+        return False
+    before = _unit_before_number(text, start)
+    for measures in _MEASURES:
+        places = next(
+            (p for p in measures if opened in p and (not before or before in p)), {}
+        )
+        if closed in places and places[opened] <= places[closed]:
+            return True
+    return False
+
+
+def _unit_before_number(text: str, end: int) -> str | None:
+    """The unit written before the number whose digits end at ``text[end]``,
+    a space between them or not ("度" of "28度10"), ``None`` for none."""
+    while end and text[end - 1].isdecimal():
+        end -= 1
+    if end and _line_space(text[end - 1]):
+        end -= 1
+    unit = _UNIT_END.search(text, max(0, end - _LONGEST_UNIT), end)
+    return unit.group(1) if unit else None
 
 
 def _line_space(ch: str) -> bool:
@@ -1461,6 +1503,31 @@ _CJK_NONE = re.compile(
 # a currency counter is a candidate sum (``_HanForms.sum``, read by
 # ``_sum_value``: "叁仟伍佰元", "金参拾萬円", "伍元").
 _CJK_CHARS = "".join([*_HAN_DIGITS, *_SINO_KOREAN_DIGITS, *_MULTIPLIERS])
+
+# The units of each measure of each language by their place in it, the
+# smallest 0 (``LanguageProfile.measure_units``), and the units a date writes
+# (``date_units``).
+_MEASURES = [
+    [
+        {unit: place for place, units in enumerate(measure) for unit in units}
+        for measure in language.measure_units
+    ]
+    for language in profiles()
+]
+_DATE_UNITS = frozenset(
+    unit for language in profiles() for unit in language.date_units or ()
+)
+_UNITS = sorted(
+    {unit for measures in _MEASURES for places in measures for unit in places},
+    key=len,
+    reverse=True,
+)
+_LONGEST_UNIT = len(_UNITS[0])
+# One of them after a number's magnitude numerals and spaces ("年" of
+# "5万年"; "千米" and "四半期" start with a numeral of their own), and one
+# ending where the next number of a quantity starts ("度" of "28度10分").
+_MEASURE_UNIT = re.compile(rf"(?:[{_CJK_CHARS}]|[^\S\n])*?({'|'.join(_UNITS)})")
+_UNIT_END = re.compile(rf"({'|'.join(_UNITS)})$")
 
 
 def _han_decimal(
