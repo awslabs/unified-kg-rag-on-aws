@@ -1484,9 +1484,9 @@ overlap split.
 ## Token estimate
 
 Bedrock's CountTokens does not count Claude Opus 4.7 and later (Opus
-4.8/5/5.5, Sonnet 5/5.5, Haiku 5.5), so their context budgets use the local
-estimate: each character at its script's rate, calibrated to two BPE
-vocabularies (cl100k and o200k), times their `token_estimate_multiplier`
+4.8/5/5.5/5.6, Sonnet 5/5.5/5.6, Haiku 5.5), so their context budgets use
+the local estimate: each character at its script's rate, calibrated to two
+BPE vocabularies (cl100k and o200k), times their `token_estimate_multiplier`
 (1.3). On 2026-11-08 (v23) the input tokens Claude Sonnet and Haiku 5.5
 reported (alike) for each language-matrix text repeated twelve times (an
 English and a Spanish one of the same delivery beside them; a one-token

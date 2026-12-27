@@ -413,6 +413,10 @@ _MODEL_ID_VALIDATION = re.compile(
 # marked by provider as Legacy and you have not been actively using the model
 # in the last 30 days"). Its message is matched, never shown.
 _MODEL_LIFECYCLE = re.compile(r"end of (its )?life|legacy", re.IGNORECASE)
+# A refusal of a model the account's data retention mode does not allow, as a
+# ValidationException ("This model is not available under data retention mode
+# 'default'."). Its message is matched, never shown.
+_MODEL_DATA_RETENTION = re.compile(r"data retention mode", re.IGNORECASE)
 
 
 def bedrock_configuration_error(
@@ -423,7 +427,8 @@ def bedrock_configuration_error(
     credentials (every call would meet it), else ``None``: no valid
     credentials, ``AccessDeniedException`` (no model access, or the role may
     not invoke it), ``ResourceNotFoundException``, a ``ValidationException``
-    of the model id (:data:`_MODEL_ID_VALIDATION`) and either of a model past
+    of the model id (:data:`_MODEL_ID_VALIDATION`) or of the account's data
+    retention mode (:data:`_MODEL_DATA_RETENTION`) and either of a model past
     its active life (:data:`_MODEL_LIFECYCLE`). The provider's message is
     never part of it (``error_name`` is)."""
     model = f"model '{model_id}'" if model_id else "the model"
@@ -439,7 +444,16 @@ def bedrock_configuration_error(
         return None
     code = bedrock_error_code(exc.response.get("Error"))
     message = str(exc.response.get("Error", {}).get("Message", ""))
-    if code in {
+    if code == "ValidationException" and _MODEL_DATA_RETENTION.search(message):
+        remedy = (
+            "the account's data retention mode there does not allow it (Claude "
+            "Opus 5.6 and the Fable models need aws_review, under which AWS "
+            "keeps inputs and outputs and may review them): set the mode it "
+            "needs with `aws bedrock put-account-data-retention --mode <mode> "
+            f"--region {region}`, or choose another model (models.*, "
+            "--llm-model)"
+        )
+    elif code in {
         "ResourceNotFoundException",
         "ValidationException",
     } and _MODEL_LIFECYCLE.search(message):
@@ -451,9 +465,12 @@ def bedrock_configuration_error(
         )
     elif code == "AccessDeniedException":
         remedy = (
-            f"enable access to it in the Amazon Bedrock console of region "
-            f"'{region}' (Model access) and allow the role bedrock:InvokeModel "
-            "on it (and on its inference profile)"
+            "allow the role bedrock:InvokeModel on it and on its inference "
+            "profile (for some GPT models on the account's default project "
+            "too); the account's first call of a model also subscribes the "
+            "account to it, which takes a role with aws-marketplace:Subscribe "
+            "and aws-marketplace:ViewSubscriptions (in GovCloud, enable it on "
+            "the Model access page of the Amazon Bedrock console)"
         )
     elif code == "ResourceNotFoundException":
         remedy = (
@@ -1496,8 +1513,8 @@ class BedrockLanguageModelFactory(
     def _should_enable_thinking(enable: bool, model_info: LanguageModelInfo) -> bool:
         if not model_info.supports_thinking:
             return False
-        # Adaptive-only Claude models think by default (and Sonnet 5.5 and
-        # Opus 5.5 reject {'type': 'disabled'} outright) and GPT models always
+        # Adaptive-only Claude models think by default (and Sonnet and Opus 5.5
+        # and 5.6 reject {'type': 'disabled'} outright) and GPT models always
         # reason, so their requests carry the reasoning config regardless of
         # the caller's flag — that block is also what carries the configured
         # effort level, which would otherwise be silently dropped.

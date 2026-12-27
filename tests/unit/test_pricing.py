@@ -61,6 +61,7 @@ def test_a_bare_id_and_a_profile_id_find_each_other_when_unambiguous() -> None:
     # resolved inference profile.
     assert price_of({"global.m": SONNET}, "m") is SONNET
     assert price_of({"m": SONNET}, "us.m") is SONNET
+    assert price_of({"m": SONNET}, "in.m") is SONNET
     assert price_of({"global.m": SONNET, "us.m": SONNET}, "eu.m") == SONNET
 
 

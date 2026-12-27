@@ -96,7 +96,9 @@ class _StatusError(Exception):
             ),
             "credential_process",
         ),
-        (_client_error("AccessDeniedException"), "Model access"),
+        (_client_error("AccessDeniedException"), "bedrock:InvokeModel"),
+        # The first call of a model subscribes the account to it.
+        (_client_error("AccessDeniedException"), "aws-marketplace:Subscribe"),
         (_client_error("ResourceNotFoundException"), "offered in region"),
         (
             _client_error(
@@ -159,6 +161,32 @@ def test_a_legacy_model_s_refusal_names_its_lifecycle(code: str, message: str) -
     assert "Legacy" in text and "choose an active model" in text
     assert "offered in region" not in text and "a typo" not in text
     assert "actively using" not in text and "reached the end" not in text
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "This model is not available under data retention mode 'default'.",
+        "data retention mode 'default' is not available for this model",
+    ],
+)
+def test_a_data_retention_refusal_names_the_mode_and_its_command(
+    message: str,
+) -> None:
+    # Claude Opus 5.6 answers only an account in the aws_review mode; Bedrock
+    # refuses any other with a ValidationException, which read as a failed
+    # request (exit 1, no remedy).
+    error = bedrock_configuration_error(
+        _client_error("ValidationException", message),
+        model_id="global.anthropic.claude-opus-5-6",
+        region="eu-west-1",
+    )
+    assert isinstance(error, ModelConfigurationError)
+    text = str(error)
+    assert "'global.anthropic.claude-opus-5-6'" in text
+    assert "aws_review" in text and "may review them" in text
+    assert "put-account-data-retention --mode <mode> --region eu-west-1" in text
+    assert "not available" not in text and "'default'" not in text
 
 
 @pytest.mark.parametrize(

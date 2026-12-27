@@ -71,6 +71,8 @@ invocation needs no reindex.
 
 | Model id | Provider | Context / max output | Reasoning control |
 | --- | --- | --- | --- |
+| `anthropic.claude-sonnet-5-6` | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
+| `anthropic.claude-opus-5-6` ([needs a data retention mode](#models-that-need-a-data-retention-mode)) | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
 | `anthropic.claude-sonnet-5-5` (default) | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
 | `anthropic.claude-opus-5-5` | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
 | `anthropic.claude-haiku-5-5` | Anthropic | 1M / 128K | adaptive, on by default; `effort` low–max |
@@ -78,6 +80,7 @@ invocation needs no reindex.
 | `anthropic.claude-opus-4-8`, `anthropic.claude-opus-4-7` | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
 | `anthropic.claude-opus-4-6-v1` | Anthropic | 1M / 128K | opt-in (`RAGInput.effort`), adaptive; `effort` low/medium/high/max |
 | `anthropic.claude-sonnet-4-6` | Anthropic | 1M / 64K | opt-in, adaptive; `effort` low/medium/high/max |
+| `openai.gpt-6.3-astra`, `openai.gpt-6.2-astra`, `openai.gpt-6.2-sol`, `openai.gpt-6.1-terra` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
 | `openai.gpt-6.1-sol` | OpenAI | 1M / 131K | `reasoning.effort` low–max, always on |
 | `openai.gpt-6-astra`, `openai.gpt-6-sol`, `openai.gpt-6-luna` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
 | `openai.gpt-5.6-sol`, `openai.gpt-5.6-terra`, `openai.gpt-5.6-luna` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
@@ -85,6 +88,14 @@ invocation needs no reindex.
 
 All of these are inference-profile-only. Only OpenAI's proprietary GPT models
 are offered; the open-weight `gpt-oss` models are not.
+
+The first call of one of them in an account also subscribes the account to
+it, which takes `aws-marketplace:Subscribe` and
+`aws-marketplace:ViewSubscriptions`
+([Request access to models](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)).
+Make it once with a role that has them (the Bedrock console's playground
+will do) before a role with `bedrock:InvokeModel` alone, such as the CDK
+task roles, uses the model.
 
 Four things differ for Claude 4.7-and-later models:
 
@@ -94,6 +105,11 @@ Four things differ for Claude 4.7-and-later models:
   `bedrock:ListInferenceProfiles`; the adapter fails fast with the remedy if no
   profile resolves. Note that in `ap-northeast-2` only `global.` profiles exist
   for Claude 5 (no `apac.`), so disabling the global profile leaves no path.
+  With it off, only the region's own prefix is tried (`apac.` for every
+  `ap-*` region, else the region's first two letters): name the profile
+  yourself where the model has another, such as
+  `in.anthropic.claude-sonnet-5-6` in India or
+  `us.anthropic.claude-sonnet-5-6` in Canada.
 - **`effort` replaces the thinking token budget.** `thinking_budget_tokens` is
   ignored for these models (the old `budget_tokens` request shape is rejected
   with a 400); set `bedrock.default_effort` / `bedrock.fast_effort` instead.
@@ -145,11 +161,33 @@ OpenAI GPT models differ from Claude in these ways:
 - Explicit prompt-cache markers are not sent: Converse supports only implicit
   caching for these models. Bedrock CountTokens does not support them, so the
   retrieval context budget uses the local token estimate.
+- The cards of GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna also ask for
+  `bedrock:InvokeModel` on the account's default project
+  (`arn:aws:bedrock:<region>:<account>:project/default`). Add it when a role
+  scoped to model and profile ARNs gets `AccessDeniedException` on one of
+  them; for the CDK task roles, set `bedrock_model_arns` to
+  `arn:aws:bedrock:*::foundation-model/*` and that ARN.
 
-Claude Fable 5 / 5.1 are not offered: they need a non-default account
-data-retention mode (Data Retention API only), and accounts on the default mode
-get `data retention mode 'default' is not available for this model` on every
-call.
+### Models that need a data retention mode
+
+Claude Opus 5.6 needs an account whose Bedrock data retention mode is
+`aws_review` (or the older `provider_data_share`). Under it AWS keeps the
+model's inputs and outputs for up to 30 days and may review them, so settle
+it with whoever owns the data before you set it. Any other account is refused
+on every call, one that never set a mode included, unless it is approved for
+zero data retention on the model: the run or query stops with a configuration
+error naming this remedy (exit 2). The mode is set per region, in the one
+Bedrock is called in, and has no console page
+([Data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html)):
+
+```bash
+aws bedrock get-account-data-retention --region us-west-2
+aws bedrock put-account-data-retention --mode aws_review --region us-west-2
+```
+
+The other models of the table need no mode to be set; those that keep flagged
+traffic, such as GPT-6 Sol, refuse an account set to `none`. Claude Fable 5,
+5.1 and 5.2 need `aws_review` too and are not offered.
 
 ## Prompt caching
 
@@ -157,8 +195,8 @@ On Claude models that support explicit prompt caching, the
 end of each system prompt is marked as a cache checkpoint: a `cachePoint` block
 on the Converse API (every inference profile) and `cache_control` on
 InvokeModel. A system prompt shorter than the model's minimum checkpoint size
-(512 tokens on Claude Sonnet/Opus/Haiku 5.5 and Opus 5, 1024 on most others,
-4096 on Claude Haiku 4.5 and Opus 4.5-4.7) gets no marker, because Bedrock would accept
+(512 tokens on Claude Sonnet/Opus 5.5 and 5.6, Haiku 5.5 and Opus 5, 1024 on
+most others, 4096 on Claude Haiku 4.5 and Opus 4.5-4.7) gets no marker, because Bedrock would accept
 it but cache nothing. Cache reads show up as `cache_read` in the response's
 `usage_metadata.input_token_details`, and cached input tokens do not count
 against the tokens-per-minute quota.

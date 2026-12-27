@@ -16,9 +16,9 @@ __all__ = [
     "LanguageProfile",
 ]
 
-# The tokenizer of Claude Opus 4.7 and later (Opus 4.8/5/5.5, Sonnet 5/5.5,
-# Haiku 5.5), which CountTokens does not count on bedrock-runtime: its
-# characters per token by language (``LanguageProfile.chars_per_token``)
+# The tokenizer of Claude Opus 4.7 and later (Opus 4.8/5/5.5/5.6, Sonnet
+# 5/5.5/5.6, Haiku 5.5), which CountTokens does not count on bedrock-runtime:
+# its characters per token by language (``LanguageProfile.chars_per_token``)
 # were measured on Bedrock on 2026-11-08 (Sonnet and Haiku 5.5 count alike;
 # docs/concepts/defaults-and-evidence.md#token-estimate).
 CLAUDE_TOKENIZER = "claude-opus-4.7"

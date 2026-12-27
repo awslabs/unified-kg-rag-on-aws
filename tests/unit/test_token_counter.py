@@ -473,6 +473,8 @@ def test_new_tokenizer_claude_models_scale_the_token_estimate() -> None:
     from unified_kg_rag.domain.models import LanguageModelId
 
     scaled = {
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_SONNET,
         LanguageModelId.CLAUDE_V5_5_OPUS,
         LanguageModelId.CLAUDE_V5_5_HAIKU,
@@ -585,6 +587,8 @@ def test_the_claude_4_7_family_names_its_tokenizer() -> None:
     from unified_kg_rag.domain.models import LanguageModelId
 
     for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_HAIKU,
         LanguageModelId.CLAUDE_V4_7_OPUS,
     ):

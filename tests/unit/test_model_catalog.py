@@ -12,6 +12,7 @@ AWS-free: factories use a stub session and patched model classes.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,7 @@ from unified_kg_rag.domain.models.config import (
     JUDGE_MODEL_ID,
     ROLE_TIERS,
 )
+from unified_kg_rag.domain.models.config import _models as config_models
 from unified_kg_rag.shared import LanguageModelError
 from unified_kg_rag.shared import logging as shared_logging
 
@@ -122,6 +124,22 @@ def test_the_default_judge_falls_back_when_it_is_the_answer_model(
     assert chosen != config.model_id(ModelRole.ANSWER_GENERATION)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "anthropic.claude-opus-5-6",
+        "in.anthropic.claude-sonnet-5-6",
+        "openai.gpt-6.3-astra",
+    ],
+)
+def test_a_newer_answer_model_keeps_the_default_judge(answer: str) -> None:
+    # The rule is about the model, not its family: Opus 5.5 judges Opus 5.6.
+    config = Config(models={"default": answer})
+    chosen, reason = config.judge_model_choice()
+    assert chosen == JUDGE_MODEL_ID == config.model_id(ModelRole.EVALUATION)
+    assert "not the answer model" in reason
+
+
 def test_the_default_judge_falls_back_from_other_answer_models() -> None:
     # A re-judge of saved runs: the models that wrote them are the answer
     # models, not the configured one.
@@ -202,10 +220,32 @@ def test_template_documents_the_models_once() -> None:
 # --- capability resolution -----------------------------------------------
 
 
-def test_curated_row_and_profile_prefixed_id_resolve_alike() -> None:
-    curated = get_language_model_info(LanguageModelId.CLAUDE_V5_5_SONNET)
-    assert get_language_model_info("us.anthropic.claude-sonnet-5-5") is curated
-    assert get_language_model_info("global.anthropic.claude-sonnet-5-5") is curated
+@pytest.mark.parametrize(
+    ("prefix", "member"),
+    [
+        ("us.", LanguageModelId.CLAUDE_V5_5_SONNET),
+        ("global.", LanguageModelId.CLAUDE_V5_5_SONNET),
+        # India's geography profile.
+        ("in.", LanguageModelId.CLAUDE_V5_6_SONNET),
+        ("us.", LanguageModelId.GPT_V6_3_ASTRA),
+    ],
+)
+def test_curated_row_and_profile_prefixed_id_resolve_alike(
+    prefix: str, member: LanguageModelId, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=bedrock_models.logger.name):
+        info = get_language_model_info(f"{prefix}{member}")
+    assert info is get_language_model_info(member)
+    assert not caplog.records
+
+
+def test_the_domain_and_the_adapter_know_the_same_profile_prefixes() -> None:
+    # The domain compares configured models by their bare ids (the judge, the
+    # prices), the adapter looks their records up by them. The domain imports
+    # no adapter, so each holds the list.
+    domain = set(re.findall(r"[a-z-]+", config_models._PROFILE_PREFIX.pattern))
+    adapter = {p.removesuffix(".") for p in bedrock_models._PROFILE_PREFIXES}
+    assert domain == adapter
 
 
 @pytest.mark.parametrize(
@@ -334,21 +374,31 @@ def test_unknown_model_gets_a_plain_converse_request(mocker: Any) -> None:
         assert key not in captured, key
 
 
-def test_profile_id_is_invoked_as_is_through_converse(mocker: Any) -> None:
+@pytest.mark.parametrize(
+    "profile_id",
+    ["us.anthropic.claude-sonnet-5-5", "in.anthropic.claude-sonnet-5-6"],
+)
+def test_profile_id_is_invoked_as_is_through_converse(
+    mocker: Any, profile_id: str
+) -> None:
     captured = _capture_model_classes(mocker)
     factory = BedrockLanguageModelFactory(Config(), boto_session=FakeBotoSession())  # type: ignore[arg-type]
-    factory.get_model("us.anthropic.claude-sonnet-5-5")
+    factory.get_model(profile_id)
     assert captured["model_class"] == "converse"
-    assert captured["model_id"] == "us.anthropic.claude-sonnet-5-5"
+    assert captured["model_id"] == profile_id
 
 
-def test_cross_region_helper_keeps_a_profile_id() -> None:
+@pytest.mark.parametrize(
+    "profile_id",
+    ["eu.anthropic.claude-sonnet-5-5", "in.anthropic.claude-sonnet-5-6"],
+)
+def test_cross_region_helper_keeps_a_profile_id(profile_id: str) -> None:
     resolved = BedrockCrossRegionModelHelper.get_cross_region_model_id(
         FakeBotoSession(),  # type: ignore[arg-type]
-        "eu.anthropic.claude-sonnet-5-5",
+        profile_id,
         "us-west-2",
     )
-    assert resolved == "eu.anthropic.claude-sonnet-5-5"
+    assert resolved == profile_id
 
 
 def test_factory_applies_model_overrides(mocker: Any) -> None:
