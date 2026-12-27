@@ -774,9 +774,12 @@ def test_a_comparison_warns_on_rerank_failures_and_when_they_differ() -> None:
         "applied": 9,
         "failed": 1,
     }
-    # The same failures on both sides: each named, no mismatch.
+    # The same failures on both sides: each named, no mismatch, and no note
+    # that equal rates differ (within chance, p = 1).
     same = paired_comparison({"local": throttled, "mix": throttled}, resamples=200)
     assert not [w for w in same["warnings"] if w.startswith("NOT COMPARABLE")]
+    assert not [w for w in same["warnings"] if "rates differ" in w]
+    assert any(w.startswith("mix: 2/10 answers (20%)") for w in same["warnings"])
     # Reranking off on one side is not a failure rate of 0 to compare.
     off = _rerank_run(["disabled"] * 10)
     mixed = paired_comparison({"local": off, "local@arm": clean}, resamples=200)

@@ -215,6 +215,8 @@ def test_an_allowed_name_under_another_licence_fails(
         "Apache-2.0 WITH Classpath-exception-2.0",
         "MIT AND",
         "(MIT",
+        # A parenthesized expression not closed where it ends.
+        "(MIT GPL-3.0-only",
         "UNKNOWN",
         "",
     ],
@@ -250,12 +252,16 @@ def test_a_denied_licence_names_its_package(
         "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
         "BSD-2-Clause AND Apache-2.0 WITH LLVM-exception",
         "(Apache-2.0 OR MIT) AND PSF-2.0",
+        # A parenthesized expression last, alone, or as the alternative
+        # that is not permissive.
+        "MIT AND (Apache-2.0 OR BSD-3-Clause)",
+        "( MIT )",
+        "(GPL-3.0-only) OR MIT",
         # One permissive alternative is enough: the package may be used
         # under it.
         "MIT OR GPL-2.0-only",
         "MIT-CMU",
         "CC-BY-4.0",
-        "OFL-1.1",
         "BSL-1.0",
         "Unlicense",
         "Python Software Foundation License",
@@ -308,6 +314,33 @@ def test_a_licence_text_passes_only_as_reviewed_for_its_package(
     assert (
         _check([{"Name": "other", "Version": "1", "License": text}], monkeypatch) == 1
     )
+
+
+def test_the_font_licence_is_reviewed_for_each_bundled_font(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # OFL-1.1 keeps a modified font under the OFL and forbids selling the
+    # font by itself, so it passed every package as a permissive id against
+    # the allowlist's own rule: it is reviewed for the fonts the console
+    # bundles, and the reviews name exactly the lockfile's OFL packages.
+    assert not check_licenses.permissive("OFL-1.1")
+    new_font = {"Name": "new-font", "Version": "1", "License": "OFL-1.1"}
+    assert _check([new_font], monkeypatch) == 1
+    lock = json.loads(
+        (REPO_ROOT / "console/web/package-lock.json").read_text(encoding="utf-8")
+    )
+    bundled = {
+        p["Name"]
+        for p in check_licenses.npm_packages(lock)
+        if p["License"] == "OFL-1.1"
+    }
+    reviewed = {
+        name
+        for name, entry in check_licenses.ALLOWED.items()
+        if "OFL-1.1" in entry.licenses
+    }
+    assert bundled and reviewed == bundled
+    assert all(check_licenses.accepted(name, "OFL-1.1") for name in bundled)
 
 
 def test_every_locked_nvidia_library_is_reviewed_by_name() -> None:
