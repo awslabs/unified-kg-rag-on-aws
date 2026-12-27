@@ -249,6 +249,18 @@ def wrapped_strategy(strategy: SearchStrategy, config: Config) -> SearchStrategy
     return strategy if wraps is None else wraps(config)
 
 
+def wrapper_bases(config: Config) -> dict[SearchStrategy, SearchStrategy]:
+    """The strategy each registered wrapper runs under ``config``
+    (``StrategySpec.wraps``; ``iterative``: its configured base), for the
+    router's entries and the console, which name it."""
+    _register_built_in_strategies()
+    return {
+        strategy: spec.wraps(config)
+        for strategy, spec in _REGISTRY.items()
+        if spec.wraps is not None
+    }
+
+
 def citations_enabled(config: Config, strategy: SearchStrategy | str | None) -> bool:
     """Whether the answers of ``strategy`` (the one a query ran: ``auto``'s
     route) cite under ``config``: ``search.citations.strategies``' entry for

@@ -348,9 +348,14 @@ def not_indexed_message(
     base = wrapped_strategy(strategy, config)
     over = rebase = ""
     if base is not strategy:
-        setting = f"search.{strategy.value}_search.base"
+        setting, choices = _base_setting(strategy, config)
         over = f" (over its base '{base.value}', {setting})"
-        served = _served_bases(strategy, artifacts, config)
+        served = [
+            choice
+            for choice in choices
+            if choice in SearchStrategy._value2member_map_
+            and _reads(SearchStrategy(choice), artifacts, config)
+        ]
         if served:
             rebase = (
                 f" It serves '{strategy.value}' over the base "
@@ -375,21 +380,17 @@ def not_indexed_message(
     )
 
 
-def _served_bases(
-    strategy: SearchStrategy, artifacts: frozenset[IndexArtifact], config: Config
-) -> list[str]:
-    """The bases a namespace holding ``artifacts`` serves the wrapper
-    ``strategy`` over: the choices of its ``search.<strategy>_search.base``
-    (``StrategySpec.wraps``) that it serves."""
+def _base_setting(
+    strategy: SearchStrategy, config: Config
+) -> tuple[str, tuple[str, ...]]:
+    """The setting naming the base of the wrapper ``strategy`` and its
+    choices: ``search.<strategy>_search.base``, which its
+    ``StrategySpec.wraps`` reads (a registry test pins it for every
+    wrapper)."""
     section = getattr(config.search, f"{strategy.value}_search", None)
     field = type(section).model_fields.get("base") if section is not None else None
     choices = get_args(field.annotation) if field is not None else ()
-    return [
-        choice
-        for choice in choices
-        if choice in SearchStrategy._value2member_map_
-        and _reads(SearchStrategy(choice), artifacts, config)
-    ]
+    return f"search.{strategy.value}_search.base", choices
 
 
 def _reads(

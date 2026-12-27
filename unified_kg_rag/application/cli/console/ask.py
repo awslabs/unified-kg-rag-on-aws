@@ -43,7 +43,10 @@ from pydantic import (
 )
 from structlog.contextvars import bound_contextvars
 
-from unified_kg_rag.adapters.retrieval.strategy_registry import strategy_methodology
+from unified_kg_rag.adapters.retrieval.strategy_registry import (
+    strategy_methodology,
+    wrapper_bases,
+)
 from unified_kg_rag.application.cli.console.store import ConsoleStore
 from unified_kg_rag.application.cli.trusted_identity import caller_user_id
 from unified_kg_rag.application.presentation.answer_view import AnswerView, SourceView
@@ -374,7 +377,7 @@ class AskService:
         self, chain: GraphRAGChain, config: Config, suffix: str | None
     ) -> list[dict[str, Any]]:
         routable = {s.value for s in config.search.auto_routable_strategies}
-        iterative_base = SearchStrategy(config.search.iterative_search.base)
+        bases = wrapper_bases(config)
         views = []
         logged = False
         for strategy in SearchStrategy:
@@ -411,7 +414,7 @@ class AskService:
                     "router_guide": (
                         None
                         if strategy is SearchStrategy.AUTO
-                        else routing_guide(strategy, iterative_base=iterative_base)
+                        else routing_guide(strategy, bases=bases)
                     ),
                 }
             )
