@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n/i18n";
 import { DashboardPage, rowRequests } from "./DashboardPage";
 
-function serve(refused: number, limited = 0, cancelled = 0, tokensPerQuery: number | null = 10) {
-  const totals = { queries: 4, answered: 3, abstained: 0, decline_rate: 0, limited, errors: 0, refused, cancelled, latency_p50: 1, latency_p95: 2, cost_usd: null, priced_queries: 0 };
-  const strategy = { strategy: "local", queries: 4 - refused, abstained: 0, limited, errors: 0, cancelled, latency_p50: 1, latency_p95: 2, tokens_per_query: tokensPerQuery, cost_usd: null, cost_per_query: null };
+function serve(refused: number, limited = 0, cancelled = 0, tokensPerQuery: number | null = 10, partial = 0) {
+  const totals = { queries: 4, answered: 3, abstained: 0, decline_rate: 0, limited, errors: 0, refused, cancelled, partial, latency_p50: 1, latency_p95: 2, cost_usd: null, priced_queries: 0 };
+  const strategy = { strategy: "local", queries: 4 - refused, abstained: 0, limited, errors: 0, cancelled, partial, latency_p50: 1, latency_p95: 2, tokens_per_query: tokensPerQuery, cost_usd: null, cost_per_query: null };
   const body = { totals, strategies: [strategy], models: [], roles: [], timeline: [], jobs: [], unpriced_models: [], prices_configured: false };
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
 }
@@ -110,6 +110,37 @@ describe("DashboardPage", () => {
     const columns = within(table).getAllByRole("columnheader").map((c) => c.textContent);
     const at = (name: string) => cells[columns.indexOf(name)];
     expect([at("Cancelled"), at("Tokens per question")]).toEqual(["4", "—"]);
+  });
+
+  it("counts partial answers apart from the errors, in a strategy's row too", async () => {
+    // A k-NN circuit breaker failing every vector search: each answer was
+    // given from the lexical half alone (a partial answer), and the
+    // dashboard read 100% answered and 0 errors.
+    serve(0, 0, 0, 10, 3);
+    render(
+      <I18nProvider initial="en">
+        <DashboardPage />
+      </I18nProvider>,
+    );
+    const header = await screen.findByRole("columnheader", { name: "Partial answers" });
+    const table = header.closest("table") as HTMLTableElement;
+    const cells = within(table).getAllByRole("cell").map((c) => c.textContent);
+    const columns = within(table).getAllByRole("columnheader").map((c) => c.textContent);
+    expect([cells[columns.indexOf("Partial answers")], cells[columns.indexOf("Errors")]]).toEqual(["3", "0"]);
+    const tile = screen.getAllByText("Partial answers").map((l) => l.closest(".stat")).find(Boolean) as HTMLElement;
+    expect(within(tile).getByText("3")).toBeInTheDocument();
+    expect(screen.getByText(/Partial answers counts the questions answered or declined without a step that failed/)).toBeInTheDocument();
+  });
+
+  it("shows no partial-answer figure when every answer was whole", async () => {
+    serve(0);
+    render(
+      <I18nProvider initial="en">
+        <DashboardPage />
+      </I18nProvider>,
+    );
+    await screen.findByText("Refused");
+    expect(screen.queryByText("Partial answers")).not.toBeInTheDocument();
   });
 
   it("shows no cancelled figure when none was cancelled", async () => {

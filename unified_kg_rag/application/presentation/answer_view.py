@@ -35,6 +35,7 @@ from unified_kg_rag.domain.models import (
     Source,
 )
 from unified_kg_rag.domain.retrieval import source_fields
+from unified_kg_rag.domain.retrieval.abstention import skipped_at_limit
 from unified_kg_rag.domain.retrieval.degradation import (
     Degradation,
     DegradationReport,
@@ -107,6 +108,14 @@ class QueryOutcome(BaseModel):
     def partial(self) -> bool:
         """It answered without a step (and is no error answer)."""
         return bool(self.degraded) and self.error_class is None
+
+    def failed_steps(self) -> list[Degradation]:
+        """The steps a partial answer was given without because they failed,
+        apart from those its query limits skipped (``skipped_at_limit``):
+        the failed steps a surface's partial-answer notice names."""
+        if not self.partial:
+            return []
+        return [d for d in self.degraded if not skipped_at_limit(d.reason)]
 
     def outcome_fields(self) -> dict[str, Any]:
         """The outcome's fields, as a surface's JSON document holds them (its

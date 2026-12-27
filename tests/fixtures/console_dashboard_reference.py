@@ -87,6 +87,12 @@ def _limited(query: Mapping[str, Any]) -> bool:
     )
 
 
+def _partial(query: Mapping[str, Any]) -> bool:
+    """Whether the question was answered (or declined) without a step that
+    failed: a partial answer, its ``failed_steps`` named."""
+    return bool(query.get("failed_steps")) and _could_decline(query)
+
+
 def _latency(query: Mapping[str, Any]) -> float | None:
     """A served question's latency (``None`` for one not served)."""
     latency = query.get("latency_seconds")
@@ -118,6 +124,7 @@ def summarize(
             "abstained": 0,
             "limited": 0,
             "errors": 0,
+            "partial": 0,
             "latencies": [],
             "cost_usd": 0.0,
             "priced": 0,
@@ -152,6 +159,7 @@ def summarize(
                 bool(query.get("abstained")) and not _limited(query)
             )
             row["errors"] += int(query.get("outcome") in _FAILED)
+            row["partial"] += int(_partial(query))
             row["cancelled"] += int(query.get("outcome") in _STOPPED)
             if latency is not None:
                 row["latencies"].append(latency)
@@ -193,6 +201,7 @@ def summarize(
             "abstained": row["abstained"],
             "limited": row["limited"],
             "errors": row["errors"],
+            "partial": row["partial"],
             "latency_p50": quantile(row["latencies"], 0.5),
             "latency_p95": quantile(row["latencies"], 0.95),
             # None when none was served (each was cancelled): no per-question
@@ -271,6 +280,8 @@ def summarize(
             # closed or stopped it): their spend counts in the cost and the
             # model rows, not in the latencies or the per-question figures.
             "cancelled": sum(q["outcome"] in _STOPPED for q in queries),
+            # Answered (or declined) without a step that failed.
+            "partial": sum(map(_partial, queries)),
             "latency_p50": quantile(latencies, 0.5),
             "latency_p95": quantile(latencies, 0.95),
             "latency_mean": statistics.fmean(latencies) if latencies else None,

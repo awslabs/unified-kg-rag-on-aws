@@ -55,7 +55,7 @@ describe.each(Object.keys(LOCALES) as Locale[])("the %s catalog", (locale) => {
 
   it("gives each Dashboard tile of one row its own label", () => {
     // "Declined" and "Refused" both read 拒否 / Rechazadas / Refusées (rv48).
-    const tiles = ["questions", "latencyP50", "latencyP95", "declineRate", "limited", "errors", "refused", "cost"];
+    const tiles = ["questions", "latencyP50", "latencyP95", "declineRate", "limited", "errors", "partial", "refused", "cancelled", "cost"];
     const labels = tiles.map((tile) => messages[`dashboard.${tile}`]);
     expect(new Set(labels).size, labels.join(" | ")).toBe(tiles.length);
   });

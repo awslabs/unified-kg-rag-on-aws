@@ -472,6 +472,44 @@ async def test_a_decline_is_recorded_with_its_reason(tmp_path: Path) -> None:
     await service.close()
 
 
+async def test_a_partial_answer_is_recorded_with_its_failed_steps(
+    tmp_path: Path,
+) -> None:
+    # A persistent fault of one step (a k-NN circuit breaker failing every
+    # vector search) answered each question from the rest, and the dashboard
+    # counted them answered with nothing of the fault: the record names the
+    # steps that failed (no reason or index), not those a limit skipped.
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    chain = _Chain(
+        _output(
+            degraded=[
+                {"step": "retrieval", "reason": "kNN search on graphrag-x-default"},
+                {"step": "retrieval", "reason": "kNN search on graphrag-y-default"},
+                {"step": "drift_action", "reason": "query_limit"},
+            ]
+        )
+    )
+    service = AskService(Config, store, chain_factory=lambda _c: chain)
+    await _drain(service, "q")
+    (row,) = store.queries()
+    assert (row["outcome"], row["failed_steps"]) == ("answered", ["retrieval"])
+    totals = summarize_rows([row], [], Config())["totals"]
+    assert (totals["answered"], totals["partial"], totals["errors"]) == (1, 1, 0)
+    await service.close()
+
+
+async def test_a_whole_answer_records_no_failed_step(tmp_path: Path) -> None:
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    skipped = [{"step": "drift_action", "reason": "query_limit: 2 of 3"}]
+    chain = _Chain(_output(degraded=skipped))
+    service = AskService(Config, store, chain_factory=lambda _c: chain)
+    await _drain(service, "q")
+    (row,) = store.queries()
+    assert row["failed_steps"] == []
+    assert summarize_rows([row], [], Config())["totals"]["partial"] == 0
+    await service.close()
+
+
 def test_run_ingestion_has_a_flag_for_the_integrity_question_alone() -> None:
     from unified_kg_rag.application.cli.run_ingestion_pipeline import (
         CommandLineInterface,

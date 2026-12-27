@@ -4,9 +4,10 @@
 it ran, in one SQLite file under its cache directory (``console.sqlite3``).
 
 The dashboard reads it. It holds the question text (the Ask page lists
-recent questions) and who asked it (the trusted identity header's, when
-the console takes one), never an answer or a source; delete the file, or use
-the dashboard's Clear, to forget them.
+recent questions), who asked it (the trusted identity header's, when the
+console takes one) and the names of the steps a partial answer was given
+without (``failed_steps``: no reason, index or error text), never an answer or
+a source; delete the file, or use the dashboard's Clear, to forget them.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ CREATE TABLE IF NOT EXISTS queries (
     abstained INTEGER NOT NULL DEFAULT 0,
     abstention_reason TEXT,
     rerank_status TEXT,
+    failed_steps TEXT,
     usage TEXT,
     cost_usd REAL,
     trace_id TEXT,
@@ -85,6 +87,7 @@ QUERY_COLUMNS = (
     "abstained",
     "abstention_reason",
     "rerank_status",
+    "failed_steps",
     "usage",
     "cost_usd",
     "trace_id",
@@ -97,6 +100,9 @@ QUERY_COLUMNS = (
 _ADDED_QUERY_COLUMNS = {
     "abstention_reason": "ALTER TABLE queries ADD COLUMN abstention_reason TEXT",
     "user_id": "ALTER TABLE queries ADD COLUMN user_id TEXT",
+    # The steps a partial answer was given without, a JSON list of their
+    # names; NULL for none (and for the rows written before it).
+    "failed_steps": "ALTER TABLE queries ADD COLUMN failed_steps TEXT",
 }
 
 
@@ -167,6 +173,9 @@ class ConsoleStore:
     def record_query(self, row: dict[str, Any]) -> None:
         values = {name: row.get(name) for name in QUERY_COLUMNS}
         values["usage"] = json.dumps(row["usage"]) if row.get("usage") else None
+        values["failed_steps"] = (
+            json.dumps(list(row["failed_steps"])) if row.get("failed_steps") else None
+        )
         values["abstained"] = int(bool(row.get("abstained")))
         values.setdefault("created", time.time())
         if values["created"] is None:
@@ -283,5 +292,8 @@ def _add_missing_columns(db: sqlite3.Connection) -> None:
 def _query_row(row: sqlite3.Row) -> dict[str, Any]:
     data = dict(row)
     data["usage"] = json.loads(data["usage"]) if data.get("usage") else None
+    data["failed_steps"] = (
+        json.loads(data["failed_steps"]) if data.get("failed_steps") else []
+    )
     data["abstained"] = bool(data.get("abstained"))
     return data

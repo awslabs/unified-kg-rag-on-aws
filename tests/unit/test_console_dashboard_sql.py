@@ -125,6 +125,11 @@ def _history(seed: int, rows: int) -> list[dict[str, Any]]:
                     [None, round(rng.uniform(0.05, 30.0), 3), 1.0]
                 ),
                 "cost_usd": rng.choice([None, round(rng.uniform(0, 0.05), 6)]),
+                # The steps a partial answer was given without (any outcome
+                # may carry some: only an answer or a decline counts them).
+                "failed_steps": rng.choice(
+                    [[], [], [], ["retrieval"], ["global_map", "retrieval"]]
+                ),
                 "usage": _usage(rng),
             }
         )

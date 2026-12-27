@@ -350,8 +350,13 @@ in a Cancelled column of its strategy's row too (the one it was routed to, else
 the one it asked for):
 the model calls it made count in the cost and the model and role rows, not
 in a strategy's tokens or cost per question (a row of cancelled questions
-only shows neither). Clear question history deletes
-the recorded questions.
+only shows neither). A question answered or declined without a step that
+failed (a store search, a model call of the strategy: the Ask page's
+partial-answer notice names it) is counted apart as a partial answer, in a
+column of its strategy's row too, and not as an error, so a fault of one
+step (a k-NN circuit breaker failing every vector search) shows there; a
+step skipped to stay within the query's limits does not count. Clear
+question history deletes the recorded questions.
 
 **Settings.** The config file, as fields or as YAML. Above them, from the
 moment the page opens, a notice lists each deprecated or removed key the
@@ -413,7 +418,9 @@ The next question and job use the saved file.
   as fields with the secret masked, but not saved from the console: move it
   to its environment variable (`UKR__PROVIDERS__LLM__API_KEY`) first.
 - **Questions:** the dashboard's store keeps each question's text, strategy,
-  timing, usage and cost, never the answer or its sources.
+  timing, usage and cost, and the names of the steps a partial answer was
+  given without (no reason, index or error text), never the answer or its
+  sources.
 
 ## Security
 

@@ -49,7 +49,11 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import (
 )
 from unified_kg_rag.application.cli.console.store import ConsoleStore
 from unified_kg_rag.application.cli.trusted_identity import caller_user_id
-from unified_kg_rag.application.presentation.answer_view import AnswerView, SourceView
+from unified_kg_rag.application.presentation.answer_view import (
+    AnswerView,
+    QueryOutcome,
+    SourceView,
+)
 from unified_kg_rag.application.retrieval.citations import citations_enabled
 from unified_kg_rag.application.retrieval.query_audit import outcome_of
 from unified_kg_rag.application.retrieval.rag_chain import (
@@ -527,6 +531,14 @@ class AskService:
                     # counts it apart from the decline rate.
                     abstention_reason=result.get("abstention_reason"),
                     rerank_status=(result.get("rerank") or {}).get("status"),
+                    # The steps a partial answer was given without because
+                    # they failed, by name (the dashboard counts them).
+                    failed_steps=list(
+                        dict.fromkeys(
+                            d.step
+                            for d in QueryOutcome.of_output(output).failed_steps()
+                        )
+                    ),
                     usage=result.get("usage"),
                     cost_usd=result.get("cost_usd"),
                     error=result.get("error_message"),
