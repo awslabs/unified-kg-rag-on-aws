@@ -37,7 +37,7 @@ services:
   opensearch:
     build:
       dockerfile_inline: |
-        FROM opensearchproject/opensearch:2.19.8@sha256:0171f36eee4c50f5251e858458216612c4b86bbf4cba4eb28e3b0708944266cf
+        FROM opensearchproject/opensearch:2.19.9@sha256:a18d1ba5245830372a50c159074e35caefbd9bf8300a3183815a5b6bae181b43
         RUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori
     environment:
       discovery.type: single-node
@@ -86,7 +86,7 @@ services:
       retries: 30
 
   ollama:
-    image: ollama/ollama:0.40.22@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    image: ollama/ollama:0.40.25@sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d
     profiles: ["models"]
     environment:
       # Keep a model loaded between the pipeline's bursts of calls.
