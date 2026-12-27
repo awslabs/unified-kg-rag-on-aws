@@ -13,7 +13,7 @@
 # fargate_cpu_architecture=arm64) alike: the base and uv digests are
 # multi-arch indexes, the apt pins exist for both architectures, and every
 # locked package has an aarch64 wheel or is pure Python. Keep a new pin so.
-ARG BASE_IMAGE=public.ecr.aws/docker/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG BASE_IMAGE=public.ecr.aws/docker/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 # checkov:skip=CKV_DOCKER_7: BASE_IMAGE defaults to a tag+digest pin; Checkov cannot resolve ARGs
 FROM ${BASE_IMAGE} AS build
 
@@ -76,37 +76,25 @@ FROM ${BASE_IMAGE} AS runtime
 # libgomp1 is the system OpenMP runtime that numba's `omp` threading layer
 # links (numba comes with the `unstructured` extra); the core and eval wheels
 # bundle their own libgomp (scikit-network) or none, so only an image built
-# with `unstructured` installs it (the case below). The corpus is synced from
-# S3 by docker/s3_sync.py (boto3, in the venv), so there is no AWS CLI.
+# with `unstructured` installs it (the case below), and a default image runs
+# no apt. The corpus is synced from S3 by docker/s3_sync.py (boto3, in the
+# venv), so there is no AWS CLI.
 # Versions are pinned (reproducible builds + satisfies SAST). Bump a pin when
 # the python:3.12-slim base advances and it is dropped from the apt repo
 # (check with `apt-cache policy libgomp1` in the base image;
-# scripts/check_pins.py checks every pin). libzstd1 is upgraded to the Debian security release that
-# fixes CVE-2026-124851 (HIGH), and libssl3t64, openssl and
-# openssl-provider-legacy to the one that fixes CVE-2026-107494 and
-# CVE-2026-124709 (HIGH), and libc6 and libc-bin to the one that fixes
-# CVE-2026-136270 (HIGH), and login.defs and passwd to the one that fixes
-# CVE-2026-150246 (HIGH): the base image still carries the vulnerable builds,
-# so the image scan would fail; drop a pin once the base digest ships the
-# fixed version (as zlib1g's was, once the base shipped its fix).
+# scripts/check_pins.py checks every pin). A fix Debian publishes to
+# trixie-security before a base digest ships it is pinned in an install that
+# every image runs, ahead of the case, with a comment naming its CVEs; drop
+# that pin once the base digest ships the fixed version.
 # The base's own pip is removed last: nothing runs it (the venv's python is
 # first on PATH and holds no pip), and it is one more package to patch.
 ARG UV_EXTRAS=""
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        libzstd1=1.5.7+dfsg-1+deb13u1 \
-        libssl3t64=3.5.10-1~deb13u1 \
-        openssl=3.5.10-1~deb13u1 \
-        openssl-provider-legacy=3.5.10-1~deb13u1 \
-        libc6=2.41-12+deb13u6 \
-        libc-bin=2.41-12+deb13u6 \
-        login.defs=1:4.17.5-0+deb13u1 \
-        passwd=1:4.17.5-0+deb13u1 \
-    && case "${UV_EXTRAS}" in *unstructured*) \
-      apt-get install -y --no-install-recommends \
+RUN case "${UV_EXTRAS}" in *unstructured*) \
+      apt-get update \
+      && apt-get install -y --no-install-recommends \
         libgomp1=14.2.0-19 \
+      && rm -rf /var/lib/apt/lists/* \
       ;; esac \
-    && rm -rf /var/lib/apt/lists/* \
     && python3 -m pip uninstall --yes --no-input --quiet pip
 
 # GIT_PYTHON_REFRESH=quiet: GitPython (pulled in transitively by ragas, in an

@@ -141,11 +141,13 @@ def test_the_runtime_image_has_no_pip_and_libgomp_only_with_unstructured() -> No
         encoding="utf-8"
     )
     runtime = dockerfile.split("AS runtime", 1)[1]
-    install = runtime.split("RUN apt-get update", 1)[1].split("rm -rf", 1)[0]
+    # The stage's first RUN installs its apt packages: a security pin, when
+    # one is needed, for every image, and libgomp1 in the unstructured case.
+    install = runtime.split("\nRUN ", 1)[1].split("rm -rf", 1)[0]
     always, _, conditional = install.partition('case "${UV_EXTRAS}" in *unstructured*)')
-    assert "libgomp1" not in always and "libzstd1=" in always
+    assert "libgomp1" not in always
     assert "libgomp1=" in conditional
-    assert runtime.index('ARG UV_EXTRAS=""') < runtime.index("RUN apt-get update")
+    assert runtime.index('ARG UV_EXTRAS=""') < runtime.index("\nRUN ")
     assert "python3 -m pip uninstall --yes --no-input --quiet pip" in runtime
     layout = _step("docker", "Check the runtime image layout")["run"]
     assert "! command -v pip && ! command -v pip3" in layout
