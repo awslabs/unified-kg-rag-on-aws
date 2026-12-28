@@ -616,7 +616,7 @@ async def test_a_fatal_error_on_its_own_cancels_the_rest_of_its_wave(
             await asyncio.sleep(0.01)
             raise StoreAccessDeniedError("denied")
         try:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()  # Answers only a cancel.
         except asyncio.CancelledError:
             cancelled.append(ends[0])
             raise
@@ -631,7 +631,7 @@ async def test_a_fatal_error_on_its_own_cancels_the_rest_of_its_wave(
                 SearchQuery(query="q", top_k=10, filters={"attr_grp": "a"}),
                 [f"M{j:02d}" for j in range(20)],
             ),
-            2,
+            30,  # A failure guard: a busy runner took over 2 s to get here.
         )
     # The first wave only; the two beside the failed request cancelled.
     assert len(on_its_own) == 3
