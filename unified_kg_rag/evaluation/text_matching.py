@@ -1119,17 +1119,33 @@ def _compact_window_matches(expected: str, actual: list[str]) -> bool:
     return False
 
 
+def _after_multiplier(text: str, index: int) -> bool:
+    """Whether the digits at ``text[index:]`` are the last places of the
+    number they touch: they follow its multiplier, 万 or a smaller one
+    ("3万5000円", "1천564개"). Larger ones leave a group of four places out
+    before such digits, so they end a number there ("협정 4조60항", article 4,
+    paragraph 60), and a multiplier that no number comes before is another
+    word ("만65세", at the full age of 65)."""
+    return (
+        index > 1
+        and text[index].isdigit()
+        and _MULTIPLIERS.get(text[index - 1], 10**8) <= 10**4
+        and (text[index - 2].isdigit() or text[index - 2] in _CJK_CHARS)
+    )
+
+
 def _glued_number_at(text: str, index: int) -> bool:
     """Whether ``text[index]`` (in a token as written) starts a number glued
     to the text before it: its first digit after a letter of a script that
     writes no space between words (``_no_space_letter``: "重さは42kgです"; a
-    Hangul letter before a digit is part of its word, "제3회"), or its sign:
+    Hangul letter before a digit is part of its word, "제3회", and a
+    multiplier of its number, ``_after_multiplier``), or its sign:
     a minus before the digit after a letter of those or Hangul
     (``_unspaced_letter``: "気温は-5°Cです"), and a currency sign after any
     letter ("費用は$5mです", "비용은$5m입니다", "US$5m")."""
     ch = text[index]
     if ch.isdigit():
-        return _no_space_letter(text[index - 1])
+        return _no_space_letter(text[index - 1]) and not _after_multiplier(text, index)
     if not text[index + 1 : index + 2].isdigit():
         return False
     before = _base_char(text, index - 1)
@@ -2011,12 +2027,14 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
     "ราคา500บาท") and a word of proclitics may come before it ("ב5", "و5";
     ``_word_letter_before``), and so may a unit symbol after it
     (``_unit_symbol_end``: "5km", "130TW"), but no other letter or digit
-    ("Zortal13", "3rd", "5k", "5M"), nor a unit symbol after a sum of money
-    ("$5m", "£5m": millions)."""
+    ("Zortal13", "3rd", "5k", "5M"), nor the multiplier of a number it goes on
+    ("3万5000円"; ``_after_multiplier``), nor a unit symbol after a sum of
+    money ("$5m", "£5m": millions)."""
     before = text[start - 1] if start else ""
     after = text[end] if end < len(text) else ""
     if before and (
         before.isdigit()
+        or _after_multiplier(text, start)
         or _word_letter_before(text, start)
         # A longer number goes on with a digit, not a sign ("42,-5" is two).
         or (

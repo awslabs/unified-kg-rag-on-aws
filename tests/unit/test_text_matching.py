@@ -1831,6 +1831,43 @@ class TestNumbersGluedToUnspacedText:
     @pytest.mark.parametrize(
         ("text", "language", "numbers"),
         [
+            ("資本金は3万5000円です。", "ja", {35_000}),
+            ("人口は54万0945人", "ja", {540_945}),
+            ("出力は3万7,500kWです", "ja", {37_500}),
+            ("인구는 1만5000여명", "ko", {15_000}),
+            ("총 1천564개", "ko", {1564}),
+            # A multiplier no number comes before is another word, and one
+            # larger than 万 leaves four places out: here "article".
+            ("정년은 만65세", "ko", {65}),
+            ("만65", "ko", {65}),
+            ("협정 4조60항", "ko", {60, 4 * 10**12 + 60}),
+            # A sign starts another number.
+            ("气温排名第三十-5°C", "zh", {-5}),
+        ],
+    )
+    def test_digits_after_a_multiplier_are_of_its_number(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        # Regression: they were a number of their own too (5,000).
+        assert stated_numbers(text, language) == numbers
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            ("5000", "资本金为3万5000。"),
+            ("5000", "资本金为三万5000。"),
+            ("7,500 kW", "出力は3万7,500kWです。"),
+            ("500 kg", "總重2千500kg"),
+        ],
+    )
+    def test_no_number_starts_after_a_multiplier(self, phrase: str, text: str) -> None:
+        # Regression: a number is cut off the text it is glued to, here in
+        # its middle.
+        assert phrase_in_text(phrase, text) is False
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
             # Hebrew joins a proclitic to a numeral with a hyphen or a
             # maqaf, or glues it; Arabic glues it.
             ("החברה נוסדה ב-1990.", "he", {1990}),

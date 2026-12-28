@@ -925,7 +925,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
     multipliers (`三社`, `十二台`, `一万二千台`, `만 이천 대`; digits a
     multiplier scales: `1만 2천`, `3万`, with their sign: `-3억 원` is
     -3×10⁸ and does not match the gold `3억 원`, and `3억-5억 원` is a
-    range; `两`/`兩` is 2, and a space may
+    range; digits right after a multiplier are the number's last places:
+    `3万5000円` is 35,000 and does not match 5,000; `两`/`兩` is 2, and a space may
     stand before a Han counter: `三 社`). `Three: Acme, Beta and Gamma`,
     `Between 3 and 5`, `No, 3` and `Of the five vendors, 3 signed` all
     match the gold 3.
