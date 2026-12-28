@@ -639,7 +639,12 @@ def _continues_word(a: str, b: str) -> bool:
         return ch.isnumeric() and not ch.isdecimal()
 
     def wordlike(ch: str) -> bool:
-        return _spaced_letter(ch) or (numeral(ch) and not is_unspaced_char(ch))
+        # The one slash normalization leaves is a compound unit's ("5m/s").
+        return (
+            ch == "/"
+            or _spaced_letter(ch)
+            or (numeral(ch) and not is_unspaced_char(ch))
+        )
 
     if numeral(a) and numeral(b):
         return han(a) == han(b) or a in _MULTIPLIERS or b in _MULTIPLIERS
@@ -1381,16 +1386,13 @@ def _form_in_text(
         drop_dense_script_spaces(" ".join(expected), spaceless=True), actual
     ):
         return True
-    # A number with a unit symbol is read by the tokens above only, which
-    # read the symbol in its case and as a whole ("5m" is not in "5m/s").
-    return (
-        has_unspaced_script(text)
-        and not any(_with_unit_symbol(e) for e in expected)
-        and _substring_at_boundary(
-            drop_dense_script_spaces(" ".join(expected), spaceless=True),
-            drop_dense_script_spaces(" ".join(actual), spaceless=True),
-            hangul_bounds=True,
-        )
+    if any(_with_unit_symbol(e) for e in expected):
+        # A unit symbol is read in its case here too ("5 m" is not in "5Mです").
+        expected, actual = expected_written, written
+    return has_unspaced_script(text) and _substring_at_boundary(
+        drop_dense_script_spaces(" ".join(expected), spaceless=True),
+        drop_dense_script_spaces(" ".join(actual), spaceless=True),
+        hangul_bounds=True,
     )
 
 
