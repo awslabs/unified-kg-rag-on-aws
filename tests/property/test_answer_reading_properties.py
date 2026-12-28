@@ -9,8 +9,8 @@ reads the same glued to the word before it, a word later in a clause leaves an
 amount as it was, a phrase with a unit is found inside such a
 clause, a run of particles or of Turkish endings leaves the word before it and a
 prefix the amount after it, the next word adds nothing to a number written in
-digits, and a number is the same whatever groups its digits and in Arabic and in
-ASCII signs."""
+digits, a number is the same whatever groups its digits and in Arabic and in
+ASCII signs, and a sum of money wherever its currency sign stands."""
 
 from __future__ import annotations
 
@@ -543,6 +543,54 @@ def test_a_number_in_arabic_signs_is_the_number_in_ascii_ones(
     assert stated_numbers(text, "ar") == {float(f"{whole}{decimals}")}
     assert phrase_in_text(plain, text, "ar")
     assert normalize_answer(written, "ar") == normalize_answer(plain)
+
+
+# The currency signs NFKC leaves signs ("₨" and "﷼" are letters to it).
+_SIGNS = sorted(
+    {
+        sign
+        for sign in (
+            unicodedata.normalize("NFKC", ch) for ch in map(chr, range(0x10000))
+        )
+        if len(sign) == 1 and unicodedata.category(sign) == "Sc"
+    }
+)
+_SUMS = ["{0}{1}", "{0} {1}", "{1}{0}", "{1} {0}", "{1}\u00a0{0}"]
+
+
+@settings(max_examples=600, deadline=None)
+@given(
+    signs=st.lists(st.sampled_from(_SIGNS), min_size=2, max_size=2, unique=True),
+    forms=st.tuples(st.sampled_from(_SUMS), st.sampled_from(_SUMS)),
+    whole=st.integers(0, 10**9),
+    decimals=st.sampled_from(["", ".5"]),
+    after=st.sampled_from(["", "/kg", " net"]),
+    frame=st.sampled_from(
+        [
+            "{}",
+            "It cost {}.",
+            "価格は{}です",
+            "价格为{}，不含税",
+            "ราคา{}ครับ",
+            "가격은 {}이다",
+        ]
+    ),
+)
+def test_a_sum_of_money_is_the_same_wherever_its_sign_stands(
+    signs: list[str],
+    forms: tuple[str, str],
+    whole: int,
+    decimals: str,
+    after: str,
+    frame: str,
+) -> None:
+    number = f"{whole:,}{decimals}"
+    gold, written = (form.format(signs[0], number) for form in forms)
+    # What follows a sum that ends in its number is a policy of its own ("/").
+    text = frame.format(written + (after if written.endswith(signs[0]) else ""))
+    assert phrase_in_text(gold, text)
+    assert phrase_in_text(number, text)
+    assert not phrase_in_text(forms[0].format(signs[1], number), text)
 
 
 # Letters whose case fold is longer or shorter than they are, dashes, signs

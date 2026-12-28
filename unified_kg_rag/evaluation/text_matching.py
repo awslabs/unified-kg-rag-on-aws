@@ -8,10 +8,10 @@ import functools
 import re
 import string
 import unicodedata
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator
 from decimal import Decimal
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from typing import NamedTuple
 
 from unified_kg_rag.domain.languages import (
@@ -89,6 +89,15 @@ _INDIAN_GROUPED = re.compile(r"(?<!\d)(?<!\d[.,])\d{1,2}(?:,\d{2})+,\d{3}(?!,?\d
 # text is often typed ("3 500"): read both ways, as the whole number and as
 # each group, since a space also separates two numbers.
 _SPACE_GROUPED = re.compile(r"(?<!\d)\d{1,3}(?: \d{3})+(?!\d)")
+# The dash that ends a price without cents ("5,-", "5,\u2013 €").
+_NO_CENTS = re.compile(r"(?<=\d),[-\u2013\u2014]++(?!\w)")
+# The dollar signs around a LaTeX formula ("$5$ km"), which are no currency
+# signs: no space inside them and no digit after them ("$5, or $6", "$5-$10"),
+# as Pandoc tells them apart. After a digit or a Latin letter only LaTeX's marks
+# open one ("10$^6$", not "5$/kg, 6$/kg" or "US$5 (US$ 6)").
+_FORMULA = re.compile(
+    r"(?:(?<![\dA-Za-z])|(?=\$[\\^_]))\$(?=\S)([^$\n]++)(?<=\S)\$(?!\d)"
+)
 # The signs Arabic text writes a number with, which NFKC leaves: the percent
 # sign, and between two digits the decimal and the thousands separator and
 # the comma, which writes either as "," does ("1،200", "96،4").
@@ -112,9 +121,11 @@ def _plain_text(text: str) -> str:
     not write it so: what writes nothing (``_WRITES_NOTHING``) dropped, every
     middle dot (``_MIDDLE_DOT``) as "\u00b7", the Arabic signs of a number
     (``_ARABIC_SIGN``) as ASCII ones ("٩٦٫٤٪" as "٩٦.٤%"), and the spaces and
-    commas that only group digits (``_GROUP_SPACE``, ``_INDIAN_GROUPED``)
-    deleted."""
-    text = _GROUP_SPACE.sub("", text.translate(_PLAIN_CHARACTERS))
+    commas that only group digits (``_GROUP_SPACE``, ``_INDIAN_GROUPED``), the
+    dash that stands for cents (``_NO_CENTS``) and the dollar signs around a
+    formula (``_FORMULA``) deleted."""
+    text = _FORMULA.sub(r"\1", text).translate(_PLAIN_CHARACTERS)
+    text = _NO_CENTS.sub("", _GROUP_SPACE.sub("", text))
     text = _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
     return _INDIAN_GROUPED.sub(lambda m: m.group().replace(",", ""), text)
 
@@ -166,6 +177,21 @@ _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*%?")
 def _is_currency_sign(ch: str) -> bool:
     """Whether ``ch`` is a currency sign ("$", "£", "€", "₩"; category Sc)."""
     return unicodedata.category(ch) == "Sc"
+
+
+_CURRENCY_SIGNS = "".join(filter(_is_currency_sign, map(chr, range(0x10000))))
+# The sign of a sum of money: after its number, which may end in a multiplier
+# ("5€", "5 €", "5万€"), or before it ("€5", "€ 5", "€+5"). One between two
+# numbers is of the one it touches, else of the one after it ("in 2007 $ 440").
+_SUM_END = rf"(?<=[\d{''.join(c for p in profiles() for c in p.numeral_multipliers)}])"
+_SIGN_AFTER = re.compile(
+    rf"{_SUM_END}(?:([{_CURRENCY_SIGNS}])| ([{_CURRENCY_SIGNS}])(?! ?\d))"
+)
+_SIGN_BEFORE = re.compile(rf"([{_CURRENCY_SIGNS}]) ?\+?(?=-?\d)")
+# One written on its number, as normalization for containment leaves it.
+_SIGN_ON_NUMBER = re.compile(
+    rf"{_SUM_END}[{_CURRENCY_SIGNS}]|[{_CURRENCY_SIGNS}](?=-?\d)"
+)
 
 
 def _is_punctuation(ch: str) -> bool:
@@ -275,7 +301,8 @@ _WORD_STARTS = letter_class(
 )
 _WORD_START = re.compile(f"[{_WORD_STARTS}]")
 _SCRIPT_CHANGE = re.compile(
-    rf"(?<=[\d%°{letter_class(*_LABEL_SCRIPTS)}])(?=[{_WORD_STARTS}])"
+    rf"(?<=[\d%°{letter_class(*_LABEL_SCRIPTS)}])"
+    rf"(?=[{_WORD_STARTS}])(?![{_CURRENCY_SIGNS}])"
 )
 # The Hindi and Marathi ordinal, वां in its genders and cases, which makes
 # another value of its number, spaced from it or not ("12वां", "12 वीं").
@@ -323,27 +350,27 @@ def _ends_number(text: str, index: int) -> bool:
     return end > 0 and text[end - 1].isdecimal()
 
 
-def _is_digit(ch: str) -> bool:
-    """Whether ``ch`` is a number to Unicode (category N): a digit of any
-    script, the zero of the Han numerals too ("〇"), whose others are letters
-    ("三")."""
-    return unicodedata.category(ch).startswith("N")
+def _is_script_letter(ch: str) -> bool:
+    """Whether ``ch``, of a script's block, is one of its letters or marks,
+    not a digit (Unicode's category N: "๕", and the zero of the Han numerals,
+    "〇", whose others are letters, "三") nor a currency sign ("฿")."""
+    return not (unicodedata.category(ch).startswith("N") or _is_currency_sign(ch))
 
 
 def _no_space_letter(ch: str) -> bool:
-    """Whether ``ch`` is a letter or mark of a script that writes no space
-    between words (``_NO_SPACE_SCRIPTS``), not one of its digits ("๕", "〇"):
-    a number glued to it is a word of its own, so a dash between them is its
-    sign (``_is_minus_sign``) and the phrase rule cuts the number off
+    """Whether ``ch`` is a letter or mark (``_is_script_letter``) of a script
+    that writes no space between words (``_NO_SPACE_SCRIPTS``): a number glued
+    to it is a word of its own, so a dash between them is its sign
+    (``_is_minus_sign``) and the phrase rule cuts the number off
     (``_glued_number_at``)."""
-    return bool(ch) and _NO_SPACE_LETTER.match(ch) is not None and not _is_digit(ch)
+    return bool(ch) and _NO_SPACE_LETTER.match(ch) is not None and _is_script_letter(ch)
 
 
 def _unspaced_letter(ch: str) -> bool:
-    """Whether ``ch`` is a letter or mark of a script of the dense or the
-    spaceless kind (``is_unspaced_char``: Han, Hangul, Kana, Thai, Lao,
-    Myanmar, Khmer, Tai), not one of its digits ("๕", "〇"), which its block
-    holds too. Such a letter may touch a number, which stays one: a word of
+    """Whether ``ch`` is a letter or mark (``_is_script_letter``) of a script
+    of the dense or the spaceless kind (``is_unspaced_char``: Han, Hangul,
+    Kana, Thai, Lao, Myanmar, Khmer, Tai). Such a letter may touch a number,
+    which stays one: a word of
     the scripts that write no space between words is glued to it
     (``_no_space_letter``: "共42人", "มีพนักงาน42คน"), a Korean counter or
     particle too ("3곳", "42명이다"). The number reader's test of a
@@ -351,7 +378,7 @@ def _unspaced_letter(ch: str) -> bool:
     proclitics before a number (``_proclitics_end``); a number's unit in a
     range (``_closes_range``) and a sum of money glued to the word before it
     (``_glued_number_at``) are read in these letters too."""
-    return bool(ch) and is_unspaced_char(ch) and not _is_digit(ch)
+    return bool(ch) and is_unspaced_char(ch) and _is_script_letter(ch)
 
 
 def _closes_range(text: str, dash: int) -> bool:
@@ -531,7 +558,7 @@ def _normalized(
     after_number: bool = False,
 ) -> str:
     """``normalize_answer``, or ``as_written`` with the text's case kept and
-    a currency sign before a number kept on it ("$5m"; ``_written_form``).
+    a currency sign kept on its number ("$5m", "5€"; ``_written_form``).
     With ``marks_break`` (the containment rule, ``phrase_in_text``) a mark
     between two words is a word break, not deleted (``_separates_words``),
     and a compound unit after a number stays one word, its slash kept
@@ -543,6 +570,9 @@ def _normalized(
     text = _THOUSANDS_SEPARATOR.sub("", text)
     text = _DASH.sub(_read_dash, text)
     text = _SPACED_PERCENT.sub("%", text)
+    if as_written:
+        # A currency sign after its number ends the word ("5€/kg", "5$US").
+        text = _SIGN_BEFORE.sub(r"\1", _SIGN_AFTER.sub(r"\1\2\n", text))
     kept = {
         i
         for m in _KEPT_PUNCTUATION.finditer(text)
@@ -551,11 +581,7 @@ def _normalized(
     }
     in_unit = dict(_compound_unit_marks(text, after_number)) if marks_break else {}
     if as_written:
-        kept.update(
-            i
-            for i, ch in enumerate(text[:-1])
-            if _is_currency_sign(ch) and text[i + 1].isdigit()
-        )
+        kept.update(sign.start() for sign in _SIGN_ON_NUMBER.finditer(text))
     text = "".join(
         (
             in_unit[i]
@@ -647,8 +673,8 @@ def _written_form(
 ) -> str:
     """``text`` normalized for containment (``phrase_in_text``): a mark
     between two words is a word break (``_separates_words``), and each token
-    is as written, its case kept and a currency sign before a number kept on
-    it ("$5M" for "5m"). A unit symbol after a number is read from them
+    is as written, its case kept and a currency sign kept on its number ("$5M"
+    for "5m", "5€" for "5 €"). A unit symbol after a number is read from them
     (``_token_matches``): SI symbols are case-sensitive ("5m" is metres,
     "5M" five million). With ``after_number`` a compound unit that starts
     ``text`` is read as after a number."""
@@ -661,11 +687,13 @@ def _written_form(
     )
 
 
-def _folded_form(written: str) -> str:
+def _folded_form(written: str, signs: str = _CURRENCY_SIGNS) -> str:
     """``written`` (``_written_form``) as phrases are compared: the case
-    folded and the dollar sign, a punctuation mark, deleted. Its tokens are
+    folded and the currency ``signs`` on its numbers deleted. Its tokens are
     the written ones, one for one."""
-    return match_fold(written.replace("$", ""))
+    return match_fold(
+        _SIGN_ON_NUMBER.sub(lambda m: "" if m.group() in signs else m.group(), written)
+    )
 
 
 def is_spaceless_script(text: str) -> bool:
@@ -702,8 +730,9 @@ def _continues_word(a: str, b: str) -> bool:
 
     def numeral(ch: str) -> bool:
         # A "." or "," survives normalization only between digits ("1.5"), a
-        # "-" or a "$" only before a number ("-2년" is not "2년").
-        return ch.isnumeric() or ch in ".,-$"
+        # "-" only before a number ("-2년" is not "2년"), and a currency sign
+        # on one where the phrase writes another ("5" of "$5" is not "¥5").
+        return ch.isnumeric() or ch in ".,-" or _is_currency_sign(ch)
 
     def han(ch: str) -> bool:
         return ch.isnumeric() and not ch.isdecimal()
@@ -713,7 +742,7 @@ def _continues_word(a: str, b: str) -> bool:
         return (
             ch == "/"
             or _spaced_letter(ch)
-            or (numeral(ch) and not is_unspaced_char(ch))
+            or (numeral(ch) and not (is_unspaced_char(ch) or _is_currency_sign(ch)))
         )
 
     if numeral(a) and numeral(b):
@@ -1135,7 +1164,7 @@ def _with_unit_symbol(token: str) -> bool:
 def _after_money(token: str) -> bool:
     """Whether ``token`` is a sum of money: a currency sign, then a number
     ("$5m", "€3bn"), whose letters are its magnitude, not a unit."""
-    return len(token) > 1 and _is_currency_sign(token[0]) and token[1].isdigit()
+    return _SIGN_ON_NUMBER.match(token) is not None
 
 
 # One letter of a script written without spaces (Han, Hangul, Kana, Thai,
@@ -1242,92 +1271,47 @@ def _glued_number_at(text: str, index: int) -> bool:
     )
 
 
-def _split_before_numbers(
-    tokens: list[str], written: list[str]
-) -> tuple[list[str], list[str]]:
-    """``tokens`` (and ``written``, the same tokens as written) split before
-    a number glued to the text before it (``_glued_number_at``: Chinese,
-    Japanese and Thai write it so, "重さは42kgです" as "重さは", "42kgです",
-    and every script a sum of money, "비용은$5m입니다", "US$5"), so the number and its
-    unit are read as a token (``_glued_units``), as is a sum of money and its
-    magnitude ("費用は$5mです": ``_after_money``). The cuts are read as
-    written; the token as normalized lacks the currency signs that are
-    punctuation ("$"), so it is cut where they leave the same places, and a
-    token whose case folds to another length is left whole."""
-    split: list[str] = []
-    split_written: list[str] = []
-    for token, as_written in zip(tokens, written, strict=True):
-        cuts = [i for i in range(1, len(as_written)) if _glued_number_at(as_written, i)]
-        dropped = [
-            i
-            for i, ch in enumerate(as_written if cuts else "")
-            if _is_currency_sign(ch) and _is_punctuation(ch)
-        ]
-        if not cuts or len(token) != len(as_written) - len(dropped):
-            split.append(token)
-            split_written.append(as_written)
-            continue
-        token_cuts = [cut - bisect_left(dropped, cut) for cut in cuts]
-        for start, end, written_start, written_end in zip(
-            [0, *token_cuts],
-            [*token_cuts, len(token)],
-            [0, *cuts],
-            [*cuts, len(as_written)],
-            strict=True,
-        ):
-            split.append(token[start:end])
-            split_written.append(as_written[written_start:written_end])
-    return split, split_written
+def _split_before_numbers(tokens: list[str]) -> Iterator[str]:
+    """``tokens`` (as written) split before a number glued to the text before
+    it (``_glued_number_at``: Chinese, Japanese and Thai write it so,
+    "重さは42kgです" as "重さは", "42kgです", and every script a sum of money,
+    "비용은$5m입니다", "US$5"), so the number and its unit are read as a token
+    (``_glued_units``), as is a sum of money and its magnitude
+    ("費用は$5mです": ``_after_money``)."""
+    for token in tokens:
+        cuts = [i for i in range(1, len(token)) if _glued_number_at(token, i)]
+        for start, end in pairwise([0, *cuts, len(token)]):
+            yield token[start:end]
 
 
-def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list[str]]:
-    """``tokens`` (and ``written``, the same tokens as written) with a bare
-    number and a unit symbol written apart after it read as one token
-    ("8848.86 m" as "8848.86m", "5 km" as "5km", "−40 °C" as "-40°c"), so
-    the spacing between a number and its unit is ignored on both sides as it
-    is for "%" and the Korean units. The symbol is read as written
-    (``_unit_symbol_end``: case-sensitive, "5 M" is no unit) and may carry
-    text of a script written without spaces after it (a Korean particle:
-    "8848.86 m이다", Japanese: "42 kgです"); a sum of money's letters are
-    its magnitude (``_after_money``), not a unit."""
+def _glued_units(tokens: Iterable[str]) -> list[str]:
+    """``tokens`` (as written) with a bare number and a unit symbol written
+    apart after it read as one token ("8848.86 m" as "8848.86m", "5 km" as
+    "5km", "−40 °C" as "-40°C"), so the spacing between a number and its unit
+    is ignored on both sides as it is for "%" and the Korean units. The symbol
+    is read as written (``_unit_symbol_end``: case-sensitive, "5 M" is no
+    unit) and may carry text of a script written without spaces after it (a
+    Korean particle: "8848.86 m이다", Japanese: "42 kgです"). A sum of money
+    is no bare number: its letters are its magnitude ("$5 m")."""
     glued: list[str] = []
-    glued_written: list[str] = []
-    index = 0
-    while index < len(tokens):
-        token, as_written = tokens[index], written[index]
-        if (
-            index + 1 < len(tokens)
-            and _NUMBER.fullmatch(token)
-            and not token.endswith("%")
-            and not _after_money(as_written)
-        ):
-            unit = written[index + 1]
-            end = _unit_symbol_end(unit, 0)
-            if end is not None and _token_goes_on_after(unit, end):
-                glued.append(token + tokens[index + 1])
-                glued_written.append(as_written + unit)
-                index += 2
+    for token in tokens:
+        if glued and _NUMBER.fullmatch(glued[-1]) and not glued[-1].endswith("%"):
+            end = _unit_symbol_end(token, 0)
+            if end is not None and _token_goes_on_after(token, end):
+                glued[-1] += token
                 continue
         glued.append(token)
-        glued_written.append(as_written)
-        index += 1
-    return glued, glued_written
+    return glued
 
 
-def _number_tokens(
-    tokens: list[str], written: list[str]
-) -> tuple[list[str], list[str]]:
-    """``tokens`` (and ``written``, the same tokens as written) with each
-    number and its unit a token of their own: without the proclitics written
-    onto it (``_number_start``: "כ-16 GB" is about 16 GB), apart from the text
-    before it (``_split_before_numbers``) and joined with the unit after it
+def _number_tokens(tokens: list[str]) -> list[str]:
+    """``tokens`` (as written) with each number and its unit a token of their
+    own: without the proclitics written onto it (``_number_start``: "כ-16 GB"
+    is about 16 GB), apart from the text before it
+    (``_split_before_numbers``) and joined with the unit after it
     (``_glued_units``)."""
-    starts = [_number_start(token) for token in written]
     return _glued_units(
-        *_split_before_numbers(
-            [token[start:] for token, start in zip(tokens, starts, strict=True)],
-            [token[start:] for token, start in zip(written, starts, strict=True)],
-        )
+        _split_before_numbers([token[_number_start(token) :] for token in tokens])
     )
 
 
@@ -1335,8 +1319,11 @@ def _unit_as_written(token: str) -> str | None:
     """The letters after the number that starts ``token`` (as written), read
     as a unit: the unit symbol (``_unit_symbol_end``: "m" of "5m이다",
     "km/h" of "120km/h"), "" for letters that are no unit ("5M", "5k",
-    "2024년"), ``None`` for a bare number, a sum of money (``_after_money``)
-    or a token that starts with no number."""
+    "2024년") and for a sum of money ("$5", "5€"), ``None`` where there is
+    none to compare: a bare number, a sum and its magnitude, which is written
+    in either case ("$5m"), a token that starts with no number."""
+    if _after_money(token):
+        return None if token[-1].isalpha() else ""
     number = _NUMBER.match(token)
     if number is None or number.end() == len(token):
         return None
@@ -1459,24 +1446,27 @@ def _form_in_text(
 ) -> bool:
     """``phrase_in_text`` of the written forms (``_written_form``) of
     ``phrase`` and ``text``."""
-    phrase_form, text_form = _folded_form(phrase_written), _folded_form(text_written)
+    # A gold with a sign matches a sum with that sign or none, one without a
+    # sign a sum with any ("$5" is not in "£5", "5" is).
+    signs = "".join(_SIGN_ON_NUMBER.findall(phrase_written)) or _CURRENCY_SIGNS
+    phrase_form = _folded_form(phrase_written)
     if is_spaceless_script(phrase):
         # Spaced as the text is: a bracket inside the gold ("曹操（魏王）")
         # is a word break in both.
         cleaned = drop_dense_script_spaces(phrase_form, spaceless=True)
         return bool(cleaned) and _substring_at_boundary(
-            cleaned, drop_dense_script_spaces(text_form, spaceless=True)
+            cleaned,
+            drop_dense_script_spaces(_folded_form(text_written, signs), spaceless=True),
         )
-
-    expected, actual = phrase_form.split(), text_form.split()
-    if not expected:
+    if not phrase_form:
         return False
     # As written, for a unit symbol after a number (case-sensitive), which
     # matches glued to the number or spaced from it (``_glued_units``).
     expected_written, written = phrase_written.split(), text_written.split()
-    if any(_NUMBER.match(e, _number_start(e)) for e in expected):
-        expected, expected_written = _number_tokens(expected, expected_written)
-        actual, written = _number_tokens(actual, written)
+    if any(_NUMBER.match(e, _number_start(e)) for e in phrase_form.split()):
+        expected_written, written = map(_number_tokens, (expected_written, written))
+    expected = _folded_form(" ".join(expected_written)).split()
+    actual = _folded_form(" ".join(written), signs).split()
     window = len(expected)
     if any(
         all(
