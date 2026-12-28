@@ -221,6 +221,9 @@ NAME_GROUNDING_CASES = [
     ("갑", "갑은 을에게 대금을 지급한다.", False),
     ("갑", "계약 당사자 갑 은 대금을 지급한다.", True),
     ("東京本社", "東京本社で契約した。", True),
+    ("佐々木", "担当は佐々木です。", True),
+    ("佐々木", "担当は代々木です。", False),
+    ("二〇二四年", "契約は二〇二四年に終わる。", True),
     ("ガス", "カスを納品した。", False),
     # Mixed names: each script segment by its own rule.
     ("AB전자", "AB전자는 부품을 공급한다.", True),

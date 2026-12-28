@@ -157,6 +157,12 @@ _KANA: Ranges = (
     (0x31F0, 0x31FF),  # Katakana Phonetic Extensions
 )
 _HAN: Ranges = (
+    # The ideographs of the block of CJK symbols and punctuation, which names
+    # and words are written with: the iteration mark ("佐々木"), 〆 ("〆切")
+    # and the zero ("二〇二四年").
+    (0x3005, 0x3007),
+    (0x3021, 0x3029),  # Hangzhou numerals
+    (0x3038, 0x303B),  # Hangzhou numerals, vertical iteration mark
     (0x3400, 0x4DBF),  # CJK Unified Ideographs Extension A
     (0x4E00, 0x9FFF),  # CJK Unified Ideographs
     (0xF900, 0xFAFF),  # CJK Compatibility Ideographs
@@ -164,8 +170,8 @@ _HAN: Ranges = (
 )
 
 # The script table. Letter blocks only: punctuation and symbol blocks belong
-# to no script (CJK punctuation and full-width forms are not letters; NFKC
-# folds the latter to ASCII).
+# to no script (CJK punctuation, its block's ideographs apart, and full-width
+# forms are not letters; NFKC folds the latter to ASCII).
 SCRIPTS: tuple[Script, ...] = (
     Script(
         "latin",

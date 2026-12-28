@@ -49,6 +49,8 @@ def test_japanese_and_chinese_bigrams() -> None:
     assert standard_analyzer("東京都に住む") == ["東京", "京都", "都に", "に住", "住む"]
     assert standard_analyzer("カタカナ") == ["カタ", "タカ", "カナ"]
     assert standard_analyzer("北京大学") == ["北京", "京大", "大学"]
+    assert standard_analyzer("佐々木は") == ["佐々", "々木", "木は"]
+    assert standard_analyzer("二〇二四年") == ["二〇", "〇二", "二四", "四年"]
 
 
 def test_single_dense_letter_is_a_unigram() -> None:

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -21,9 +23,23 @@ from unified_kg_rag.shared.utils.scripts import (
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("ch", ["가", "힣", "ㄱ", "あ", "カ", "東", "𠀋"])
+@pytest.mark.parametrize("ch", ["가", "힣", "ㄱ", "あ", "カ", "東", "𠀋", "々", "〇"])
 def test_dense_script_letters(ch: str) -> None:
     assert is_dense_script_char(ch)
+
+
+def test_every_ideograph_is_a_han_letter() -> None:
+    # Unicode's Han letters, those of the block of CJK symbols too ("々",
+    # "〆", "〇", the Hangzhou numerals); its radicals are symbols.
+    ideographs = [
+        ch
+        for ch in map(chr, range(0x16000))
+        if unicodedata.category(ch) in ("Lo", "Lm", "Nl")
+        and any(n in unicodedata.name(ch, "") for n in ("IDEOGRAPH", "HANGZHOU"))
+    ]
+    assert {"々", "〆", "〇", "東"} <= set(ideographs)
+    han = script_named("han")
+    assert [ch for ch in ideographs if script_of(ch) is not han] == []
 
 
 @pytest.mark.parametrize("ch", ["a", "Ä", "1", "。", "，", "Ａ", " "])
