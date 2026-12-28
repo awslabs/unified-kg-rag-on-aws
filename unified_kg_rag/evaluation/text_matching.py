@@ -40,10 +40,11 @@ _HANGUL = f"[{letter_class('hangul')}]"
 
 
 def _words(words: frozenset[str] | set[str]) -> re.Pattern[str]:
-    # Of either case: a text normalized as written (``_written_tokens``)
-    # drops the articles a lowercased one does.
+    # Words of either case, since a text normalized as written
+    # (``_written_form``) drops the articles a lowercased one does, each
+    # ending its token: the "A" of "A$5" and of "A+" is no article.
     return re.compile(
-        r"\b(" + "|".join(sorted(words, key=len, reverse=True)) + r")\b",
+        r"\b(" + "|".join(sorted(words, key=len, reverse=True)) + r")(?!\S)",
         re.IGNORECASE,
     )
 
@@ -406,9 +407,8 @@ def _normalized(
     enclosing_breaks: bool = False,
 ) -> str:
     """``normalize_answer``, or ``as_written`` with the text's case kept and
-    a currency sign before a number kept on it ("$5m"): the same tokens, one
-    for one, as each is written (``_written_tokens``). With
-    ``enclosing_breaks`` (the containment rule, ``phrase_in_text``) a bracket
+    a currency sign before a number kept on it ("$5m"; ``_written_form``).
+    With ``enclosing_breaks`` (the containment rule, ``phrase_in_text``) a bracket
     or a quotation mark is a word break, not deleted (``_is_enclosing``),
     and the slash of a compound unit after a number is kept ("10 m/s" is
     not "10 ms"; ``_compound_unit_slashes``)."""
@@ -471,22 +471,20 @@ def tokenize(text: str, language: str | None = None) -> list[str]:
     return normalize_answer(text, language).split()
 
 
-def _written_tokens(
-    text: str, language: str | None = None, *, enclosing_breaks: bool = False
-) -> list[str]:
-    """``tokenize``'s tokens, one for one, each as written: its case kept, and
-    a currency sign before a number kept on it ("$5M" for "5m"). A unit
-    symbol after a number is read from them (``_token_matches``): SI
+def _written_form(text: str, language: str | None) -> str:
+    """``text`` normalized for containment (``phrase_in_text``): a bracket or
+    a quotation mark is a word break, and each token is as written, its case
+    kept and a currency sign before a number kept on it ("$5M" for "5m"). A
+    unit symbol after a number is read from them (``_token_matches``): SI
     symbols are case-sensitive ("5m" is metres, "5M" five million)."""
-    return _normalized(
-        text, language, as_written=True, enclosing_breaks=enclosing_breaks
-    ).split()
+    return _normalized(text, language, as_written=True, enclosing_breaks=True)
 
 
-def _contained_form(text: str, language: str | None) -> str:
-    """``normalize_answer`` with a bracket or a quotation mark read as a word
-    break: the form containment compares (``phrase_in_text``)."""
-    return _normalized(text, language, enclosing_breaks=True)
+def _folded_form(written: str) -> str:
+    """``written`` (``_written_form``) as phrases are compared: the case
+    folded and the dollar sign, a punctuation mark, deleted. Its tokens are
+    the written ones, one for one."""
+    return match_fold(written.replace("$", ""))
 
 
 def is_spaceless_script(text: str) -> bool:
@@ -867,7 +865,7 @@ def _token_matches(
     # may carry a unit and a particle ("2024년에", "3명이"), but not a
     # magnitude numeral ("3억", "5천"), which changes the value; its unit
     # symbol is read from ``written``, ``actual`` as written
-    # (``_written_tokens``; ``None``: ``actual``). ``strict`` (token F1)
+    # (``_written_form``; ``None``: ``actual``). ``strict`` (token F1)
     # takes only the closed class of particles as one. A Hebrew or Arabic
     # word may carry proclitics on its front ("בירושלים").
     if expected == actual or _after_proclitics(expected, actual):
@@ -1005,8 +1003,6 @@ def _split_before_numbers(
     written; the token as normalized lacks the currency signs that are
     punctuation ("$"), so it is cut where they leave the same places, and a
     token whose case folds to another length is left whole."""
-    if len(tokens) != len(written):
-        return tokens, written
     split: list[str] = []
     split_written: list[str] = []
     for token, as_written in zip(tokens, written, strict=True):
@@ -1043,8 +1039,6 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
     text of a script written without spaces after it (a Korean particle:
     "8848.86 m이다", Japanese: "42 kgです"); a sum of money's letters are
     its magnitude (``_after_money``), not a unit."""
-    if len(tokens) != len(written):
-        return tokens, written
     glued: list[str] = []
     glued_written: list[str] = []
     index = 0
@@ -1148,39 +1142,29 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     Possessives are dropped from both texts first (``strip_possessives``),
     so "Depot" matches "Depot's" (exact match and token F1 do not drop them).
     """
-    phrase, text = strip_possessives(phrase), strip_possessives(text)
-    if is_spaceless_script(phrase):
+    spaceless = is_spaceless_script(phrase := strip_possessives(phrase))
+    phrase_written = _written_form(phrase, language)
+    text_written = _written_form(strip_possessives(text), language)
+    phrase_form, text_form = _folded_form(phrase_written), _folded_form(text_written)
+    if spaceless:
         # Spaced as the text is: a bracket inside the gold ("曹操（魏王）")
         # is a word break in both.
-        cleaned = drop_dense_script_spaces(
-            _contained_form(phrase, language), spaceless=True
-        )
+        cleaned = drop_dense_script_spaces(phrase_form, spaceless=True)
         return bool(cleaned) and _substring_at_boundary(
-            cleaned,
-            drop_dense_script_spaces(_contained_form(text, language), spaceless=True),
+            cleaned, drop_dense_script_spaces(text_form, spaceless=True)
         )
 
-    expected = _contained_form(phrase, language).split()
+    expected, actual = phrase_form.split(), text_form.split()
     if not expected:
         return False
-    actual = _contained_form(text, language).split()
     # As written, for a unit symbol after a number (case-sensitive), which
     # matches glued to the number or spaced from it (``_glued_units``).
+    expected_written, written = phrase_written.split(), text_written.split()
     if any(_NUMBER.match(e) for e in expected):
         expected, expected_written = _glued_units(
-            *_split_before_numbers(
-                expected, _written_tokens(phrase, language, enclosing_breaks=True)
-            )
+            *_split_before_numbers(expected, expected_written)
         )
-        actual, written = _glued_units(
-            *_split_before_numbers(
-                actual, _written_tokens(text, language, enclosing_breaks=True)
-            )
-        )
-    else:
-        expected_written, written = expected, actual
-    if len(expected_written) != len(expected):
-        expected_written = expected
+        actual, written = _glued_units(*_split_before_numbers(actual, written))
     window = len(expected)
     if any(
         all(

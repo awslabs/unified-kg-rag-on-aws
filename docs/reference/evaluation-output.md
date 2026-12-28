@@ -996,7 +996,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   `1815`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
   `STRASSE` and `İZMİR` is `İzmir` (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
   a dash or a tilde that is no minus sign read as a space, other
-  punctuation and English articles removed, whitespace collapsed; for an
+  punctuation and English articles removed (the `A` of `A+` and `A$5` is
+  none), whitespace collapsed; for an
   answer in German, Spanish, French, Italian or Portuguese that
   language's articles too, every French and
   Italian elided word split off first (`d'Avignon` is `d avignon`), and in

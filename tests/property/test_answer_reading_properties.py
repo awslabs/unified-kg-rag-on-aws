@@ -12,6 +12,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from unified_kg_rag.domain.languages import profiles
+from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.text_matching import (
     normalize_answer,
     phrase_in_text,
@@ -144,3 +145,24 @@ def test_a_tilde_is_never_a_sign(before: str, tilde: str, number: int) -> None:
     text = f"{before}{tilde}{number}"
     assert all(value >= 0 for value in stated_numbers(text))
     assert "-" not in normalize_answer(text)
+
+
+# Letters whose case fold is longer or shorter than they are, dashes, signs
+# and marks, digits, unit symbols and letters of scripts of every spacing.
+_ANY_TEXT = st.text(
+    st.sampled_from(
+        "ßẞŉǰΐևᾳİıſKaAbBiImMgGkKhHsS的年は가ก์हि्אב٥5๕"
+        "0123456789 \n\t.,:;/-–—−~〜％%°′'’\"“”()[]（）、，。·$€₩£+#*_|&^…"
+    ),
+    max_size=24,
+)
+
+
+@settings(max_examples=1500, deadline=None)
+@given(text=_ANY_TEXT, phrase=_ANY_TEXT, language=st.sampled_from([None, "de", "it"]))
+def test_every_two_texts_compare(text: str, phrase: str, language: str | None) -> None:
+    # The matcher raises on none, and reads one token folded and as written.
+    written = tm._written_form(text, language)
+    assert len(tm._folded_form(written).split()) == len(written.split())
+    for gold in (phrase, "5", f"5 {phrase}"):
+        assert phrase_in_text(gold, text, language) in (True, False)
