@@ -814,10 +814,11 @@ delta, never as a full build), deletes only the named ones and refuses one
 the scope does not hold (`DocumentNotFoundError`; an id the saved delta of
 the same `pipeline_id` deletes is taken as deleted, and stays in the new
 delta for the retry after this one); no mass-deletion question is asked,
-since the caller named them. No staged file shows an id to delete, so the
-ids are part of the call's cache keys (`cache_keys.deletions_fingerprint`):
-under a `pipeline_id` used before, a deletion of the same ids resumes and
-one of others diffs again. A document the last run of that id left
+since the caller named them. The call's cache keys are those of the
+documents and ids it is given (`cache_keys.changes_fingerprint`), not of the
+temporary directory, which is another one each time and shows no id to
+delete: under a `pipeline_id` used before, a call given the same resumes and
+one given others diffs again. A document the last run of that id left
 `PENDING` and the call does not name is not finished unasked, since the
 caller did not ask for it now: `filter_to_delta` names it in a WARNING. A
 call needs the registry (without it every run is a full build of its

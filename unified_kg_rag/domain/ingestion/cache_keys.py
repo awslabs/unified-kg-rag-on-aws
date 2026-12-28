@@ -48,8 +48,9 @@ fingerprint (:func:`corpus_manifest_fingerprint`: relative path + size +
 content hash per file), folded into every stage's key since parsing is the
 first stage. The seed graphs a run imports are part of its corpus: their
 converted content is folded into the same fingerprint
-(:func:`seed_corpus_fingerprint`), and so are the ids a run of document
-changes deletes, which no file holds (:func:`deletions_fingerprint`).
+(:func:`seed_corpus_fingerprint`). A run of document changes has no corpus
+directory: the documents it is given and the ids it deletes are its corpus
+(:func:`changes_fingerprint`).
 """
 
 from __future__ import annotations
@@ -1001,20 +1002,20 @@ def seed_corpus_fingerprint(
     )
 
 
-def deletions_fingerprint(corpus_fingerprint: str, deletions: Collection[str]) -> str:
-    """``corpus_fingerprint`` with the ids of the documents a run deletes by
-    name (``DataIngestionPipeline.delete_documents``) folded in.
+def changes_fingerprint(documents: Iterable[str], deletions: Iterable[str]) -> str:
+    """The corpus fingerprint of a run of document changes
+    (``DataIngestionPipeline.insert_documents`` / ``delete_documents``): the
+    digests of the ``documents`` it is given, in their order, and the ids it
+    deletes, as a set.
 
-    A deletion stages no file, so its corpus is the empty one whatever it
-    names: keyed by that alone, every deletion of a source scope under one
-    pipeline id restored the delta of the first and reported it done. The
-    ids count as a set, so a retry finds its interrupted run's stages in
-    whatever order it names them. With none it is ``corpus_fingerprint``.
+    Not that of the directory it stages the documents in: that one is
+    another at each call and its path is part of the staged files, so a
+    retry of an interrupted insertion found none of its stages; and an id to
+    delete stages no file, so every deletion of a source scope under one
+    pipeline id restored the delta of the first and reported it done.
     """
-    if not deletions:
-        return corpus_fingerprint
     return compute_hash(
-        json.dumps({"corpus": corpus_fingerprint, "deletions": sorted(set(deletions))}),
+        json.dumps({"documents": list(documents), "deletions": sorted(set(deletions))}),
         length=FINGERPRINT_LENGTH,
     )
 
