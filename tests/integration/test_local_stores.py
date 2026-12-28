@@ -651,6 +651,81 @@ def test_local_mode_ingests_and_answers_through_the_registry(
         vectors.close()
 
 
+@pytest.mark.parametrize("earlier_release", [False, True])
+def test_a_filter_value_that_is_an_object_costs_no_stored_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, earlier_release: bool
+) -> None:
+    # The first object value maps the filter's field as an object, and
+    # OpenSearch then refuses each document with a plain value. Regression:
+    # one such file kept every other one of its key out of the index, and
+    # over an index that took one, a run of the corrected files removed the
+    # stored documents before it failed to write them, run after run.
+    from tests.fixtures.text_units import stored_text_units
+    from tests.integration.test_pre_parsed_load_failures import (
+        KEY,
+        TEXTS,
+        _PreParsedCorpus,
+    )
+    from unified_kg_rag.adapters.ingestion import loader
+    from unified_kg_rag.shared import ConfigurationError
+
+    def on_opensearch(config: Config) -> None:
+        config.providers.vector.kind = "opensearch"
+        config.aws.opensearch = local_store_config().aws.opensearch
+        config.indexing.additional_suffix = f"object{uuid.uuid4().hex[:8]}"
+
+    corpus = _PreParsedCorpus(tmp_path, True, on_opensearch)
+
+    def stored() -> set[str]:
+        vectors = corpus.providers.build_vector_indexer()
+        try:
+            rows = stored_text_units(vectors, None, fields=["text"])
+            return {row["text"].strip() for row in rows}
+        finally:
+            vectors.close()
+
+    def files(value: object) -> dict[str, str]:
+        return {f"{name}.json": corpus.document(name, {KEY: value}) for name in TEXTS}
+
+    try:
+        if not earlier_release:
+            odd = {**files("blue"), "a.json": files({"name": "blue"})["a.json"]}
+            failed = corpus.run(odd, "odd").failed_source_files
+            assert [Path(path).name for path in failed] == ["a.json"]
+            assert stored() == {TEXTS["b"]}
+            corpus.run(files("blue"), "corrected")
+            assert stored() == set(TEXTS.values())
+            return
+
+        with monkeypatch.context() as earlier:
+            earlier.setattr(loader, "_refusal", lambda _document: None)
+            corpus.run(files({"name": "blue"}), "earlier")
+        assert stored() == set(TEXTS.values())
+        # The files still hold objects: not loaded, their documents are kept.
+        assert len(corpus.run(files({"name": "blue"}), "odd").failed_source_files) == 2
+        # Corrected, they cannot be written: refused before a model call.
+        named = f"attr_{KEY}, attributes.filters.{KEY} as an object"
+        asked = len(corpus.server.chat_models), len(corpus.server.embed_models)
+        for name in ("corrected", "again"):
+            with pytest.raises(ConfigurationError, match=named):
+                corpus.run(files("blue"), name)
+            assert stored() == set(TEXTS.values())
+        assert asked == (
+            len(corpus.server.chat_models),
+            len(corpus.server.embed_models),
+        )
+        corpus.config.indexing.reset = True
+        corpus.run(files("blue"), "reset")
+        corpus.config.indexing.reset = False
+        assert corpus.run(files("blue"), "after").incremental_delta.is_empty
+        assert stored() == set(TEXTS.values())
+    finally:
+        vectors = corpus.providers.build_vector_indexer()
+        vectors.clear([_SUFFIX])
+        clear_extraction_records(vectors, [_SUFFIX])
+        vectors.close()
+
+
 def test_default_lucene_mapping_takes_vectors_wider_than_1024(
     local_config: Config,
 ) -> None:

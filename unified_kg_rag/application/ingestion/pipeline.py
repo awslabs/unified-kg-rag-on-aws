@@ -44,6 +44,7 @@ from unified_kg_rag.application.ingestion.cache_manager import (
 )
 from unified_kg_rag.application.ingestion.incremental import (
     changes_source_scopes,
+    check_document_filters,
     check_registry_holds_stores,
     close_attempts,
     open_attempts,
@@ -2450,8 +2451,9 @@ class DataIngestionPipeline:
         """Have the vector store refuse the run now, before any model call,
         rather than in the indexing stage after extraction: an incremental
         run's live indices built for other settings
-        (``VectorIndexer.check_index_settings``), and the indices the run
-        will create (``VectorIndexer.check_index_creation``: every one on a
+        (``VectorIndexer.check_index_settings``) or unable to hold its
+        documents' filters (``check_document_filters``), and the indices the
+        run will create (``VectorIndexer.check_index_creation``: every one on a
         full build or reset, an incremental run's missing ones). An
         incremental run with no document to (re)extract (no change, or only
         deletions) creates no index: only its live indices are checked, so it
@@ -2483,6 +2485,7 @@ class DataIngestionPipeline:
             try:
                 if incremental:
                     indexer.check_index_settings(suffix)
+                    check_document_filters(indexer, context.documents)
                 if not incremental or context.documents:
                     indexer.check_index_creation(
                         suffix, rebuild=rebuilds and not incremental

@@ -8,9 +8,10 @@ Such a document is keyed by the source path its JSON records (``file_path``)
 when that lies under the corpus root (JSON files kept next to the files they
 were parsed from), else by the JSON file's own path. A file the loader
 refuses (a filter key given in two Unicode forms, the reserved
-``seed_graph``, a key with a ``.``) keeps its document's record, graph and
-text units under that key, and so does a file it cannot read at all (not
-JSON), whose document's key is unknown: the incremental run completes,
+``seed_graph``, a key with a ``.``, a value no store can hold) keeps its
+document's record, graph and text units under that key, and so does a file
+it cannot read at all (not JSON), whose document's key is unknown: the
+incremental run completes,
 counts the file failed and deletes nothing, and once the file is fixed its
 document reads unchanged (no extraction call).
 """
@@ -20,7 +21,9 @@ from __future__ import annotations
 import json
 import shutil
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -28,14 +31,17 @@ from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.model_servers import FakeOllama
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration import test_name_variant_convergence as nv
+from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.domain.models import (
+    Config,
     PipelineConfig,
     PipelineContext,
     PipelineStageStatus,
     PipelineStageType,
 )
+from unified_kg_rag.shared.exceptions import ConfigurationError
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
 
@@ -50,21 +56,27 @@ EVERY_ENTITY = {"Acme Inc", "Depot", "Carrier", "Buyer"}
 
 
 class _PreParsedCorpus:
-    """One namespace on the embedded stores, fed pre-parsed JSON files."""
+    """One namespace on the embedded stores (or those ``configure`` sets),
+    fed pre-parsed JSON files."""
 
-    def __init__(self, tmp: Path, under_root: bool) -> None:
+    def __init__(
+        self,
+        tmp: Path,
+        under_root: bool,
+        configure: Callable[[Config], None] = lambda _config: None,
+    ) -> None:
         self.tmp = tmp
         self.source = tmp / "corpus"
         self.config = e2e._config(tmp / "stores", tmp / "viz")
+        configure(self.config)
+        self.server = FakeOllama(nv._respond, "x", e2e.DIM)
         self.providers = e2e._providers(
-            self.config,
-            FakeOllama(nv._respond, "x", e2e.DIM),
-            e2e.FakeCrossEncoder("r"),
+            self.config, self.server, e2e.FakeCrossEncoder("r")
         )
         # Where each document's JSON says it was parsed from.
         self.origin = self.source if under_root else tmp / "elsewhere"
 
-    def document(self, name: str, filters: dict[str, str]) -> str:
+    def document(self, name: str, filters: dict[str, Any]) -> str:
         return json.dumps(
             {
                 "page_content": TEXTS[name],
@@ -133,12 +145,38 @@ def _failing(corpus: _PreParsedCorpus, failure: str) -> str:
     }
     if failure in keys:
         return corpus.document("a", {KEY: "contract", keys[failure]: "other"})
+    # And what no store can hold: the whole run failed, naming no file, or
+    # (an object) on OpenSearch each later document with a plain value.
+    half = "\ud83d"
+    values = {
+        "object value": {"metadata": {"filters": {KEY: {"name": "contract"}}}},
+        "NaN value": {"metadata": {"filters": {KEY: float("nan")}}},
+        "half a character in a value": {"metadata": {"filters": {KEY: half}}},
+        "half a character in the text": {"page_content": f"{TEXTS['a']} {half}"},
+        "half a character in the name": {"file_name": f"a{half}.pdf"},
+        "half a character in the path": {"file_path": f"{corpus.origin}/a{half}.pdf"},
+    }
+    if failure in values:
+        good = json.loads(corpus.document("a", {KEY: "contract"}))
+        return json.dumps({**good, **values[failure]})
     return "{ not json"
 
 
 @pytest.mark.parametrize("under_root", [True, False], ids=["under-root", "outside"])
 @pytest.mark.parametrize(
-    "failure", ["key in two forms", "reserved key", "dotted key", "not json"]
+    "failure",
+    [
+        "key in two forms",
+        "reserved key",
+        "dotted key",
+        "not json",
+        "object value",
+        "NaN value",
+        "half a character in a value",
+        "half a character in the text",
+        "half a character in the name",
+        "half a character in the path",
+    ],
 )
 def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
     tmp_path: Path, under_root: bool, failure: str
@@ -171,6 +209,44 @@ def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
     assert (delta.new, delta.changed, delta.deleted) == ([], [], [])
     assert len(delta.unchanged) == 2
     assert corpus.recorded_paths() == indexed
+
+
+@pytest.mark.parametrize("refused", ["before a model call", "before a write"])
+def test_a_filter_the_live_index_cannot_hold_stops_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: str
+) -> None:
+    # Regression: over an index that maps the filter as an object (an earlier
+    # release took such a value) the run removed what it stored of the
+    # document, then failed to write it again. Only OpenSearch maps it so
+    # (tests/integration/test_local_stores.py); this answers for it.
+    corpus = _PreParsedCorpus(tmp_path, under_root=True)
+    good = _good(corpus)
+    corpus.run({"a.json": good["a.json"]}, "first")
+    # A changed document and a new one.
+    changed = {**good, "a.json": corpus.document("a", {KEY: "letter"})}
+    asked: list[set[str]] = []
+    message = "maps the filter as an object"
+
+    def refuse(self: object, keys: set[str], suffix: str | None = None) -> None:
+        asked.append(keys)
+        if len(asked) == (1 if refused == "before a model call" else 2):
+            raise ConfigurationError(message)
+
+    before = len(corpus.server.chat_models)
+    with monkeypatch.context() as patched:
+        patched.setattr(OpenSearchIndexer, "check_document_filters", refuse)
+        if refused == "before a model call":
+            with pytest.raises(ConfigurationError, match=message):
+                corpus.run(changed, "refused")
+            assert len(corpus.server.chat_models) == before
+        else:
+            context = corpus.run(changed, "refused", PipelineStageStatus.FAILED)
+            assert message in e2e._errors(context)
+            assert len(corpus.server.chat_models) > before
+    assert all(KEY in keys for keys in asked)
+    assert e2e._entity_names(corpus.providers) == {"Acme Inc", "Depot"}
+    corpus.run(changed, "taken")
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
 
 
 def test_a_corpus_whose_every_file_fails_to_load_keeps_its_documents(

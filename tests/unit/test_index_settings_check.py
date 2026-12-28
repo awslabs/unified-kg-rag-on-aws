@@ -28,6 +28,7 @@ from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
 from tests.fixtures.fakes.stores import FakeGraphStore
 from unified_kg_rag.adapters.storage import opensearch_indexer as module
 from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
+from unified_kg_rag.application.ingestion.incremental import check_document_filters
 from unified_kg_rag.domain.ingestion.delta_detector import document_doc_id
 from unified_kg_rag.domain.models import (
     Config,
@@ -472,6 +473,102 @@ def test_check_is_scoped_to_the_suffix(mocker) -> None:
     changed.check_index_settings("new")  # nothing indexed there yet
     with pytest.raises(ConfigurationError):
         changed.check_index_settings("old")
+
+
+def _with_filter_types(mocker, **types: str) -> _FakeOpenSearchClient:
+    """Live indices of text units and entities, each filter key of ``types``
+    mapped as that type, as a first value of it did before the filter
+    templates (an object at any time)."""
+    client = _FakeOpenSearchClient()
+    indexer = _indexer(mocker, client)
+    indexer.upsert_text_units([_unit()])
+    indexer.upsert_entities([Entity(id="e-1", name="Vendor")])
+    for mappings in client.mappings.values():
+        fields = {
+            key: (
+                {"properties": {"name": {"type": "keyword"}}}
+                if kind == "object"
+                else {"type": kind}
+            )
+            for key, kind in types.items()
+        }
+        properties = mappings["properties"]
+        properties.update({f"attr_{key}": field for key, field in fields.items()})
+        attributes = properties.setdefault("attributes", {})
+        attributes.setdefault("properties", {})["filters"] = {"properties": fields}
+    return client
+
+
+def test_documents_whose_filter_a_live_index_maps_as_an_object_are_refused(
+    mocker,
+) -> None:
+    # Regression: the run removed what it had stored of each such document,
+    # OpenSearch then refused the new items ("mapper_parsing_exception"), and
+    # after enough failed runs one completed over an empty namespace.
+    client = _with_filter_types(mocker, team="object", year="long", site="keyword")
+    indexer = _indexer(mocker, client)
+
+    with pytest.raises(ConfigurationError) as raised:
+        indexer.check_document_filters({"site", "team"}, "default")
+    message = str(raised.value)
+    assert any(f"index '{name}'" in message for name in client.mappings)
+    assert "attr_team, attributes.filters.team as an object" in message
+    assert "indexing.reset: true" in message
+    assert "site" not in message
+
+    # Documents that give another key are taken, one whose name holds or
+    # begins the object's too, and so is another namespace's document.
+    indexer.check_document_filters({"site", "year", "team_name", "tea"}, "default")
+    indexer.check_document_filters(set(), "default")
+    indexer.check_document_filters({"team"}, "other")
+
+
+def test_the_settings_check_names_the_filters_a_live_index_types(
+    mocker, caplog
+) -> None:
+    # Whether or not a document of the run gives the key: those that failed
+    # too often are not read again, and only this names the remedy.
+    client = _with_filter_types(mocker, team="object", year="long", site="keyword")
+    with caplog.at_level("WARNING"):
+        _indexer(mocker, client).check_index_settings("default")
+    lines = [r.getMessage() for r in caplog.records]
+    for name in client.mappings:
+        (as_object,) = [m for m in lines if name in m and "as an object" in m]
+        assert "attr_team, attributes.filters.team as" in as_object
+        (as_number,) = [m for m in lines if name in m and "as a number or" in m]
+        assert "attr_year, attributes.filters.year as" in as_number
+        assert "indexing.reset: true" in as_object and "site" not in as_object
+
+
+def test_the_filters_of_a_run_are_checked_in_the_namespace_of_each_document() -> None:
+    asked: dict[str | None, set[str]] = {}
+
+    class _Indexer:
+        def check_document_filters(self, keys: set[str], suffix: str | None) -> None:
+            assert suffix not in asked
+            asked[suffix] = keys
+
+    def document(name: str, metadata: dict[str, Any]) -> Document:
+        return Document(
+            page_content="x",
+            document_id=name,
+            file_name=name,
+            file_path=name,
+            metadata=metadata,
+        )
+
+    check_document_filters(
+        _Indexer(),  # type: ignore[arg-type]
+        [
+            document("a", {"filters": {"team": "blue", "year": 2024, "note": None}}),
+            document("b", {"filters": {"flag": False, "tags": [None, "x"]}}),
+            # An object field takes these: they name no type.
+            document("c", {"filters": {"none": None, "empty": [], "nulls": [[None]]}}),
+            document("d", {"filters": {"site": "Depot"}, "index": "other"}),
+            document("e", {}),
+        ],
+    )
+    assert asked == {None: {"team", "year", "flag", "tags"}, "other": {"site"}}
 
 
 def _stage_context(documents: list[Document], **fields: Any) -> PipelineContext:

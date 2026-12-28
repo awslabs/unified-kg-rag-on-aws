@@ -75,6 +75,7 @@ from unified_kg_rag.domain.models.config import (
 from unified_kg_rag.domain.models.provider_config import BEDROCK
 from unified_kg_rag.domain.retrieval.filters import (
     ATTRIBUTE_KEY_PREFIX,
+    DOCUMENT_FILTERS_PREFIX,
     translated_text_field,
 )
 from unified_kg_rag.domain.retrieval.index_prefixes import index_artifacts
@@ -209,10 +210,12 @@ _DYNAMIC_TEMPLATES: list[dict[str, Any]] = [
 ]
 
 
-def _typed_filter_fields(live: dict[str, Any]) -> list[str]:
+def _typed_filter_fields(live: dict[str, Any]) -> dict[str, str]:
     """The document filter fields of the ``live`` properties mapped as
-    another type than keyword (by their first value, before
-    ``_DYNAMIC_TEMPLATES`` mapped them as keywords)."""
+    another type than keyword, by name, with that type: a number or boolean
+    by their first value, before ``_DYNAMIC_TEMPLATES`` mapped them as
+    keywords, or an ``object``, by a value or a dotted key the loader now
+    refuses."""
     filters = (
         ((live.get("attributes") or {}).get("properties") or {}).get(
             Constants.FILTERS.value
@@ -225,17 +228,14 @@ def _typed_filter_fields(live: dict[str, Any]) -> list[str]:
             for name, field in live.items()
             if name.startswith(ATTRIBUTE_KEY_PREFIX)
         ),
-        *(
-            (f"attributes.{Constants.FILTERS.value}.{name}", field)
-            for name, field in filters.items()
-        ),
+        *((DOCUMENT_FILTERS_PREFIX + name, field) for name, field in filters.items()),
     ]
-    return sorted(
-        name
-        for name, field in fields
+    return {
+        name: kind
+        for name, field in sorted(fields)
         if isinstance(field, dict)
-        and field.get("type", "object") not in {"keyword", "object"}
-    )
+        and (kind := field.get("type", "object")) != "keyword"
+    }
 
 
 # Each vector field's digest of the text it embeds, under the field's name
@@ -913,25 +913,18 @@ class OpenSearchIndexer(VectorIndexer):
         ``attributes.seed_properties``), date detection turned off and the
         dynamic templates (``_DYNAMIC_TEMPLATES``) this release maps new
         fields by, before any write. A document filter field an earlier build
-        mapped as a number or boolean is logged as a warning: it keeps its
-        type until a reset. The indices an alias swap of ``suffix`` left
-        behind (a run killed before its cleanup) are then deleted
-        (``_reap_left_indices``).
+        mapped as a number, boolean or object is logged as a warning: it keeps
+        its type until a reset (:meth:`check_document_filters`). The indices
+        an alias swap of ``suffix`` left behind (a run killed before its
+        cleanup) are then deleted (``_reap_left_indices``).
 
         Raises:
             ConfigurationError: An index of ``suffix`` does not match.
         """
         expected = self._embedding_meta()
         mapping_funcs = self._mapping_funcs()
-        # Not the summary tree's: its stage writes a new index every build.
-        summary = self.opensearch_config.summary_nodes_index_prefix
         kept: list[str] = []
-        for prefix in self._index_prefixes():
-            if prefix == summary:
-                continue
-            index_name = self._live_index(self._get_name(prefix, suffix))
-            if not index_name:
-                continue
+        for prefix, index_name in self._updated_indices(suffix):
             mappings = self._index_mappings(index_name)
             meta = mappings.get("_meta") or {}
             properties = mappings.get("properties") or {}
@@ -1015,6 +1008,53 @@ class OpenSearchIndexer(VectorIndexer):
                 "; ".join(kept),
             )
         self._reap_left_indices(suffix)
+
+    def check_document_filters(
+        self, keys: Collection[str], suffix: str | None = None
+    ) -> None:
+        """Raise when a live index of ``suffix`` maps the field of one of the
+        document filter ``keys`` as an object, as an earlier release did for a
+        filter value that was one (or a key with a ``.``): it refuses each
+        document that gives the key a string, a number or a boolean, after
+        the run removed what it stored of the document before.
+
+        Raises:
+            ConfigurationError: It does, naming the index and the fields.
+        """
+        fields = {
+            name
+            for key in keys
+            for name in (f"{ATTRIBUTE_KEY_PREFIX}{key}", DOCUMENT_FILTERS_PREFIX + key)
+        }
+        for _prefix, index_name in self._updated_indices(suffix):
+            typed = _typed_filter_fields(
+                self._index_mappings(index_name).get("properties") or {}
+            )
+            objects = [
+                name
+                for name, kind in typed.items()
+                if kind == "object" and name in fields
+            ]
+            if objects:
+                raise ConfigurationError(
+                    f"The {self._engine} index '{index_name}' maps the document "
+                    f"filter field(s) {', '.join(objects)} as an object (an "
+                    "earlier build took a filter value that was an object, or a "
+                    "key with a '.'), so it refuses the string, number or "
+                    "boolean that documents of this run give there. A live "
+                    "index's field types cannot change: re-run once with "
+                    "indexing.reset: true to rebuild the indices."
+                )
+
+    def _updated_indices(self, suffix: str | None) -> Iterator[tuple[str, str]]:
+        """``(prefix, live index)`` of each existing index of ``suffix`` an
+        incremental run writes into: not the summary tree's, whose stage
+        writes a new index every build."""
+        for prefix in self._index_prefixes():
+            if prefix == self.opensearch_config.summary_nodes_index_prefix:
+                continue
+            if index_name := self._live_index(self._get_name(prefix, suffix)):
+                yield prefix, index_name
 
     def _reap_left_indices(self, suffix: str | None) -> None:
         """Delete the indices of ``suffix``'s aliases that a run killed
@@ -1168,7 +1208,9 @@ class OpenSearchIndexer(VectorIndexer):
             update["dynamic_templates"] = _DYNAMIC_TEMPLATES
         if update:
             self._put_index_mapping(index_name, update)
-        if typed := _typed_filter_fields(live):
+        typed = _typed_filter_fields(live)
+        objects = [name for name, kind in typed.items() if kind == "object"]
+        if scalars := [name for name in typed if name not in objects]:
             logger.warning(
                 "The OpenSearch index '%s' maps the document filter field(s) %s "
                 "as a number or boolean (an earlier build mapped each by its "
@@ -1177,7 +1219,17 @@ class OpenSearchIndexer(VectorIndexer):
                 "compares text. Re-run once with indexing.reset: true to map "
                 "them as keywords.",
                 index_name,
-                ", ".join(typed),
+                ", ".join(scalars),
+            )
+        if objects:
+            logger.warning(
+                "The OpenSearch index '%s' maps the document filter field(s) %s "
+                "as an object (an earlier build took a filter value that was an "
+                "object, or a key with a '.'): it refuses every document that "
+                "gives the key a string, a number or a boolean. Re-run once "
+                "with indexing.reset: true to map them as keywords.",
+                index_name,
+                ", ".join(objects),
             )
 
     def record_build(

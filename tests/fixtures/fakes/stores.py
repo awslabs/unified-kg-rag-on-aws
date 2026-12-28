@@ -559,6 +559,12 @@ class FakeVectorStore(_Recorder):
         # Records no index settings, so any run's match.
         return None
 
+    def check_document_filters(
+        self, keys: Collection[str], suffix: str | None = None
+    ) -> None:
+        # Holds the items as they are, so any filter value.
+        return None
+
     def set_doc_status_tracking(self, tracked: bool) -> None:
         return None
 

@@ -428,6 +428,42 @@ def test_an_earlier_index_maps_new_filter_fields_as_keywords(
     assert typed == (harness.kind != "sqlite")
 
 
+def test_a_filter_whose_value_was_an_object_takes_a_plain_value_after_a_reset(
+    harness: StoreHarness, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The loader refuses such a value now; an index an earlier release wrote
+    # one to maps the filter as an object for good on OpenSearch and refuses
+    # every plain value, so a run that would write one is refused first.
+    harness.initialize()
+    indexer = harness.vector_indexer
+    before = _filtered_units({"t1": {"team": {"name": "blue"}}})
+    stats = indexer.index_text_units(before)
+    assert stats.failed_items == 0, stats.errors
+    with caplog.at_level("WARNING"):
+        indexer.check_index_settings(_SUFFIX)
+    named = "attr_team, attributes.filters.team as an object"
+    # Only OpenSearch maps a field by its first value.
+    typed = harness.kind != "sqlite"
+    assert (named in caplog.text) == typed
+
+    indexer.check_document_filters({"year"}, _SUFFIX)
+    plain = _filtered_units({"t2": {"team": "blue"}, "t3": {"year": "2024"}})
+    if typed:
+        with pytest.raises(ConfigurationError, match=named):
+            indexer.check_document_filters({"team", "year"}, _SUFFIX)
+    else:
+        indexer.check_document_filters({"team", "year"}, _SUFFIX)
+    # What the check spares the run.
+    assert indexer.upsert_text_units(plain).failed_items == (1 if typed else 0)
+
+    stats = indexer.index_text_units(plain)  # a reset's new index
+    assert stats.failed_items == 0, stats.errors
+    indexer.check_document_filters({"team", "year"}, _SUFFIX)
+    prefix = _prefixes(harness).text_units_index_prefix
+    (hits,) = _search(harness, _query("", prefix, filters={"attr_team": "blue"}))
+    assert [r.source for r in hits] == ["t2"]
+
+
 def test_schema_annotation_filters_on_entities_and_relationships(
     harness: StoreHarness,
 ) -> None:

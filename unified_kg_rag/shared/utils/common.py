@@ -166,6 +166,28 @@ def interleave(lists: Iterable[Iterable[_T]]) -> list[_T]:
     ]
 
 
+def lone_surrogate(text: str) -> str | None:
+    """Where ``text`` holds a lone surrogate, half a character (a truncated
+    ``"\\ud83d"`` JSON escape, say), which no UTF-8 encodes and so no store
+    takes; ``None`` when ``text`` is valid Unicode."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as e:
+        return f"a lone surrogate (U+{ord(text[e.start]):04X}) at character {e.start}"
+    return None
+
+
+def reject_lone_surrogates(value: str, what: str) -> str:
+    """``value``, unless it holds a lone surrogate (:func:`lone_surrogate`).
+
+    Raises:
+        ValueError: It does.
+    """
+    if found := lone_surrogate(value):
+        raise ValueError(f"{what} holds {found}: it is not valid Unicode")
+    return value
+
+
 def compute_hash(data: str, length: int = 16) -> str:
     """Compute a truncated content hash for dedup / cache-key / id purposes.
 

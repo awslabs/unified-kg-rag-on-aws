@@ -16,6 +16,7 @@ every reader re-wrapped them before. Past that boundary a list field is a
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
@@ -25,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from unified_kg_rag.domain.retrieval.section_types import SectionType
 from unified_kg_rag.shared.exceptions import InvalidFilterError
+from unified_kg_rag.shared.utils import lone_surrogate
 
 # The metadata keys that hold id lists (stored items' lineage and links,
 # a report's findings lineage, an item's evidence kinds).
@@ -259,6 +261,41 @@ def document_filter_keys_refusal(keys: Iterable[str]) -> str | None:
             "carries"
         )
     return None
+
+
+def document_filter_values_refusal(values: Iterable[Any]) -> str | None:
+    """Why ``values`` hold one a document filter cannot take, naming none
+    (:func:`document_filter_keys_refusal`), or ``None``.
+
+    At any depth of a list: an object (a filter field is a keyword, and the
+    first object maps it as one for the whole OpenSearch index, which then
+    refuses every document with a plain value until it is rebuilt), text
+    that is not valid Unicode and a number that is not finite, which the
+    store refuses. ``null`` and a list in a list stand, as both engines take
+    them."""
+    for value in values:
+        if isinstance(value, dict):
+            return "a filter value that is an object"
+        if isinstance(value, list):
+            if refusal := document_filter_values_refusal(value):
+                return refusal
+        elif isinstance(value, float) and not math.isfinite(value):
+            return "a filter value that is not a finite number"
+        elif isinstance(value, str) and (found := lone_surrogate(value)):
+            return f"a filter value that is not valid Unicode ({found})"
+    return None
+
+
+def plain_filter_keys(filters: Mapping[str, Any]) -> set[str]:
+    """The keys of a document's ``filters`` that give a string, a number or a
+    boolean, in a list too: not ``null``, nor a list without one."""
+
+    def plain(value: Any) -> bool:
+        if isinstance(value, list):
+            return any(map(plain, value))
+        return isinstance(value, str | int | float)
+
+    return {key for key, value in filters.items() if plain(value)}
 
 
 # A path that names a place, not a path under the corpus root: a Windows

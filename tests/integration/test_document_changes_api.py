@@ -310,6 +310,22 @@ def test_the_registry_is_required(tmp_path: Path) -> None:
             [{"id": "a", "text": "x"}, {"id": "b", "txt": "y"}],
             r"documents\[1\]\.text: .*; documents\[1\]\.txt: ",
         ),
+        ([{"id": "a\ud83d", "text": "x"}], r"documents\[0\]\.id: .*unicode"),
+        # Half a character: a UnicodeEncodeError or a serialization error,
+        # naming no document, before.
+        *(
+            (
+                [{"id": "a", "text": "x"}, {"id": "b", "text": "y", **given}],
+                rf"documents\[1\]\.{field}: .*lone surrogate \(U\+D83D\) at "
+                "character 1: it is not valid Unicode",
+            )
+            for field, given in {
+                "text": {"text": "y\ud83d"},
+                "file_name": {"file_name": "b\ud83d"},
+                "filters": {"filters": {"tags": ["x", "y\ud83d"]}},
+                "metadata": {"metadata": {"notes": [{"y\ud83d": 1}]}},
+            }.items()
+        ),
     ],
 )
 def test_invalid_documents_are_refused_before_a_run(

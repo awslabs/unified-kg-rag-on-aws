@@ -1056,7 +1056,7 @@ def test_index_delta_marks_the_namespace_before_the_write_ahead(mocker) -> None:
     manager = SimpleNamespace(
         vector_indexer=SimpleNamespace(check_index_settings=lambda s: None)
     )
-    context = SimpleNamespace(incremental_delta=DocumentDelta())
+    context = SimpleNamespace(incremental_delta=DocumentDelta(), documents=[])
     with pytest.raises(_Stop):
         incremental_module.index_delta(
             FakeDocStatusStore, manager, context, [], [], [], [], [], []  # type: ignore[arg-type]

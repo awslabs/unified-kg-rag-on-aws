@@ -23,11 +23,18 @@ from unified_kg_rag.domain.models.document import (
     RUN_METADATA_KEYS,
     ignore_metadata_keys,
 )
-from unified_kg_rag.domain.retrieval.source_fields import document_filter_keys_refusal
+from unified_kg_rag.domain.retrieval.source_fields import (
+    document_filter_keys_refusal,
+    document_filter_values_refusal,
+)
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.logging import log_failure
-from unified_kg_rag.shared.utils import default_max_workers, first_names
+from unified_kg_rag.shared.utils import (
+    default_max_workers,
+    first_names,
+    lone_surrogate,
+)
 from unified_kg_rag.shared.utils.common import ascii_digits
 from unified_kg_rag.shared.utils.concurrency import (
     ContextThreadPoolExecutor,
@@ -125,6 +132,32 @@ class _Unloaded(NamedTuple):
     (``file_path``), when it records one (``Document.recorded_file_path``)."""
 
     recorded_path: str | None
+
+
+def _refusal(document: Document) -> str | None:
+    """What of a pre-parsed ``document`` no store can hold, or its filters may
+    not give, naming no key or value of it; ``None`` when all of it stands.
+
+    The rules an ``InputDocument`` and a seed graph follow for the filter
+    keys and for text that is not valid Unicode. The rest of its metadata is
+    not checked: no store gets it."""
+    texts = {
+        "page_content": document.page_content,
+        "file_name": document.file_name,
+        "file_path": document.file_path,
+        f"metadata.{Constants.INDEX.value}": document.metadata.get(
+            Constants.INDEX.value
+        ),
+    }
+    for name, text in texts.items():
+        if isinstance(text, str) and (found := lone_surrogate(text)):
+            return f"a {name} that is not valid Unicode ({found})"
+    filters = document.metadata.get(Constants.FILTERS.value)
+    if not isinstance(filters, dict):
+        return None
+    return document_filter_keys_refusal(filters) or document_filter_values_refusal(
+        filters.values()
+    )
 
 
 class DirectoryLoader:
@@ -267,19 +300,15 @@ class DirectoryLoader:
             )
             return _Unloaded(Document.recorded_file_path(file_path))
         try:
-            filters = doc.metadata.get(Constants.FILTERS.value)
-            # The keys an InputDocument and a seed graph may give: one this
-            # file's filters may not give refuses the file (a failed file),
-            # not the run, and its document keeps what it indexed before.
-            if isinstance(filters, dict) and (
-                refusal := document_filter_keys_refusal(filters)
-            ):
+            # A failed file, not a failed run, and its document keeps what it
+            # indexed before.
+            if refusal := _refusal(doc):
                 logger.warning(
-                    "Pre-parsed document '%s' gives %s: not loaded; fix its filters",
+                    "Pre-parsed document '%s' gives %s: not loaded; fix the file",
                     file_path,
                     refusal,
                 )
-                return _Unloaded(doc.file_path)
+                return _Unloaded(Document.recorded_file_path(file_path))
             # Only the run makes a stand-in for a file it did not parse (the
             # run parses the file a stand-in's file_path names) or a seed
             # graph's shard; the document's own index and filters stand:
