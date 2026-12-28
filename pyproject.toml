@@ -41,12 +41,16 @@ dependencies = [
     # Imported directly (exceptions, Config, retries); boto3 pins its line.
     "botocore>=1.43.66",
     # Encoding detection for non-UTF-8 text sources (parser + Document loader).
-    "charset-normalizer>=3.4.0",
+    # 3.4.0 and 3.4.1 read a CP949 file of a sentence or two as other
+    # characters, without an error.
+    "charset-normalizer>=3.4.2",
     "datasketch>=2.0.0",
     # Leiden is called here directly, as graspologic's wrapper does; graspologic
     # itself is not a dependency (its import loads its embed stack, and boto3
     # through gensim/smart_open).
     "graspologic-native>=1.2.1",
+    # From 3.7.4: older releases have no has_key(), which every vertex write
+    # calls (TypeError: 'GraphTraversal' object is not callable).
     # Kept below 3.8: the Neptune indexer does not import on 3.8 (it builds a
     # source with `Graph().traversal()`, which 3.8 removed). Raise it only with
     # the change that moves the client to 3.8 and makes the indexer import on
@@ -54,7 +58,7 @@ dependencies = [
     # (`InternalFailureException: Could not locate method:
     # NeptuneGraphTraversal.discard()`, or `InvalidParameterException` for a
     # drop); run_traversal does not send it, because a write ends in count().
-    "gremlinpython>=3.6.3,<3.8.0",
+    "gremlinpython>=3.7.4,<3.8.0",
     # LangChain 1.x. The floors are the releases that carry the fixes for
     # GHSA-qh6h-p6c9-ff54 (langchain-core path traversal), GHSA-gr75-jv2w-4656
     # (langchain loader path traversal), GHSA-fv5p-p927-qmxr (splitter SSRF) and
