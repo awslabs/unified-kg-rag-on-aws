@@ -835,6 +835,17 @@ list, top level or under `metadata`, which wins), taking the maximum.
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
   read).
+- **Dashes and tildes.** A dash before a digit is a minus sign after a
+  space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
+  text written without spaces by the rule below. Any other dash separates
+  two words or numbers, and so does a tilde (`~`, `〜`, `～`), which is
+  never a sign: `3~5명` states 3 and 5 and equals `3-5명`. A number ends
+  with the sign or mark written on it (`%`, `°`, `'`, `"`, a currency
+  sign, an ordinal's dot), so `10%` matches `5%-10%`, `$10` `$5-$10`,
+  `15 °C` `10 °C–15 °C`, `103°48'` `105°45'-103°48'` and `29. Oktober`
+  `27.–29. Oktober`. Next to a lone letter a dash is deleted instead
+  (`Type-A` is `TypeA`, not `Type-B`), unless the letter is a unit that
+  both numbers write (`5 m-10 m`).
 - **A number glued to text written without spaces.** Chinese, Japanese,
   Thai, Lao, Myanmar and Khmer write no space between words, so a number
   glued to the word before it is a word of its own, with its sign: a minus
@@ -984,6 +995,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
   `Micro\u00adsoft` is `Microsoft`; NFKC; the decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are
   `1815`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
   `STRASSE` and `İZMİR` is `İzmir` (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
+  a dash or a tilde that is no minus sign read as a space, other
   punctuation and English articles removed, whitespace collapsed; for an
   answer in German, Spanish, French, Italian or Portuguese that
   language's articles too, every French and

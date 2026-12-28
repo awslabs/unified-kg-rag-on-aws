@@ -87,9 +87,12 @@ def _nfkc(text: str) -> str:
 
 
 _DASHES = "\u002d\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+# The tildes a range is written with ("3~5명", "10〜20分"; NFKC folds the
+# full-width one): dashes that are never a sign.
+_TILDES = "~\u301c\u223c"
 # Every dash: a minus sign, a range's or a compound's, or punctuation
 # (``_read_dash``).
-_DASH = re.compile(f"[{_DASHES}]")
+_DASH = re.compile(f"[{_DASHES}{_TILDES}]")
 # The dashes written as a minus sign: all but the em-dash and the horizontal
 # bar, which set a number off ("3 vendors —2 in Seoul") and are punctuation.
 _MINUS_SIGNS = _DASHES.replace("\u2014", "").replace("\u2015", "")
@@ -100,8 +103,14 @@ _DASH_BEFORE_DIGIT = re.compile(rf"[{_MINUS_SIGNS}](?=\d)")
 # comma between digits ("1.5" is not "15"), a percent sign after a number
 # ("3.5%" is not "3.5") and "+"/"#" ending a word ("C++", "C#").
 _KEPT_PUNCTUATION = re.compile(r"-(?=\d)|(?<=\d)[.,](?=\d)|(?<=\d)%|(?<=\w)[+#]+")
-# The number after a dash (``_closes_range``).
-_RANGE_END = re.compile(r"\d+(?:[.,]\d+)*")
+# The number after a dash, with its sign (``_closes_range``).
+_RANGE_END = re.compile(rf"[{_MINUS_SIGNS}]?\d+(?:[.,]\d+)*")
+# What a number may write after its digits before a dash (``_ends_number``):
+# a percent or degree sign, a space before it or not, and the marks that
+# touch it: minutes and seconds (primes or quotation marks), an ordinal's
+# dot ("27.–29. Oktober") and the question mark of an uncertain year.
+_NUMBER_SIGNS = frozenset("%\u2030\u2031\u00b0")
+_NUMBER_MARKS = frozenset("\u2032'\"\u2019\u201d.?")
 # "3.5 %" is written "3.5%".
 _SPACED_PERCENT = re.compile(r"(?<=\d)\s+%")
 _NUMBER = re.compile(r"-?\d+(?:[.,]\d+)*%?")
@@ -152,22 +161,6 @@ def _is_lone_letter(text: str, index: int, step: int) -> bool:
     return not (0 <= beyond < len(text) and _WORD_CHAR.match(text[beyond]))
 
 
-def _split_or_join_dash(match: re.Match[str]) -> str:
-    """A dash between words is a space, except next to a lone letter.
-
-    "1990-1995" and "5-year" split into separate tokens, but "Type-A" and
-    "A-1" stay one token: split, the lone "a" would be dropped as an article
-    and "Type-A" would match "Type-B". Only the characters next to the dash
-    are inspected, so the pass stays linear in the text length.
-    """
-    text = match.string
-    if _is_lone_letter(text, match.start() - 1, -1) or _is_lone_letter(
-        text, match.end(), 1
-    ):
-        return ""
-    return " "
-
-
 # The scripts whose text writes no space between words: the spaceless
 # alphabets (Thai, Lao, Myanmar, Khmer, Tai) and the dense scripts of
 # Chinese and Japanese (Han, Kana). A number there is a word of its own,
@@ -191,18 +184,34 @@ def _is_minus_sign(text: str, index: int) -> bool:
     writes no space between words (``_no_space_letter``), which writes a
     number glued to the word before it, sign and all ("增长率为-3.2%",
     "気温は-5°C", "อุณหภูมิ-5°C"), unless that letter closes a number the
-    dash ranges from (``_closes_range``: "2020年-2021年"). After a digit or
-    another letter it joins two words or numbers: a range ("3-5"), a
-    compound ("COVID-19", and in Korean, which writes a space before a
-    sign, "코로나-19") or a proclitic and its word (Hebrew "ב-1990"). The
-    one sign rule: an answer's normalization (``normalize_answer``) and
-    the numbers it states (``stated_numbers``) read it alike."""
+    dash ranges from (``_closes_range``: "2020年-2021年"). After a number
+    (``_ends_number``: "3-5", "5%-10%") or another letter it joins two
+    words or numbers: a range, a compound ("COVID-19", and in Korean, which
+    writes a space before a sign, "코로나-19") or a proclitic and its word
+    (Hebrew "ב-1990"). The one sign rule: an answer's normalization
+    (``normalize_answer``) and the numbers it states (``stated_numbers``)
+    read it alike."""
     if text[index] not in _MINUS_SIGNS or not text[index + 1 : index + 2].isdecimal():
         return False
     before = text[index - 1] if index else ""
     if _no_space_letter(before):
         return not _closes_range(text, index)
-    return not (before and _WORD_CHAR.match(before))
+    return not (before and (_WORD_CHAR.match(before) or _ends_number(text, index)))
+
+
+def _ends_number(text: str, index: int) -> bool:
+    """Whether the number before ``text[index]`` ends there with the signs
+    and marks written on it (``_NUMBER_SIGNS``, ``_NUMBER_MARKS``, a currency
+    sign: "5%", "5 %", "105°45'", "10€"): a dash glued to them is a range's,
+    as one glued to its last digit is."""
+    end = index
+    while end and text[end - 1] in _NUMBER_MARKS:
+        end -= 1
+    if end and (text[end - 1] in _NUMBER_SIGNS or _is_currency_sign(text[end - 1])):
+        end -= 1
+        if end and _line_space(text[end - 1]):
+            end -= 1
+    return end > 0 and text[end - 1].isdecimal()
 
 
 def _no_space_letter(ch: str) -> bool:
@@ -230,30 +239,46 @@ def _unspaced_letter(ch: str) -> bool:
 
 
 def _closes_range(text: str, dash: int) -> bool:
-    """Whether the text written without spaces before ``text[dash]`` closes
-    the number the dash ranges from: a number before it and then that
-    number's unit, of which the number after the dash writes the same or a
-    larger one, each past its magnitude numerals and a space
-    (``_past_magnitude``): the same letters ("2020年-2021年", "3명-5명",
-    "3억-5억 원", "5천만원-1억원", "3억 원-5억 원"), or a unit as large of
-    the same measure ("2020年1月1日-2022年12月31日", "9時30分-17時",
+    """Whether the dash at ``text[dash]`` joins two numbers of a range by
+    their units: a number and its unit before it, and a number after it that
+    writes the same unit or a larger one of its measure, each past its
+    magnitude numerals and a space (``_past_magnitude``): the same letters
+    ("2020年-2021年", "3억-5억 원", "3억 원-5억 원", "5 m-10 m",
+    "10°C-15°C") or a unit as large ("2020年1月1日-2022年12月31日",
     "6个月-1年", "500米-2公里"; ``_unit_grows``). Then the dash joins two
     numbers, as one after a digit does ("3-5"). Letters that no number
-    comes before, or a unit after the next number that is smaller or of
-    another measure, are a word a sign follows ("增长率为-3.2%",
-    "2023年净利润为-3亿元", "3月-5分"). Each dash scans the letters before
-    it to the number or word before them, once."""
+    comes before, or another unit after the next number, are a word: a sign
+    follows one of a script that writes no space between words
+    ("增长率为-3.2%", "2023年净利润为-3亿元", "3月-5分"), and any other goes
+    on ("In 1944 V-2 rockets"). Each dash scans the letters before it to the
+    number or mark before them, once."""
+    number = _RANGE_END.match(text, dash + 1)
+    if number is None:
+        return False
     start = dash
-    while start and (_unspaced_letter(text[start - 1]) or _line_space(text[start - 1])):
+    while start and _in_unit(text[start - 1]):
         start -= 1
     if not (start and text[start - 1].isdecimal()):
         return False
-    number = _RANGE_END.match(text, dash + 1)
-    after = dash + 1 if number is None else number.end()
+    after = number.end()
     unit = text[_past_magnitude(text, start, dash) : dash]
-    return text.startswith(unit, _past_magnitude(text, after)) or _unit_grows(
-        text, start, dash, after
-    )
+    closing = _past_magnitude(text, after)
+    end = closing + len(unit)
+    if text[closing:end].casefold() == unit.casefold():
+        # The same letters, not the start of a longer word ("5 m-10 miles").
+        return not (_spaced_letter(unit[-1:]) and _spaced_letter(text[end : end + 1]))
+    return _unit_grows(text, start, dash, after)
+
+
+def _in_unit(ch: str) -> bool:
+    """Whether ``ch`` may be of the unit written after a number: a letter,
+    a degree sign, a slash ("km/h") or a space."""
+    return ch.isalpha() or _unspaced_letter(ch) or ch in "\u00b0/" or _line_space(ch)
+
+
+def _spaced_letter(ch: str) -> bool:
+    """Whether ``ch`` is a letter of a script written with spaces."""
+    return ch.isalpha() and not _unspaced_letter(ch)
 
 
 def _unit_grows(text: str, start: int, end: int, after: int) -> bool:
@@ -309,23 +334,18 @@ def _past_magnitude(text: str, start: int, end: int | None = None) -> int:
 
 
 def _read_dash(match: re.Match[str]) -> str:
-    """A dash as normalization reads it: a minus sign (``_is_minus_sign``)
-    as ASCII "-"; a space between a number's unit and the next number of a
-    range (``_closes_range``: "2020年-2021年", "3억 원-5억 원"); between two
-    word characters a range's or a compound's, a space ("1990-1995" is two
-    numbers, "5-year" equals "5 year", "코로나-19" "코로나 19") or nothing
-    next to a lone letter (``_split_or_join_dash``); anything else is
-    punctuation, deleted later."""
+    """A dash or a tilde as normalization reads it: a minus sign
+    (``_is_minus_sign``) as ASCII "-"; else a space, whatever it touches
+    ("1990-1995", "5%-10%" and "$5-$10" are two numbers, "5-year" equals
+    "5 year", "코로나-19" "코로나 19", "3~5명" "3-5명"); nothing next to a
+    lone letter that is no unit of a range (``_closes_range``): "Type-A"
+    and "A-1" stay one token, since split, the lone "a" would be dropped as
+    an article and "Type-A" would match "Type-B"."""
     text, index = match.string, match.start()
     if _is_minus_sign(text, index):
         return "-"
-    before = text[index - 1] if index else ""
-    after = text[index + 1 : index + 2]
-    if _unspaced_letter(before) and after.isdecimal() and _closes_range(text, index):
-        return " "
-    if before and after and _WORD_CHAR.match(before) and _WORD_CHAR.match(after):
-        return _split_or_join_dash(match)
-    return match.group()
+    lone = _is_lone_letter(text, index - 1, -1) or _is_lone_letter(text, index + 1, 1)
+    return "" if lone and not _closes_range(text, index) else " "
 
 
 def _fold_minus_signs(text: str) -> str:
@@ -355,10 +375,10 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     ("-5" stays distinct from "5"; ``_is_minus_sign``: also one glued to a
     word of a script that writes no space between words, "增长率为-3.2%"), a decimal
     point or comma between digits ("1.5" from "15"), a percent sign after a
-    number ("3.5%" from "3.5") and a trailing "+"/"#" ("C++", "C#"). Another
-    dash between two words or numbers becomes a space, so "1990-1995" and
-    "2020年-2021年" are two numbers and "5-year" equals "5 year"; next to a
-    lone letter of either case it is deleted
+    number ("3.5%" from "3.5") and a trailing "+"/"#" ("C++", "C#"). Any
+    other dash, and a tilde, becomes a space (``_read_dash``), so
+    "1990-1995", "2020年-2021年" and "3~5명" are two numbers and "5-year"
+    equals "5 year"; next to a lone letter of either case it is deleted
     instead, so "Type-A", "type-a" and "TypeA" are one token that does not
     match "Type-B". A space is never deleted: a lone letter after one ("a
     vendor", "Vitamin A", "Yes I agree") is read as an article or a word,
@@ -2090,10 +2110,10 @@ def _number_forms(
         start, number = match.start(), match.group()
         if number.startswith("-") and not _is_minus_sign(body, start):
             # A dash that is no sign joins a range after a number or its
-            # unit ("3-5", "2020年-2021年") or a proclitic to the number
-            # ("ב-1990"); after another letter a compound, no number
-            # ("COVID-19", "A-5").
-            if _word_letter_before(body, start):
+            # unit ("3-5", "5%-10%", "2020年-2021年", "5kg-10kg") or a
+            # proclitic to the number ("ב-1990"); after another letter a
+            # compound, no number ("COVID-19", "A-5").
+            if _word_letter_before(body, start) and not _closes_range(body, start):
                 return None
             start, number = start + 1, number[1:]
         if not _stands_alone(body, start, match.end()):
