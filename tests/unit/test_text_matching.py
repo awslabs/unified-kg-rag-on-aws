@@ -16,6 +16,7 @@ from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.answer_match_evaluator import token_f1
 from unified_kg_rag.evaluation.text_matching import (
     is_spaceless_script,
+    normalize_answer,
     number_value,
     phrase_in_text,
     stated_numbers,
@@ -438,6 +439,113 @@ class TestLoneLetters:
         # The timing check's input, on every run: its result.
         tokens = tokenize("word-" * 4_000 + "x" * 50_000)
         assert tokens.count("word") == 4_000
+
+
+class TestRangeMarks:
+    """A range's mark, a dash or a tilde, separates its two numbers whatever
+    unit or currency sign it touches; only a dash that no number comes
+    before is a sign."""
+
+    @pytest.mark.parametrize(
+        ("text", "ends", "joined", "language"),
+        [
+            # A tilde of either width, as Korean, Japanese, Chinese and Thai
+            # write a range.
+            ("장학생은 200~300명이다.", ("200", "300명"), "200300명", "ko"),
+            ("期間は10〜20分ごとです。", ("10", "20分"), "1020分", "ja"),
+            ("水温为23～28℃。", ("23", "28℃"), "2328℃", "zh"),
+            ("ราคา100~200บาท", ("100", "200บาท"), "100200บาท", "th"),
+            ("행사는 5월 3일~5일이다.", ("5월 3일", "5일"), "35일", "ko"),
+            # A currency sign after the dash, or on both numbers.
+            ("The fee is $5-$10 a month.", ("$5", "$10"), "$510", "en"),
+            ("Rent is $1,000–$1,500.", ("$1,000", "$1,500"), "$10001500", "en"),
+            ("It cost $5M-$10M.", ("$5M", "$10M"), "$5M10M", "en"),
+            ("요금은 ₩5,000-₩10,000이다.", ("₩5,000", "₩10,000"), "500010000", "ko"),
+            ("It costs 5€-10€.", ("5€", "10€"), "510€", "en"),
+            # A percent, a degree, a minute, an ordinal's dot and a doubtful
+            # year before it, glued to the number or a space apart.
+            ("The fee is 5%-10% of it.", ("5%", "10%"), "510%", "en"),
+            ("The fee is 5 %–10 % of it.", ("5 %", "10 %"), "510%", "en"),
+            ("It ranges 10°C-15°C.", ("10°C", "15°C"), "1015°C", "en"),
+            ("Es sind 10 °C–15 °C.", ("10 °C", "15 °C"), "1015 °C", "de"),
+            ("位於東經103°36'-104°45'。", ("104°45'",), "36104°45'", "zh"),
+            ("Vom 27.–29. Oktober.", ("29. Oktober",), "2729 Oktober", "de"),
+            ("He lived 1583?–1636.", ("1583", "1636"), "15831636", "en"),
+            # A one-letter unit that both numbers write.
+            ("It is 5 m-10 m wide.", ("5 m", "10 m"), "5 m10 m", "en"),
+            ("It is 120km/h-150km/h.", ("120km/h", "150km/h"), "120km/h150km/h", "en"),
+        ],
+    )
+    def test_a_range_states_both_ends(
+        self, text: str, ends: tuple[str, ...], joined: str, language: str
+    ) -> None:
+        for end in ends:
+            assert phrase_in_text(end, text, language) is True, end
+            if end[0].isdigit():
+                assert phrase_in_text(f"-{end}", text, language) is False, end
+        assert phrase_in_text(joined, text, language) is False
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("5%-10%", {5, 10}),
+            ("5 %–10 %", {5, 10}),
+            ("10°C-15°C", {10, 15}),
+            ("$5-$10", {5, 10}),
+            ("5€-10€", {5, 10}),
+            ("5kg-10kg", {5, 10}),
+            ("5 kg-10 kg", {5, 10}),
+            ("475 BC-221 BC", {475, 221}),
+            ("1014 م-1078 م", {1014, 1078}),
+            ("3~5명", {3, 5}),
+            # The second number keeps a sign of its own.
+            ("-10~-5도", {-10, -5}),
+            ("5%--3%", {5, -3}),
+            ("−5%-−3%", {-5, -3}),
+            ("-10°C--5°C", {-10, -5}),
+            ("温度为-10℃~-5℃", {-10, -5}),
+            # A dash after a space, an opening mark or a separator is a sign.
+            ("5% -3%", {5, -3}),
+            ("5 (-3)", {5, -3}),
+        ],
+    )
+    def test_a_range_of_two_units_states_two_numbers(
+        self, text: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text) == numbers
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # Another word after the number is no unit of a range: a name
+            # stays one token, and its number is none.
+            ("V-2", "In 1944 V-2 rockets fell.", True),
+            ("V-2", "In 1944 V-20 rockets fell.", False),
+            ("T-44", "It built 300 T-44 tanks.", True),
+            ("5 m-10 miles", "It is 5 m-10 miles.", True),
+            # A unit in another case, and an end with a sign of its own.
+            ("10 M", "It grew 5 m-10 M.", True),
+            ("-5°C", "Between -10°C--5°C.", True),
+            ("-5℃", "温度范围为-10℃~-5℃。", True),
+            # A dash or a tilde before a mark, and one written twice.
+            ("Acme", "Acme-(Vendor) signed.", True),
+            ("Vendor", "Acme--Vendor signed.", True),
+            ("rock 'n' roll", "They play rock-'n'-roll.", True),
+            ("5%", "eine 5%-ige Lösung", True),
+        ],
+    )
+    def test_a_dash_between_words(self, phrase: str, text: str, expected: bool) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    def test_a_name_before_a_dash_states_no_number(self) -> None:
+        assert stated_numbers("In 1944 V-2 rockets fell.") == {1944}
+        assert stated_numbers("It built 300 T-44 tanks.") == {300}
+        assert stated_numbers("It has 5 COVID-19 wards.") == {5}
+
+    def test_a_tilde_range_equals_a_dash_range(self) -> None:
+        assert normalize_answer("3~5명") == normalize_answer("3-5명") == "3 5명"
+        assert normalize_answer("~5") == "5"
+        assert normalize_answer("A~Z") == normalize_answer("A-Z") == "az"
 
 
 class TestPossessives:

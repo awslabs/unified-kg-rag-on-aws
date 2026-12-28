@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Property-based tests for the numbers and phrases an answer states
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
-state, and a word later in a clause leaves an amount as it was."""
+state, whatever mark joins them, and a word later in a clause leaves an
+amount as it was."""
 
 from __future__ import annotations
 
@@ -11,7 +12,11 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from unified_kg_rag.domain.languages import profiles
-from unified_kg_rag.evaluation.text_matching import phrase_in_text, stated_numbers
+from unified_kg_rag.evaluation.text_matching import (
+    normalize_answer,
+    phrase_in_text,
+    stated_numbers,
+)
 
 pytestmark = pytest.mark.property
 
@@ -77,3 +82,65 @@ def test_a_word_later_in_unspaced_text_leaves_an_amount_as_it_was(
         assert phrase_in_text(gold, clause + later + tail) is phrase_in_text(
             gold, clause
         ), gold
+
+
+# How an amount may be written around its number: glued or spaced, with a
+# currency sign, a percent, a degree, a unit symbol or a word.
+_AMOUNTS = [
+    "{}", "${}", "₩{}", "{}€", "{}%", "{} %", "{}°C", "{} °C", "{}°", "{}'", "{}kg",
+    "{} kg", "{} m", "{}km/h", "{} BC", "{}명", "{}년", "{}만 원", "{}年", "{}円", "{}度",
+    "{} 个月", "{}คน", "{} ปี", "{}م",
+]  # fmt: skip
+_RANGE_DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+_RANGE_TILDES = "~\uff5e\u301c\u223c"
+
+
+@settings(max_examples=600, deadline=None)
+@given(
+    amount=st.sampled_from(_AMOUNTS),
+    unit_once=st.booleans(),
+    ends=st.tuples(st.integers(1, 2999), st.integers(1, 2999)),
+    signed=st.booleans(),
+    marks=st.lists(
+        st.sampled_from(_RANGE_DASHES + _RANGE_TILDES), min_size=2, max_size=2
+    ),
+    spaced=st.tuples(st.booleans(), st.booleans()),
+    language=st.sampled_from([None, "en", "ko", "ja", "zh", "th", "ar"]),
+)
+def test_a_range_reads_the_same_with_any_mark_and_spacing(
+    amount: str,
+    unit_once: bool,
+    ends: tuple[int, int],
+    signed: bool,
+    marks: list[str],
+    spaced: tuple[bool, bool],
+    language: str | None,
+) -> None:
+    low, high = ends
+    opening = str(low) if unit_once else amount.format(low)
+    closing = amount.format(high)
+    if signed:
+        opening = f"-{opening}"
+    first, second = (
+        f"{opening} {mark} {closing}" if space else f"{opening}{mark}{closing}"
+        for mark, space in zip(marks, spaced, strict=True)
+    )
+    numbers = stated_numbers(opening, language) | stated_numbers(closing, language)
+    assert stated_numbers(first, language) == numbers, first
+    assert normalize_answer(first, language) == normalize_answer(second, language)
+    for gold in (closing, second):
+        assert phrase_in_text(gold, first, language), gold
+    if closing[0].isdigit() and low != high:
+        assert not phrase_in_text(f"-{closing}", first, language)
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    before=st.sampled_from(["", " ", "약", "温度", "about ", "5", "5%", "(", "Acme"]),
+    tilde=st.sampled_from(_RANGE_TILDES),
+    number=st.integers(1, 2999),
+)
+def test_a_tilde_is_never_a_sign(before: str, tilde: str, number: int) -> None:
+    text = f"{before}{tilde}{number}"
+    assert all(value >= 0 for value in stated_numbers(text))
+    assert "-" not in normalize_answer(text)
