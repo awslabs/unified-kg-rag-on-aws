@@ -305,23 +305,28 @@ names them:
 - **Never let corpus files expire or disappear**: the next run removes their
   content. A file the run cannot read keeps it: one that fails to parse or
   load, and one skipped because no loader reads its type (an optional extra
-  such as `docx` not installed or dropped from the image, a loader
-  plugin not imported; `Skipping N file(s) ... of a type no loader reads ...`,
+  such as `docx` not installed or dropped from the image, a loader plugin not
+  imported; `Skipping N file(s) ... of a type no loader reads ...`,
   `total_files_skipped`). Such a file is reported as `failed` and keeps its
-  indexed content until a run reads it again. A pre-parsed `Document` JSON
-  file keeps the document it is keyed by: the source path its JSON records
-  (`file_path`) when that lies under the corpus root, else the JSON file's
-  own path. One that is not JSON, or records no `file_path`, may hold any
-  document keyed by a recorded source path, so while it is unread the run
-  deletes none of those (a WARNING names the file): fix or remove it, and
-  the next run deletes the documents that are gone. Several files that
-  record one source path (one per page, say) are one document: it is indexed
-  again when any of them changes, is added or is removed. While one of them
-  cannot be read, the others are not the whole document, so it stays as it is
-  stored, whatever changed in the others (one not stored yet is indexed from
-  the files that load). On the CDK stack, keep the
+  indexed content until a run reads it again. On the CDK stack, keep the
   corpus out of the expiring `pipeline-runs/` prefix
   ([Caches and prefixes](../operations.md#caches-and-prefixes)).
+- **An unread pre-parsed `Document` JSON file keeps its document too**: the one
+  keyed by the source path its JSON records (`file_path`) when that lies under
+  the corpus root, else by the JSON file's own path. One that is not JSON, or
+  records no `file_path`, may hold any document keyed by a recorded source
+  path, so while it is unread the run deletes none of those (a WARNING names
+  the file): fix or remove it, and the next run deletes the documents that are
+  gone. A recorded path that ends in `.json` is the exception: it reads as a
+  JSON file's own path, so the run deletes its document while the file that
+  records it is not JSON, or is in a folder the run cannot list. If you
+  pre-parse `.json` sources, keep the sources outside the corpus root: each
+  document is then keyed by its own JSON file.
+- **Several pre-parsed files that record one source path are one document**
+  (one file per page, say). It is indexed again when any of them changes, is
+  added or is removed. While one of them cannot be read, the others are not the
+  whole document, so it stays as it is stored, whatever changed in the others
+  (one not stored yet is indexed from the files that load).
 - **A folder the run cannot list is not an empty one**: one its user has no
   read and execute permission on, or a network mount that went away. The
   documents below it stay as they are stored until a run lists it, whatever
