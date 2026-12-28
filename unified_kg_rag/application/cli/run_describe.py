@@ -50,7 +50,10 @@ from unified_kg_rag.application.cli.conventions import (
 from unified_kg_rag.application.cli.display import console, markup_safe
 from unified_kg_rag.application.cli.help_text import doc_epilog
 from unified_kg_rag.application.cli.lazy import lazy_names
-from unified_kg_rag.application.cli.preflight import missing_extras_error
+from unified_kg_rag.application.cli.preflight import (
+    missing_endpoints_error,
+    missing_extras_error,
+)
 from unified_kg_rag.application.cli.provider_args import (
     add_provider_arguments,
 )
@@ -67,7 +70,7 @@ from unified_kg_rag.application.storage.inspection import (
     ingested_namespaces,
 )
 from unified_kg_rag.domain.ingestion.rebuild_due import RebuildRemedy
-from unified_kg_rag.domain.models import DocStatus
+from unified_kg_rag.domain.models import DocStatus, RetrieverRole
 from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.exceptions import IndexNotFoundError, classify
 from unified_kg_rag.shared.logging import log_error
@@ -370,7 +373,14 @@ def main() -> int:
             config_path=args.config_path,
             config=config,
         )
-        if error := missing_extras_error(config, seeds=False):
+        # A walk reads the graph store; the rest reads the vector store (an
+        # export's census goes without the graph store).
+        roles = {RetrieverRole.DOCUMENT}
+        if args.max_hops:
+            roles.add(RetrieverRole.GRAPH)
+        if error := missing_extras_error(
+            config, seeds=False
+        ) or missing_endpoints_error(config, roles, "run-describe"):
             usage_error(error)
         if args.entity is None and (args.max_hops or args.limit):
             usage_error("--max-hops and --limit look up an entity: give --entity")
