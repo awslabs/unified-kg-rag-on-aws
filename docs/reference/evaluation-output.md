@@ -993,7 +993,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   Each report records `answer_span` and the `scored_span`. The normalization
   is SQuAD v1.1's after the fold entity names key by (`match_fold`: the invisible format characters dropped,
   `Micro\u00adsoft` is `Microsoft`; NFKC; the decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are
-  `1815`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
+  `1815`, and so are the percent sign, the separators and the comma of an Arabic number, `٩٦٫٤٪` is `96.4%` and
+  `1،200` `1,200`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
   `STRASSE` and `İZMİR` is `İzmir` (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
   a dash or a tilde that is no minus sign read as a space, other
   punctuation and English articles removed (the `A` of `A+` and `A$5` is

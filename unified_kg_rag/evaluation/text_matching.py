@@ -80,11 +80,25 @@ _THOUSANDS_SEPARATOR = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 # exactly three digits inside a number. NFKC reads each as a plain space,
 # which also separates two numbers, so they are deleted before it.
 _GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")
+# The signs Arabic text writes a number with, which NFKC leaves: the percent
+# sign, and between two digits the decimal and the thousands separator and
+# the comma, which writes either as "," does ("1،200", "96،4").
+_ARABIC_SIGN = re.compile(r"\u066a|(?<=\d)[\u066b\u066c\u060c](?=\d)")
+_ARABIC_SIGNS = {"\u066a": "%", "\u066b": ".", "\u066c": ",", "\u060c": ","}
+
+
+def _plain_numbers(text: str) -> str:
+    """``text`` with its numbers written with the signs the rules below read
+    where NFKC, applied next, would not: its digit-group spaces
+    (``_GROUP_SPACE``) deleted and its Arabic signs (``_ARABIC_SIGN``) as
+    ASCII ones ("٩٦٫٤٪" as "٩٦.٤%")."""
+    text = _GROUP_SPACE.sub("", text)
+    return _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
 
 
 def _nfkc(text: str) -> str:
-    """``text`` in NFKC, its digit-group spaces (``_GROUP_SPACE``) deleted."""
-    return unicodedata.normalize("NFKC", _GROUP_SPACE.sub("", text))
+    """``text`` in NFKC, its numbers in plain signs (``_plain_numbers``)."""
+    return unicodedata.normalize("NFKC", _plain_numbers(text))
 
 
 _DASHES = "\u002d\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
@@ -412,7 +426,7 @@ def _normalized(
     or a quotation mark is a word break, not deleted (``_is_enclosing``),
     and the slash of a compound unit after a number is kept ("10 m/s" is
     not "10 ms"; ``_compound_unit_slashes``)."""
-    text = match_fold(_GROUP_SPACE.sub("", text), keep_case=as_written)
+    text = match_fold(_plain_numbers(text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)

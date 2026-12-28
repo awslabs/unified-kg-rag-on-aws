@@ -568,6 +568,57 @@ class TestRangeMarks:
         assert normalize_answer("A~Z") == normalize_answer("A-Z") == "az"
 
 
+class TestArabicNumberSigns:
+    """The percent sign, the separators and the comma an Arabic number is
+    written with read as the ASCII ones."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            ("51.6%", "بلغت النسبة 51.6٪ في ذلك العام.", True),
+            ("51.6٪", "بلغت النسبة 51.6% في ذلك العام.", True),
+            ("51.6", "بلغت النسبة 51.6٪ في ذلك العام.", False),
+            ("40 %", "تتراوح بين 20٪-40 ٪ منها", True),
+            ("3.5", "بلغت القيمة ٣٫٥ في المتوسط.", True),
+            ("35", "بلغت القيمة ٣٫٥ في المتوسط.", False),
+            ("1,250", "عدد الموظفين ١٬٢٥٠ موظفًا.", True),
+            ("1250", "عدد الموظفين 1٬250 موظفًا.", True),
+            ("250", "عدد الموظفين 1٬250 موظفًا.", False),
+            # The comma groups thousands or writes a decimal, as "," does.
+            ("1770", "يبلغ طوله 1،770 كيلومتر.", True),
+            ("770", "يبلغ طوله 1،770 كيلومتر.", False),
+            ("96,4%", "فاز بنسبة 96،4٪ من الأصوات.", True),
+            ("964", "فاز بنسبة 96،4 من الأصوات.", False),
+            # Elsewhere it is punctuation, with no digit on either side.
+            ("42", "عددهم 42، منهم 5 نساء.", True),
+        ],
+    )
+    def test_a_gold_in_either_sign(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, "ar") is expected
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("بلغت القيمة ٣٫٥ في المتوسط.", {3.5}),
+            ("عدد الموظفين ١٬٢٥٠ موظفًا.", {1250}),
+            ("يبلغ عدد سكانها 1،065،601 نسمة.", {1065601}),
+            ("يبلغ طوله 1،770 كيلومتر (1،100 ميل).", {1770, 1100}),
+            ("بلغت النسبة 51.6٪.", {51.6}),
+            ("عددهم 42، منهم 5 نساء.", {42, 5}),
+        ],
+    )
+    def test_the_number_written(self, text: str, numbers: set[float]) -> None:
+        # Regression: "1،770" read as 1 and 770, "٣٫٥" as 3 and 5.
+        assert stated_numbers(text, "ar") == numbers
+
+    def test_exact_match_reads_the_same_value(self) -> None:
+        assert normalize_answer("٥١٫٦٪", "ar") == normalize_answer("51.6%") == "51.6%"
+        assert normalize_answer("5،7", "ar") == normalize_answer("5,7")
+        assert normalize_answer("1،200", "ar") == normalize_answer("1200")
+
+
 class TestPossessives:
     @pytest.mark.parametrize(
         ("phrase", "text"),
