@@ -12,6 +12,7 @@ see what each round asks and how the rounds' candidates are fused.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from collections.abc import Callable
@@ -679,6 +680,48 @@ async def test_a_deadline_after_a_judged_round_keeps_that_verdict(
     assert (meta["rounds"], meta["stop_reason"]) == (1, "deadline")
     assert result.metadata["context_sufficient"] is False
     assert result.metadata["insufficiency_reason"] == "deadline"
+
+
+@pytest.mark.parametrize(
+    ("step", "rounds", "follow_ups", "judged"),
+    [("_judge", 0, 0, True), ("_round_search", 0, 1, True), ("_fuse", 1, 1, False)],
+)
+async def test_a_step_that_loses_the_deadline_s_cancel_is_the_last_one(
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+    rounds: int,
+    follow_ups: int,
+    judged: bool,
+) -> None:
+    # The deadline cancels the rounds once, and a connect under a step can
+    # lose that (anyio's connect_tcp returns its stream to a task cancelled
+    # while it connected): the rounds went on to their cap, over the time
+    # kept for the answer.
+    config = Config()
+    config.search.model_timeout_seconds = _ANSWER_SECONDS
+    script = _Script(controller=[INSUFFICIENT, _verdict(False, ["Harbor"])])
+    strategy, _, later, _, _ = _strategy(script, config=config, max_rounds=3)
+    timeouts = HeldTimeouts(monkeypatch)
+    run_step = getattr(strategy, step)
+
+    async def losing(*args: Any, **kwargs: Any) -> Any:
+        timeouts.expire()
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.sleep(_NEVER)
+        return await run_step(*args, **kwargs)
+
+    monkeypatch.setattr(strategy, step, losing)
+    with retry_deadline(time.monotonic() + _DEADLINE_SECONDS):
+        result = await asyncio.wait_for(strategy.asearch(_query()), timeout=30)
+
+    meta = result.metadata["iterative"]
+    assert (meta["rounds"], meta["stop_reason"]) == (rounds, "deadline")
+    assert len(script.calls["controller"]) == 1
+    assert len(later.queries) == follow_ups
+    # What is returned is what the last finished round found, judged or not.
+    assert (result.results == ROUND_0) is (rounds == 0)
+    assert (result.metadata.get("context_sufficient") is False) is judged
+    assert bool(meta["searched"]) is bool(follow_ups)
 
 
 async def test_no_round_starts_without_time_for_the_answer() -> None:

@@ -318,6 +318,14 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             run.stop_reason = "deadline"
             return current
         scope = asyncio.timeout(budget)
+
+        def check_budget() -> None:
+            # The scope cancels once, and the step it cancels can lose that
+            # (anyio's connect_tcp returns its stream to a task cancelled
+            # while it connected: shared.query_stop.wait_ended).
+            if scope.expired():
+                raise TimeoutError
+
         # Whether the controller found ``current`` insufficient: a deadline
         # that ends the follow-up round after that verdict returns it as
         # judged.
@@ -336,6 +344,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
                         run.stop_reason = "max_rounds"
                         run.insufficient = True
                         return current
+                    check_budget()
                     queries, bridges = self._new_leads(
                         verdict.next_queries, verdict.bridge_entities, run
                     )
@@ -358,10 +367,12 @@ class IterativeSearchStrategy(BaseSearchStrategy):
                         config,
                         rerun_base=bool(bridges) or not self._keyword_seeded(),
                     )
+                    check_budget()
                     pool.update(streams)
                     run.rounds = round_no
                     current = await self._fuse(query, first, pool, rerank, run)
                     judged_insufficient = False
+                    check_budget()
         except TimeoutError:
             if not scope.expired():
                 raise
