@@ -176,17 +176,19 @@ exposes a best-effort `close()` / `aclose()` that never raises:
 - **Identity keys** keep the letters of all scripts (§3).
 - **Translation** is skipped when the source and target languages match and
   no other target is set (`TranslationConfig.is_noop`). A query is
-  translated only when ingestion translated: not when the translation stage
-  is disabled or a no-op, unless the caller asks for a language
-  (`RAGInput.target_language`). Its entities and keywords are extracted in
-  the language the index was built in: `source_language` when the stage is
-  disabled, `target_language` otherwise, also when the query requests
-  another language. The requested language is the translation's only: the
-  text units carry one `translated_text_<language>` field per additional
-  target, which their lexical search reads, but the entity, relationship,
-  report and claim indexes hold the index language alone, so an entity or
-  keyword in the requested language would match neither their BM25 nor
-  their `compact_name_key` seeds. The answer prompt writes in the query's
+  translated, whether or not ingestion translated, when it is written in
+  another language than it is searched in: the index's, or the one the
+  caller asks for (`RAGInput.target_language`;
+  [Query translation](../guides/multilingual.md#translation)). Its entities
+  and keywords are extracted in the language the index was built in:
+  `source_language` when the stage is disabled, `target_language` otherwise,
+  also when the query requests another language. The requested language is
+  the translation's only: the text units carry one
+  `translated_text_<language>` field per additional target, which their
+  lexical search reads, but the entity, relationship, report and claim
+  indexes hold the index language alone, so an entity or keyword in the
+  requested language would match neither their BM25 nor their
+  `compact_name_key` seeds. The answer prompt writes in the query's
   language.
 - **One index language.** `cache_keys.index_language(config)` is the one
   rule: `target_language` when translation runs, else `source_language`.

@@ -19,7 +19,7 @@ PROFILE = LanguageProfile(
     ),
     function_words=frozenset(
         "là gì của và những các được không có trong cho với này nào ai đâu khi "
-        "bao nhiêu người".split()
+        "bao nhiêu người đã ở em".split()
     ),
     # "unknown", "none", "not specified".
     no_value_words=("khôngrõ", "khôngcó", "khôngxácđịnh"),

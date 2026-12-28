@@ -54,8 +54,10 @@ class LanguageProfile:
     # The fixed reply of a query declined without a model call.
     decline: str
     # Frequent function words, which tell a short query's language apart
-    # from another of its script; one two of them write ("como" in Spanish
-    # and Portuguese) counts for both, so the index language breaks the tie.
+    # from another of its script; one several of them write ("como", "de")
+    # counts for each, so the index language breaks the tie. One that makes
+    # texts in languages without a profile read as this one (Indonesian
+    # "di", Czech "se") is left out.
     function_words: frozenset[str] = frozenset()
     # Words a model writes for a claim status, by the status they state
     # (``claim_resolver.CLAIM_STATUSES``).

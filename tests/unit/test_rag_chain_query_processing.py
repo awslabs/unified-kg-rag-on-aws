@@ -189,6 +189,12 @@ async def test_query_extractions_use_the_language_the_index_was_built_in(
         (False, "Πού βρίσκεται ο προμηθευτής;", None, "English"),
         (True, "តើអ្នកផ្គត់ផ្គង់នៅឯណា?", None, "English"),
         (False, "Πού βρίσκεται ο προμηθευτής;", "ko", "Korean"),
+        # Regression: words several languages share told none of them, and an
+        # English name in the question tied with its own words.
+        (False, "Precio de la entrega", None, "English"),
+        (False, "Precio de la entrega", "ko", "Korean"),
+        (False, "Precio de la entrega", "es", None),
+        (True, "Qual è il rapporto tra Bank of America e Acme?", None, "English"),
     ],
 )
 async def test_a_query_is_translated_exactly_when_its_language_differs(
