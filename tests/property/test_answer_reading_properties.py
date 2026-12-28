@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Property-based tests for the numbers and phrases an answer states
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
-state, whatever mark joins them, and a word later in a clause leaves an
-amount as it was."""
+state, whatever mark joins them, a word later in a clause leaves an amount
+as it was, and a number is the same in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -145,6 +145,30 @@ def test_a_tilde_is_never_a_sign(before: str, tilde: str, number: int) -> None:
     text = f"{before}{tilde}{number}"
     assert all(value >= 0 for value in stated_numbers(text))
     assert "-" not in normalize_answer(text)
+
+
+_ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    whole=st.integers(0, 10**9),
+    decimals=st.sampled_from(["", ".5", ".25"]),
+    percent=st.sampled_from(["", "%", " %"]),
+    comma=st.sampled_from("٬،"),
+    arabic_digits=st.booleans(),
+)
+def test_a_number_in_arabic_signs_is_the_number_in_ascii_ones(
+    whole: int, decimals: str, percent: str, comma: str, arabic_digits: bool
+) -> None:
+    plain = f"{whole:,}{decimals}{percent}"
+    written = plain.replace(",", comma).replace(".", "٫").replace("%", "٪")
+    if arabic_digits:
+        written = written.translate(_ARABIC_DIGITS)
+    text = f"بلغت القيمة {written} في المتوسط."
+    assert stated_numbers(text, "ar") == {float(f"{whole}{decimals}")}
+    assert phrase_in_text(plain, text, "ar")
+    assert normalize_answer(written, "ar") == normalize_answer(plain)
 
 
 # Letters whose case fold is longer or shorter than they are, dashes, signs
