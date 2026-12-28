@@ -148,6 +148,35 @@ def test_a_second_server_on_the_port_exits_1_while_the_first_builds(
     assert out == "" and built == []
 
 
+async def test_a_connection_of_the_listening_socket_sends_small_writes_at_once() -> (
+    None
+):
+    # An answer is two writes, headers then body. Without TCP_NODELAY the
+    # second waits for the client's delayed ACK of the first: 40 to 50 ms on
+    # each request of a kept-alive connection, in run-console and
+    # run-mcp-server alike.
+    import asyncio
+    import socket
+
+    nodelay: list[int] = []
+
+    async def answer(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        connection = writer.get_extra_info("socket")
+        nodelay.append(connection.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY))
+        writer.close()
+
+    # uvicorn serves the socket the same way (create_server(sock=...)).
+    sock = run_mcp_server.listening_socket("127.0.0.1", 0)
+    async with await asyncio.start_server(answer, sock=sock) as server:
+        reader, writer = await asyncio.open_connection(*sock.getsockname())
+        await reader.read()
+        writer.close()
+        server.close()
+    assert nodelay == [1]
+
+
 @requires_mcp
 async def test_serve_http_raises_for_an_address_it_cannot_take() -> None:
     # Called without the socket serve() binds, it binds the address itself.
