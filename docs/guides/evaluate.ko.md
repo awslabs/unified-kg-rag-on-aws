@@ -241,6 +241,7 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
   `variance`가 분산을 질문 사이와 반복 사이로 나눕니다. 표 아래 한 줄이 주 지표에 대해 이를
   알려 줍니다(MuSiQue 질문 70개, 반복 2회에서 "this run detects differences of about 0.106 or
   more ...; twice the repeats would detect about 0.100 and twice the questions about 0.075").
+  모든 쌍의 점수가 같으면 이를 추정할 편차가 없으므로 `mde`는 null이고, 그 줄이 그렇게 알려 줍니다.
   `mde`보다 작은 차이가 유의하지 않다는 것은 차이가 없다는 뜻이 아니며, 반복보다 질문을
   늘리는 쪽이 더 좁혀 줍니다. 같은 설정을 두 번 실행해 잡음 수준을 확인하세요.
 

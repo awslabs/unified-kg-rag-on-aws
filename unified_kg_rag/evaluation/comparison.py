@@ -66,11 +66,11 @@ alone, so ``run-eval --from-results`` rebuilds it without a model call.
 Each delta also says what the run could detect: ``mde``, the minimum
 detectable difference at 80% power and the interval's two-sided level
 (``(z(1 - alpha / 2) + z(0.8)) * standard_error``, the cluster standard
-error with groups; ``adjusted_mde`` at the family's ``alpha / m``), and, with
-repeats, ``variance``: the shares of the per-query delta's variance between
-questions and between repeats, so "not significant" reads with the size a
-difference needed and whether more questions or more repeats would narrow
-it.
+error with groups; ``adjusted_mde`` at the family's ``alpha / m``; ``None``
+when the deltas do not vary), and, with repeats, ``variance``: the shares
+of the per-query delta's variance between questions and between repeats, so
+"not significant" reads with the size a difference needed and whether more
+questions or more repeats would narrow it.
 """
 
 from __future__ import annotations
@@ -513,8 +513,9 @@ def minimum_detectable_difference(
 ) -> float | None:
     """The smallest true difference a two-sided test at ``alpha`` detects
     with ``power`` given ``standard_error``: ``(z(1 - alpha/2) + z(power))
-    * se``; ``None`` without a standard error."""
-    if standard_error is None:
+    * se``; ``None`` without a standard error, or with one of 0: pairs that
+    all tied say nothing of what the run would detect."""
+    if not standard_error:
         return None
     normal = NormalDist()
     return (normal.inv_cdf(1 - alpha / 2) + normal.inv_cdf(power)) * standard_error

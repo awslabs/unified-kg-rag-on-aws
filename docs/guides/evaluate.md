@@ -295,10 +295,11 @@ How to read it:
   splits between questions and repeats; one line under the table states it
   for the primary metric ("this run detects differences of about 0.106 or
   more ...; twice the repeats would detect about 0.100 and twice the
-  questions about 0.075", on 70 MuSiQue questions at 2 repeats). A
-  difference under the `mde` that is not significant is not shown to be
-  absent: more questions narrow it more than more repeats. Run the same
-  configuration twice to see your noise floor.
+  questions about 0.075", on 70 MuSiQue questions at 2 repeats). When every
+  pair tied there is no spread to estimate it from: the `mde` is null and
+  the line says so. A difference under the `mde` that is not significant is
+  not shown to be absent: more questions narrow it more than more repeats.
+  Run the same configuration twice to see your noise floor.
 
   Which metrics decide "is strategy X better here" (the rest are
   descriptive, and still Holm-adjusted as secondary):
