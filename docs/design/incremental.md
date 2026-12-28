@@ -471,7 +471,17 @@ whose processing kills the task would stop every later run the same way.
   changed too (a chunk size), every document is processed again without
   asking, while a changed loading setting still asks. A finished
   pipeline id run again counts as resumed; a run resumed after its own kill
-  or stop keeps its delta. A resume past
+  or stop keeps its delta. The summary tree (`raptor`) is built from the
+  stores after indexing, so building it completes a run only while they hold
+  what the run indexed. A finished pipeline id run again therefore starts at
+  indexing at the latest, and so does one that failed or stopped at
+  summary_tree (`resume._must_index_again`) when some of its store writes
+  failed, when the pipeline id indexed another corpus or with other settings
+  last (`PipelineContext.indexed_inputs`), or once the registry no longer
+  matches its delta (without the registry, where a run replaces the whole
+  namespace: once the build record names another pipeline id). An explicit
+  `--resume-from-stage summary_tree` is kept: it asks for the tree over what
+  the stores hold. A resume past
   a stage that recorded failed text units starts at that stage, so the units
   are retried rather than recorded `FAILED` again; a reset resumed past the
   stages that store extraction records starts at the first whose records

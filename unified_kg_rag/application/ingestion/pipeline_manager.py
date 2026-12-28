@@ -560,23 +560,22 @@ class PipelineResumeManager:
         if resume_stage is None:
             # Every recorded stage completed: resume at the stage after the
             # last one, so a phased run picks up its own window instead of
-            # re-running the previous phase's last stage. A run whose last
-            # recorded stage is the final one re-runs it; so does one that
-            # ended at indexing, which caches no output: the stage after it
-            # (summary_tree) reads only what it stored, and a run without it
-            # re-runs indexing as before (a later phase that runs only
-            # summary_tree starts there, its first enabled stage).
+            # re-running the previous phase's last stage. At indexing at the
+            # latest, whether or not summary_tree follows it: a finished run
+            # indexes its documents again, since the stores may hold another
+            # run's version of them by now (a resume past indexing would
+            # build the tree over it and report this run completed). A later
+            # phase that runs only summary_tree starts there, its first
+            # enabled stage.
             if not stage_results:
                 resume_stage = "document_loading"
             else:
-                last = stage_results[-1]["stage_name"]
-                position = _canonical_index(last)
-                resume_stage = (
-                    _CANONICAL_STAGE_ORDER[position + 1]
-                    if position + 1 < len(_CANONICAL_STAGE_ORDER)
-                    and last != PipelineStageType.INDEXING.value
-                    else last
-                )
+                resume_stage = _CANONICAL_STAGE_ORDER[
+                    min(
+                        _canonical_index(stage_results[-1]["stage_name"]) + 1,
+                        _canonical_index(PipelineStageType.INDEXING.value),
+                    )
+                ]
 
         return resume_stage, completed_stages
 
