@@ -21,7 +21,9 @@ from unittest.mock import ANY
 
 import pytest
 
+from unified_kg_rag.application.ingestion.cache_manager import CacheManager
 from unified_kg_rag.application.ingestion.pipeline_manager import (
+    STAGE_OUTPUTS,
     PipelineResumeManager,
     PipelineStateManager,
 )
@@ -32,6 +34,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
 )
 from unified_kg_rag.domain.models import (
     Config,
+    Document,
     DocumentDelta,
     Entity,
     PipelineContext,
@@ -84,6 +87,13 @@ def _key(context_attr: str, stage_name: str) -> str:
     changed prompt/model reads as a miss instead of a stale hit.
     """
     return stage_cache_key(Config(), PipelineStageType(stage_name), context_attr)
+
+
+def _store_outputs(cache: _StubCacheManager, *stage_names: str) -> None:
+    """Hold every output of the stages in ``cache``, each empty."""
+    for stage_name in stage_names:
+        for attr in STAGE_OUTPUTS[PipelineStageType(stage_name)]:
+            cache.store[_key(attr, stage_name)] = []
 
 
 def _stage_result(name: str, status: str = "completed") -> PipelineStageResult:
@@ -234,8 +244,6 @@ def test_member_summaries_are_not_kept_in_the_metadata(tmp_path) -> None:
 def test_every_cached_stage_output_is_excluded_from_metadata() -> None:
     # A stage output is already persisted in the stage cache; writing it into
     # pipeline_metadata.json too re-serializes (and re-syncs) it on every save.
-    from unified_kg_rag.application.ingestion.pipeline_manager import STAGE_OUTPUTS
-
     cached = {attr for outputs in STAGE_OUTPUTS.values() for attr in outputs}
     assert cached <= PipelineStateManager.EXCLUDED_DATA_FIELDS
 
@@ -265,6 +273,46 @@ def test_unit_extractions_skip_metadata_but_restore_from_stage_cache(
         "pid", ["graph_extraction"]
     )
     assert restored.unit_extractions == records
+
+
+@pytest.mark.parametrize("stage", ["document_parsing", "document_loading"])
+def test_the_files_a_corpus_stage_did_not_read_restore_with_its_output(
+    tmp_path, stage: str
+) -> None:
+    # The metadata is the last run's, of another state of the corpus: the
+    # files that failed in the restored one are those cached with it.
+    cache = CacheManager(Config(), tmp_path)
+    state = PipelineStateManager(cache)
+    ctx = _context("pid", [_stage_result(stage, "completed")])
+    ctx.failed_source_files = ["corpus/of-the-last-run.txt"]
+    ctx.skipped_source_files = ["corpus/of-the-last-run.docx"]
+    state.save_pipeline_metadata(ctx)
+    outputs = {
+        "documents": [
+            Document(
+                document_id="a",
+                file_name="a.txt",
+                file_path="corpus/a.txt",
+                page_content="Vendor",
+            )
+        ],
+        "failed_source_files": ["corpus/한글.txt", "corpus/caf\udce9.txt"],
+        "skipped_source_files": ["corpus/b.docx"],
+    }
+    for attr, data in outputs.items():
+        # Before the last of them is there, the stage has to run again.
+        resume = PipelineResumeManager(state)
+        assert resume.determine_resume_strategy("pid") == (stage, [])
+        cache.save_stage_result(data, _key(attr, stage), stage, "pid")
+
+    resume = PipelineResumeManager(state)
+    _, completed = resume.determine_resume_strategy("pid")
+    restored = resume.restore_pipeline_context("pid", completed)
+
+    assert completed == [stage]
+    assert [d.page_content for d in restored.documents] == ["Vendor"]
+    assert restored.failed_source_files == outputs["failed_source_files"]
+    assert restored.skipped_source_files == outputs["skipped_source_files"]
 
 
 def test_create_context_from_metadata_drops_excluded_and_forces_running(
@@ -370,7 +418,7 @@ def test_determine_resume_strategy_auto_resumes_at_first_incomplete(
     )
     state.save_pipeline_metadata(ctx)
     # A completed stage only counts if the cache still holds its output.
-    cache.store[_key("documents", "document_loading")] = []
+    _store_outputs(cache, "document_loading")
     resume = PipelineResumeManager(state)
 
     start, completed = resume.determine_resume_strategy("pid")
@@ -395,7 +443,7 @@ def test_determine_resume_strategy_rewinds_to_first_unbacked_stage(
         ],
     )
     state.save_pipeline_metadata(ctx)
-    cache.store[_key("documents", "document_loading")] = []
+    _store_outputs(cache, "document_loading")
     resume = PipelineResumeManager(state)
 
     start, completed = resume.determine_resume_strategy("pid")
@@ -421,7 +469,7 @@ def test_reset_run_resumes_from_loading_not_from_the_cached_delta(
         ],
     )
     state.save_pipeline_metadata(ctx)
-    cache.store[_key("documents", "document_loading")] = []
+    _store_outputs(cache, "document_loading")
     cache.store[_key("text_units", "text_chunking")] = []
     reset = Config()
     reset.indexing.reset = True
@@ -444,8 +492,7 @@ def test_determine_resume_strategy_explicit_stage(tmp_path) -> None:
         ],
     )
     state.save_pipeline_metadata(ctx)
-    cache.store[_key("documents", "document_parsing")] = []
-    cache.store[_key("documents", "document_loading")] = []
+    _store_outputs(cache, "document_parsing", "document_loading")
     resume = PipelineResumeManager(state)
 
     start, completed = resume.determine_resume_strategy(
@@ -471,7 +518,7 @@ def test_determine_resume_strategy_explicit_stage_fails_on_unbacked_prerequisite
         ],
     )
     state.save_pipeline_metadata(ctx)
-    cache.store[_key("documents", "document_parsing")] = []
+    _store_outputs(cache, "document_parsing")
     resume = PipelineResumeManager(state)
 
     with pytest.raises(PipelineResumeError, match="document_loading"):
