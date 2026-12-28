@@ -43,6 +43,7 @@ local source directories of the run's namespace so the run can warn.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -70,6 +71,7 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     registry_namespace,
     relative_source_path,
     stamp_path_filters,
+    text_unit_ids,
 )
 from unified_kg_rag.domain.ingestion.seed_graph import is_seed_document, is_seed_path
 from unified_kg_rag.domain.models import (
@@ -344,13 +346,63 @@ def scope_namespace(scope: str | None) -> str | None:
 def fingerprint_documents(documents: list[Document]) -> dict[str, str]:
     """Map each document to ``{doc_id: content_hash}`` for diffing.
 
-    When two documents resolve to the same ``doc_id`` (same source path), the
-    last one wins, matching load-order precedence.
+    Several documents may share a ``doc_id``: pre-parsed ``Document`` JSON
+    files recording one source path (one per page, say). The registry holds
+    them as one document, so their hash covers each of them in load order: an
+    edit to any of them, one added and one removed change it.
     """
-    fingerprints: dict[str, str] = {}
+    hashes: dict[str, list[str]] = {}
     for document in documents:
-        fingerprints[document_doc_id(document)] = compute_content_hash(document)
-    return fingerprints
+        hashes.setdefault(document_doc_id(document), []).append(
+            compute_content_hash(document)
+        )
+    return {
+        doc_id: found[0] if len(found) == 1 else compute_text_hash("\n".join(found))
+        for doc_id, found in hashes.items()
+    }
+
+
+def _held_by_unread_files(record: DocStatusRecord) -> bool:
+    """Whether a pre-parsed file this run could not read as a document may
+    hold ``record``'s document, or a part of it: one keyed by the source path
+    its JSON records, not by the JSON file's own (:func:`names_pre_parsed_file`)
+    nor by a seed graph's shard."""
+    return not is_seed_path(record.file_path) and not names_pre_parsed_file(
+        record.file_path
+    )
+
+
+def _read_in_part(
+    documents: Iterable[Document], records: Mapping[str, DocStatusRecord]
+) -> set[str]:
+    """The keys of ``records`` (stored documents whose content changed) that
+    a file this run could not read may complete: a source several files gave,
+    some of whose stored text units none of ``documents`` gives.
+
+    A source one file gave holds the text units of its content hash's
+    document alone, so its edit is no such case. Nor is an interrupted
+    document (``PENDING``): its record lists the text units of two versions,
+    and it is indexed again whatever gave it."""
+    read: dict[str, set[str]] = defaultdict(set)
+    for document in documents:
+        record = records.get(document_doc_id(document))
+        if (
+            record is not None
+            and record.status is not DocStatus.PENDING
+            and _held_by_unread_files(record)
+        ):
+            read[record.doc_id] |= text_unit_ids(
+                document.document_id, len(record.text_unit_ids)
+            )
+    in_part = set()
+    for doc_id, unit_ids in read.items():
+        stored = set(records[doc_id].text_unit_ids)
+        of_one_file = text_unit_ids(
+            compute_document_id(doc_id, records[doc_id].content_hash), len(stored)
+        )
+        if stored - unit_ids and stored - of_one_file:
+            in_part.add(doc_id)
+    return in_part
 
 
 def detect_delta(
@@ -376,6 +428,10 @@ def detect_delta(
             registry (the direct API without a scope).
         failed_doc_ids: Registry ids of corpus files that failed to parse or
             load this run. They are reported as ``failed`` and never deleted.
+            One that other files of ``documents`` give too (several
+            pre-parsed files recording one source path) is left as a commit
+            stored it: those files alone are not the document. One no commit
+            stored is indexed from them.
         max_failures: A document whose unchanged content was recorded FAILED
             this many consecutive times is classified unchanged instead of
             changed, so a deterministic failure is not re-extracted every run.
@@ -411,7 +467,8 @@ def detect_delta(
             any stored document keyed by a path no pre-parsed file has
             (``names_pre_parsed_file``): while there are any, a run of the
             corpus (not of ``changes``) keeps every such document of the
-            scope it would delete, as ``failed``; seed graph shards follow
+            scope it would delete, or found only a part of
+            (:func:`_read_in_part`), as ``failed``; seed graph shards follow
             the configuration and are deleted as usual. A document keyed by
             a pre-parsed file's path is that file's: kept by
             ``failed_doc_ids`` when the file failed, else deleted when the
@@ -434,12 +491,35 @@ def detect_delta(
             f"Cannot retire the run's own registry scope ({scope!r}): every "
             "document of the run would be deleted"
         )
+    failed_doc_ids = set(failed_doc_ids)
+    if partial := failed_doc_ids.intersection(map(document_doc_id, documents)):
+        stored_whole = {
+            doc_id: record.file_path or doc_id
+            for doc_id, record in doc_status.get_many(sorted(partial)).items()
+            if committed_record(record)
+        }
+        documents = [d for d in documents if document_doc_id(d) not in stored_whole]
+        if stored_whole:
+            logger.warning(
+                "%d documents given by several files, one of which failed to load, "
+                "are kept as they are stored, changes to their other files included, "
+                "until every file of theirs loads: %s",
+                len(stored_whole),
+                first_names(sorted(stored_whole.values())),
+            )
     fingerprints = fingerprint_documents(documents)
     delta = doc_status.diff(
         fingerprints, scope=scope, extraction_fingerprint=extraction_fingerprint
     )
     if changes is not None:
         _apply_changes(delta, changes)
+    elif unread_files and delta.changed:
+        # As if the corpus gave none of its files: kept below (unread_held).
+        in_part = _read_in_part(documents, doc_status.get_many(delta.changed))
+        fingerprints = {k: v for k, v in fingerprints.items() if k not in in_part}
+        delta.changed = [d for d in delta.changed if d not in in_part]
+        delta.settings_changed = [d for d in delta.settings_changed if d not in in_part]
+        delta.deleted.extend(sorted(in_part))
     # Before anything moves between the lists (DocumentDelta.registry_held):
     # the records of the changed and deleted documents are read below anyway.
     held = bool(delta.unchanged) or any(s != scope for s in delta.stored_scopes)
@@ -459,8 +539,7 @@ def detect_delta(
             unread_held = sorted(
                 doc_id
                 for doc_id, record in gone.items()
-                if not is_seed_path(record.file_path)
-                and not names_pre_parsed_file(record.file_path)
+                if _held_by_unread_files(record)
             )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).
@@ -512,7 +591,7 @@ def detect_delta(
         )
         held = any(committed_record(records[d]) for d in changed if d in records)
     delta.registry_held = held
-    failed = set(failed_doc_ids) - set(fingerprints)
+    failed = failed_doc_ids - set(fingerprints)
     if failed:
         # Not counted: a pre-parsed file may give two keys (its own path and
         # the source path its JSON records); the run counts the files.
@@ -524,10 +603,10 @@ def detect_delta(
     if unread_held:
         logger.warning(
             "%d pre-parsed files could not be read as a document (%s), and "
-            "each may hold any document keyed by the source path it records: "
-            "the %d stored documents keyed so that no file of this run gives "
-            "are kept (not treated as deleted) until a run reads every file; "
-            "fix or remove those files",
+            "each may hold any document keyed by the source path it records, or "
+            "a part of one: the %d stored documents keyed so that no file of "
+            "this run gives, or gives whole, are kept as they are (not treated "
+            "as deleted) until a run reads every file; fix or remove those files",
             len(unread_files),
             first_names(map(repr, sorted(unread_files))),
             len(unread_held),

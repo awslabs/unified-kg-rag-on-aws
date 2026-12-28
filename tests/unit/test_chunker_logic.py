@@ -32,6 +32,7 @@ from unified_kg_rag.domain.ingestion.contributions import (
     CHUNKS_RECORD_KIND,
     RECORD_KEYS_ATTRIBUTE,
 )
+from unified_kg_rag.domain.ingestion.document_identity import text_unit_ids
 from unified_kg_rag.domain.models import (
     ChunkingStrategy,
     ChunkLengthUnit,
@@ -393,6 +394,9 @@ class TestSimpleTextChunker:
         assert units and all(u.text.strip() for u in units)
         assert [u.attributes["chunk_id"] for u in units] == list(
             range(1, len(units) + 1)
+        )
+        assert {u.id for u in units} == text_unit_ids(
+            _doc(text).document_id, len(units)
         )
         assert {u.attributes["total_chunks"] for u in units} == {len(units)}
         assert "".join(u.text for u in units) == "".join(text.split())
@@ -777,6 +781,9 @@ class TestIntelligentChunkerPipeline:
         assert units and all(u.text.strip() for u in units)
         assert [u.attributes["chunk_id"] for u in units] == list(
             range(1, len(units) + 1)
+        )
+        assert {u.id for u in units} == text_unit_ids(
+            _doc(text).document_id, len(units)
         )
 
     def test_chunk_single_document_empty_content(self, intelligent_chunker) -> None:

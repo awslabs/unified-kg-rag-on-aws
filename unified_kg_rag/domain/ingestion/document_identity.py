@@ -272,6 +272,12 @@ def compute_text_unit_id(document_id: str, chunk_id: int) -> str:
     return generate_stable_id(f"text_unit:{document_id}:{chunk_id}")
 
 
+def text_unit_ids(document_id: str, count: int) -> set[str]:
+    """The ids of the document version ``document_id``'s ``count`` text
+    units: the chunker numbers them from 1."""
+    return {compute_text_unit_id(document_id, n) for n in range(1, count + 1)}
+
+
 def store_namespace_tag(indexing: IndexingConfig) -> str | None:
     """Tag of the store set ``indexing``'s index and label prefixes name.
 

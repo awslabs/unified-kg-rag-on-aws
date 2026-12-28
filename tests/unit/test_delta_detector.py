@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
@@ -25,9 +27,11 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     stored_attributes,
 )
 from unified_kg_rag.domain.ingestion.document_identity import (
+    compute_document_id,
     compute_text_hash,
     keyed_relative_path,
     names_pre_parsed_file,
+    text_unit_ids,
 )
 from unified_kg_rag.domain.ingestion.seed_graph import seed_relative_path
 from unified_kg_rag.domain.models import (
@@ -80,13 +84,37 @@ class TestFingerprintDocuments:
         fps = fingerprint_documents(docs)
         assert set(fps) == {compute_doc_id("/a.txt"), compute_doc_id("/b.txt")}
 
-    def test_same_path_last_wins(self) -> None:
-        docs = [_doc("/a.txt", "old"), _doc("/a.txt", "new")]
-        fps = fingerprint_documents(docs)
-        assert len(fps) == 1
-        assert fps[compute_doc_id("/a.txt")] == compute_content_hash(
-            _doc("/a.txt", "new")
-        )
+    def test_a_document_alone_at_its_path_has_its_content_hash(self) -> None:
+        # What the registry recorded for it stays valid.
+        document = _doc("/a.txt", "one")
+        assert fingerprint_documents([document]) == {
+            compute_doc_id("/a.txt"): compute_content_hash(document)
+        }
+
+    def test_every_document_of_one_path_counts(self) -> None:
+        # Pre-parsed files recording one source path: the last one's hash
+        # stood for all, so a change to another was never indexed.
+        def hashed(*texts: str) -> str:
+            (found,) = fingerprint_documents(
+                [_doc("/a.pdf", text) for text in texts]
+            ).values()
+            return found
+
+        whole = hashed("one", "two", "three")
+        assert whole == hashed("one", "two", "three")
+        others = [
+            hashed("ONE", "two", "three"),
+            hashed("one", "TWO", "three"),
+            hashed("one", "two", "THREE"),
+            hashed("two", "three"),
+            hashed("one", "three"),
+            hashed("one", "two"),
+            hashed("zero", "one", "two", "three"),
+            hashed("one", "two", "three", "four"),
+            hashed("two", "one", "three"),
+            hashed("three"),
+        ]
+        assert len({whole, *others}) == len(others) + 1
 
 
 class TestDetectDelta:
@@ -508,6 +536,175 @@ class TestPreParsedKeys:
         self, path: str | None, names_file: bool
     ) -> None:
         assert names_pre_parsed_file(path) is names_file
+
+
+class TestSourceReadInPart:
+    """A source given by several pre-parsed files is one document: while one
+    of them cannot be read it stays as stored, since the others alone are not
+    the document."""
+
+    SCOPE = "default|/corpus"
+
+    @staticmethod
+    def _parts(path: str, *texts: str) -> list[Document]:
+        documents = [_doc(path, text) for text in texts]
+        for document in documents:
+            document.document_id = compute_document_id(
+                compute_doc_id(path), compute_content_hash(document)
+            )
+        return documents
+
+    def _stored(
+        self,
+        path: str,
+        *texts: str,
+        status: DocStatus = DocStatus.PROCESSED,
+        committed: bool = True,
+        content_hash: str | None = None,
+    ) -> FakeDocStatusStore:
+        """The registry once the documents of ``texts`` were indexed, two
+        text units each."""
+        documents = self._parts(path, *texts)
+        ((doc_id, whole),) = fingerprint_documents(documents).items()
+        store = FakeDocStatusStore()
+        store.put(
+            DocStatusRecord(
+                doc_id=doc_id,
+                content_hash=(content_hash or whole) if committed else "pending",
+                status=status,
+                scope=self.SCOPE,
+                file_path=path,
+                extraction_fingerprint="settings" if committed else None,
+                text_unit_ids=sorted(
+                    unit_id
+                    for document in documents
+                    for unit_id in text_unit_ids(document.document_id, 2)
+                ),
+            )
+        )
+        return store
+
+    def _delta(
+        self, store: FakeDocStatusStore, documents: list[Document], **unread: Any
+    ) -> tuple[DocumentDelta, dict[str, str]]:
+        return detect_delta(documents, store, scope=self.SCOPE, **unread)
+
+    @pytest.mark.parametrize("read", [("two", "three"), ("one", "TWO")], ids=str)
+    def test_a_failed_file_keeps_its_source_as_stored(
+        self, caplog: pytest.LogCaptureFixture, read: tuple[str, ...]
+    ) -> None:
+        store = self._stored("a.pdf", "one", "two", "three")
+        key = compute_doc_id("a.pdf")
+        other = _doc("b.pdf", "new")
+        delta, fingerprints = self._delta(
+            store, [*self._parts("a.pdf", *read), other], failed_doc_ids=[key]
+        )
+        assert delta.failed == [key]
+        assert (delta.changed, delta.deleted) == ([], [])
+        assert delta.new == [compute_doc_id("b.pdf")] == list(fingerprints)
+        assert delta.scope_documents == 1
+        (warning,) = [m for m in caplog.messages if "given by several files" in m]
+        assert warning.endswith(": a.pdf")
+
+    @pytest.mark.parametrize("known", [True, False], ids=["attempted", "unknown"])
+    def test_a_source_no_commit_stored_is_indexed_from_what_loaded(
+        self, caplog: pytest.LogCaptureFixture, known: bool
+    ) -> None:
+        store = (
+            self._stored("a.pdf", "one", status=DocStatus.PENDING, committed=False)
+            if known
+            else FakeDocStatusStore()
+        )
+        key = compute_doc_id("a.pdf")
+        delta, fingerprints = self._delta(
+            store, self._parts("a.pdf", "two"), failed_doc_ids=[key]
+        )
+        assert (delta.changed if known else delta.new) == [key] == list(fingerprints)
+        assert delta.failed == []
+        assert "given by several files" not in caplog.text
+
+    # The hash earlier versions recorded was that of the last file alone.
+    @pytest.mark.parametrize("recorded", ["every", "last"])
+    @pytest.mark.parametrize(
+        "read", [("one", "THREE"), ("ONE", "THREE"), ("one",)], ids=str
+    )
+    def test_an_unread_file_keeps_a_source_it_may_belong_to(
+        self, caplog: pytest.LogCaptureFixture, read: tuple[str, ...], recorded: str
+    ) -> None:
+        # It is not JSON, so which source it holds a part of is unknown.
+        last = compute_text_hash("three") if recorded == "last" else None
+        store = self._stored("a.pdf", "one", "two", "three", content_hash=last)
+        delta, fingerprints = self._delta(
+            store, self._parts("a.pdf", *read), unread_files=["p2.json"]
+        )
+        assert delta.failed == [compute_doc_id("a.pdf")]
+        assert (delta.changed, delta.deleted, fingerprints) == ([], [], {})
+        assert delta.scope_documents == 1
+        assert any("'p2.json'" in message for message in caplog.messages)
+
+    @pytest.mark.parametrize("recorded", ["every", "last"])
+    def test_an_unread_file_keeps_it_from_new_settings_too(self, recorded: str) -> None:
+        # Recorded by its last file alone, the source reads unchanged when
+        # that file is the one read.
+        last = compute_text_hash("two") if recorded == "last" else None
+        store = self._stored("a.pdf", "one", "two", content_hash=last)
+        delta, _ = self._delta(
+            store,
+            self._parts("a.pdf", "two"),
+            unread_files=["p1.json"],
+            extraction_fingerprint="others",
+        )
+        assert delta.failed == [compute_doc_id("a.pdf")]
+        assert (delta.changed, delta.settings_changed) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("path", "stored", "read", "status"),
+        [
+            # One file gives the document.
+            ("a.pdf", ("one",), ("ONE",), DocStatus.PROCESSED),
+            ("a.pdf", ("one",), ("ONE",), DocStatus.FAILED),
+            # Every stored part is read, and one more.
+            ("a.pdf", ("one", "two"), ("one", "two", "new"), DocStatus.PROCESSED),
+            # Keyed by its own JSON file, which this run read.
+            ("a.json", ("one", "two"), ("one",), DocStatus.PROCESSED),
+            # A seed graph's shard follows the configuration.
+            (
+                seed_relative_path("catalog", 0, 1),
+                ("one", "two"),
+                ("one",),
+                DocStatus.PROCESSED,
+            ),
+            # Interrupted: its record lists the text units of two versions.
+            ("a.pdf", ("one", "two"), ("one",), DocStatus.PENDING),
+        ],
+        ids=["edited", "failed", "added", "own-file", "seed", "interrupted"],
+    )
+    def test_an_unread_file_holds_back_no_other_change(
+        self,
+        path: str,
+        stored: tuple[str, ...],
+        read: tuple[str, ...],
+        status: DocStatus,
+    ) -> None:
+        store = self._stored(path, *stored, status=status)
+        delta, _ = self._delta(store, self._parts(path, *read), unread_files=["x.json"])
+        assert delta.changed == [compute_doc_id(path)]
+        assert delta.failed == []
+
+    @pytest.mark.parametrize("texts", [("one",), ("one", "two")], ids=str)
+    def test_an_unread_file_holds_back_no_new_settings(
+        self, texts: tuple[str, ...]
+    ) -> None:
+        # Every text unit of the document is read, its last one too.
+        store = self._stored("a.pdf", *texts)
+        delta, _ = self._delta(
+            store,
+            self._parts("a.pdf", *texts),
+            unread_files=["x.json"],
+            extraction_fingerprint="others",
+        )
+        assert delta.settings_changed == delta.changed == [compute_doc_id("a.pdf")]
+        assert delta.failed == []
 
 
 class TestUnreadPreParsedFiles:
