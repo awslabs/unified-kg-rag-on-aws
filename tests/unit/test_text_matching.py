@@ -1517,6 +1517,63 @@ class TestStatedNumbers:
         except subprocess.TimeoutExpired:
             pytest.fail("stated_numbers took over 60 s on a long run")
 
+    def test_glued_number_words_read_in_linear_time(self) -> None:
+        # Regression: a word that is also two ("vierzehn", "vier" and
+        # "zehn") was read both ways, so 24 of them glued before another
+        # letter took over 12 seconds and each more doubled that, and a run
+        # of the forms of a sum was read again from each of them. A child
+        # process, so that a regression fails at the timeout.
+        script = (
+            "from unified_kg_rag.evaluation import text_matching as tm\n"
+            "for code, grammar in tm._LANGUAGE_NUMBERS.items():\n"
+            "    for word in (*grammar.words, *grammar.scales, *grammar.ones,"
+            " 'undiciotto'):\n"
+            "        tm.stated_numbers(word * 60 + 'x', code)\n"
+            "for text in ['拾' * 40_000 + '元', '伍 ' * 40_000 + '円']:\n"
+            "    tm.stated_numbers(text)\n"
+        )
+        try:
+            subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            pytest.fail("stated_numbers took over 60 s on glued number words")
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            # A word ends where the next one starts, not at the longest
+            # word its letters write ("quatre-vingts", "cents", "einem").
+            ("quatre-vingtseize", "fr", {96}),
+            ("quatre-vingtsept", "fr", {87}),
+            ("centsoixante-deux", "fr", {162}),
+            ("deuxcentsoixante", "fr", {260}),
+            ("einemilliardeneun", "de", {10**9 + 9}),
+            # As written: the longest word where nothing else follows it.
+            ("quatre-vingts", "fr", {80}),
+            ("deux cents soixante", "fr", {260}),
+            ("vierzehn", "de", {14}),
+            ("vierundzwanzig", "de", {24}),
+            ("achtzehnhundertvierzehn", "de", {1814}),
+            ("diciottomila", "it", {18000}),
+            ("dezoito mil", "pt", {18000}),
+            ("триста двадцать", "ru", {320}),
+            # With another letter after it, none.
+            ("vierzehnt", "de", set()),
+            ("vierzehnvierzehnt", "de", set()),
+        ],
+    )
+    def test_glued_number_words(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    @pytest.mark.parametrize("space", ["", " "])
+    def test_the_longest_sum_after_a_word_reads(self, space: str) -> None:
+        # The last letter of the word before it (大陆) is a form of a sum.
+        places = "玖仟玖佰玖拾玖"
+        money = space.join(f"陆{places}兆{places}億{places}萬{places}元")
+        assert stated_numbers(f"大{money}") == {float("9" * 16)}
+        assert stated_numbers(f"伍{space}" * 500 + "萬元") == {5 * 10**4}
+
     @pytest.mark.parametrize(
         ("text", "numbers"),
         [

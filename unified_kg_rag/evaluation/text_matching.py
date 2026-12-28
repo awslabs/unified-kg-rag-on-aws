@@ -1531,10 +1531,17 @@ class _NumberGrammar:
             join = rf"(?:{space}(?:{joint}{space})?|{joint})?"
         else:
             join = rf"(?:{space})?"
+        # One word of a number is the longest that another, or the end of
+        # the written word, follows ("quatre-vingtseize" is "quatre-vingt"
+        # and "seize", not "quatre-vingts"), and once read it is not split
+        # again: "vierzehn" is also "vier" and "zehn", and n of them glued
+        # had 2^n readings, all tried where a letter after them made it no
+        # number.
+        step = rf"(?>{word}(?=(?!\w)|{join}{word}))"
         self.pattern = re.compile(
-            rf"(?<!\w){word}(?:{join}{word})*(?!\w)", re.IGNORECASE
+            rf"(?<!\w){step}(?:{join}{step})*(?!\w)", re.IGNORECASE
         )
-        self._token = re.compile(word, re.IGNORECASE)
+        self._token = re.compile(step, re.IGNORECASE)
         self._join = re.compile(join, re.IGNORECASE)
 
     def value(self, match: re.Match[str]) -> int | None:
@@ -1891,16 +1898,26 @@ def _sum_value(match: re.Match[str]) -> float | None:
     return value
 
 
+# The most characters a sum writes, a space after each: four sections (兆,
+# 億, 万 and what is below) of four digits, the three multipliers between
+# them, a zero for an empty place and the multiplier that closes it.
+_LONGEST_SUM = 2 * 4 * (4 + 3 + 1 + 1)
+
+
 def _cjk_sums(body: str, pattern: re.Pattern[str]) -> Iterator[re.Match[str]]:
     """The sums of money ``body`` writes (``_sum_value``). A form of a sum
     starting a run may be the last letter of a word before it ("人参",
     "队伍", "大陆"), so a run that is no sum is read again without its
-    leading forms of a sum: "人参二百円" is 200, "队伍五千元" 5000."""
+    leading forms of a sum: "人参二百円" is 200, "队伍五千元" 5000. It is
+    read from no farther back than a sum is long (``_LONGEST_SUM``), so a
+    long run of them is not read again from each."""
     for match in pattern.finditer(body):
         if not _CURRENCY_AFTER.match(body, match.end()):
             continue
-        start = match.start()
+        start = max(match.start(), match.end() - _LONGEST_SUM)
         while True:
+            while body[start].isspace():
+                start += 1
             candidate = pattern.match(body, start)
             if (
                 candidate is not None
@@ -1912,8 +1929,6 @@ def _cjk_sums(body: str, pattern: re.Pattern[str]) -> Iterator[re.Match[str]]:
             if body[start] not in _SUM_NUMERALS:
                 break
             start += 1
-            while body[start].isspace():
-                start += 1
 
 
 def _proclitics_end(text: str, end: int) -> bool:
