@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.ingestion.loader import (
     DirectoryLoader,
     compute_minhash,
@@ -32,6 +33,7 @@ pytestmark = pytest.mark.unit
 # --------------------------------------------------------------------------- #
 def _write_json_doc(path: Path, document_id: str, text: str) -> None:
     """Write a minimal Document JSON that Document.from_json_file can load."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(
             {
@@ -173,6 +175,32 @@ def test_malformed_json_is_skipped_not_fatal(tmp_path: Path) -> None:
     assert loader.failed_files == [str(tmp_path / "bad.json")]
     # It records no source path its document could be keyed by.
     assert loader.recorded_paths == {str(tmp_path / "bad.json"): None}
+
+
+def test_a_folder_it_cannot_list_may_hold_any_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_json_doc(tmp_path / "good.json", "id-good", "valid content")
+    _write_json_doc(tmp_path / "team" / "b.json", "id-b", "valid content")
+    (tmp_path / "bad.json").write_text("{ this is not valid json ")
+    loader = DirectoryLoader(tmp_path)
+    with unlistable(monkeypatch, tmp_path / "team"):
+        docs = loader.load()
+    assert [d.document_id for d in docs] == ["id-good"]
+    # Like a file that names no source, it says no key of what it holds.
+    unread = [str(tmp_path / "bad.json"), str(tmp_path / "team")]
+    assert loader.failed_files == unread
+    assert loader.recorded_paths == dict.fromkeys(unread)
+    # Nothing else there: still reported, by a loader given the files too.
+    (tmp_path / "good.json").unlink()
+    (tmp_path / "bad.json").unlink()
+    with unlistable(monkeypatch, tmp_path / "team"):
+        found = loader.discover_files()
+    assert loader.load(found) == found == []
+    assert loader.failed_files == [str(tmp_path / "team")]
+    # Read again, it leaves nothing behind.
+    assert [d.document_id for d in loader.load()] == ["id-b"]
+    assert loader.failed_files == [] and loader.recorded_paths == {}
 
 
 @pytest.mark.parametrize(

@@ -43,7 +43,8 @@ processing:
   read as a directory ([Schema sources in S3](../operations.md#schema-sources-in-s3)).
   A directory is read recursively as one ontology (files sorted, names
   starting with `.` skipped, an OASIS XML catalog such as Protégé's
-  `catalog-v001.xml` skipped). Any other URL, and a `secret_arn`, fail the
+  `catalog-v001.xml` skipped), and whole: a folder in it that cannot be
+  listed fails the load. Any other URL, and a `secret_arn`, fail the
   load.
 - The format follows the suffix: `.ttl` Turtle, `.rdf` / `.owl` / `.xml`
   RDF/XML, `.jsonld` / `.json-ld` JSON-LD, `.nt` N-Triples, `.nq` N-Quads,

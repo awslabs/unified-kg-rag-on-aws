@@ -301,8 +301,10 @@ class DocumentDelta(BaseModel):
     failed: list[str] = Field(
         default_factory=list,
         description="Doc ids of corpus files that failed to parse or load this "
-        "run, and of the stored documents a pre-parsed file that records no "
-        "source path may hold (``detect_delta``'s ``unread_files``). They are "
+        "run, and of the stored documents a file or folder it could not read may "
+        "hold: those below the folder, and those a pre-parsed file that records "
+        "no source path may be (``detect_delta``'s ``unread_folders`` and "
+        "``unread_files``). They are "
         "neither processed nor deleted: their indexed content, if any, is kept "
         "until a run reads them successfully",
     )

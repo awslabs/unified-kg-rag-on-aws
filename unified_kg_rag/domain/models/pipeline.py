@@ -542,8 +542,9 @@ class PipelineMetrics(BaseModel):
     )
     total_files_failed: int = Field(
         default=0,
-        description="Corpus files that failed to parse or load; an incremental "
-        "run keeps what they indexed before",
+        description="Corpus files that failed to parse or load, and corpus "
+        "folders that could not be listed; an incremental run keeps what they "
+        "indexed before",
     )
     total_files_skipped: int = Field(
         default=0,
@@ -806,8 +807,10 @@ class PipelineContext(BaseModel):
     )
     failed_source_files: list[str] = Field(
         default_factory=list,
-        description="Corpus files that failed to parse or load this run. "
-        "Incremental delta detection keeps them out of the deleted set.",
+        description="Corpus files that failed to parse or load this run, and "
+        "the folders of the corpus it could not list (one entry each). "
+        "Incremental delta detection keeps them, and the stored documents below "
+        "such a folder, out of the deleted set.",
     )
     skipped_source_files: list[str] = Field(
         default_factory=list,

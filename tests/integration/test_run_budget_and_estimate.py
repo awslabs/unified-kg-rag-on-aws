@@ -26,6 +26,7 @@ from tests.fixtures.fakes.chat_models import ScriptedChatModel, fake_model_info
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
+from tests.fixtures.unlistable_folders import REASON, unlistable
 from tests.integration import test_ingestion_stages as stages
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.adapters.observability.usage_callback import UsageCallbackHandler
@@ -188,6 +189,25 @@ def test_the_estimate_is_within_15_percent_of_a_runs_calls(tmp_path: Path) -> No
     assert sum(counted.calls.values()) == pytest.approx(estimate.calls, rel=0.15)
     assert "community_detection" not in estimate.not_estimated
     assert estimate.usd is None and estimate.unpriced_models
+
+
+def test_the_estimate_names_the_folders_it_could_not_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = _corpus(tmp_path)
+    (source / "team").mkdir()
+    (source / "doc11.txt").rename(source / "team" / "doc11.txt")
+    whole = estimate_ingestion(_config(), source)
+    assert not [m for m in caplog.messages if "could not be listed" in m]
+    # The folder the directory's one listing left out is the one named.
+    with unlistable(monkeypatch, source / "team", listings=range(1)):
+        partial = estimate_ingestion(_config(), source)
+    assert (whole.documents, partial.documents) == (12, 11)
+    warned = [m for m in caplog.messages if "could not be listed" in m]
+    assert warned == [
+        f"1 folder(s) of the source directory '{source}' could not be listed: "
+        f"'team' ({REASON}). The estimate counts nothing below them."
+    ]
 
 
 def test_the_models_a_usd_budget_must_price_cover_every_model_a_run_calls(

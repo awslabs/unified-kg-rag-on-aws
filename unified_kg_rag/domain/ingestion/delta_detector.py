@@ -46,7 +46,7 @@ import json
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Protocol
 
 from unified_kg_rag.domain.ingestion.attempts import (
@@ -372,6 +372,15 @@ def _held_by_unread_files(record: DocStatusRecord) -> bool:
     )
 
 
+def _held_by_unread_folders(record: DocStatusRecord, folders: Collection[str]) -> bool:
+    """Whether ``record``'s document is a file below one of ``folders``
+    (relative paths), not a seed graph's shard."""
+    path = record.file_path or ""
+    return not is_seed_path(path) and any(
+        parent.as_posix() in folders for parent in PurePosixPath(path).parents
+    )
+
+
 def _read_in_part(
     documents: Iterable[Document], records: Mapping[str, DocStatusRecord]
 ) -> set[str]:
@@ -417,6 +426,7 @@ def detect_delta(
     changes: DocumentChanges | None = None,
     report_settings_fingerprint: str | None = None,
     unread_files: Collection[str] = (),
+    unread_folders: Collection[str] = (),
 ) -> tuple[DocumentDelta, dict[str, str]]:
     """Classify ``documents`` against the persisted registry.
 
@@ -473,6 +483,9 @@ def detect_delta(
             a pre-parsed file's path is that file's: kept by
             ``failed_doc_ids`` when the file failed, else deleted when the
             corpus no longer gives it.
+        unread_folders: Folders of the corpus that could not be listed, by
+            relative path: the stored documents of the scope below them are
+            ``failed`` too, not deleted.
 
     Returns:
         The :class:`DocumentDelta` plus the ``{doc_id: content_hash}``
@@ -528,19 +541,26 @@ def detect_delta(
     # The records of seed graph shards the corpus no longer has: a seed graph
     # taken out of processing.seed_graphs, or resharded.
     unread_held: list[str] = []
+    failed: set[str] = set()
     if delta.deleted:
         gone = doc_status.get_many(delta.deleted)
         held = held or any(map(committed_record, gone.values()))
         delta.seed_deleted = sorted(
             doc_id for doc_id, record in gone.items() if is_seed_path(record.file_path)
         )
-        if unread_files and changes is None:
+        if changes is None:
             # The run's own scope only: retired scopes are added below.
-            unread_held = sorted(
+            failed = {
                 doc_id
                 for doc_id, record in gone.items()
-                if _held_by_unread_files(record)
-            )
+                if _held_by_unread_folders(record, unread_folders)
+            }
+            if unread_files:
+                unread_held = sorted(
+                    doc_id
+                    for doc_id, record in gone.items()
+                    if _held_by_unread_files(record)
+                )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).
     # Seed shards do not count: they follow the configuration, and a large
@@ -591,22 +611,23 @@ def detect_delta(
         )
         held = any(committed_record(records[d]) for d in changed if d in records)
     delta.registry_held = held
-    failed = failed_doc_ids - set(fingerprints)
+    failed |= failed_doc_ids - set(fingerprints)
     if failed:
         # Not counted: a pre-parsed file may give two keys (its own path and
         # the source path its JSON records); the run counts the files.
         logger.warning(
-            "Corpus files failed to parse or load, or were skipped for their "
-            "file type; their indexed content is kept (not treated as "
-            "deleted) until a run reads them"
+            "Corpus files failed to parse or load, were skipped for their file "
+            "type or lie in a folder that could not be listed; their indexed "
+            "content is kept (not treated as deleted) until a run reads them"
         )
     if unread_held:
         logger.warning(
-            "%d pre-parsed files could not be read as a document (%s), and "
-            "each may hold any document keyed by the source path it records, or "
-            "a part of one: the %d stored documents keyed so that no file of "
+            "%d pre-parsed files or folders could not be read (%s), and each "
+            "may hold any document keyed by the source path its file records, "
+            "or a part of one: the %d stored documents keyed so that no file of "
             "this run gives, or gives whole, are kept as they are (not treated "
-            "as deleted) until a run reads every file; fix or remove those files",
+            "as deleted) until a run reads every file; fix those files and "
+            "folders, or remove them",
             len(unread_files),
             first_names(map(repr, sorted(unread_files))),
             len(unread_held),

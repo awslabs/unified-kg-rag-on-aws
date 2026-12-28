@@ -91,6 +91,7 @@ from unified_kg_rag.domain.models.schema import (
     schema_key,
 )
 from unified_kg_rag.shared.utils.common import compute_hash
+from unified_kg_rag.shared.utils.files import FileListing, list_files
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_TOKEN_RANGES,
     LATIN_CHARS_PER_TOKEN,
@@ -936,6 +937,7 @@ def corpus_manifest_fingerprint(
     extensions: Iterable[str],
     exclude_directories: Iterable[str | Path] = (),
     file_digest: Callable[[Path], str] = _file_digest,
+    listing: FileListing | None = None,
 ) -> str:
     """Fingerprint the corpus contents under ``source_directory``.
 
@@ -943,7 +945,9 @@ def corpus_manifest_fingerprint(
     source root, its size, and a SHA-256 of its bytes. Modification times are
     deliberately not used: an S3 sync into a fresh container or a new
     checkout changes them without changing the content, which would turn every
-    phase handoff into a cache miss.
+    phase handoff into a cache miss. A folder that could not be listed
+    contributes its path: what was read without its files is another corpus
+    than the one with them.
 
     Args:
         source_directory: Corpus root.
@@ -953,21 +957,26 @@ def corpus_manifest_fingerprint(
             fingerprint mid-run.
         file_digest: A file's SHA-256 (hex); a caller that also needs
             another digest of each file computes both in one read.
+        listing: The files below ``source_directory``, when the caller
+            listed them (``list_files``); listed here otherwise.
 
     Returns:
         A short hex digest; an empty or missing corpus has a fixed digest.
+
+    Raises:
+        OSError: ``source_directory``, or a file of it, cannot be read.
     """
     root = Path(source_directory).resolve()
     suffixes = {ext.lower() for ext in extensions}
     excluded = [Path(d).resolve() for d in exclude_directories]
     entries: list[str] = []
     if root.is_dir():
-        for path in sorted(root.rglob("*")):
-            relative = path.relative_to(root)
-            if (
-                not path.is_file()
-                or path.suffix.lower() not in suffixes
-                or is_excluded_source_path(path, root, root)
+        files, unread = list_files(root, excluded) if listing is None else listing
+        entries += [f"{folder}/" for folder in unread]
+        for relative in files:
+            path = root / relative
+            if path.suffix.lower() not in suffixes or is_excluded_source_path(
+                path, root, root
             ):
                 continue
             if excluded:

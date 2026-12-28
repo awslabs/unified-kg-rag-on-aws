@@ -28,10 +28,15 @@ Options: those of every kind (:class:`.registry.SeedSourceOptions`).
 from __future__ import annotations
 
 import json
+from operator import itemgetter
 from pathlib import Path
 from typing import Any
 
-from unified_kg_rag.adapters.source_files.locations import SourceFile, split_s3
+from unified_kg_rag.adapters.source_files.locations import (
+    SourceFile,
+    list_folder,
+    split_s3,
+)
 from unified_kg_rag.domain.models.seed_graph import SeedGraph
 
 from .property_graph import (
@@ -58,7 +63,8 @@ def load_jsonl_seed(context: SeedSourceContext) -> SeedGraph:
     Raises:
         SeedGraphError: An option is unknown or invalid; ``secret_arn`` is
             set; the path is a URL other than ``file://`` or ``s3://``, is missing (or
-            access is denied) or a directory without ``.jsonl`` files; the
+            access is denied) or a directory without ``.jsonl`` files or with
+            a folder that cannot be listed; the
             files hold more than ``max_bytes``; a line is too long, not
             UTF-8, not a JSON object, has an unknown ``kind`` or key, an
             invalid value or a non-scalar property, or repeats a node id;
@@ -82,17 +88,13 @@ def load_jsonl_seed(context: SeedSourceContext) -> SeedGraph:
 def _locate(context: SeedSourceContext, path: Path) -> list[SourceFile]:
     if not path.is_dir():
         return [local_file(path, context)]
-    # Sorted by relative path as text, as an S3 listing is.
-    found = sorted(
-        (candidate.relative_to(path).as_posix(), candidate)
-        for candidate in path.rglob(f"*{SUFFIX}")
-        if candidate.is_file()
-    )
-    files = [
-        SourceFile(location=str(candidate), size=candidate.stat().st_size)
-        for relative, candidate in found
-        if not is_hidden(relative)
+    found = [
+        (relative, file)
+        for relative, file in list_folder(path, terms=context.terms)
+        if relative.endswith(SUFFIX)
     ]
+    # Sorted by relative path as text, as an S3 listing is.
+    files = [file for _, file in sorted(found, key=itemgetter(0))]
     if not files:
         raise context.terms(f"directory '{path}' holds no {SUFFIX} file")
     return files

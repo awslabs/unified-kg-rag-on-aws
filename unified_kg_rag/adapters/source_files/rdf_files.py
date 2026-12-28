@@ -29,7 +29,14 @@ from pathlib import Path
 from typing import Any, Literal
 from xml.parsers import expat
 
-from .locations import SourceFile, SourceReader, SourceTerms, redact_location, split_s3
+from .locations import (
+    SourceFile,
+    SourceReader,
+    SourceTerms,
+    list_folder,
+    redact_location,
+    split_s3,
+)
 
 _RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 _OWL = "http://www.w3.org/2002/07/owl#"
@@ -92,22 +99,12 @@ def locate(path: Path, *, format_: str, max_bytes: int, terms: SourceTerms) -> R
     Raises:
         terms.error: ``path`` is missing, is or holds a refused format, has
             an unknown suffix (with ``format_`` ``auto``), holds no RDF
-            file, or the files hold more than ``max_bytes``.
+            file or a folder that cannot be listed, or the files hold more
+            than ``max_bytes``.
     """
     if path.is_dir():
         return _directory(
-            str(path),
-            [
-                (
-                    candidate.relative_to(path).as_posix(),
-                    SourceFile(location=str(candidate), size=candidate.stat().st_size),
-                )
-                for candidate in sorted(path.rglob("*"))
-                if candidate.is_file()
-            ],
-            format_,
-            max_bytes,
-            terms,
+            str(path), list_folder(path, terms=terms), format_, max_bytes, terms
         )
     if path.is_file():
         return _single(

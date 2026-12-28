@@ -14,6 +14,7 @@ options and kind.
 
 from __future__ import annotations
 
+import errno
 import re
 import socket
 import subprocess
@@ -28,6 +29,7 @@ from botocore.stub import Stubber
 from moto import mock_aws
 
 from tests.fixtures.extras import requires_ontology
+from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.schema_sources import SchemaSourceContext
 from unified_kg_rag.adapters.source_files import rdf_files
 from unified_kg_rag.adapters.source_files.locations import (
@@ -251,6 +253,29 @@ def test_a_directory_is_read_by_suffix_sorted(tmp_path: Path) -> None:
         ("c.jsonld", "json-ld"),
         ("b.nt", "nt"),
     ]
+
+
+def test_a_directory_with_a_folder_it_cannot_list_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An ontology or a seed graph read in part is another one.
+    _write(tmp_path / "a.ttl", TURTLE)
+    _write(tmp_path / "more" / "b.ttl", TURTLE)
+    _write(tmp_path / "more" / "x" / "c.ttl", TURTLE)
+    with (
+        unlistable(monkeypatch, tmp_path / "more" / "x", error=errno.EACCES),
+        _raises(
+            r"^Cannot list 1 folder\(s\) of seed graph directory '.*', which is "
+            r"read whole or not at all: 'more/x' \(Permission denied\)\. Give "
+        ),
+    ):
+        _locate(tmp_path)
+    with (
+        unlistable(monkeypatch, tmp_path, error=errno.EACCES),
+        _raises("^Cannot read seed graph directory '.*': Permission denied$"),
+    ):
+        _locate(tmp_path)
+    assert len(_locate(tmp_path)) == 3
 
 
 def test_a_format_reads_every_file_of_a_directory(tmp_path: Path) -> None:

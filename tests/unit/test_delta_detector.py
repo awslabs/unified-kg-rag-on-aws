@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -770,3 +771,85 @@ class TestUnreadPreParsedFiles:
         )
         assert delta.deleted == ["recorded"]
         assert delta.failed == []
+
+
+class TestUnreadFolders:
+    """What a folder of the corpus holds is unknown while it cannot be listed:
+    a corpus run deletes no stored document below it."""
+
+    SCOPE = "default|/corpus"
+    OLD = "default|/old"
+    SEED = seed_relative_path("catalog", 0, 1)
+
+    def _store(self) -> FakeDocStatusStore:
+        store = FakeDocStatusStore()
+        for file_path, scope in (
+            ("a.txt", self.SCOPE),
+            ("team/b.txt", self.SCOPE),
+            ("team/x/c.txt", self.SCOPE),
+            ("teams/d.txt", self.SCOPE),
+            ("other/team/e.txt", self.SCOPE),
+            (None, self.SCOPE),
+            (self.SEED, self.SCOPE),
+            ("team/f.txt", self.OLD),
+        ):
+            store.put(
+                DocStatusRecord(
+                    doc_id=f"{scope}:{file_path}",
+                    content_hash="h",
+                    status=DocStatus.PROCESSED,
+                    scope=scope,
+                    file_path=file_path,
+                )
+            )
+        return store
+
+    def _delta(
+        self, folders: list[str], **changes: Any
+    ) -> tuple[list[str], list[str], DocumentDelta]:
+        delta, _ = detect_delta(
+            [], self._store(), scope=self.SCOPE, unread_folders=folders, **changes
+        )
+        own = f"{self.SCOPE}:"
+        return (
+            [doc_id.removeprefix(own) for doc_id in delta.failed],
+            sorted(doc_id.removeprefix(own) for doc_id in delta.deleted),
+            delta,
+        )
+
+    @pytest.mark.parametrize(
+        ("folders", "held"),
+        [
+            (["team"], ["team/b.txt", "team/x/c.txt"]),
+            (["team/x"], ["team/x/c.txt"]),
+            (["other", "team/x"], ["other/team/e.txt", "team/x/c.txt"]),
+            # A file that failed to parse is above no document.
+            (["a.txt", "tea", "x"], []),
+            # A seed graph's shards follow the configuration.
+            ([str(Path(SEED).parent)], []),
+        ],
+        ids=str,
+    )
+    def test_the_documents_below_them_are_kept_as_failed(
+        self, caplog: pytest.LogCaptureFixture, folders: list[str], held: list[str]
+    ) -> None:
+        failed, deleted, delta = self._delta(folders)
+        assert failed == held
+        assert set(failed).isdisjoint(deleted) and len(failed + deleted) == 7
+        # The mass-deletion share counts the scope's records before any is
+        # kept, the seed shard aside.
+        assert delta.scope_documents == 6
+        warned = any("folder that could not be listed" in m for m in caplog.messages)
+        assert warned is bool(held)
+
+    def test_a_retired_scope_was_asked_for(self) -> None:
+        failed, deleted, _ = self._delta(["team"], retired_scopes=[self.OLD])
+        assert failed == ["team/b.txt", "team/x/c.txt"]
+        assert f"{self.OLD}:team/f.txt" in deleted
+
+    def test_a_run_of_changes_deletes_what_it_names(self) -> None:
+        named = f"{self.SCOPE}:team/b.txt"
+        failed, deleted, _ = self._delta(
+            ["team"], changes=DocumentChanges(delete={named: "team/b.txt"})
+        )
+        assert (failed, deleted) == ([], ["team/b.txt"])

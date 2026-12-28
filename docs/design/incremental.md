@@ -504,7 +504,16 @@ whose processing kills the task would stop every later run the same way.
   others are not the document: `detect_delta` leaves it as a commit stored it,
   also when the unread file is not JSON and so names no source
   (`_read_in_part`: the record's text units show that several files gave it,
-  and that this run read not all of them). Before its first write (`open_attempts`),
+  and that this run read not all of them). A folder that cannot be listed is
+  a failed file too, one entry whatever it holds: a run lists its corpus once
+  (`shared.utils.files.list_files`, which returns the folders it could not
+  read, where `Path.rglob` passes over them), the listing's unread folders
+  are part of the corpus fingerprint and of what the parsing and loading
+  stages report, and `detect_delta` keeps the stored documents below them
+  (`unread_folders`). For pre-parsed files it is one more file that names no
+  source. A full build has no stored document to keep, so
+  `DataIngestionPipeline._check_unread_folders` stops it before any stage.
+  Before its first write (`open_attempts`),
   `incremental._confirm_mass_deletion` asks the pipeline's
   `confirm_deletions` when the run's own deletions exceed
   `indexing.max_deletion_share` of `DocumentDelta.scope_documents` (the
