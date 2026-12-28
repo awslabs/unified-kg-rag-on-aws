@@ -268,7 +268,8 @@ pipeline id(멈춤 메시지에 나옵니다. Python에서는 `pipeline.pipeline
   확장자를 단 바이너리 파일)은 파싱에 실패하고 실패로 집계됩니다. 감지가 비슷한 다른
   인코딩을 고르면(단어 몇 개뿐인 파일이나 옛 DOS·Mac 코드 페이지에서 그럴 수 있음)
   `processing.document_parsing.encoding`을 지정하세요. 다음 실행은 UTF-8이 아닌 파일만
-  다시 파싱합니다(UTF-8 파일은 기록을 그대로 둡니다).
+  다시 파싱합니다(UTF-8 파일은 기록을 그대로 둡니다). `.csv` 파일은 행이 쓰는
+  구분자(쉼표, `;`, 탭, `|`)나 `sep=;` 같은 첫 줄이 지정한 구분자로 나눕니다.
 - **다국어:** [다국어 코퍼스](./multilingual.ko.md)를 참고하세요.
 - **이질적인 도메인:** `entity_types`를 여러 도메인의 합집합으로 맞추거나, 도메인마다
   [네임스페이스](../concepts/scopes-and-namespaces.ko.md#네임스페이스)를 따로 두세요.
