@@ -633,15 +633,16 @@ and the rest to `local`. With the router prompt of the 2026-11-06 run (commit
 18 or 19 of them went to `global`, so the question set, not the prompt
 template, made most of the difference. Its questions are thematic but name
 many items, which the guide entry of `mix` ("questions that mix a concept
-with a few named items") also describes, while `global`'s entry then named
-themes and overviews only. Its entry was rewritten for them
-([below](#the-global-entry-and-thematic-questions-that-list-examples)). The
-share of sensemaking questions `auto` leaves to `global` still depends on the
-question set: route a sample of your own questions with `run-eval
---search-strategy auto` before relying on it, and ask overview questions with
-`--search-strategy global` when they must read the community reports. Both
-2026-11 runs routed with the router answering the strategy name
-alone, as it does. A JSON answer (`{"strategy": ...}`, the same candidates
+with a few named items") also describes, while `global`'s names themes and
+overviews only. A wider `global` entry took these questions over and was
+taken back, because `mix` answers them better
+([below](#a-wider-global-entry-tried-and-taken-back)). So `iterative` stays
+routable, and the share of sensemaking questions `auto` sends to `global`
+depends on the question set: route a sample of your own questions with
+`run-eval --search-strategy auto` before relying on it, and ask overview
+questions with `--search-strategy global` when they must read the community
+reports. Both 2026-11 runs routed with the router answering the strategy
+name alone, as it does. A JSON answer (`{"strategy": ...}`, the same candidates
 and guide entries; the router still reads one) was measured on 2026-11-08
 (Claude Haiku 5.5, the router call alone, two passes): it agreed with the
 name answer on 194 and 195 of the 200 MuSiQue routes and 46 and 47 of the 50
@@ -677,37 +678,92 @@ search:
   auto_routable_strategies: [local, mix, global]
 ```
 
-### The global entry and thematic questions that list examples
+### A wider global entry, tried and taken back
 
-`global`'s router entry read "Trend analysis, domain overviews,
-comprehensive theme exploration" until 2026-12-20. It now says that
-`global` reads the community reports written over the whole corpus, and
-claims questions about themes, patterns, trends and comparisons that run
-through many documents, also when the question lists several of the items
-it surveys as examples, and not the look-up of specific facts. The router
-call alone was run on 2026-12-20 on the M index's sets above (Claude Haiku
-5.5, the default candidates and `ppr` base, the router prompt of commit
-`96034f6e`, three passes of each entry, interleaved per question; 0 errors,
-every answer read):
+`global`'s router entry claims "Trend analysis, domain overviews,
+comprehensive theme exploration". On 2026-12-20 it was widened to claim
+themes, patterns, trends and comparisons that run through many documents,
+also when the question lists several of the items it surveys as examples.
+The routes moved as intended, but the `global` answers they led to lose to
+`mix`'s in the same answer style and cite no document. So the entry was
+taken back on 2026-12-28, before a release. The routes alone do not show
+that: before you widen it again, compare the answers of the questions it
+moves, with both strategies in the same style.
 
-| Set | `global`, old entry | `global`, new entry | Other routes, new entry |
+**The routes.** The router call alone, run on 2026-12-20 on the M index's
+sets above (Claude Haiku 5.5, the default candidates and `ppr` base, the
+router prompt of commit `96034f6e`, three passes of each entry, interleaved
+per question; 0 errors, every answer read):
+
+| Set | `global`, narrow entry | `global`, wider entry | Other routes, wider entry |
 |---|---|---|---|
 | 50 sensemaking | 14, 12, 16 of 50 | 44, 42, 44 of 50 | the rest `mix` |
-| 100 multi-hop | 0, 0, 0 | 0, 0, 0 | `iterative` 96, 95, 95 (old entry 94, 94, 97), the rest `local` |
-| 59 single-hop | 0, 0, 0 | 0, 0, 0 | `local` 56, 54, 56 (old 54, 52, 55), `mix` 2 to 4 (old 4 to 7), `iterative` 1, 1, 0 |
+| 100 multi-hop | 0, 0, 0 | 0, 0, 0 | `iterative` 96, 95, 95 (narrow 94, 94, 97), the rest `local` |
+| 59 single-hop | 0, 0, 0 | 0, 0, 0 | `local` 56, 54, 56 (narrow 54, 52, 55), `mix` 2 to 4 (narrow 4 to 7), `iterative` 1, 1, 0 |
 
-A first wording that also said "not for a single fact or a chain of facts
-about a named entity" sent about as many sensemaking questions to `global` (46,
-45, 46 of 50) but moved multi-hop questions from `iterative` to `local` (91,
-89, 92 against 95, 94, 97 in the same run), so the shorter clause shipped.
-The routing alone was measured; the answers of the newly routed questions
-were not re-judged. Under the old entry, on 16 of these questions that it
-routed to `mix` (one repeat, 2026-12-19, differential pairwise judge Opus
-5.5, both orders), `auto`'s concise `mix` answer won against `global`'s
-comprehensive one on comprehensiveness 0.09 [0.00, 0.20] and diversity 0.08
-[0.00, 0.22] of the time, and on directness 0.80 [0.61, 0.95]. The
-sensemaking set and the router entry's examples share no question: the
-examples are written for the guide.
+A wording that also said "not for a single fact or a chain of facts about a
+named entity" moved multi-hop questions from `iterative` to `local` (91, 89,
+92 against 95, 94, 97 in the same run). Of 88 thematic questions that a
+model wrote from the source text of four corpora, not from the community
+reports, 40 went to `global` with the narrow entry and 79 with the wider one
+(means of three passes); the routes of 88 look-up questions of the same
+corpora did not change significantly.
+
+**The answers.** 78 questions changed their majority route to `global`. 68
+of them, 67 of which `mix` had answered, were answered both ways on
+2026-12-28 (one repeat, the default models): 39 on the MuSiQue index of
+1,895 paragraphs, 9 on public documents in several formats, 13 on Korean,
+Japanese, Chinese and English Wikipedia articles, 7 on long English
+Wikipedia articles. Win rate of `global` on which answer is better overall
+(0.5 is a tie; both orders, citation markers removed, 95% intervals over
+the questions):
+
+| Judge | against `mix` in the same comprehensive style | against `mix` as shipped (concise) |
+|---|---|---|
+| Opus 5.5, told that length is no merit | 0.12 [0.05, 0.19] | 0.27 [0.18, 0.36] |
+| GPT-6.2 Sol, told the same | 0.16 [0.09, 0.25] | 0.27 [0.18, 0.37] |
+| GPT-6.2 Sol, the GraphRAG paper's criteria | 0.18 [0.10, 0.28] | 0.34 [0.24, 0.45] |
+| Grok 4.7, the paper's criteria | 0.24 [0.15, 0.33] | 0.52 [0.40, 0.62] |
+| DeepSeek V3.2, the paper's criteria | 0.38 [0.30, 0.46] | 0.75 [0.66, 0.84] |
+
+- **In the same style all four judges prefer `mix`**, at about the same
+  length (`global` 1.1 times as long). By corpus the one tie is DeepSeek
+  V3.2's on MuSiQue, 0.55 [0.46, 0.64]; on the other three corpora Opus 5.5
+  and GPT-6.2 Sol preferred `mix` in every verdict.
+- **Against the concise default the judge decides.** `global` answers in the
+  comprehensive style, 2.2 times as long, and the judges differ in what that
+  is worth to them. The first support for the wider entry was such a
+  comparison: on 16 of these questions (2026-12-19, the differential judge)
+  concise `mix` won against `global` only 0.09 on comprehensiveness and 0.08
+  on diversity. That is the style: concise `global` wins 0.05 and 0.09
+  against its own comprehensive answer ([Answer style](#answer-style)).
+- **Without any judge:** all 68 `mix` answers cite their documents and no
+  `global` answer does ([Citations](#citations)); the median answer took
+  21.5 s with `global` and 9.9 s with `mix`, for $0.050 and $0.069 a query.
+- **The narrow entry already tells the two kinds of question apart.** On 33
+  thematic questions that go to `global` under either entry its answer and
+  concise `mix`'s are level (0.50 [0.35, 0.65], GPT-6.2 Sol).
+- **Repairs of `global` did not turn it** (GPT-6.2 Sol). With the map points
+  left out that only say what one batch of reports lacks it won 0.24 [0.13,
+  0.35] against concise `mix` (49 questions). With every report mapped as
+  well, instead of 99 at most, it won 0.46 [0.33, 0.60], and 0.33 [0.21,
+  0.45] against `mix` in the same style (42 questions); on the MuSiQue index
+  that took 66 s at the median and $0.33 a question.
+
+For fuller answers to thematic questions give `mix` the comprehensive style
+(`search.answer_prompt_style: {mix: comprehensive}`): over the concise `mix`
+it was preferred 0.68 [0.59, 0.78] of the time (GPT-6.2 Sol, the same 68
+questions), with its citations, for $0.010 and 7.8 s more a query. It is not
+the default: it loses directness (0.06 [0.02, 0.11]), and it holds for every
+question `mix` answers, narrow ones too, which this run did not compare.
+
+Limits: LLM judges, and one repeat (a second run of `global` on 49 of the
+questions won 0.20 [0.11, 0.31] against concise `mix`, GPT-6.2 Sol). More
+than half of the questions are from one corpus, and four corpora are too few
+to speak for corpora in general. 29 of the 68 questions were written from
+the report summaries that `global` reads, which favours it: it won 0.47 on
+those against 0.12 on the other 39 (Opus 5.5 and GPT-6.2 Sol, against
+concise `mix`).
 
 ### A ppr base
 
