@@ -224,11 +224,16 @@ def _is_lone_letter(text: str, index: int, step: int) -> bool:
 
     ``step`` is the direction away from the dash (-1 left, +1 right); the
     word is one character long when the next character in that direction is
-    of no word (or the text ends).
+    of no word (or the text ends), or, after a letter of a script written
+    with spaces, of a script whose text touches it: a Korean particle
+    ("Type-A입니다"), Chinese, Japanese or Thai ("美国的B-29轰炸机").
     """
     if not 0 <= index < len(text) or not text[index].isalpha():
         return False
-    return not _in_word(text, index + step)
+    touched = _spaced_letter(text[index]) and _unspaced_letter(
+        _base_char(text, index + step)
+    )
+    return touched or not _in_word(text, index + step)
 
 
 # The scripts whose text writes no space between words: the spaceless
