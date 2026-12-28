@@ -166,8 +166,10 @@ def test_a_legacy_model_s_refusal_names_its_lifecycle(code: str, message: str) -
 @pytest.mark.parametrize(
     "message",
     [
+        # What Converse answers for Opus 5.6 in a region without a mode.
+        "The model returned the following errors: data retention mode 'default' "
+        "is not available for this model",
         "This model is not available under data retention mode 'default'.",
-        "data retention mode 'default' is not available for this model",
     ],
 )
 def test_a_data_retention_refusal_names_the_mode_and_its_command(

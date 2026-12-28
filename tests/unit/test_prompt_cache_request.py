@@ -38,7 +38,11 @@ _CACHE_POINT = {"cachePoint": {"type": "default"}}
 
 
 def _messages(
-    mocker: Any, model_id: str, resolved_id: str, prompt_cls: type[BasePrompt]
+    mocker: Any,
+    model_id: str,
+    resolved_id: str,
+    prompt_cls: type[BasePrompt],
+    config: Config | None = None,
 ) -> tuple[Any, list[Any]]:
     mocker.patch.object(
         BedrockCrossRegionModelHelper,
@@ -46,7 +50,7 @@ def _messages(
         return_value=resolved_id,
     )
     factory = BedrockLanguageModelFactory(
-        Config(), boto_session=FakeBotoSession()  # type: ignore[arg-type]
+        config or Config(), boto_session=FakeBotoSession()  # type: ignore[arg-type]
     )
     # INGESTION: no query retry wrapper, so the chain is the bare sequence.
     chain = setup_chain(
@@ -115,6 +119,29 @@ def test_gpt_request_has_no_cache_marker(mocker: Any) -> None:
     )
     _, system = _messages_to_bedrock(messages)
     assert system == [{"text": system[0]["text"]}]
+
+
+def test_an_override_turns_the_cache_point_on_for_gpt(mocker: Any) -> None:
+    # AWS documents Converse as supporting no cache marker for GPT, so the
+    # records ask for none; the service takes one all the same, and a
+    # deployment can choose to send it.
+    model = LanguageModelId.GPT_V6_2_SOL
+    config = Config(
+        aws={
+            "bedrock": {
+                "model_overrides": {model.value: {"supports_prompt_caching": True}}
+            }
+        }
+    )
+    for prompt_cls, marked in (
+        (GraphRefinementPrompt, True),
+        (DescriptionSummarizationPrompt, False),  # below 1,024 tokens
+    ):
+        _, messages = _messages(
+            mocker, model, f"global.{model.value}", prompt_cls, config
+        )
+        _, system = _messages_to_bedrock(messages)
+        assert (system[-1] == _CACHE_POINT) is marked, prompt_cls.__name__
 
 
 # --- query_prompt_cache_ttl --------------------------------------------------

@@ -82,7 +82,9 @@ class ModelPrice(ConfigSection):
         description=(
             "USD per million input tokens written to the prompt cache "
             "(usage cache_write_input_tokens; Claude on Bedrock: 1.25 x the "
-            "input price for the 5-minute cache). null = the input price."
+            "input price for the 5-minute cache; GPT-5.6 and later: 1.25 x, "
+            "for every prompt of 1,024 tokens or more). null = the input "
+            "price, a lower bound."
         ),
     )
     cache_write_1h_per_million_tokens: float | None = Field(

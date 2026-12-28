@@ -111,8 +111,9 @@ _EMBEDDING_ON_DEMAND_REGIONS: dict[EmbeddingModelId, frozenset[str]] = {
 # min_cache_tokens, the prompt-caching guide (prompt-caching.html).
 # Request-shape fields (effort levels, thinking/temperature acceptance,
 # CountTokens) for the Claude 4.6+ and GPT entries were checked against live
-# bedrock-runtime responses; those of Claude 5.6 and of GPT-6.1 Terra, 6.2 and
-# 6.3 follow the cards and the vendors' model pages.
+# bedrock-runtime responses, but for GPT-6.3 Astra's effort levels, which
+# follow OpenAI's model page (an account without a quota for it is throttled
+# once the request is validated: its limit and its refusals are live).
 _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # --- Claude 5.6 -----------------------------------------------------
     # The limits and request shape of Sonnet and Opus 5.5: adaptive thinking
@@ -354,19 +355,20 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # profiles only. Reasoning depth is the Responses-style
     # ``reasoning.effort`` (the flat ``reasoning_effort`` is rejected as an
     # unknown parameter); GPT-5.6 and later accept low..max, GPT-5.5 and 5.4
-    # low..xhigh. Converse gets implicit prompt caching only (the native
-    # cachePoint field is rejected), so no explicit cache markers are sent, and
-    # CountTokens rejects these models.
-    # Sampling params are omitted: these are reasoning models, the cards do not
-    # document temperature/top_p and OpenAI's guides say to leave them out while
-    # the model reasons.
-    # GPT-6.3 Astra's card gives 130,000 output tokens, OpenAI's model page
-    # 128,000; the record keeps the smaller, valid under both.
+    # low..xhigh. CountTokens rejects these models, and Converse refuses
+    # temperature and topP on GPT-5.6 and later ("This model doesn't support
+    # the temperature field").
+    # No cache marker is sent: the cards and the prompt-caching guide say
+    # Converse supports none for these models. On 2026-12-28 GPT-5.6 to 6.2
+    # took a cachePoint and read it back (on 2026-10-05 it was refused): until
+    # AWS documents it, a marker is a model_overrides choice. Without one, their
+    # implicit caching bills each prompt of 1,024 tokens or more as a write.
     LanguageModelId.GPT_V6_3_ASTRA: LanguageModelInfo(
         provider="openai",
         supported_efforts=_OPENAI_EFFORTS,
         context_window_size=1050000,
-        max_output_tokens=128000,
+        # The card's limit, which Converse enforces (OpenAI's page: 128,000).
+        max_output_tokens=130000,
         supports_thinking=True,
         supports_1m_context_window=True,
         native_1m_context_window=True,
@@ -625,8 +627,8 @@ _CLAUDE_LEGACY_DEFAULT = LanguageModelInfo(
     supports_count_tokens=False,
 )
 _OPENAI_DEFAULT = LanguageModelInfo(
-    # GPT on Bedrock: Converse + reasoning.effort, no sampling params, implicit
-    # caching only (explicit cache markers are rejected on Converse).
+    # GPT on Bedrock: Converse + reasoning.effort, no sampling params, no cache
+    # marker (documented as unsupported on Converse).
     provider="openai",
     context_window_size=128000,
     max_output_tokens=32000,

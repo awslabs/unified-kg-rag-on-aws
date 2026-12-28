@@ -1498,6 +1498,10 @@ baseline taken off) were set against the estimate:
 | Script estimate / Claude tokens | 0.81 | 0.71 | 0.51 | 0.44 | 0.79 | 0.90 | 0.72 | 0.80 | 0.96 | 0.76 | 0.97 | 0.88 |
 | Times 1.3 | 1.05 | 0.92 | 0.67 | 0.57 | 1.03 | 1.17 | 0.93 | 1.04 | 1.25 | 0.99 | 1.26 | 1.15 |
 
+Sonnet and Opus 5.6 count as Sonnet 5.5 does: an English, a Korean and a
+Japanese text came to 749, 1,121 and 857 input tokens on each of the three
+(2026-12-28).
+
 Latin-script languages differ most: a BPE vocabulary counts German and
 Vietnamese text in about half the tokens Claude's tokenizer does, so a
 budget of the scaled estimate overfilled the window by up to 75% there. So

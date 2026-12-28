@@ -414,8 +414,9 @@ _MODEL_ID_VALIDATION = re.compile(
 # in the last 30 days"). Its message is matched, never shown.
 _MODEL_LIFECYCLE = re.compile(r"end of (its )?life|legacy", re.IGNORECASE)
 # A refusal of a model the account's data retention mode does not allow, as a
-# ValidationException ("This model is not available under data retention mode
-# 'default'."). Its message is matched, never shown.
+# ValidationException ("data retention mode 'default' is not available for this
+# model", also of a region that never set one). Its message is matched, never
+# shown.
 _MODEL_DATA_RETENTION = re.compile(r"data retention mode", re.IGNORECASE)
 
 

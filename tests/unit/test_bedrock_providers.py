@@ -106,9 +106,9 @@ def test_gpt_capabilities(model_id: LanguageModelId) -> None:
     assert info.uses_adaptive_thinking is False
     assert info.context_window_size >= 1000000
     assert info.max_output_tokens >= 128000
-    # Live Converse accepts these levels on the models checked so far
-    # (bedrock_models.py names the others); GPT-5.5 and GPT-5.4 refuse 'max'
-    # ("The provided request is not valid").
+    # Live Converse accepts these levels (GPT-6.3 Astra's are OpenAI's list:
+    # bedrock_models.py); GPT-5.5 and GPT-5.4 refuse 'max' ("The provided
+    # request is not valid").
     if model_id in (LanguageModelId.GPT_V5_5, LanguageModelId.GPT_V5_4):
         assert info.supported_efforts == {"low", "medium", "high", "xhigh"}
     else:
@@ -154,17 +154,18 @@ def test_claude_4_6_keeps_opt_in_thinking_and_sampling() -> None:
 
 
 def test_the_gpt_6_1_terra_and_later_records_follow_their_model_cards() -> None:
-    # GPT-6.3 Astra's card says 130,000 output tokens, OpenAI's model page
-    # 128,000: the record keeps the smaller, valid under both.
-    for model_id in (
-        LanguageModelId.GPT_V6_3_ASTRA,
-        LanguageModelId.GPT_V6_2_ASTRA,
-        LanguageModelId.GPT_V6_2_SOL,
-        LanguageModelId.GPT_V6_1_TERRA,
+    # The output limits are the ones Converse names when a request is over
+    # them ("exceeds the model limit of 130000"). OpenAI's page gives GPT-6.3
+    # Astra 128,000.
+    for model_id, output_tokens in (
+        (LanguageModelId.GPT_V6_3_ASTRA, 130000),
+        (LanguageModelId.GPT_V6_2_ASTRA, 128000),
+        (LanguageModelId.GPT_V6_2_SOL, 128000),
+        (LanguageModelId.GPT_V6_1_TERRA, 128000),
     ):
         info = _info(model_id)
         assert info.context_window_size == 1050000, model_id
-        assert info.max_output_tokens == 128000, model_id
+        assert info.max_output_tokens == output_tokens, model_id
 
 
 def test_fable_models_are_not_offered() -> None:

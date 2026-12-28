@@ -80,7 +80,8 @@ invocation needs no reindex.
 | `anthropic.claude-opus-4-8`, `anthropic.claude-opus-4-7` | Anthropic | 1M / 128K | adaptive, always on; `effort` low–max |
 | `anthropic.claude-opus-4-6-v1` | Anthropic | 1M / 128K | opt-in (`RAGInput.effort`), adaptive; `effort` low/medium/high/max |
 | `anthropic.claude-sonnet-4-6` | Anthropic | 1M / 64K | opt-in, adaptive; `effort` low/medium/high/max |
-| `openai.gpt-6.3-astra`, `openai.gpt-6.2-astra`, `openai.gpt-6.2-sol`, `openai.gpt-6.1-terra` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
+| `openai.gpt-6.3-astra` | OpenAI | 1.05M / 130K | `reasoning.effort` low–max, always on |
+| `openai.gpt-6.2-astra`, `openai.gpt-6.2-sol`, `openai.gpt-6.1-terra` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
 | `openai.gpt-6.1-sol` | OpenAI | 1M / 131K | `reasoning.effort` low–max, always on |
 | `openai.gpt-6-astra`, `openai.gpt-6-sol`, `openai.gpt-6-luna` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
 | `openai.gpt-5.6-sol`, `openai.gpt-5.6-terra`, `openai.gpt-5.6-luna` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
@@ -151,13 +152,19 @@ OpenAI GPT models differ from Claude in these ways:
   outside the US). The tier's effort (`bedrock.default_effort` /
   `fast_effort`) is sent as
   `reasoning: {effort: ...}` (the flat `reasoning_effort` field is rejected).
-  GPT-5.6 and GPT-6.x answered a trivial prompt in roughly 10-25 s even at
-  `effort: low`, so size timeouts and concurrency accordingly.
 - No Anthropic-only fields are sent (`thinking`, `output_config`,
-  `anthropic_beta`), and sampling parameters are omitted.
-- Explicit prompt-cache markers are not sent: Converse supports only implicit
-  caching for these models. Bedrock CountTokens does not support them, so the
-  retrieval context budget uses the local token estimate.
+  `anthropic_beta`), and sampling parameters, which Converse refuses for
+  these models, are omitted.
+- No prompt-cache marker is sent: AWS documents only implicit caching on
+  Converse for these models. From GPT-5.6 on, that caching bills a prompt of
+  1,024 tokens or more as a cache write, at 1.25 times the input price, and
+  reads one back only for a request that starts with the whole of an earlier
+  one, which two different questions or text units never do
+  ([Prompt caching](https://docs.aws.amazon.com/bedrock/latest/userguide/prompt-caching.html)).
+  So give these models a `cache_write_per_million_tokens` in `models.prices`;
+  `run-ingestion --estimate` prices input without it.
+- Bedrock CountTokens does not support them, so the retrieval context budget
+  uses the local token estimate.
 
 ### Models that need a data retention mode
 
@@ -172,7 +179,7 @@ Bedrock is called in, and has no console page
 ([Data retention](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html)):
 
 ```bash
-aws bedrock get-account-data-retention --region us-west-2
+aws bedrock get-account-data-retention --region us-west-2  # "inherit": never set
 aws bedrock put-account-data-retention --mode aws_review --region us-west-2
 ```
 
