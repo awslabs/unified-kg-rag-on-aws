@@ -151,6 +151,7 @@ ALLOWED: dict[str, str] = {
         "adapters/storage/opensearch_indexer.py:_VECTOR_READ_WORKERS",
         "adapters/storage/opensearch_indexer.py:_FIND_BATCH_SIZE",
         "adapters/storage/opensearch_indexer.py:_REPLACED_VECTORS",
+        "application/cli/console/ask.py:STOPPED_QUESTIONS_SECONDS",
         "application/cli/console/jobs.py:STOP_GRACE_SECONDS",
         "application/cli/console/dashboard.py:ROW_LIMIT",
         "application/cli/console/store.py:_LOCK_TIMEOUT_SECONDS",

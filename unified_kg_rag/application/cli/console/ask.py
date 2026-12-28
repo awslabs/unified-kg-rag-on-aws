@@ -99,7 +99,12 @@ from unified_kg_rag.shared.exceptions import (
     shows_error_text,
 )
 from unified_kg_rag.shared.logging import log_error, log_failure
-from unified_kg_rag.shared.query_stop import QueryStop, query_stop_scope, stop_as_reader
+from unified_kg_rag.shared.query_stop import (
+    QueryStop,
+    query_stop_scope,
+    stop_as_reader,
+    wait_ended,
+)
 from unified_kg_rag.shared.usage import usage_scope
 
 logger = get_logger(__name__)
@@ -118,6 +123,10 @@ MAX_FILTER_TEXT_CHARACTERS = 20000
 # (memory.max_messages_per_conversation, memory.max_history_tokens).
 MAX_HISTORY_TURNS = 100
 MAX_TURN_CHARACTERS = 100_000
+# How long a console that stops waits for the questions cut short (by their
+# readers, or by its stop) to end and be recorded: twice what a record may
+# wait for another console's write (store._LOCK_TIMEOUT_SECONDS).
+STOPPED_QUESTIONS_SECONDS = 10.0
 
 
 class AskTurn(BaseModel):
@@ -298,6 +307,9 @@ class AskService:
         self._retired: list[GraphRAGChain] = []
         self._in_flight: dict[int, int] = {}
         self._closing: set[asyncio.Task[None]] = set()
+        # The tasks of the questions not recorded yet: one whose reader left
+        # outlives its stream until it is.
+        self._asking: set[asyncio.Task[None]] = set()
 
     async def chain(self) -> tuple[GraphRAGChain, Config]:
         async with self._lock:
@@ -362,6 +374,11 @@ class AskService:
             )
 
     async def close(self) -> None:
+        """Close the chains, once the questions still ending are recorded
+        (``STOPPED_QUESTIONS_SECONDS`` at most): the caller closes the store
+        after it."""
+        if self._asking:
+            await asyncio.wait(self._asking, timeout=STOPPED_QUESTIONS_SECONDS)
         chains = [*self._retired, *([self._chain] if self._chain else [])]
         self._retired.clear()
         self._chain = None
@@ -611,6 +628,8 @@ class AskService:
                 await run()
 
         task = asyncio.create_task(read(), name=f"ask-{query_id}")
+        self._asking.add(task)
+        task.add_done_callback(self._asking.discard)
         try:
             while (event := await queue.get()) is not None:
                 yield event
@@ -619,8 +638,10 @@ class AskService:
                 # Its reader left (unless a signal stops the server).
                 stop_as_reader(stop)
                 task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await task
+                # Cancelled once: a client that leaves cancels this stream at
+                # every await (Starlette's anyio scope), and a repeat passed
+                # on would cut the question short of its record.
+                await wait_ended(task)
 
     async def _invoke(
         self,
@@ -773,14 +794,14 @@ async def _record(store: ConsoleStore, record: dict[str, Any]) -> None:
     """Write a question's history row in a worker thread: the store's lock
     may be held by a dashboard read, which the event loop (every other
     answer's stream) must not wait for. A reader leaving mid-write (the
-    task cancelled) does not stop the write: the row is in the history
-    when the stream ends, as it was when it was written on the loop."""
+    task cancelled) does not stop the write, nor does a second
+    cancellation (the loop's end): the question ends once it is
+    recorded."""
     write = asyncio.ensure_future(asyncio.to_thread(store.record_query, record))
     try:
         await asyncio.shield(write)
     except asyncio.CancelledError:
-        with contextlib.suppress(Exception):
-            await write
+        await wait_ended(write)
         raise
 
 
