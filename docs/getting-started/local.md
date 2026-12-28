@@ -50,9 +50,13 @@ the `cross-encoder` extra: `pip install
 uv project, `uv sync --no-dev --extra local --extra cross-encoder` in a
 clone). Without it queries keep the fused order (logged once, at INFO:
 each result's `metadata.rerank.status` is `unavailable`; a reranker you
-set in the config or a flag warns instead). On Linux
-that extra installs the CUDA build of PyTorch (several GB). For the CPU
-build, with `pip` install it first, `pip install torch --index-url
+set in the config or a flag warns instead). On an Intel Mac (macOS x86_64)
+the extra installs nothing, because transformers 5.25.0 already turns off
+PyPI's newest PyTorch there (2.2.2), so queries in a new environment keep the
+fused order. On an Apple Silicon Mac the extra needs macOS 14 or later. On
+Linux the extra needs glibc 2.28 or later and installs the CUDA build of
+PyTorch (several GB).
+For the CPU build, with `pip` install it first, `pip install torch --index-url
 https://download.pytorch.org/whl/cpu`, then the extras; in a clone run
 `uv sync --no-dev --extra local` then
 `uv pip install --torch-backend cpu -e '.[local,cross-encoder]'` (a later

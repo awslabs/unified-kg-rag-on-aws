@@ -211,7 +211,18 @@ local = [
 # in PyTorch (the CUDA build on Linux, several GB), so it is its own extra:
 # without it local mode runs with reranking off (the fused order), logged once.
 cross-encoder = [
-    "sentence-transformers>=5.1.0",
+    # On an Intel Mac (macOS x86_64) the marker skips all three: PyPI's newest
+    # PyTorch for it is 2.2.2, and transformers 5.25.0 already needs 2.6.
+    # 5.6.0 fixes GHSA-jhr6-gm9c-rqjv (code in a local model directory ran even
+    # with trust_remote_code=False).
+    "sentence-transformers>=5.6.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    # Not imported here: sentence-transformers depends on them. Each floor is
+    # the first release that fixes all of that package's advisories with a
+    # patched release (transformers 5.25.0: GHSA-p9cj-vqc4-6qf6; torch 2.13.0:
+    # GHSA-rrmf-rvhw-rf47). They are declared so that a pip install of
+    # [cross-encoder] upgrades older releases that are already installed.
+    "transformers>=5.25.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "torch>=2.13.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
 
 [project.urls]

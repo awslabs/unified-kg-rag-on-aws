@@ -44,8 +44,10 @@ ollama pull bge-m3
 필요합니다(`pip install 'unified-kg-rag-on-aws[local,cross-encoder]'`. uv 프로젝트는 같은
 사양으로 `uv add`, 클론은 `uv sync --no-dev --extra local --extra cross-encoder`). 없으면
 질의는 융합 순서를 그대로 씁니다(INFO 로그를 한 번만 남기며, 각 결과의 `metadata.rerank.status`는
-`unavailable`입니다. 설정이나 플래그로 지정한 재순위화 모델이면 경고합니다). Linux에서 이 extra는 CUDA 빌드의
-PyTorch(수 GB)를 설치합니다. CPU 빌드를 쓰려면 `pip`에서는
+`unavailable`입니다. 설정이나 플래그로 지정한 재순위화 모델이면 경고합니다). Intel Mac(macOS x86_64)에서는
+transformers 5.25.0이 이미 PyPI의 최신 PyTorch(2.2.2)를 끄기 때문에 이 extra가 아무것도 설치하지 않고,
+새 환경에서는 질의가 융합 순서를 씁니다. Apple Silicon Mac에서는 macOS 14 이상이 필요합니다. Linux에서는 glibc 2.28 이상이
+필요하고 CUDA 빌드의 PyTorch(수 GB)를 설치합니다. CPU 빌드를 쓰려면 `pip`에서는
 `pip install torch --index-url https://download.pytorch.org/whl/cpu`로 먼저 설치한 뒤 extra를
 설치하고, 클론에서는 `uv sync --no-dev --extra local` 뒤에
 `uv pip install --torch-backend cpu -e '.[local,cross-encoder]'`을 실행하세요(나중에 그냥
