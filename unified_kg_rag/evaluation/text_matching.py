@@ -1423,14 +1423,15 @@ _HAN_DIGITS = {
     for language in _HAN_LANGUAGES
     for ch, value in language.counter_numerals.items()
 }
-# The multipliers of Han ("十", "万") and Sino-Korean ("만"), and the
-# Sino-Korean digits, which state a number only beside one ("십이").
+# The multipliers of Han ("十", "万") and Sino-Korean ("만"), the Sino-Korean
+# digits, which state a number only beside one ("십이"), and both digits.
 _MULTIPLIERS = {
     ch: value
     for language in (*_HAN_LANGUAGES, _KO)
     for ch, value in language.numeral_multipliers.items()
 }
 _SINO_KOREAN_DIGITS = dict(_KO.multiplier_numerals)
+_LETTER_DIGITS = {**_HAN_DIGITS, **_SINO_KOREAN_DIGITS}
 _HAN_COUNTERS = tuple(
     dict.fromkeys(c for language in _HAN_LANGUAGES for c in language.counters)
 )
@@ -1454,7 +1455,7 @@ _DECIMAL_POINTS = "".join(
 _SECTION_MULTIPLIERS = "".join(ch for ch, v in _MULTIPLIERS.items() if v >= 10**4)
 _SMALL_MULTIPLIERS = "".join(ch for ch, v in _MULTIPLIERS.items() if v < 10**4)
 # The parts of a run below a section: digits and the smaller multipliers.
-_LOWER_PARTS = "".join([*_HAN_DIGITS, *_SINO_KOREAN_DIGITS, _SMALL_MULTIPLIERS])
+_LOWER_PARTS = "".join([*_LETTER_DIGITS, _SMALL_MULTIPLIERS])
 # The multipliers that before a unit are its prefix of another value
 # (``prefix_multipliers``: 兆 is mega in "5兆瓦"). One multiplies only where
 # it can close an amount: not before a Han or Latin letter that is neither
@@ -1711,7 +1712,7 @@ _CJK_NONE = re.compile(
 # ``_HanForms.number``, so "人参三人" is 3, not 33; a run of any form before
 # a currency counter is a candidate sum (``_HanForms.sum``, read by
 # ``_sum_value``: "叁仟伍佰元", "金参拾萬円", "伍元").
-_CJK_CHARS = "".join([*_HAN_DIGITS, *_SINO_KOREAN_DIGITS, *_MULTIPLIERS])
+_CJK_CHARS = "".join([*_LETTER_DIGITS, *_MULTIPLIERS])
 
 # The units of each measure of each language by their place in it, the
 # smallest 0 (``LanguageProfile.measure_units``), and the units a date writes
@@ -1846,6 +1847,22 @@ _CJK_COUNTER_AFTER = re.compile(
 )
 
 
+def _number_parts(run: str) -> list[str]:
+    """The digits, numerals and multipliers of a ``_HanForms.number`` run. A
+    number written in digits ends in them or in a multiplier ("5만",
+    "3万5000", "3万五千"): a numeral that closes its run is the first letter
+    of the word after it ("3만 이상", "5만이다", "8万兩", "1.3亿五岁"), but
+    for one whose place a zero holds ("1百零五")."""
+    parts = _CJK_PART_TOKEN.findall(run)
+    if parts[0][0].isdigit():
+        end = len(parts)
+        while _LETTER_DIGITS.get(parts[end - 1]):
+            end -= 1
+        if parts[end - 1] not in _LETTER_DIGITS:
+            del parts[end:]
+    return parts
+
+
 def _cjk_value(match: re.Match[str], counted: bool | None = None) -> float | None:
     """The number of a ``_HanForms.number`` match: Han digits before a counter
     ("三社", "二〇二四年" is no count), or digits with multipliers ("十二台",
@@ -1858,7 +1875,7 @@ def _cjk_value(match: re.Match[str], counted: bool | None = None) -> float | Non
     (binary floating point made it 229,999,999.99999997). ``counted`` says
     whether a counter follows (a sum's currency counter); by default a
     counter of the profiles' ``counters`` does."""
-    parts = _CJK_PART_TOKEN.findall(match.group())
+    parts = _number_parts(match.group())
     multiplied = any(part in _MULTIPLIERS for part in parts)
     if counted is None:
         counted = bool(_CJK_COUNTER_AFTER.match(match.string, match.end()))
@@ -1909,7 +1926,7 @@ def _digit_value(part: str) -> Decimal:
                 "." if ch in _DECIMAL_POINTS else str(_HAN_DIGITS[ch]) for ch in part
             )
         )
-    return Decimal(_HAN_DIGITS.get(part, _SINO_KOREAN_DIGITS.get(part, 0)))
+    return Decimal(_LETTER_DIGITS.get(part, 0))
 
 
 def _descends(parts: list[str]) -> bool:

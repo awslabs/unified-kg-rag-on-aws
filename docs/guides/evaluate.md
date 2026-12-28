@@ -124,7 +124,9 @@ A JSON array of objects. Only `question` is required; `expected_entities` /
   except in a Japanese answer, where 兆 is never mega (`3兆回` is 3×10¹²); with no number before it, 兆 is a letter of
   a word and leads no number (`预兆三个` and `前兆三件` are 3); Korean 조 (10¹²) and 경 (10¹⁶) multiply as 억 does
   before a space, a unit or a particle (`3조 원`, `1.5조원`, `3조에`) and before another Hangul letter start a word, so
-  the number is the digits before it (`3조각` and `3경기` are 3), and the article `제3조` is no number; list
+  the number is the digits before it (`3조각` and `3경기` are 3), and the article `제3조` is no number; a number written
+  in digits ends in them or its multiplier, so the first letter of the next word is no digit of it (`3만 이상` is
+  30,000, `8万兩` 80,000); list
   enumerators, citation markers and ordinals are no numbers), a gold of 0 when it states there is none and writes no number
   the question does not (which number is the count is the LLM judges' to
   read), `set` needs every one of
