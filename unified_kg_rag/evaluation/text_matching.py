@@ -515,11 +515,13 @@ def _normalized(
             else (
                 ch
                 if i in kept or not _is_punctuation(ch)
-                else " " if marks_break and _separates_words(text, i) else ""
+                else "\n" if marks_break and _separates_words(text, i) else ""
             )
         )
         for i, ch in enumerate(text)
     )
+    if marks_break:
+        text = _SPACES.sub(_one_space, text)
     without_articles = _ARTICLES.sub(" ", text)
     articles = _LANGUAGE_ARTICLES.get(language or "")
     if articles is not None:
@@ -607,20 +609,48 @@ def tokenized_by_script(text: str) -> bool:
 
 
 def _continues_word(a: str, b: str) -> bool:
-    """True if adjacent characters ``a`` and ``b`` belong to one word or number.
+    """True if adjacent characters ``a`` and ``b`` belong to one number or
+    one word. The digits of one system write a number together: decimal ones
+    ("2년" inside "12년") or Han numerals ("二年" inside "十二年"). Those of
+    both do only where a multiplier joins them ("3万5000"): "大陸2001年" and
+    "第1四半期" hold two words each. Letters of a script written with spaces
+    and digits write a word; a Han numeral after a Latin letter starts one of
+    its own, as any other letter of a script written without spaces does
+    ("AWS三年", "Apple、三星")."""
 
-    Digits (of any script, including Han numerals) and non-CJK letters run
-    together: "2년" inside "12년" or "二年" inside "十二年" is another number.
-    """
+    def numeral(ch: str) -> bool:
+        # A "." or "," survives normalization only between digits ("1.5"), a
+        # "-" or a "$" only before a number ("-2년" is not "2년").
+        return ch.isnumeric() or ch in ".,-$"
+
+    def han(ch: str) -> bool:
+        return ch.isnumeric() and not ch.isdecimal()
 
     def wordlike(ch: str) -> bool:
-        # A "." or "," survives normalization only between digits ("1.5"),
-        # a "-" only as the sign of a number ("-2년" is not "2년"). A letter
-        # of a script written without spaces (Thai too) is no word of its
-        # own to continue.
-        return ch.isnumeric() or ch in ".,-" or _spaced_letter(ch)
+        return _spaced_letter(ch) or (numeral(ch) and not is_unspaced_char(ch))
 
+    if numeral(a) and numeral(b):
+        return han(a) == han(b) or a in _MULTIPLIERS or b in _MULTIPLIERS
     return wordlike(a) and wordlike(b)
+
+
+_SPACES = re.compile(r"\s+")
+
+
+def _one_space(match: re.Match[str]) -> str:
+    """A run of spaces, and of the marks that end a word (each a line break
+    here: ``_normalized``), as one space. A mark that keeps a Han numeral from
+    the number after or before it stays: the spaces beside a Han letter are
+    dropped where a phrase is compared ("3 万" is "3万"), so "84万，1957年"
+    would read on as one number (``_continues_word``)."""
+    text, start, end = match.string, match.start(), match.end()
+    if "\n" in match.group() and 0 < start and end < len(text):
+        before, after = text[start - 1], text[end]
+        if _continues_word(before, after) and (
+            is_unspaced_char(before) or is_unspaced_char(after)
+        ):
+            return " \u3001 "
+    return " "
 
 
 def _substring_at_boundary(
@@ -634,7 +664,7 @@ def _substring_at_boundary(
     Japanese or Thai text, which put no space around it ("AWSは",
     "合同于2024年签订"): a Han, Kana or Thai neighbour is a word boundary
     there. A Latin letter or a digit is not ("AI" is not in "airport", "2"
-    not in "12年"), nor a Han numeral after a digit ("3" is not in "3億").
+    not in "12年"), nor a Han multiplier after one ("3" is not in "3億").
     Korean is left to the token rules of :func:`phrase_in_text`: a Hangul
     neighbour is a particle, a unit or a magnitude numeral they already
     judge ("3억").

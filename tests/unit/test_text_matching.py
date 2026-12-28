@@ -664,6 +664,19 @@ class TestMarksBetweenWords:
             ("21℃", "年平均気温が21℃、1月は11℃です。", "ja"),
             ("-5℃", "気温は3℃、-5℃です。", "ja"),
             ("$10", "费用为$5，$10。", "zh"),
+            # Between two numerals, a Han one among them: no number goes on.
+            ("1947年", "為聯合國的專門機構之一。1947年成立。", "zh"),
+            ("1957", "人口达到84万，1957年超过100万人。", "zh"),
+            ("第三", "银行排名第三）。2014年起上市。", "zh"),
+            ("三江平原", "二、三江平原：也称三江低地。", "zh"),
+            ("1622年", "人口は10.5万（1622年）です。", "ja"),
+            ("-5°C", "排名第三、-5°C以下。", "zh"),
+            ("第三", "排名第三、$10以下。", "zh"),
+            ("3万", "价格为3万、$10以下。", "zh"),
+            ("万博", "参加国は42、万博は成功した。", "ja"),
+            # A gold that opens with a mark and one that writes it otherwise.
+            ("「三国志」巻二", "彼は「三国志」巻二を読む。", "ja"),
+            ("May 5 1990", "It opened on May 5, 1990.", "en"),
             # The dot of Japanese lists, between digits too.
             ("12連隊", "第11・12連隊が参加した。", "ja"),
             ("4", "剣道では3・4年生の頃に始める。", "ja"),
@@ -859,6 +872,7 @@ class TestMarksBetweenWords:
         assert normalize_answer("심의ㆍ의결") == normalize_answer("심의·의결")
         assert normalize_answer("10 m/s") == "10 ms"
         assert normalize_answer("5N·m") == "5nm"
+        assert normalize_answer("3万\n5月") == "3万 5月"
 
 
 class TestWordsEndingInAMark:
@@ -1024,6 +1038,21 @@ class TestLatinInsideChineseAndJapanese:
             # A bracket ends the word: the gloss after it is another word
             # (the deleted bracket glued "ai인공지능").
             ("AI", "AI(인공지능)"),
+            # So does a Han numeral, a letter of the word after it.
+            ("AWS", "使用AWS三年。"),
+            ("一人", "AWSは一人で使える。"),
+            ("三星", "供应商为Acme、三星和LG。"),
+            ("Acme", "供应商为Acme、三星和LG。"),
+            ("五座", "楼群由A至E五座组成。"),
+            ("一柳", "FW一柳が出場した。"),
+            # And beside a number in the other digits, touching it or not:
+            # no number is written in both without a multiplier.
+            ("2001年", "中國大陸2001年的銷售額"),
+            ("唯一", "唯一1907年に開催された。"),
+            ("10点", "星期一至五10点播出。"),
+            ("四半期", "第1四半期の売上"),
+            ("1", "第1四半期の売上"),
+            ("1991年", "不足十分之一 1991年成立"),
         ],
     )
     def test_match(self, phrase: str, text: str) -> None:
@@ -1036,6 +1065,9 @@ class TestLatinInsideChineseAndJapanese:
             ("2", "合同期限12年"),  # a digit continues the number
             ("1.5", "增长11.5倍"),
             ("3", "金额为3億円"),  # a Han numeral after a digit scales it
+            ("5千", "金额为3 万 5 千円"),  # spaces between them too
+            ("5000円", "金额为3万5000円"),  # and it joins the digits after it
+            ("二年", "期限は十 二年です"),
             ("Corp", "AcmeCorp的"),
             # Korean keeps its token rules: a Hangul neighbour is judged there
             ("AWS", "AWS연구소에서"),
