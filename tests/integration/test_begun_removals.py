@@ -118,7 +118,25 @@ class _Corpus:
         }
 
 
-# Of the run's write checks: within the removal of each kind.
+def _killed_in_removal(
+    tmp: Path, first: int, last: int, *, reset: bool
+) -> tuple[_Corpus, dict[str, Any]]:
+    """A corpus whose run died with a part of the removed document gone, and
+    its state before that run. The run dies at its ``first``-th write check
+    or, while nothing is gone there, at a later one: its worker threads write
+    in no fixed order, so no one check is within the removal in every run."""
+    for number in range(first, last):
+        corpus = _Corpus(tmp / f"killed-{number}")
+        corpus.run("abc", "first")
+        whole = corpus.state()
+        with pytest.raises(_Died):
+            corpus.run("bc", "removal", reset=reset, fence=_DiesAt(number))
+        if corpus.state() != whole:
+            return corpus, whole
+    pytest.fail("no kill point left the removal half done")
+
+
+# Of the run's write checks: where the run is killed, or soon after.
 @pytest.mark.parametrize(
     ("removed_by", "part"),
     [("deletion", 0.35), ("deletion", 0.5), ("reset", 0.3), ("reset", 0.6)],
@@ -142,16 +160,10 @@ def test_the_next_run_finishes_a_removal_whatever_it_cannot_read(
     expected = clean.state()
     assert expected["registry"] == ["b.pdf", "c.pdf"]
 
-    corpus = _Corpus(tmp_path / "killed")
-    corpus.run("abc", "first")
-    whole = corpus.state()
-    with pytest.raises(_Died):
-        corpus.run(
-            "bc", "removal", reset=reset, fence=_DiesAt(int(counted.checks * part))
-        )
+    corpus, whole = _killed_in_removal(
+        tmp_path, int(counted.checks * part), counted.checks, reset=reset
+    )
     assert corpus.corpus.recorded_paths() == ["a.pdf", "b.pdf", "c.pdf"]
-    # Interrupted within the removal: a part of the document is gone.
-    assert corpus.state() != whole
 
     # Unread: a file that is no document, which may hold any; the document's
     # own, back with a filter no index takes; a folder that cannot be listed.
