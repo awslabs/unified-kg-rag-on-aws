@@ -85,20 +85,34 @@ _GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")
 # the comma, which writes either as "," does ("1،200", "96،4").
 _ARABIC_SIGN = re.compile(r"\u066a|(?<=\d)[\u066b\u066c\u060c](?=\d)")
 _ARABIC_SIGNS = {"\u066a": "%", "\u066b": ".", "\u066c": ",", "\u060c": ","}
+# The marks typed for the middle dot: the bullet, the hyphenation point, two
+# operators, the one-dot leader and a Korean letter ("5•18", "N\u22c5m",
+# "3\u20241운동", "심의ㆍ의결"). NFKC leaves them, but for the leader: a full stop.
+_MIDDLE_DOT = str.maketrans(
+    dict.fromkeys("\u2022\u2027\u2219\u22c5\u2024\u318d", "\u00b7")
+)
 
 
-def _plain_numbers(text: str) -> str:
-    """``text`` with its numbers written with the signs the rules below read
-    where NFKC, applied next, would not: its digit-group spaces
-    (``_GROUP_SPACE``) deleted and its Arabic signs (``_ARABIC_SIGN``) as
-    ASCII ones ("٩٦٫٤٪" as "٩٦.٤%")."""
-    text = _GROUP_SPACE.sub("", text)
+def _plain_signs(text: str) -> str:
+    """``text`` with the signs the rules below read where NFKC, applied
+    next, would not write them: its digit-group spaces (``_GROUP_SPACE``)
+    deleted, the Arabic signs of a number (``_ARABIC_SIGN``) as ASCII ones
+    ("٩٦٫٤٪" as "٩٦.٤%") and every middle dot (``_MIDDLE_DOT``) as "\u00b7"."""
+    text = _GROUP_SPACE.sub("", text.translate(_MIDDLE_DOT))
     return _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
 
 
+# A full-width comma between two digits that groups no three ("1，200" does)
+# sets two numbers off ("42，2024年"); NFKC would make it a decimal comma.
+_LIST_COMMA = re.compile(r"(?<=\d)\uff0c(?!\d{3}(?!\d))(?=\d)")
+
+
 def _nfkc(text: str) -> str:
-    """``text`` in NFKC, its numbers in plain signs (``_plain_numbers``)."""
-    return unicodedata.normalize("NFKC", _plain_numbers(text))
+    """``text`` in NFKC, its signs plain (``_plain_signs``) and a comma that
+    sets two numbers off (``_LIST_COMMA``) the ideographic one, a word break
+    (``_separates_words``)."""
+    text = _LIST_COMMA.sub("\u3001", _plain_signs(text))
+    return unicodedata.normalize("NFKC", text)
 
 
 _DASHES = "\u002d\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
@@ -143,21 +157,36 @@ def _is_punctuation(ch: str) -> bool:
     return ch in _ASCII_PUNCTUATION or unicodedata.category(ch).startswith("P")
 
 
-# Marks that enclose a word: brackets (Unicode Ps/Pe: "()", "（）", "【】",
-# "「」", "《》") and quotation marks (Pi/Pf: "“”", "«»"; the ASCII '"'). They
-# end the word they touch: Korean, Japanese and Chinese write a gloss, a
-# foreign name or a date in brackets right after a word ("스티브
-# 윈우드(Steve Winwood)가"), so deleting them glued the two words. The
-# right single quote is left out (U+2019, written for the apostrophe:
-# "don’t"), as are the ASCII apostrophe and the backtick.
-_ENCLOSING_CATEGORIES = frozenset({"Ps", "Pe", "Pi", "Pf"})
+# The marks written inside a word, which containment deletes as exact match
+# does: apostrophes ("don't") and the prime ("53°23\u2032N", as "53°23'N"), the
+# dot ("U.S.", "example.com"), the slash ("TCP/IP"), "&", "@", "#", "_", "^"
+# ("AT&T", "max_tokens", "m^2"), the marks of Markdown emphasis and escapes,
+# and the Hebrew geresh and gershayim ("צה״ל").
+_WORD_MARKS = frozenset("'\u2019\u2032`./&@#_^*\\\u05f3\u05f4")
+# The marks written inside one value, between two digits: a time or a ratio
+# ("12:45"), a date or a product ("9·11", "8.06·10").
+_VALUE_MARKS = frozenset(":\u00b7")
+# The dot of Japanese text between two digits: a list's ("6・7・8階"), or one
+# value's where it is typed for the middle dot ("5・18"; ``_one_value``).
+_DIGIT_DOT = re.compile(r"(?<=\d)\u30fb(?=\d)")
 
 
-def _is_enclosing(ch: str) -> bool:
-    """Whether ``ch`` is a bracket or a quotation mark (``_ENCLOSING_CATEGORIES``)."""
-    return ch == '"' or (
-        ch != "\u2019" and unicodedata.category(ch) in _ENCLOSING_CATEGORIES
-    )
+def _separates_words(text: str, index: int) -> bool:
+    """Whether the punctuation mark at ``text[index]`` ends the word it
+    touches, as a space does: every mark but one written inside a word
+    (``_WORD_MARKS``; two dots or more are an ellipsis) or inside a value
+    (``_VALUE_MARKS``). Chinese and Japanese write no space after a mark
+    ("CEO是Tim Cook，2011年上任", "iOS、Android"), and they and Korean none
+    before a bracket ("스티브 윈우드(Steve Winwood)가"), so deleting one glues
+    two words or numbers."""
+    mark = text[index]
+    before = text[index - 1] if index else ""
+    after = text[index + 1 : index + 2]
+    if mark == ".":
+        return "." in (before, after)
+    if mark in _VALUE_MARKS:
+        return not (before.isdigit() and after.isdigit())
+    return mark not in _WORD_MARKS
 
 
 _WORD_CHAR = re.compile(r"\w")
@@ -287,8 +316,14 @@ def _closes_range(text: str, dash: int) -> bool:
 
 def _in_unit(ch: str) -> bool:
     """Whether ``ch`` may be of the unit written after a number: a letter,
-    a degree sign, a slash ("km/h") or a space."""
-    return ch.isalpha() or _unspaced_letter(ch) or ch in "\u00b0/" or _line_space(ch)
+    a degree sign, the slash or the dot of a compound unit ("km/h",
+    "N\u00b7m") or a space."""
+    return (
+        ch.isalpha()
+        or _unspaced_letter(ch)
+        or ch in f"\u00b0/{_UNIT_DOTS}"
+        or _line_space(ch)
+    )
 
 
 def _spaced_letter(ch: str) -> bool:
@@ -418,23 +453,24 @@ def _normalized(
     language: str | None,
     *,
     as_written: bool = False,
-    enclosing_breaks: bool = False,
+    marks_break: bool = False,
+    after_number: bool = False,
 ) -> str:
     """``normalize_answer``, or ``as_written`` with the text's case kept and
     a currency sign before a number kept on it ("$5m"; ``_written_form``).
-    With ``enclosing_breaks`` (the containment rule, ``phrase_in_text``) a bracket
-    or a quotation mark is a word break, not deleted (``_is_enclosing``),
-    and the slash of a compound unit after a number is kept ("10 m/s" is
-    not "10 ms"; ``_compound_unit_slashes``)."""
-    text = match_fold(_plain_numbers(text), keep_case=as_written)
+    With ``marks_break`` (the containment rule, ``phrase_in_text``) a mark
+    between two words is a word break, not deleted (``_separates_words``),
+    and a compound unit after a number stays one word, its slash kept
+    ("10 m/s" is not "10 ms"; ``_compound_unit_marks``), one that starts the
+    text too with ``after_number``: as if a number came before it."""
+    text = match_fold(_plain_signs(text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)
     text = _DASH.sub(_read_dash, text)
     text = _SPACED_PERCENT.sub("%", text)
     kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
-    if enclosing_breaks:
-        kept.update(_compound_unit_slashes(text))
+    in_unit = dict(_compound_unit_marks(text, after_number)) if marks_break else {}
     if as_written:
         kept.update(
             i
@@ -443,9 +479,13 @@ def _normalized(
         )
     text = "".join(
         (
-            ch
-            if i in kept or not _is_punctuation(ch)
-            else " " if enclosing_breaks and _is_enclosing(ch) else ""
+            in_unit[i]
+            if i in in_unit
+            else (
+                ch
+                if i in kept or not _is_punctuation(ch)
+                else " " if marks_break and _separates_words(text, i) else ""
+            )
         )
         for i, ch in enumerate(text)
     )
@@ -485,13 +525,23 @@ def tokenize(text: str, language: str | None = None) -> list[str]:
     return normalize_answer(text, language).split()
 
 
-def _written_form(text: str, language: str | None) -> str:
-    """``text`` normalized for containment (``phrase_in_text``): a bracket or
-    a quotation mark is a word break, and each token is as written, its case
-    kept and a currency sign before a number kept on it ("$5M" for "5m"). A
-    unit symbol after a number is read from them (``_token_matches``): SI
-    symbols are case-sensitive ("5m" is metres, "5M" five million)."""
-    return _normalized(text, language, as_written=True, enclosing_breaks=True)
+def _written_form(
+    text: str, language: str | None, *, after_number: bool = False
+) -> str:
+    """``text`` normalized for containment (``phrase_in_text``): a mark
+    between two words is a word break (``_separates_words``), and each token
+    is as written, its case kept and a currency sign before a number kept on
+    it ("$5M" for "5m"). A unit symbol after a number is read from them
+    (``_token_matches``): SI symbols are case-sensitive ("5m" is metres,
+    "5M" five million). With ``after_number`` a compound unit that starts
+    ``text`` is read as after a number."""
+    return _normalized(
+        text,
+        language,
+        as_written=True,
+        marks_break=True,
+        after_number=after_number,
+    )
 
 
 def _folded_form(written: str) -> str:
@@ -764,79 +814,88 @@ def _after_proclitics(expected: str, actual: str) -> bool:
 # millions, billions). The hour ("h") is not read: "4th" would be
 # tera-hours. A compound unit is a symbol, a slash and a symbol or the
 # second or the hour alone, which no ordinal or decade reading takes there
-# ("km/h", "m/s2", "kg/m3"). Other units are not read ("ft", "mph"). A
-# number after a currency sign is a sum of money, whose
-# letters are its magnitude ("$5m", "£5bn"): no unit is read after it
-# (``_after_money``). The symbol reads no value of its own: "130TW" states
-# 130.
+# ("km/h", "m/s2", "kg/m3"), or a product, its parts joined by a dot
+# (``_unit_pattern``). Other units are not read ("ft", "mph"). A number after
+# a currency sign is a sum of money, whose letters are its magnitude ("$5m",
+# "£5bn"): no unit is read after it (``_after_money``). The symbol reads no
+# value of its own: "130TW" states 130.
 _SUBMULTIPLE_PREFIXES = "p|n|μ|u|m|c|d|k"
 _SI_PREFIXES = f"(?:{_SUBMULTIPLE_PREFIXES}|M|G|T)"
-_UNIT_SYMBOL_BODY = (
-    rf"(?:{_SI_PREFIXES}?(?:mol|min|cd|Hz|Pa|Wh|ohm|Ω|ha|eV|m|g|l|L|W|V|J|°[CF]?)"
-    rf"|{_SI_PREFIXES}(?:A|B|b|N|t|bit)|(?:{_SUBMULTIPLE_PREFIXES})s)[23]?"
+_UNIT_SYMBOLS = (
+    rf"{_SI_PREFIXES}?(?:mol|min|cd|Hz|Pa|Wh|ohm|Ω|ha|eV|m|g|l|L|W|V|J|°[CF]?)"
+    rf"|{_SI_PREFIXES}(?:A|B|b|N|t|bit)|(?:{_SUBMULTIPLE_PREFIXES})s"
 )
-# What may follow a unit symbol's slash in a compound unit ("/h", "/s").
-_PER_UNIT_BODY = rf"{_UNIT_SYMBOL_BODY}|[hs][23]?"
-# The two parts of a unit symbol, in its case or (``any_case``) in either.
-_UNIT_PARTS = {
-    any_case: (
-        re.compile(_UNIT_SYMBOL_BODY, flags),
-        re.compile(_PER_UNIT_BODY, flags),
+# The dot of a product of units: the middle dot and the dot of Japanese text
+# ("N\u00b7m", "N\u30fbm").
+_UNIT_DOTS = "\u00b7\u30fb"
+
+
+def _unit_pattern(flags: re.RegexFlag) -> re.Pattern[str]:
+    """The one grammar of a unit after a number: a symbol, then the further
+    parts of a compound unit, each after a slash ("km/h") or a dot
+    ("kJ\u00b7mol\u22121"), or in brackets after either ("W/(m\u00b7K)"). A symbol
+    ends with its exponent, or where its run of letters does: before a
+    letter of a script written without spaces ("km입니다"), not before any
+    other ("kmh"). A product may start with letters that are no symbol alone
+    ("N\u00b7m", "A\u00b7h"): the symbol after the dot tells it from a list
+    ("5G\u00b7AI")."""
+    letter = rf"(?:\u00b0|[^\W\d_{DENSE_SCRIPT_LETTERS}{SPACELESS_SCRIPT_LETTERS}])"
+
+    def symbol(names: str, exponents: str) -> str:
+        return rf"(?:{names})(?:[{exponents}](?!\d)|(?!{letter}|\d))"
+
+    letters = rf"{letter}++[1-9]?"
+    dot = f"[{_UNIT_DOTS}]"
+    # An exponent of 1 has lost its minus sign by then ("L\u22121" is "L1").
+    factor = dot + symbol(rf"{_UNIT_SYMBOLS}|[AKhs]", "1-9")
+    divisor = "/" + symbol(rf"{_UNIT_SYMBOLS}|[hs]", "23")
+    bracketed = rf"[/{_UNIT_DOTS}]\({letters}(?:{dot}{letters})*\)"
+    return re.compile(
+        rf"(?:{symbol(_UNIT_SYMBOLS, '23')}|{letters}(?={factor}))"
+        rf"(?:{divisor}|{factor}|{bracketed})*",
+        flags,
     )
+
+
+# A unit in its symbols' case, or (``any_case``) in either.
+_UNIT = {
+    any_case: _unit_pattern(flags)
     for any_case, flags in ((False, re.NOFLAG), (True, re.IGNORECASE))
 }
-# Where a unit symbol may start after a number: glued to it or one space
-# apart ("10m/s", "10 m/s").
-_AFTER_NUMBER = re.compile(r"(?<=\d)\s?(?=[^\W\d_]|°)")
+# Where a unit symbol may start after a number: glued to it or spaced from it
+# ("10m/s", "10 m/s"); or (``True``) also where the first word of a text
+# starts, as if a number came before it ("(km/h)").
+_AFTER_NUMBER = {
+    first_word: re.compile(rf"(?:(?<=\d)\s*{start})(?=[^\W\d_]|°)")
+    for first_word, start in ((False, ""), (True, r"|\A[^\w°]*"))
+}
 
 
 def _unit_symbol_end(text: str, start: int, *, any_case: bool = False) -> int | None:
-    """Where the unit symbol at ``text[start:]`` ends when the Latin letter
-    run (and the degree sign) starting there, with its exponent, is one
-    whole unit symbol, else ``None``: "5km" and "5km입니다" are, "5kmh"
-    and "3rd" are not. A slash and a letter run after it that is a whole
-    per-unit symbol make it a compound ("km/h", "m/s2"). Either ends where
-    a letter of a script written without spaces starts (Han, Hangul, Kana,
-    Thai: "120km/h입니다", "120km/hです"). In the symbols' case, as the SI writes
-    them, or with ``any_case`` in either (``_compound_unit_slashes``). This
-    is the one grammar of a unit symbol after a number."""
-    symbol, per_unit = _UNIT_PARTS[any_case]
-    end = _symbol_run_end(text, start)
-    if end == start or (end < len(text) and text[end].isdigit()):
-        return None
-    if not symbol.fullmatch(text, start, end):
-        return None
-    if end < len(text) and text[end] == "/":
-        per = _symbol_run_end(text, end + 1)
-        if per_unit.fullmatch(text, end + 1, per) and not (
-            per < len(text) and text[per].isdigit()
-        ):
-            return per
-    return end
+    """Where the unit symbol or the compound unit at ``text[start:]`` ends
+    (``_unit_pattern``), ``None`` where none starts: "5km", "5km입니다" and
+    "120km/h입니다" have one, "5kmh" and "3rd" have none. Read in the
+    symbols' case, as the SI writes them, or with ``any_case`` in either."""
+    unit = _UNIT[any_case].match(text, start)
+    return None if unit is None else unit.end()
 
 
-def _symbol_run_end(text: str, start: int) -> int:
-    """Where the run of Latin letters and degree signs at ``text[start:]``
-    ends, with an exponent ("km2"): a unit symbol's extent."""
-    end = start
-    while end < len(text) and (
-        text[end] == "°" or (text[end].isalpha() and not is_unspaced_char(text[end]))
-    ):
-        end += 1
-    return end + 1 if end < len(text) and text[end] in "23" else end
-
-
-def _compound_unit_slashes(text: str) -> Iterator[int]:
-    """Where the slash of each compound unit after a number is, spaced or
-    glued ("10 m/s", "120km/h", "10m/s이다"), the symbol read in either
-    case (``_unit_symbol_end``): a text is normalized lowercased and as
-    written alike, so the slash stays in both or in neither (the unit's
-    case is read later, from the text as written). Kept by the containment
-    rule only (``_normalized``): exact match and token F1 delete it."""
-    for match in _AFTER_NUMBER.finditer(text):
-        end = _unit_symbol_end(text, match.end(), any_case=True)
-        if end is not None and (slash := text.find("/", match.end(), end)) != -1:
-            yield slash
+def _compound_unit_marks(text: str, after_number: bool) -> Iterator[tuple[int, str]]:
+    """How containment reads the marks of each compound unit after a number
+    (``_normalized``), by place, and with ``after_number`` of the one that
+    starts the text. A slash is kept ("10 m/s" is not "10 ms").
+    The dots and brackets of a product are deleted, as the marks inside a
+    word are ("5 N\u00b7m" is "5 Nm", which many write): as word breaks they
+    would leave its first part alone ("5 N"). A product is read apart from
+    its number, as the SI writes it ("5N\u00b7m" is "5 N\u00b7m")."""
+    for number in _AFTER_NUMBER[after_number].finditer(text):
+        start = number.end()
+        end = _unit_symbol_end(text, start) or start
+        marks = [i for i in range(start, end) if text[i] in f"/(){_UNIT_DOTS}"]
+        if any(text[i] != "/" for i in marks):
+            yield start, f" {text[start]}"
+        for i in marks:
+            yield i, "/" if text[i] == "/" else ""
 
 
 def _number_suffix_keeps_value(
@@ -994,15 +1053,18 @@ def _glued_number_at(text: str, index: int) -> bool:
     """Whether ``text[index]`` (in a token as written) starts a number glued
     to the text before it: its first digit after a letter of a script that
     writes no space between words (``_no_space_letter``: "重さは42kgです"; a
-    Hangul letter before a digit is part of its word, "제3회"), or its sign,
-    a minus or a currency sign before the digit, after a letter of those or
-    Hangul (``_unspaced_letter``: "気温は-5°Cです", "費用は$5mです",
-    "비용은$5m입니다")."""
-    before = text[index - 1]
-    if text[index].isdigit():
+    Hangul letter before a digit is part of its word, "제3회"), or its sign:
+    a minus before the digit after a letter of those or Hangul
+    (``_unspaced_letter``: "気温は-5°Cです"), and a currency sign after any
+    letter ("費用は$5mです", "비용은$5m입니다", "US$5m")."""
+    ch, before = text[index], text[index - 1]
+    if ch.isdigit():
         return _no_space_letter(before)
-    sign = text[index] == "-" or _is_currency_sign(text[index])
-    return sign and _unspaced_letter(before) and text[index + 1 : index + 2].isdigit()
+    if not text[index + 1 : index + 2].isdigit():
+        return False
+    return (ch == "-" and _unspaced_letter(before)) or (
+        _is_currency_sign(ch) and (before.isalpha() or _unspaced_letter(before))
+    )
 
 
 def _split_before_numbers(
@@ -1011,7 +1073,7 @@ def _split_before_numbers(
     """``tokens`` (and ``written``, the same tokens as written) split before
     a number glued to the text before it (``_glued_number_at``: Chinese,
     Japanese and Thai write it so, "重さは42kgです" as "重さは", "42kgです",
-    and Korean too a sum of money, "비용은$5m입니다"), so the number and its
+    and every script a sum of money, "비용은$5m입니다", "US$5"), so the number and its
     unit are read as a token (``_glued_units``), as is a sum of money and its
     magnitude ("費用は$5mです": ``_after_money``). The cuts are read as
     written; the token as normalized lacks the currency signs that are
@@ -1117,11 +1179,9 @@ def _same_unit(expected: str, actual: str) -> bool:
 
 def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     """True if ``phrase`` appears in ``text`` after normalization
-    (``normalize_answer`` in ``language``, a bracket or a quotation mark
-    read as a word break rather than deleted: Korean, Japanese and Chinese
-    write a gloss, a foreign name or a citation right after a word, so
-    "Steve Winwood" is in "스티브 윈우드(Steve Winwood)가" and "AI" in
-    "AI(인공지능)").
+    (``normalize_answer`` in ``language``, a mark between two words read as
+    a word break rather than deleted, ``_separates_words``: "Steve Winwood"
+    is in "스티브 윈우드(Steve Winwood)가", "Android" in "iOS、Android").
 
     Space-delimited phrases match a contiguous run of whole word tokens, so
     "AI" does not match inside "airport". Any token except a bare number also
@@ -1155,12 +1215,40 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
 
     Possessives are dropped from both texts first (``strip_possessives``),
     so "Depot" matches "Depot's" (exact match and token F1 do not drop them).
+    A phrase that starts with a compound unit is looked for as a number
+    writes it too ("km/h" is in "120 km/h", "N\u00b7m" in "5 N\u00b7m"). The
+    dot of Japanese text between two digits is read both ways, alike in both
+    texts: "7階" is in "6・7階", and "5\u00b718" and "5・18" are one date
+    (``_one_value``).
     """
-    spaceless = is_spaceless_script(phrase := strip_possessives(phrase))
-    phrase_written = _written_form(phrase, language)
-    text_written = _written_form(strip_possessives(text), language)
+    phrase, text = strip_possessives(phrase), strip_possessives(text)
+    readings = ((phrase, text), (_one_value(phrase), _one_value(text)))
+    return any(_reading_in_text(p, t, language) for p, t in dict.fromkeys(readings))
+
+
+def _one_value(text: str) -> str:
+    """``text`` with a mark between two digits that separates two numbers or
+    writes one value read as the second (``_DIGIT_DOT``)."""
+    return _DIGIT_DOT.sub("\u00b7", text)
+
+
+def _reading_in_text(phrase: str, text: str, language: str | None) -> bool:
+    """``phrase_in_text`` of one reading of both texts."""
+    text_written = _written_form(text, language)
+    phrase_forms = {
+        _written_form(phrase, language, after_number=after_number)
+        for after_number in (False, True)
+    }
+    return any(_form_in_text(form, text_written, phrase, text) for form in phrase_forms)
+
+
+def _form_in_text(
+    phrase_written: str, text_written: str, phrase: str, text: str
+) -> bool:
+    """``phrase_in_text`` of the written forms (``_written_form``) of
+    ``phrase`` and ``text``."""
     phrase_form, text_form = _folded_form(phrase_written), _folded_form(text_written)
-    if spaceless:
+    if is_spaceless_script(phrase):
         # Spaced as the text is: a bracket inside the gold ("曹操（魏王）")
         # is a word break in both.
         cleaned = drop_dense_script_spaces(phrase_form, spaceless=True)
@@ -1846,7 +1934,13 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
     if before and (
         before.isdigit()
         or _word_letter_before(text, start)
-        or (before in ".," and start > 1 and text[start - 2].isdigit())
+        # A longer number goes on with a digit, not a sign ("42,-5" is two).
+        or (
+            before in ".,"
+            and start > 1
+            and text[start - 2].isdigit()
+            and text[start].isdigit()
+        )
     ):
         return False
     if (

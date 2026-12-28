@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import random
 import re
+import string
 import subprocess
 import sys
 import time
+import unicodedata
 
 import pytest
 
@@ -617,6 +619,243 @@ class TestArabicNumberSigns:
         assert normalize_answer("٥١٫٦٪", "ar") == normalize_answer("51.6%") == "51.6%"
         assert normalize_answer("5،7", "ar") == normalize_answer("5,7")
         assert normalize_answer("1،200", "ar") == normalize_answer("1200")
+
+
+class TestMarksBetweenWords:
+    """What separates two words where no space does: every punctuation mark
+    but those written inside a word or a value."""
+
+    def test_every_other_mark_ends_the_word_it_touches(self) -> None:
+        # Regression: only brackets and quotation marks did; any other mark
+        # was deleted, gluing the two words ("ios、android" one word).
+        marks = [
+            ch
+            for ch in map(chr, range(0x110000))
+            if (ch in string.punctuation or unicodedata.category(ch)[0] == "P")
+            # As the text is read (a full-width mark is its plain one).
+            and unicodedata.normalize("NFKC", ch) == ch
+        ]
+        assert len(marks) > 700
+        glued = {
+            ch
+            for ch in marks
+            if not all(
+                phrase_in_text(word, f"Acme{ch}Beta") for word in ("Acme", "Beta")
+            )
+        }
+        # "+" and "#" ending a word are part of it ("C++", "C#").
+        assert glued == set("'\u2019\u2032`./&@#+_^*\\\u05f3\u05f4")
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language"),
+        [
+            # Chinese and Japanese write no space after a mark, so a name or
+            # a number before one was glued to the next.
+            ("Tim Cook", "苹果公司的CEO是Tim Cook，2011年上任。", "zh"),
+            ("Tim Cook", "苹果CEO：Tim Cook。2011年上任。", "zh"),
+            ("Android", "対応OSはiOS、Android、Windowsです。", "ja"),
+            ("Windows", "対応OSはiOS・Android・Windowsです。", "ja"),
+            ("Jordex Components", "Jordex Components、Isdex Tradingです。", "ja"),
+            ("2010", "推出广播剧CD，2010年播放电视动画。", "zh"),
+            ("8848 m", "平均值为8848 m；1999年公布的值为8850 m。", "zh"),
+            ("21℃", "年平均気温が21℃、1月は11℃です。", "ja"),
+            ("-5℃", "気温は3℃、-5℃です。", "ja"),
+            ("$10", "费用为$5，$10。", "zh"),
+            # The dot of Japanese lists, between digits too.
+            ("12連隊", "第11・12連隊が参加した。", "ja"),
+            ("4", "剣道では3・4年生の頃に始める。", "ja"),
+            ("SK", "참여사는 LG·SK이다.", "ko"),
+            # The Korean letter and the operator typed for the middle dot.
+            ("SK", "참여사는 LGㆍSK이다.", "ko"),
+            ("정치 활동", "종교ㆍ정치 활동을 했다.", "ko"),
+            ("의결 결과", "심의∙의결 결과를 알렸다.", "ko"),
+            ("12:45", "営業は10：30、12：45です。", "ja"),
+            # No space in any other script or layout.
+            ("Beta", "Acme,Beta and Gamma", "en"),
+            ("Tim Cook", "|CEO|Tim Cook|2011|", "en"),
+            ("42", "|A|42|2024|", "en"),
+            ("42", "Answer:42", "en"),
+            ("0.05", "p=0.05", "en"),
+            ("yes", "Well...yes", "en"),
+            ("1576", "यह 22 बार फैला।1576 में", "hi"),
+            ("تل", "تل؛حيفا", "ar"),
+            ("אביב", "תל־אביב", "he"),
+        ],
+    )
+    def test_a_mark_without_a_space_after_it(
+        self, phrase: str, text: str, language: str
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is True
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # A mark written inside a word leaves it one word.
+            ("AT&T", "AT&T는 통신사이다.", True),
+            ("ATT", "AT&T merged.", True),
+            ("AT", "AT&T merged.", False),
+            ("US", "The U.S. Navy", True),
+            ("TCP", "It uses TCP/IP.", False),
+            ("tokens", "Set max_tokens.", False),
+            ("example", "See example.com.", False),
+            ("5 m2", "It is 5 m^2.", True),
+            ("צהל", "צה״ל הודיע", True),
+            ("Acme Works", "**Acme** Works", True),
+            # A colon or a middle dot between two digits writes one value.
+            ("12", "It opens at 12:45.", False),
+            ("45", "It opens at 12:45.", False),
+            ("12:45", "It opens at 12:45.", True),
+            ("5", "5·18 민주화운동", False),
+            ("911 테러", "9·11 테러 이후", True),
+            ("6·25", "6‧25 전쟁은 1950년에 일어났다.", True),
+            ("5·18", "5•18 민주화운동", True),
+            # The dot of Japanese text writes one value too, or a list.
+            ("5·18 민주화운동", "5・18 민주화운동은 광주에서 일어났다.", True),
+            ("5・18 민주화운동", "5·18 민주화운동은 광주에서 일어났다.", True),
+            ("6·7階", "レストランは6・7階にある。", True),
+            ("7階", "レストランは6・7階にある。", True),
+            ("5·18", "5･18 민주화운동", True),
+            # The marks typed for the middle dot are it.
+            ("5·18", "5ㆍ18 민주화운동", True),
+            ("3·1운동", "3․1운동은 1919년에 일어났다.", True),
+            # So does a prime, as the apostrophe typed for it.
+            ("53°23'N", "It is at 53°23′N 1°28′W.", True),
+            ("36", "It is at 50°11′36″ E.", False),
+            ("8.06", "8.06·10^24 kg", False),
+        ],
+    )
+    def test_a_mark_inside_a_word_or_a_value(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # The first part of a product of units is no unit of the text.
+            ("450 L", "ε = 450 L·mol−1·cm−1 here", False),
+            ("5 N", "a torque of 5 N·m", False),
+            ("500 kV", "a 500 kV·A transformer", False),
+            ("8.3 J", "8.3 J·K−1 of heat", False),
+            ("250N", "最大トルクは250N・mです", False),
+            ("10 W", "at 10 W/(m·K)", False),
+            ("450 L", "ε = 450 L·(mol·cm)−1 here", False),
+            # The product is, whatever dot writes it, or none, and spaced
+            # from its number or not; so is the number.
+            ("450 L·mol−1·cm−1", "ε = 450 L·mol−1·cm−1 here", True),
+            ("5 N·m", "a torque of 5N·m", True),
+            ("5 Nm", "a torque of 5 N·m", True),
+            ("660 N·m", "660 N⋅m of torque", True),
+            ("250 N·m", "最大トルクは250N・mです", True),
+            ("25.5 kgf·m", "최대토크는 25.5kgf·m이다", True),
+            ("4186 J/(kg·K)", "it is 4186J/kg·K", True),
+            ("250", "最大トルクは250N・mです", True),
+            ("4186", "neste 4186J/(K·kg)", True),
+            ("10 N·m", "5 N·m-10 N·m", True),
+            # A dot with no unit symbol after it separates the items of a
+            # list there too.
+            ("5G", "5G·AI 융합", True),
+            ("AWS", "2024 AWS·MS 비교", True),
+            ("70 kg", "175 cm·70 kg·O형", True),
+            ("8848 m", "8848 m・Acme", True),
+            ("5 km", "서울 5 km·부산 10 km", True),
+        ],
+    )
+    def test_the_dot_of_a_product_of_units(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # A gold that is a unit alone is the one a number writes too: the
+            # marks of a unit are read apart only after a number.
+            ("km/h", "at 120 km/h", True),
+            ("km/h", "a speed in km/h", True),
+            ("km/h", "시속 120 km/h로 달렸다", True),
+            ("kg/m³", "7,500 kg/m³", True),
+            ("N·m", "a torque of 5 N·m", True),
+            ("N·m", "the unit is N·m", True),
+            ("W/(m·K)", "copper has 401 W/(m·K)", True),
+            ("kW·h", "it used 5 kWh", True),
+            ("km/h (peak)", "at 120 km/h (peak)", True),
+            (" (km/h)", "at 120 km/h", True),
+            ("120  km/h", "at 120 km/h", True),
+            ("120 km/h", "at 120  km/h", True),
+            # Not a part of it, nor another unit.
+            ("km", "at 120 km/h", False),
+            ("kg", "10 kg·m²", False),
+            ("m/s", "at 120 km/h", False),
+            # The initials an answer starts with are no unit.
+            ("K·罗琳", "J·K·罗琳写了它", True),
+        ],
+    )
+    def test_a_unit_that_no_number_comes_before(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    def test_the_number_of_a_product_of_units(self) -> None:
+        assert stated_numbers("最大トルクは250N・mです") == {250}
+        assert stated_numbers("a torque of 5N·m–10N·m") == {5, 10}
+        assert stated_numbers("5G·AI 융합") == set()
+
+    @pytest.mark.parametrize(
+        ("text", "numbers", "whole"),
+        [
+            # Before three digits a comma of any script groups thousands.
+            ("总数为1，200人。", {1200}, "1200人"),
+            ("总数为1，200，300人。", {1200300}, "1200300人"),
+            ("عدد 22،338،618", {22338618}, "22338618"),
+            # Before another number the full-width one sets two apart.
+            ("员工人数为42，2024年数据。", {42, 2024}, "42"),
+            ("员工人数为42，57", {42, 57}, "57"),
+            ("电话010-1234，5678", {10, 1234, 5678}, "5678"),
+            ("一月3，-5为二月", {3, -5}, "-5"),
+            (",5 of the 3", {5, 3}, "5"),
+            ("员工42、57、120", {42, 57, 120}, "57"),
+        ],
+    )
+    def test_a_comma_between_numbers(
+        self, text: str, numbers: set[float], whole: str
+    ) -> None:
+        # Regression: NFKC makes the full-width comma a decimal one, so
+        # "42，2024" was a number of its own and stated none.
+        assert stated_numbers(text) == numbers
+        assert phrase_in_text(whole, text) is True
+
+    def test_a_group_of_three_is_no_number_of_its_own(self) -> None:
+        assert phrase_in_text("200", "总数为1，200") is False
+        assert phrase_in_text("338", "عدد 22،338،618") is False
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            ("$500", "It costs US$500.", True),
+            ("500", "It costs US$500.", True),
+            ("$25,000", "每名奖金为 NT$25,000。", True),
+            ("$3.2 billion", "a US$3.2 billion plant", True),
+            ("US$500", "It costs US$500.", True),
+            ("5", "It costs US$5m.", False),
+            # The gold's own country still counts.
+            ("A$500", "It costs US$500.", False),
+            ("US$500", "It costs $500.", False),
+        ],
+    )
+    def test_a_currency_sign_starts_a_number(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    def test_exact_match_deletes_marks_as_before(self) -> None:
+        assert normalize_answer("iOS、Android") == "iosandroid"
+        assert normalize_answer("Acme (Beta)") == "acme beta"
+        assert normalize_answer("AI(인공지능)") == "ai인공지능"
+        assert normalize_answer("42，57") == "42,57"
+        assert normalize_answer("심의ㆍ의결") == normalize_answer("심의·의결")
+        assert normalize_answer("10 m/s") == "10 ms"
+        assert normalize_answer("5N·m") == "5nm"
 
 
 class TestPossessives:

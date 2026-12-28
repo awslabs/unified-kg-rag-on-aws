@@ -146,7 +146,9 @@ A JSON array of objects. Only `question` is required; `expected_entities` /
   glued to Hangul is a hyphen (`코로나-19` states 19), and a sign after a space or at the start is kept (`-3억 원`).
   A dash between two numbers that write the same unit is a range (`2020年-2021年`, `3억-5억 원`), and so is one before a
   larger unit of the same measure (`2020年1月1日-2022年12月31日`, `6个月-1年`). So is one after a number's `%`, `°` or
-  currency sign (`5%-10%`), and a tilde is always one (`3~5명` states 3 and 5).
+  currency sign (`5%-10%`), and a tilde is always one (`3~5명` states 3 and 5). A punctuation mark separates two words
+  or numbers with or without a space (`iOS、Android`, `42，2024年`), but one written inside a word does not: `US/Canada`
+  is one word, so list it whole or as an alias.
 - Mark a question the corpus cannot answer with
   `"metadata": {"answerable": false}`: no evaluator grades it; it counts only
   in `abstention_statistics`
