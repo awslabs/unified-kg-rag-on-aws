@@ -636,13 +636,17 @@ no change:
    stack that cannot name it cannot update the cluster after the upgrade.
 2. Try it on a copy first: restore the latest cluster snapshot to a new
    cluster (`aws neptune restore-db-cluster-from-snapshot`, then add an
-   instance), upgrade the copy, and run a query and an incremental ingestion
-   against it with `UKR__AWS__NEPTUNE__ENDPOINT` pointed there. That
-   variable points only the graph at the copy. The ingestion also writes to
-   the deployment's OpenSearch domain and, when `providers.doc_status` is
-   enabled (the stack's image enables it), to its doc-status table. A query
-   alone does not test the writes: an engine can accept a client's reads and
-   refuse its writes. Delete the copy afterwards.
+   instance) and upgrade the copy. Run a query and an incremental ingestion
+   in an isolated test deployment. Before ingestion, check that the task
+   points to the copy's writer with `UKR__AWS__NEPTUNE__ENDPOINT`, a test
+   domain with `UKR__AWS__OPENSEARCH__ENDPOINT` and, when
+   `providers.doc_status.enabled` is true (the image default), a test
+   table with `UKR__AWS__DYNAMODB__TABLE_NAME`. Changing only the Neptune
+   endpoint sends the other writes to the production domain and table.
+   Use matching test data and document status from the same point in time
+   ([Backup and restore](#backup-and-restore)). A query alone does not
+   test the writes: an engine can accept a client's reads and refuse its
+   writes. Delete the test resources afterwards.
 3. Stop ingestion (no `RUNNING` execution) and take a manual snapshot:
    `aws neptune create-db-cluster-snapshot --db-cluster-identifier
    <cluster> --db-cluster-snapshot-identifier <cluster>-pre-<version>`.
@@ -653,8 +657,7 @@ no change:
    describe-db-cluster-snapshots --db-cluster-snapshot-identifier
    <cluster>-pre-<version> --query 'DBClusterSnapshots[].Status'`). A
    restore of it holds no write made after the snapshot, so keep ingestion
-   stopped until you decide to keep the upgrade. The ingestion of step 5 is
-   the only exception.
+   stopped until you decide to keep the upgrade.
 4. Upgrade: `aws neptune modify-db-cluster --db-cluster-identifier <cluster>
    --engine-version <target> --allow-major-version-upgrade
    --apply-immediately`. Every instance restarts. Plan for the cluster to
@@ -670,11 +673,12 @@ no change:
    describe-db-cluster-snapshots --db-cluster-identifier <cluster>
    --snapshot-type manual`). Like the one of step 3, it is a manual
    snapshot: it bills for its storage until you delete it, and
-   `cdk destroy` leaves it. Delete it once step 5 passes (`aws neptune
-   delete-db-cluster-snapshot --db-cluster-snapshot-identifier <name>`),
-   and the one of step 3 when you no longer need the way back. Without
-   `neptune_audit_log` the cluster uses the default parameter groups,
-   which follow the new engine family. With it, the cluster has a custom cluster parameter group, and
+   `cdk destroy` leaves it. Once you accept the upgrade in step 5, delete
+   it (`aws neptune delete-db-cluster-snapshot --db-cluster-snapshot-identifier
+   <name>`). Delete the snapshot from step 3 when you no longer need the
+   way back. Without `neptune_audit_log` the cluster uses the default
+   parameter groups, which follow the new engine family. With it, the
+   cluster has a custom cluster parameter group, and
    the command must name a new one, or Neptune refuses it
    (`InvalidParameterCombination`). Create a cluster parameter group of the
    target's family with `neptune_enable_audit_log` set to `1`, and add
@@ -708,10 +712,11 @@ no change:
    `UPDATE_ROLLBACK_IN_PROGRESS` in the stack's events. Skip no other
    resource. Do the deploy above immediately after it.
 5. When `aws neptune describe-db-clusters` shows the new `EngineVersion` and
-   `available`, run a query and one incremental ingestion before the next
-   large run. A restore of a Neptune snapshot or of a point in time restores
-   only the graph. If you restore one after this ingestion, the writes of
-   this ingestion to OpenSearch and to the doc-status table stay
+   `available`, run a query. Decide whether to keep the upgrade before
+   resuming ingestion. If you keep it, run one incremental ingestion
+   before the next large run. Restoring Neptune from a snapshot or to a
+   point in time restores only the graph. If you do so after ingestion,
+   the writes to OpenSearch and to the doc-status table stay
    ([Backup and restore](#backup-and-restore): restore the stores to one
    common point or not at all).
 
