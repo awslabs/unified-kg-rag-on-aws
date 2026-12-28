@@ -692,8 +692,9 @@ def _substring_at_boundary(
     return False
 
 
-# Korean particles/copula endings attached to a word ("서울은", "서울에서",
-# "서울입니다") are at most this many syllables in the common cases.
+# Hangul after a word is read as attached to it, whatever it says, up to this
+# many syllables ("서울은", "서울시의", "서울입니다"); longer, it is attached
+# where it is a run of particles ("회장으로부터"; ``_is_particle``).
 _MAX_KOREAN_SUFFIX = 3
 # Korean magnitude numerals: after a number they scale its value ("3억" is
 # 300 million), so a bare gold number never matches a token they extend.
@@ -811,13 +812,16 @@ _KOREAN_JOSA_RUN = re.compile(
 
 
 def _is_particle(suffix: str, *, strict: bool = False) -> bool:
-    """True if Hangul ``suffix`` reads as an attached particle: a run of the
-    closed class ``_KOREAN_JOSA`` with ``strict`` (token F1), else any one
-    to three Hangul syllables (containment and coverage, recall-style)."""
-    if strict:
-        return _KOREAN_JOSA_RUN.fullmatch(suffix) is not None
-    return 0 < len(suffix) <= _MAX_KOREAN_SUFFIX and all(
-        is_hangul_syllable(ch) for ch in suffix
+    """True if Hangul ``suffix`` reads as attached particles: a run of the
+    closed class ``_KOREAN_JOSA`` ("으로부터", "이라고도"), or, unless
+    ``strict`` (token F1), any one to three Hangul syllables (containment and
+    coverage, recall-style)."""
+    if _KOREAN_JOSA_RUN.fullmatch(suffix) is not None:
+        return True
+    return (
+        not strict
+        and 0 < len(suffix) <= _MAX_KOREAN_SUFFIX
+        and all(is_hangul_syllable(ch) for ch in suffix)
     )
 
 
@@ -963,16 +967,17 @@ def _compound_unit_marks(text: str, after_number: bool) -> Iterator[tuple[int, s
 
 
 def _number_suffix_keeps_value(
-    suffix: str, *, strict: bool = False, written: str | None = None
+    number: str, suffix: str, *, strict: bool = False, written: str | None = None
 ) -> bool:
-    """True if ``suffix`` after a number is a unit and/or a particle: text
+    """True if ``suffix`` after ``number`` is a unit and/or a particle: text
     that starts with a Hangul syllable but with no magnitude numeral
-    ("130테라와트이다"), or with a unit symbol (``_unit_symbol_end``: "5km",
-    "8848.86m입니다", "42kgです"; ``_token_goes_on_after``), read from
-    ``written``, the suffix as written (its case; ``None``: no unit symbol,
-    a sum of money's suffix). With ``strict`` only a Korean unit
-    (``_KOREAN_UNITS``) and/or a particle to the end."""
-    if not suffix or suffix[0] in _KOREAN_MAGNITUDES:
+    ("130테라와트이다"; a percentage takes none, so "7%만" is "only 7%"), or
+    with a unit symbol (``_unit_symbol_end``: "5km", "8848.86m입니다",
+    "42kgです"; ``_token_goes_on_after``), read from ``written``, the suffix
+    as written (its case; ``None``: no unit symbol, a sum of money's
+    suffix). With ``strict`` only a Korean unit (``_KOREAN_UNITS``) and/or a
+    particle to the end."""
+    if not suffix or (suffix[0] in _KOREAN_MAGNITUDES and not number.endswith("%")):
         return False
     if not strict:
         if is_hangul_syllable(suffix[0]):
@@ -998,7 +1003,7 @@ def _token_goes_on_after(token: str, end: int) -> bool:
 def _token_matches(
     expected: str, actual: str, *, strict: bool = False, written: str | None = None
 ) -> bool:
-    # A word may carry an attached particle: "서울은", "AWS는". A bare number
+    # A word may carry attached particles: "서울은", "AWS는". A bare number
     # may carry a unit and a particle ("2024년에", "3명이"), but not a
     # magnitude numeral ("3억", "5천"), which changes the value; its unit
     # symbol is read from ``written``, ``actual`` as written
@@ -1013,6 +1018,7 @@ def _token_matches(
     if _NUMBER.fullmatch(expected):
         written = actual if written is None else written
         return _number_suffix_keeps_value(
+            expected,
             suffix,
             strict=strict,
             written=None if _after_money(written) else written[-len(suffix) :],
@@ -1250,9 +1256,10 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
 
     Space-delimited phrases match a contiguous run of whole word tokens, so
     "AI" does not match inside "airport". Any token except a bare number also
-    matches a token that extends it by up to three Hangul syllables, so
-    "서울 특별시" matches "서울 특별시는" and "AWS" matches "AWS는" (attached
-    particles), and any token one that puts a run of Hebrew or Arabic
+    matches a token that extends it by up to three Hangul syllables or by a
+    longer run of particles, so "서울 특별시" matches "서울 특별시는" and
+    "서울 특별시로부터는", and "AWS" matches "AWS는" (attached particles), and
+    any token one that puts a run of Hebrew or Arabic
     proclitics before it (``LanguageProfile.proclitics``: "ירושלים" in
     "בירושלים", "بيروت" in "وبيروت"). A bare number also matches it followed by a Korean unit and
     a particle ("2024" in "2024년에", "130" in "130테라와트이다") or by a unit

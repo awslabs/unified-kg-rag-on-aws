@@ -5,8 +5,8 @@
 state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
-clause leaves an amount as it was, and a number is the same in Arabic and in
-ASCII signs."""
+clause leaves an amount as it was, a run of particles leaves the word before
+it, and a number is the same in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.text_matching import (
     normalize_answer,
     phrase_in_text,
+    script_tokens,
     stated_numbers,
 )
 from unified_kg_rag.shared.utils.common import match_fold
@@ -313,6 +314,24 @@ def test_a_compound_reads_the_same_in_text_without_spaces(
         assert phrase_in_text(phrase, f"{before}{compound}{after}") is (
             phrase_in_text(phrase, f"{before} {compound} {after}")
         ), phrase
+
+
+@given(
+    gold=st.sampled_from(["Acme", "서울 시장", "2024년", "3", "7%", "5km"]),
+    particles=st.lists(st.sampled_from(tm._KOREAN_JOSA), max_size=3).map("".join),
+)
+def test_what_token_f1_reads_as_the_gold_is_found_too(
+    gold: str, particles: str
+) -> None:
+    """Token F1 drops only a run of particles after a gold word, containment
+    any short Hangul ending: the stricter rule never reads a gold that the
+    wider one misses."""
+    answer = gold + particles
+    predicted, reference = script_tokens(
+        normalize_answer(answer), normalize_answer(gold)
+    )
+    if predicted == reference:
+        assert phrase_in_text(gold, answer)
 
 
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
