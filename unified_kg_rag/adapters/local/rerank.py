@@ -118,8 +118,8 @@ class CrossEncoderRerankFactory:
     def __init__(self, config: Config, *, loader: Any = None) -> None:
         """Args:
         config: Framework config; ``providers.rerank`` configures the model.
-        loader: Called as ``loader(model_id, device=..., max_length=...)`` to
-            load the cross-encoder; defaults to
+        loader: Called as ``loader(model_id, device=..., max_length=...,
+            revision=...)`` to load the cross-encoder; defaults to
             ``sentence_transformers.CrossEncoder`` (tests pass a fake).
         """
         self.config = config
@@ -147,6 +147,7 @@ class CrossEncoderRerankFactory:
                     model_id,
                     device=self.settings.device,
                     max_length=self.settings.max_length,
+                    revision=self.settings.revision,
                 )
             return self._encoders[model_id]
 

@@ -925,9 +925,9 @@ def test_truncate_to_estimate_keeps_the_longest_fitting_prefix() -> None:
 # --- rerank -----------------------------------------------------------------
 
 
-def _rerank_config() -> Config:
+def _rerank_config(**rerank: Any) -> Config:
     return Config(
-        providers={"rerank": {"kind": "cross_encoder"}},
+        providers={"rerank": {"kind": "cross_encoder", **rerank}},
         models={"rerank": "synthetic-ce"},
     )
 
@@ -939,7 +939,9 @@ def test_cross_encoder_reranks_and_limits_to_top_n() -> None:
         loaded.append(FakeCrossEncoder(model_id, relevant=None, **kwargs))
         return loaded[-1]
 
-    factory = CrossEncoderRerankFactory(_rerank_config(), loader=loader)
+    factory = CrossEncoderRerankFactory(
+        _rerank_config(revision="a" * 40), loader=loader
+    )
     reranker = factory.get_model("synthetic-ce", top_k=2)
     assert isinstance(reranker, CrossEncoderReranker)
     docs = [
@@ -958,6 +960,7 @@ def test_cross_encoder_reranks_and_limits_to_top_n() -> None:
     factory.get_model("synthetic-ce")
     assert len(loaded) == 1
     assert loaded[0].kwargs["max_length"] == 512
+    assert loaded[0].kwargs["revision"] == "a" * 40
 
 
 def test_cross_encoder_without_the_extra_degrades_to_no_rerank(mocker) -> None:

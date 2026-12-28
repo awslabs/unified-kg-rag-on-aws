@@ -179,6 +179,17 @@ class RerankProviderConfig(ConfigSection):
         description="Pairs scored per cross-encoder batch.",
         json_schema_extra=evidence("operational"),
     )
+    revision: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{40}$",
+        description=(
+            "Hugging Face commit (40 hex digits) the cross-encoder loads "
+            "models.rerank from. Unset (null), it loads the commit that the "
+            "model repository's default branch points to at load time "
+            "(offline, the cached commit); backend: local fills in the commit "
+            "of its own model."
+        ),
+    )
 
 
 class GraphProviderConfig(ConfigSection):
@@ -269,17 +280,22 @@ class ProvidersConfig(ConfigSection):
 _OLLAMA_URL = "http://localhost:11434"
 LOCAL_MAX_CONTEXT_TOKENS = 22_000
 
+# The commit at which the preset loads its reranker (models.rerank below).
+# A local install that keeps the preset's models.rerank gets a new commit of
+# the model only when this value changes.
+LOCAL_RERANK_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"  # pragma: allowlist secret - a Hugging Face commit id
+
 # What `backend: local` fills in, under whatever the config sets itself. The
 # stores are the embedded SQLite ones (no server); the aws.neptune and
 # aws.opensearch entries point the gremlin and opensearch kinds at
-# docker/compose.local.yaml when a config selects them. The models are small
-# multilingual Ollama models (the user pulls them; nothing here downloads
-# anything).
+# docker/compose.local.yaml when a config selects them. The language and
+# embedding models are small multilingual Ollama models (the user pulls them);
+# the cross-encoder downloads its model from Hugging Face at the first query.
 LOCAL_PRESET: dict[str, Any] = {
     "providers": {
         "llm": {"kind": OLLAMA, "base_url": _OLLAMA_URL},
         "embedding": {"kind": OLLAMA, "base_url": _OLLAMA_URL},
-        "rerank": {"kind": CROSS_ENCODER},
+        "rerank": {"kind": CROSS_ENCODER, "revision": LOCAL_RERANK_REVISION},
         "graph": {"kind": SQLITE},
         "vector": {"kind": SQLITE},
         # On: a local run is incremental (only new and changed documents
@@ -391,6 +407,23 @@ def apply_backend_preset(data: dict[str, Any]) -> dict[str, Any]:
         not in (None, preset["models"]["embedding"]["model_id"])
     ):
         preset["models"].pop("embedding")
+    given_models = data.get("models")
+    # A ModelsConfig instance is kept whole (_merge_under), so read the model
+    # it names.
+    rerank_model = (
+        given_models.get("rerank")
+        if isinstance(given_models, dict)
+        else getattr(given_models, "rerank", None)
+    )
+    if isinstance(rerank_model, str):
+        rerank_model = rerank_model.strip()
+    if kind("rerank") != CROSS_ENCODER or rerank_model not in (
+        None,
+        preset["models"]["rerank"],
+    ):
+        # The commit is the preset model's: another model, or another
+        # reranker kind, does not get it.
+        preset["providers"]["rerank"].pop("revision")
     if kind("rerank") != CROSS_ENCODER:
         preset["models"].pop("rerank")
     # Only the embedded registry is on by default: a DynamoDB table is

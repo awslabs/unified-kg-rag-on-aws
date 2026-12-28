@@ -536,6 +536,9 @@ _KEYED_ONCE_SET = frozenset(
         # The query's search type when it names none: hybrid, as RAGInput's
         # fixed default was.
         "search.search_type",
+        # Unset, the cross-encoder loads its model's default branch, as
+        # before the field.
+        "providers.rerank.revision",
     }
 )
 

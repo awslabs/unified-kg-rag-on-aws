@@ -125,8 +125,9 @@ to see only warnings next to the result.
 
 With the `cross-encoder` extra, the first query downloads the default rerank
 model, the cross-encoder `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, from
-Hugging Face, so it needs internet access once and takes longer; later
-queries use the cached copy. Offline, download it beforehand or set
+Hugging Face at the commit that `providers.rerank.revision` names, so it needs
+internet access once and takes longer; later queries use the cached copy.
+Offline, download that commit beforehand or set
 `providers.rerank.kind: none`
 ([Local mode](../guides/local-mode.md)).
 

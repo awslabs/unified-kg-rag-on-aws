@@ -105,6 +105,7 @@ Reranking provider
 | `device` | string \| null | `null` |  | Torch device for the cross-encoder (null lets it choose). |
 | `max_length` | integer (≥ 16) | `512` | operational | Longest query + passage pair the cross-encoder scores, in tokens. |
 | `batch_size` | integer (≥ 1) | `16` | operational | Pairs scored per cross-encoder batch. |
+| `revision` | string \| null | `null` |  | Hugging Face commit (40 hex digits) the cross-encoder loads models.rerank from. Unset (null), it loads the commit that the model repository's default branch points to at load time (offline, the cached commit); backend: local fills in the commit of its own model. |
 
 ### `providers.graph`
 

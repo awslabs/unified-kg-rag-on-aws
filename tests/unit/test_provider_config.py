@@ -23,6 +23,7 @@ from unified_kg_rag.domain.models import (
     Config,
     EmbeddingModelId,
     ModelRole,
+    ModelsConfig,
     RerankModelId,
     model_id_value,
 )
@@ -265,6 +266,37 @@ def test_local_preset_fills_every_role_and_the_store_endpoints() -> None:
     assert (config.aws.neptune.use_iam, config.aws.neptune.use_ssl) == (False, False)
     assert config.aws.opensearch.allow_anonymous is True
     assert config.aws.opensearch.port == 9200
+
+
+def test_local_preset_loads_its_reranker_at_a_fixed_commit() -> None:
+    commit = Config(backend="local").providers.rerank.revision
+    assert commit is not None
+    # Padded: validation strips a model id, so the preset compares it stripped.
+    padded = f" {LOCAL_PRESET['models']['rerank']} "
+    same = Config(backend="local", models={"rerank": padded})
+    assert same.providers.rerank.revision == commit
+    # The commit is the preset model's: another model, or a reranker that is
+    # not a cross-encoder, does not get it.
+    other = Config(backend="local", models={"rerank": "synthetic/other-ce"})
+    assert other.providers.rerank.revision is None
+    bedrock = Config(backend="local", providers={"rerank": {"kind": "bedrock"}})
+    assert bedrock.providers.rerank.revision is None
+    # A ModelsConfig instance is kept whole: the preset reads its model.
+    typed = ModelsConfig(**LOCAL_PRESET["models"])
+    assert Config(backend="local", models=typed).providers.rerank.revision == commit
+    other_typed = ModelsConfig(
+        **{**LOCAL_PRESET["models"], "rerank": "synthetic/other-ce"}
+    )
+    assert Config(backend="local", models=other_typed).providers.rerank.revision is None
+
+
+def test_a_rerank_revision_is_a_commit_id() -> None:
+    # A branch or tag name can later point to other files; only a commit fixes them.
+    with pytest.raises(ValidationError, match="should match pattern"):
+        Config(
+            providers={"rerank": {"kind": "cross_encoder", "revision": "main"}},
+            models={"rerank": "synthetic-ce"},
+        )
 
 
 def test_the_local_registry_follows_its_kind_and_the_config() -> None:

@@ -207,7 +207,7 @@ PROVIDER_GATES: tuple[ProviderGate, ...] = (
     ),
     ProviderGate(
         "providers.rerank",
-        frozenset({"device", "max_length", "batch_size"}),
+        frozenset({"device", "max_length", "batch_size", "revision"}),
         lambda c: c.providers.rerank.kind != CROSS_ENCODER,
     ),
     ProviderGate(
