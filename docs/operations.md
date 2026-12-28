@@ -1453,7 +1453,13 @@ would stop every later run, so runs count deaths and isolate the culprit.
   they then resume from `document_loading` (WARNING `... resuming from
   'document_loading' ...` or `Rewinding resume point from ... to
   'document_loading'`). A finished pipeline id run again counts as resumed;
-  one resumed after its own kill or stop keeps its delta. The checks:
+  one resumed after its own kill or stop keeps its delta. With `raptor`, a
+  run that failed or stopped while it built the summary tree, its last
+  stage, builds only the tree when it is resumed, unless the stores no longer
+  hold what it indexed (another run changed its documents since, or this
+  pipeline id indexed another corpus) or some of its store writes failed: it
+  then indexes its documents again (WARNING `... resuming from 'indexing'
+  instead of 'summary_tree'`). The checks:
   [Design Doc §5.3](./design/incremental.md#53-crash-recovery-write-ahead-protocol).
 
 ### Concurrent runs

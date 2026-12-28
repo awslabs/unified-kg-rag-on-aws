@@ -448,6 +448,20 @@ def test_handle_auto_resume_all_completed_resumes_at_last() -> None:
     assert completed == ["document_loading", "indexing"]
 
 
+def test_handle_auto_resume_of_a_finished_run_indexes_before_its_tree() -> None:
+    # The tree is built from the stores, which another run may have written
+    # since: a resume at summary_tree would build it over that run's documents
+    # and report this one completed.
+    results = [
+        {"stage_name": "document_loading", "status": "completed"},
+        {"stage_name": "indexing", "status": "completed"},
+        {"stage_name": "summary_tree", "status": "completed"},
+    ]
+    start, completed = PipelineResumeManager._handle_auto_resume(results)
+    assert start == "indexing"
+    assert completed == ["document_loading", "indexing", "summary_tree"]
+
+
 def test_handle_auto_resume_empty_defaults_to_document_loading() -> None:
     start, completed = PipelineResumeManager._handle_auto_resume([])
     assert start == "document_loading"

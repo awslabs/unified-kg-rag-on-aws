@@ -778,6 +778,14 @@ class PipelineContext(BaseModel):
         "loading key differs but whose settings key matches changed only "
         "its documents, which an incremental run expects.",
     )
+    indexed_inputs: str | None = Field(
+        default=None,
+        description="Fingerprint of what the indexing stage last ran with "
+        "under this pipeline id (cache_keys.stage_input_fingerprint: its "
+        "settings, those of the stages before it and the corpus). A resume "
+        "past that stage keeps it only for the same inputs. None when it "
+        "never ran, or did before this field existed.",
+    )
     incremental_retired_scopes: list[str] | None = Field(
         default=None,
         description="The indexing.retire_source_scopes values the delta "

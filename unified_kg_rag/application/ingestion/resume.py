@@ -21,6 +21,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     changed_settings,
     extraction_settings,
     report_settings_fingerprint,
+    stage_input_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.contributions import record_keys
 from unified_kg_rag.domain.models import (
@@ -28,7 +29,12 @@ from unified_kg_rag.domain.models import (
     PipelineContext,
     PipelineStageType,
 )
-from unified_kg_rag.ports.indexer import BaseIndexer, keeps_extraction_records
+from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
+from unified_kg_rag.ports.indexer import (
+    BaseIndexer,
+    keeps_build_records,
+    keeps_extraction_records,
+)
 from unified_kg_rag.shared import (
     NamespaceLeaseError,
     PipelineExecutionError,
@@ -70,6 +76,9 @@ def prepare_resume(
                                       (to document_loading)
     ``_check_upstream_complete``      the point is upstream of every    applied
                                       enabled stage: refused
+    ``_must_index_again``             the run stopped past indexing,    not applied
+                                      and the stores do not hold what
+                                      it indexed (to indexing)
     ``rewind_to_failed_stage``        a completed, enabled stage        kept, with a
                                       recorded failed units; a rerun    WARNING (for the
                                       on a disabled stage's failures    refusal too); the
@@ -110,6 +119,17 @@ def prepare_resume(
         context = pipeline.resume_manager.restore_pipeline_context(
             pipeline_id, completed_stages
         )
+        if resume_from_stage is None and (
+            reason := _must_index_again(pipeline, context, start_stage_name)
+        ):
+            indexing = PipelineStageType.INDEXING.value
+            logger.warning(
+                "%s; resuming from '%s' instead of '%s'",
+                reason,
+                indexing,
+                start_stage_name,
+            )
+            start_stage_name = indexing
         rewound = pipeline._rewind_to_failed_stage(
             context,
             start_stage_name,
@@ -533,6 +553,96 @@ def _rewind_to_loading(
     return loading, pipeline._before(completed_stages, loading)
 
 
+def _must_index_again(
+    pipeline: DataIngestionPipeline,
+    context: PipelineContext,
+    start_stage_name: str | None,
+) -> str | None:
+    """Why an auto resume past indexing (at summary_tree, the stage the run
+    failed or stopped in) must index again, or None to keep it.
+
+    The tree is built from the stores, so building it completes the run only
+    while they hold what the run indexed. The outputs of its earlier stages
+    stay cached whatever the stores hold since, so without this a resume at
+    the tree reported the run completed over another run's documents. They do
+    not hold what it indexed:
+
+    - when this pipeline id indexed another corpus last, or this one with
+      other settings (``PipelineContext.indexed_inputs``);
+    - after store writes that failed (their document recorded ``FAILED``, or
+      the items noted for the next run that indexes);
+    - once another run changed what it wrote: the doc-status registry tells
+      it, of an interrupted run too (the delta no longer applies, or a
+      document it deleted is held again). A run of another source scope
+      changes none of it. Without the registry every run replaces the
+      namespace, and its build record names the last one.
+
+    A delta the registry no longer matches is then computed again, or
+    refused by a run without document_loading (``delta_is_stale``), as for
+    any resume at indexing.
+    """
+    indexing = PipelineStageType.INDEXING
+    enabled = {stage.name for stage in pipeline.stages}
+    if (
+        start_stage_name not in pipeline._ORDER
+        or pipeline._ORDER.index(start_stage_name)
+        <= pipeline._ORDER.index(indexing.value)
+        or indexing.value not in enabled
+    ):
+        return None
+    if context.indexed_inputs not in (
+        None,
+        stage_input_fingerprint(pipeline.config, indexing, pipeline.corpus_fingerprint),
+    ):
+        return "This pipeline last indexed another corpus, or with other settings"
+    indexed = {result.stage_name: result for result in context.stage_results}.get(
+        indexing.value
+    )
+    if indexed is not None and indexed.metrics.get("total_failed"):
+        return "Some store writes failed when this pipeline indexed its documents"
+    delta = context.incremental_delta
+    if delta is not None and pipeline._doc_status is not None:
+        if pipeline._doc_status.get_many(delta.deleted) or not _delta_applies(
+            pipeline, context
+        ):
+            return (
+                "The doc-status registry changed since this pipeline indexed its delta"
+            )
+        return None
+    units = context.translated_units or context.text_units or []
+    suffixes = {BaseIndexer.get_suffix(unit) for unit in units} or {
+        resolve_namespace(pipeline.config, None)
+    }
+    indexer = pipeline.providers.build_vector_indexer()
+    try:
+        if keeps_build_records(indexer) and any(
+            (indexer.read_build_record(suffix) or {}).get("pipeline_id")
+            != context.pipeline_id
+            for suffix in sorted(suffixes)
+        ):
+            return "Another run replaced the index namespace since this pipeline did"
+    finally:
+        indexer.close()
+    return None
+
+
+def _delta_applies(pipeline: DataIngestionPipeline, context: PipelineContext) -> bool:
+    """``incremental.delta_still_applies`` of the restored delta."""
+    assert context.incremental_delta is not None and pipeline._doc_status is not None
+    return delta_still_applies(
+        pipeline._doc_status,
+        context.incremental_delta,
+        context.incremental_fingerprints,
+        pipeline.config.indexing.max_document_attempts,
+        context.incremental_extraction_fingerprint,
+        context.incremental_scope,
+        context.pipeline_id,
+        pipeline.config.indexing.max_document_failures,
+        context.incremental_retired_scopes or (),
+        report_settings_fingerprint(pipeline.config),
+    )
+
+
 def delta_is_stale(
     pipeline: DataIngestionPipeline,
     context: PipelineContext,
@@ -549,19 +659,7 @@ def delta_is_stale(
         start_stage_name
     ):
         return False
-    assert context.incremental_delta is not None and pipeline._doc_status is not None
-    if delta_still_applies(
-        pipeline._doc_status,
-        context.incremental_delta,
-        context.incremental_fingerprints,
-        pipeline.config.indexing.max_document_attempts,
-        context.incremental_extraction_fingerprint,
-        context.incremental_scope,
-        context.pipeline_id,
-        pipeline.config.indexing.max_document_failures,
-        context.incremental_retired_scopes or (),
-        report_settings_fingerprint(pipeline.config),
-    ):
+    if _delta_applies(pipeline, context):
         return False
     loading = PipelineStageType.DOCUMENT_LOADING.value
     if loading not in {stage.name for stage in pipeline.stages}:

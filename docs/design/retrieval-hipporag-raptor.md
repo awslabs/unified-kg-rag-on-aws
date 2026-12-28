@@ -393,6 +393,8 @@ earlier stage keeps its cache key), run when `raptor` is selected, `application/
 The stage runs in its own usage scope (`run-ingestion` reports its calls,
 tokens and cost as for any stage) and inside the run's lease and write
 fence. It is skipped, with a warning, when the run's indexing stage failed.
+A run that failed or stopped in it builds only the tree when it is resumed,
+while the stores hold what it indexed (§5.3, *Resume check*).
 It declares `PipelineStage.READS_STORES`: a run of it alone requires no
 upstream stage to be backed by the stage cache (`resume._check_upstream_complete`;
 after an upgrade the earlier stages' keys change while the stores still

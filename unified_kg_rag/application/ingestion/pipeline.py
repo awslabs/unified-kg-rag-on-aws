@@ -102,6 +102,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     report_settings_fingerprint,
     seed_corpus_fingerprint,
     stage_cache_key,
+    stage_input_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.delta_detector import retired_scope_groups
 from unified_kg_rag.domain.ingestion.document_identity import (
@@ -2665,6 +2666,10 @@ class DataIngestionPipeline:
                 )
                 context.incremental_loading_settings_key = loading_settings_key(
                     self.config
+                )
+            elif stage.stage_type is PipelineStageType.INDEXING:
+                context.indexed_inputs = stage_input_fingerprint(
+                    self.config, PipelineStageType.INDEXING, self.corpus_fingerprint
                 )
             with self._checkpoint_write():
                 self.state_manager.update_stage_result(context, result)
