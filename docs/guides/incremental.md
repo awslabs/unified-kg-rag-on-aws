@@ -327,6 +327,13 @@ names them:
   added or is removed. While one of them cannot be read, the others are not the
   whole document, so it stays as it is stored, whatever changed in the others
   (one not stored yet is indexed from the files that load).
+- **A pre-parsed file that gives no text counts as unread**: its `page_content`
+  is empty or missing (an OCR that found nothing, say), or it has an
+  `error_info` (what wrote it failed to process the document). A WARNING names
+  it, and `files_failed` counts it. Where another file gives text of the same
+  source, a file without text is a blank page instead: it adds nothing, and
+  the text it gave before goes. So an export that fails on a page should set
+  `error_info`, or the page reads as a blank one.
 - **A folder the run cannot list is not an empty one**: one its user has no
   read and execute permission on, or a network mount that went away. The
   documents below it stay as they are stored until a run lists it, whatever

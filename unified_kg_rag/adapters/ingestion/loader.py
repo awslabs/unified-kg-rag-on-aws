@@ -15,7 +15,11 @@ from datasketch import MinHash, MinHashLSH
 
 from unified_kg_rag.domain.ingestion.base_resolver import jaccard, lsh_params
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
-from unified_kg_rag.domain.ingestion.document_identity import PRE_PARSED_SUFFIX
+from unified_kg_rag.domain.ingestion.document_identity import (
+    PRE_PARSED_SUFFIX,
+    RELATIVE_PATH_KEY,
+    keyed_relative_path,
+)
 from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.domain.models import Constants, Document
 from unified_kg_rag.domain.models.document import (
@@ -34,6 +38,7 @@ from unified_kg_rag.shared.utils import (
     default_max_workers,
     first_names,
     lone_surrogate,
+    strip_invisible,
 )
 from unified_kg_rag.shared.utils.common import ascii_digits
 from unified_kg_rag.shared.utils.concurrency import (
@@ -137,11 +142,14 @@ class _Unloaded(NamedTuple):
 
 def _refusal(document: Document) -> str | None:
     """What of a pre-parsed ``document`` no store can hold, or its filters may
-    not give, naming no key or value of it; ``None`` when all of it stands.
+    not give, or that says it is no whole one (``error_info``), naming no key
+    or value of it; ``None`` when all of it stands.
 
     The rules an ``InputDocument`` and a seed graph follow for the filter
     keys and for text that is not valid Unicode. The rest of its metadata is
     not checked: no store gets it."""
+    if document.is_error:
+        return "an error_info (what wrote it failed to process the document)"
     texts = {
         "page_content": document.page_content,
         "file_name": document.file_name,
@@ -205,6 +213,7 @@ class DirectoryLoader:
         logger.info("Discovered %s files", len(discovered_files))
 
         docs, failed_paths = self._load_files_concurrently(discovered_files)
+        docs = self._with_text(docs, failed_paths)
         self.recorded_paths.update(
             (str(path), recorded) for path, recorded in failed_paths.items()
         )
@@ -293,6 +302,48 @@ class DirectoryLoader:
 
         return documents, failed_paths
 
+    def _with_text(
+        self, documents: list[Document], failed_paths: dict[Path, str | None]
+    ) -> list[Document]:
+        """The ``documents`` that give text. One without has nothing to
+        index, and loaded it replaced what its document had indexed by
+        nothing.
+
+        It is added to ``failed_paths``, as the parsing stage counts a file
+        that parses to no text (an OCR that found none, say), unless another
+        file gives text of the source it records (``file_path``, wherever
+        that lies): then it is a blank page of that source. One that records
+        none (null, blank) is a page of nothing."""
+        with_text: list[Document] = []
+        blank: list[Document] = []
+        for document in documents:
+            given = strip_invisible(document.page_content)
+            (with_text if given else blank).append(document)
+        if not blank:
+            return documents
+        root = self.source_directory
+        sources = {keyed_relative_path(d.file_path, root) for d in with_text}
+        pages = 0
+        for document in blank:
+            path = root / document.metadata[RELATIVE_PATH_KEY]
+            recorded = Document.recorded_file_path(path)
+            if recorded and keyed_relative_path(recorded, root) in sources:
+                pages += 1
+                continue
+            failed_paths[path] = recorded
+            logger.warning(
+                "Pre-parsed document '%s' gives no text: not loaded; fix the "
+                "file, or remove it when its document is gone",
+                path,
+            )
+        if pages:
+            logger.info(
+                "%d pre-parsed files without text are blank pages: other files "
+                "give the text of their source",
+                pages,
+            )
+        return with_text
+
     def _load_and_enrich_single(self, file_path: Path) -> Document | _Unloaded:
         try:
             doc = self.load_single(file_path)
@@ -330,7 +381,9 @@ class DirectoryLoader:
             doc.metadata.update(
                 {
                     "source_directory": str(self.source_directory),
-                    "relative_path": str(file_path.relative_to(self.source_directory)),
+                    RELATIVE_PATH_KEY: str(
+                        file_path.relative_to(self.source_directory)
+                    ),
                     "file_extension": file_path.suffix,
                     "file_size": file_path.stat().st_size,
                 }

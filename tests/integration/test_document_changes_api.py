@@ -302,6 +302,9 @@ def test_the_registry_is_required(tmp_path: Path) -> None:
         ([{"id": "../escape", "text": "x"}], "relative path"),
         ([{"id": "/abs", "text": "x"}], "relative path"),
         ([{"id": "a", "text": "   "}], "text is empty"),
+        # An empty file saved with a byte-order mark, which ingestion takes
+        # off: it replaced what the document had indexed by nothing.
+        ([{"id": "a", "text": "\ufeff \n"}], "text is empty"),
         ([{"id": "a", "text": "x", "filters": {"a.b": 1}}], "filter key"),
         ([{"id": "a", "text": "x", "filters": {"seed_graph": 1}}], "filter key"),
         ([{"id": "a", "text": "x", "metadata": {"filters": {}}}], "set by ingestion"),

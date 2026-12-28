@@ -519,7 +519,11 @@ whose processing kills the task would stop every later run the same way.
   others are not the document: `detect_delta` leaves it as a commit stored it,
   also when the unread file is not JSON and so names no source
   (`_read_in_part`: the record's text units show that several files gave it,
-  and that this run read not all of them). A folder that cannot be listed is
+  and that this run read not all of them). A pre-parsed file without text, or
+  with an `error_info`, is a failed file, as a source file that parses to no
+  text is (`DirectoryLoader._with_text`): loaded, it would replace what its
+  document had indexed by nothing. Beside a file with text of the same source
+  it is a blank page, and not loaded either. A folder that cannot be listed is
   a failed file too, one entry whatever it holds: a run lists its corpus once
   (`shared.utils.files.list_files`, which returns the folders it could not
   read, where `Path.rglob` passes over them), the listing's unread folders

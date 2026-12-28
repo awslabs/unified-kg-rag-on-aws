@@ -11,7 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from unified_kg_rag.domain.retrieval.source_fields import refuse_document_filter_keys
 from unified_kg_rag.shared.logging import get_logger
-from unified_kg_rag.shared.utils import lone_surrogate, reject_lone_surrogates
+from unified_kg_rag.shared.utils import (
+    lone_surrogate,
+    reject_lone_surrogates,
+    strip_invisible,
+)
 from unified_kg_rag.shared.utils.files import atomic_write_text, read_user_text
 
 logger = get_logger(__name__)
@@ -648,7 +652,7 @@ class InputDocument(BaseModel):
     @field_validator("text")
     @classmethod
     def _check_text(cls, value: str) -> str:
-        if not value.strip():
+        if not strip_invisible(value):
             raise ValueError("document text is empty")
         return value
 

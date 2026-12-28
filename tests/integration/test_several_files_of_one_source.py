@@ -147,3 +147,18 @@ def test_a_source_not_stored_yet_is_indexed_from_the_files_that_load(
     assert _stored(corpus) == sorted(loaded)
     corpus.run(good, "fixed")
     assert _stored(corpus) == sorted(PAGES.values())
+
+
+@pytest.mark.parametrize("under_root", [True, False], ids=["under-root", "outside"])
+def test_a_page_that_turns_blank_loses_its_text_and_fails_nothing(
+    tmp_path: Path, under_root: bool
+) -> None:
+    # Regression: outside the root, where the page is a document of its own,
+    # the run failed at text_chunking when nothing else had changed.
+    corpus = _PreParsedCorpus(tmp_path, under_root)
+    corpus.run(_files(corpus, PAGES), "first")
+    blank = _files(corpus, {**PAGES, "p2.json": " "})
+    context = corpus.run(blank, "blank")
+    assert context.failed_source_files == []
+    assert _stored(corpus) == sorted([PAGES["p1.json"], PAGES["p3.json"]])
+    assert corpus.run(blank, "again").incremental_delta.is_empty
