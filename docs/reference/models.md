@@ -165,6 +165,10 @@ OpenAI GPT models differ from Claude in these ways:
   `run-ingestion --estimate` prices input without it.
 - Bedrock CountTokens does not support them, so the retrieval context budget
   uses the local token estimate.
+- GPT-6.3 Astra's record follows its model card and OpenAI's model page. Of
+  it, only the output limit and the parameters Converse refuses were checked
+  against Bedrock. If Bedrock refuses one of its effort levels, list those it
+  takes in `aws.bedrock.model_overrides` (`supported_efforts`).
 
 ### Models that need a data retention mode
 
