@@ -741,7 +741,9 @@ and delta, `pipeline.commit_of` over `community_drift.delta_key`) so a resumed
 commit adds one run once. A run under a new pipeline id that takes over the
 write-ahead of a run killed before its registry commit
 (`IncrementalIndexer.takes_over`) commits that run's delta: an index whose
-record the killed run wrote has counted it (`CommunityChange.taken_over`).
+record the killed run wrote has counted it (`CommunityChange.taken_over`), and
+takes only the new recount (the delta may also delete a document that left
+the corpus since).
 A recount, not a running sum: a run killed between its removal and its
 commit deletes and writes again communities no commit counted, which a sum of
 appended minus deleted communities miscounts on recovery (a store that cannot

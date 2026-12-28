@@ -271,6 +271,38 @@ def test_a_commit_taking_over_a_killed_runs_write_ahead_is_counted_once() -> Non
     assert taking_over(by_other).communities.runs_since == 2  # type: ignore[union-attr]
 
 
+@pytest.mark.parametrize("recovered_by", ["k", "n"])
+def test_a_recovered_commit_records_what_the_store_holds_now(recovered_by: str) -> None:
+    # The run "k" recorded the 12 communities the store held, then died
+    # before its registry commit. Resumed, or taken over under a new id, its
+    # delta may also delete a document that left the corpus since (the key
+    # names the processed ones), so the store holds another number: the
+    # record follows it, and still counts one commit.
+    key = "delta"
+
+    def committed(
+        pipeline_id: str, taken_over: str | None, held: int, record: IndexBuildRecord
+    ) -> IndexBuildRecord:
+        change = CommunityChange(
+            commit=commit_of(pipeline_id, key),
+            taken_over=taken_over,
+            added=2,
+            deleted=0,
+            stored=held,
+        )
+        update = {"pipeline_id": pipeline_id, "community_change": change}
+        return _delta("d", 2).model_copy(update=update).over(_stored(record))
+
+    killed = committed("k", None, 12, _full(10))
+    recovered = committed(recovered_by, key, 11, killed)
+    counters = recovered.communities
+    assert counters is not None
+    assert (counters.communities_now, counters.runs_since) == (11, 1)
+    # Its own resume is no second commit either.
+    again = committed(recovered_by, key, 10, recovered).communities
+    assert again is not None and (again.communities_now, again.runs_since) == (10, 1)
+
+
 def _drift(recommended: bool) -> CommunityDrift:
     return CommunityDrift(
         delta_communities=1,

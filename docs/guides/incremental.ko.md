@@ -170,9 +170,10 @@ ID는 전체 빌드와 같지만 순서는 다를 수 있습니다. OpenSearch�
 
 네임스페이스마다 빌드 레코드(벡터 인덱스 `_meta`의 `build` 항목이며, `run-eval` 매니페스트가
 복사함)에 커뮤니티 카운터가 있습니다. 마지막 전체 빌드의 `clustered_at`과
-`communities_at_clustering`, 그 뒤의 `communities_now`(증분 커밋마다 덧붙인 커뮤니티를
-더하고 제거로 지운 커뮤니티를 뺌)와 `runs_since`(그 뒤의 증분 커밋 수)입니다. 커밋은 한
-번만 셉니다. 재개한 실행이 레코드를 다시 써도 두 번 세지 않습니다.
+`communities_at_clustering`, 그 뒤의 `communities_now`(그래프 저장소에 있는 커뮤니티 수로,
+증분 커밋마다 다시 셈)와 `runs_since`(그 뒤의 증분 커밋 수)입니다. 커밋은 한 번만 셉니다.
+재개한 실행이 레코드를 다시 써도, 죽은 실행이 커밋하지 못한 것을 새 파이프라인 ID의
+실행이 커밋해도 두 번 세지 않습니다.
 `indexing.community_compaction.max_runs_since_clustering`(기본값 `20`)이나
 `max_community_growth`(기본값은 군집화한 커뮤니티의 `1.5`배)에 이르는 커밋 뒤에 실행은
 WARNING을 남깁니다.
@@ -187,9 +188,9 @@ re-clustering: 24 incremental runs since the last full clustering
 `community_growth_ratio`와 `runs_since_clustering` 지표에도 같은 수가 담깁니다(실행한
 네임스페이스 중 가장 큰 값이며, 카운터를 기록하지 않은 실행은 `0`). `null`이면 그 임곗값을
 끕니다. `on_drift_recommendation: true`이면 실행의 `community_rebuild_recommended`가 1일
-때도 이 권고를 냅니다. `communities_now`는 상한값입니다(저장된 커뮤니티의 ID로 쓴 델타
-커뮤니티는 다시 세고, 제거로 커뮤니티를 지운 뒤 죽은 실행은 그 수를 빼지 못합니다).
-빌드 레코드에 카운터가 없는 네임스페이스는 다음 전체 빌드 전까지 카운터도 권고도 없습니다.
+때도 이 권고를 냅니다. `communities_now`는 매번 다시 센 수이므로, 죽은 실행을 재개하거나
+새 파이프라인 ID로 다시 실행한 뒤에도 맞습니다. 빌드 레코드에 카운터가 없는 네임스페이스는
+다음 전체 빌드 전까지 카운터도 권고도 없습니다.
 
 ### 재구축 시점
 

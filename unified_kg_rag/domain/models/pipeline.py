@@ -410,27 +410,32 @@ class IndexBuildRecord(BaseModel):
     def _counted(
         self, counters: CommunityCounters | None, stored_by: str
     ) -> CommunityCounters | None:
-        """``counters`` with this commit's change applied, once per commit:
-        its recount of the stored communities, else its appended ones added
-        and its deleted ones subtracted. A commit that takes over the
-        write-ahead of the run that wrote the stored record (``stored_by``)
-        was counted by that record: it only takes the count over, so the
-        record it writes is not counted again on a resume."""
+        """``counters`` with this commit's change applied: the stored
+        communities as it recounted them, else its appended ones added and
+        its deleted ones subtracted, and one more run.
+
+        A commit the counters hold already is no second run, and its sum is
+        not applied again: the same commit resumed, or one that takes over
+        the write-ahead of the run that wrote the stored record
+        (``stored_by``). Its recount still counts, since it may have deleted
+        more than the attempt before it (a document that left the corpus
+        since)."""
         change = self.community_change
-        if counters is None or change is None or change.commit == counters.last_commit:
+        if counters is None or change is None:
             return counters
-        if (
+        counted = change.commit == counters.last_commit or (
             change.taken_over is not None
             and commit_of(stored_by, change.taken_over) == counters.last_commit
-        ):
-            return counters.model_copy(update={"last_commit": change.commit})
+        )
         now = change.stored
         if now is None:
-            now = max(0, counters.communities_now + change.added - change.deleted)
+            now = counters.communities_now
+            if not counted:
+                now = max(0, now + change.added - change.deleted)
         return counters.model_copy(
             update={
                 "communities_now": now,
-                "runs_since": counters.runs_since + 1,
+                "runs_since": counters.runs_since + (not counted),
                 "last_commit": change.commit,
             }
         )
