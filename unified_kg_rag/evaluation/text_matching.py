@@ -255,6 +255,32 @@ _NO_SPACE_SCRIPTS = tuple(
 )
 _NO_SPACE_LETTER = re.compile(f"[{letter_class(*_NO_SPACE_SCRIPTS)}]")
 
+# The scripts whose letters go on a number or a word of one of them: a unit, an
+# ordinal, a label ("5km", "3rd", "2А", "5א"). A letter of any other script
+# written with spaces starts a word there: the ending, the unit or the era that
+# its languages write onto a number or a foreign name ("1964లో", "২৫টি",
+# "2011م", "UKలోని").
+_LABEL_SCRIPTS = ("latin", "greek", "cyrillic", "hebrew")
+_WORD_STARTS = letter_class(
+    *(
+        script.name
+        for script in SCRIPTS
+        if script.spacing is Spacing.SPACED and script.name not in _LABEL_SCRIPTS
+    )
+)
+_WORD_START = re.compile(f"[{_WORD_STARTS}]")
+_SCRIPT_CHANGE = re.compile(
+    rf"(?<=[\d%°{letter_class(*_LABEL_SCRIPTS)}])(?=[{_WORD_STARTS}])"
+)
+# The Hindi and Marathi ordinal, वां in its genders and cases, which makes
+# another value of its number, spaced from it or not ("12वां", "12 वीं").
+_HINDI_ORDINAL = (
+    r"\u0935(?:[\u093e\u093f\u0940\u0947][\u0901\u0902]?|\u094d\u092f\u093e)"
+    # A whole word: a danda, another script or the end comes after it.
+    rf"(?=[\u0964\u0965]|[^{letter_class('devanagari')}]|\Z)"
+)
+_SPACED_ORDINAL = re.compile(rf"(?<=\d) (?={_HINDI_ORDINAL})")
+
 
 def _is_minus_sign(text: str, index: int) -> bool:
     """Whether the dash at ``text[index]`` is the minus sign of the number
@@ -537,7 +563,8 @@ def _normalized(
         for i, ch in enumerate(text)
     )
     if marks_break:
-        text = _SPACES.sub(_one_space, text)
+        text = _SPACES.sub(_one_space, _SCRIPT_CHANGE.sub(" ", text))
+        text = _SPACED_ORDINAL.sub("", text)
     without_articles = _ARTICLES.sub(" ", text)
     articles = _LANGUAGE_ARTICLES.get(language or "")
     if articles is not None:
@@ -971,7 +998,8 @@ def _unit_pattern(flags: re.RegexFlag) -> re.Pattern[str]:
     other ("kmh"). A product may start with letters that are no symbol alone
     ("N\u00b7m", "A\u00b7h"): the symbol after the dot tells it from a list
     ("5G\u00b7AI")."""
-    letter = rf"(?:\u00b0|[^\W\d_{DENSE_SCRIPT_LETTERS}{SPACELESS_SCRIPT_LETTERS}])"
+    others = DENSE_SCRIPT_LETTERS + SPACELESS_SCRIPT_LETTERS + _WORD_STARTS
+    letter = rf"(?:\u00b0|[^\W\d_{others}])"
 
     def symbol(names: str, exponents: str) -> str:
         return rf"(?:{names})(?:[{exponents}](?!\d)|(?!{letter}|\d))"
@@ -2133,7 +2161,8 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
     text written without spaces may touch it ("3곳", "3社", "มีพนักงาน42คน",
     "ราคา500บาท") and a word of proclitics may come before it ("ב5", "و5";
     ``_word_letter_before``), and so may a unit symbol after it
-    (``_unit_symbol_end``: "5km", "130TW"), but no other letter or digit
+    (``_unit_symbol_end``: "5km", "130TW") and a letter that starts a word
+    there (``_WORD_STARTS``: "1964లో", "2011م"), but no other letter or digit
     ("Zortal13", "3rd", "5k", "5M"), nor the multiplier of a number it goes on
     ("3万5000円"; ``_after_multiplier``), nor a unit symbol after a sum of
     money ("$5m", "£5m": millions)."""
@@ -2162,7 +2191,7 @@ def _stands_alone(text: str, start: int, end: int) -> bool:
         after
         and (
             after.isdigit()
-            or (after.isalpha() and not _unspaced_letter(after))
+            or (_spaced_letter(after) and not _WORD_START.match(after))
             or (after in ".," and text[end + 1 : end + 2].isdigit())
         )
     )
@@ -2177,8 +2206,9 @@ _ANY_COUNTER = (
     + r")"
 )
 # An ordinal: Korean 째 ("두 번째", "2번째"), Japanese 目 ("三つ目", "3番目"),
-# Chinese and Japanese 第 before the number ("第三", "第3").
-_ORDINAL_AFTER = re.compile(rf"\s?{_ANY_COUNTER}?\s?(?:째|目)")
+# Hindi वां ("12वीं"; ``_HINDI_ORDINAL``), Chinese and Japanese 第 before the
+# number ("第三", "第3").
+_ORDINAL_AFTER = re.compile(rf"\s?(?:{_ANY_COUNTER}?\s?(?:째|目)|{_HINDI_ORDINAL})")
 _ORDINAL_BEFORE = re.compile(r"第\s?$")
 # "Not one vendor", "not even one" and "not a single one" state zero,
 # unless "but" corrects them ("not one but three") or a partitive follows
@@ -2497,7 +2527,8 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     there is none.
 
     The numbers: digits ("4,486", "3곳", "3社", glued to any text written
-    without spaces, "มีพนักงาน42คน", or after Hebrew or Arabic proclitics,
+    without spaces, "มีพนักงาน42คน", to a word after them of most other
+    scripts, "1964లో", "2011م", or after Hebrew or Arabic proclitics,
     "ב-1990", "و5"), English number words
     ("Three", "twenty-one", "three hundred and twelve"), a Korean native
     numeral before a counter ("세 곳", "열두 개사") and Han or Sino-Korean
@@ -2510,7 +2541,7 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     an article alone, "un fournisseur", is none, and so are two numbers
     side by side, "deux trois"). Not a number: one inside a word
     ("Zortal13", "3rd", "COVID-19"), a list enumerator ("1. Acme"), a citation marker
-    ("[2]"), an ordinal ("두 번째", "三つ目", "第三", "twenty-first"), and
+    ("[2]"), an ordinal ("두 번째", "三つ目", "第三", "12वां", "twenty-first"), and
     anything on a Markdown heading line.
 
     0, a statement of none: "0", a word for none (English "none", "no";

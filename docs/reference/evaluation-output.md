@@ -853,6 +853,16 @@ list, top level or under `metadata`, which wins), taking the maximum.
   another value (`1990` does not match `1990'lar`, nor `8` `8'inci`, as neither
   matches `1990s` or `8th`). Exact match and token F1 keep the ending, as they
   keep a possessive.
+- **A word glued to a number or a Latin word.** The languages of the Arabic,
+  Indic, Georgian and Ethiopic scripts write an ending, a counter or a unit
+  straight onto a number or a foreign name, so a letter of those scripts
+  starts a word there: `1964` matches `1964లో`, `25` `২৫টি`, `2011` `2011م`
+  and `UK` `UKలోని`. A letter of Latin, Greek, Cyrillic or Hebrew belongs to
+  the number it touches, as a label's or an ordinal's does (`3` does not
+  match `3D` or `3rd`, `34` `34Б`, nor `5` `5א`), unless it is a unit symbol,
+  and a number that ends a word to its name (`20` does not match `టి20`). The
+  Hindi ordinal is another value too, in either spelling (`12वां` matches
+  `12 वां`, and `12` neither).
 - **Marks between words.** A punctuation mark ends the word it touches,
   with or without a space after it: a bracket or a quotation mark
   (`AI(인공지능)` states `AI`), the marks Chinese and Japanese write no space
@@ -922,7 +932,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   this rule only:
   - A gold other than 0 matches when that line writes it as a number,
     anywhere: digits (glued to text written without spaces too,
-    `มีพนักงาน42คน`, or after a Hebrew or Arabic proclitic, glued or
+    `มีพนักงาน42คน`, to a word of most other scripts after them, `1964లో`,
+    or after a Hebrew or Arabic proclitic, glued or
     hyphenated: `ב-1990`, `و5`; `−5`, a Unicode minus or en-dash, is -5,
     and so is a minus glued to Chinese, Japanese or Thai text, `气温为-5°C`,
     not one glued to Hangul, a hyphen, `코로나-19`; an
@@ -954,7 +965,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
   - Not a number: one inside a word (`Zortal13`, `3rd`, `COVID-19`,
     `שנת-1990`), a list enumerator
     (`1. Acme`), a citation marker (`[2]`) and an ordinal (`두 번째`,
-    `三つ目`, `第三`, `twenty-first`). A year is a number like any other.
+    `三つ目`, `第三`, `12वां`, `twenty-first`). A year is a number like any other.
   - A gold that states no number or several (`1990-1995`, `2 or 3`, `3 (as
     of 2024)`) is matched as a phrase: `Acme has 3 suppliers as of 2024`
     does not match `3 (as of 2024)`.
