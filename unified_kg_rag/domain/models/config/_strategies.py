@@ -990,11 +990,11 @@ class StructuredSearchConfig(ConfigSection):
         default=10.0,
         gt=0,
         description=(
-            "Server-side time limit of one structured query (Gremlin "
-            "evaluationTimeout, the SQLite progress handler), capped at "
-            "search.store_timeout_seconds; past it the query falls back "
-            "(reason timeout). Neptune's own neptune_query_timeout still "
-            "applies (StrictTimeoutValidation refuses a longer one)."
+            "Server-side time limit of one structured query: at most "
+            "search.store_timeout_seconds for the SQLite progress handler, 90% of it "
+            "for Gremlin's evaluationTimeout (the server must stop first). Past it the "
+            "query falls back (reason timeout). Neptune's own neptune_query_timeout "
+            "still applies (StrictTimeoutValidation refuses a longer one)."
         ),
         json_schema_extra=evidence("operational"),
     )

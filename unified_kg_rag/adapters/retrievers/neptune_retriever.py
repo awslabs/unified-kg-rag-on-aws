@@ -365,9 +365,13 @@ class NeptuneRetriever(GraphExpansionRetriever):
         return str(self._config.providers.graph.kind)
 
     def _query_timeout_ms(self, seconds: float) -> int:
-        """A structured query's server-side limit: never past the client's
-        own wait (search.store_timeout_seconds)."""
-        return int(min(seconds, self._config.search.store_timeout_seconds) * 1000)
+        """A structured query's server-side limit: at most 90% of the
+        client's own wait (search.store_timeout_seconds), as the server must
+        answer first: a query it stopped falls back, while a client that
+        stopped waiting reads as a store that does not answer, which fails
+        the query."""
+        longest = 0.9 * self._config.search.store_timeout_seconds
+        return int(min(seconds, longest) * 1000)
 
     async def adescribe(
         self,
