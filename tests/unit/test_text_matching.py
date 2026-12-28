@@ -14,6 +14,7 @@ import unicodedata
 
 import pytest
 
+from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.answer_match_evaluator import token_f1
 from unified_kg_rag.evaluation.text_matching import (
@@ -1939,6 +1940,35 @@ class TestStatedNumbers:
         # Seoul"); it is no minus sign.
         assert stated_numbers(f"3 vendors {dash}2 in Seoul") == {3, 2}
         assert stated_numbers(f"({dash}5)") == {5}
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            # An English word raised: the pattern, which ignores case, reads
+            # both letters as "i", and the table of the words did not.
+            ("SİX", None, {6.0}),
+            ("SI\u0307X", None, {6.0}),
+            ("Cevap: sıx.", None, {6.0}),
+            ("TWO MİLLİON units", None, {2_000_000.0}),
+            # A word of another language stated 1, as its article does.
+            ("Hay SEİS.", "es", {6.0}),
+            ("DİX", "fr", {10.0}),
+        ],
+    )
+    def test_a_number_word_in_turkish_letters(
+        self, text: str, language: str | None, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    def test_every_number_word_reads_the_same_in_turkish_letters(self) -> None:
+        for language in profiles():
+            code = language.code.value
+            for word in (*language.number_words, *language.number_tens):
+                for written in (word, word.upper()):
+                    turkish = written.replace("i", "ı").replace("I", "İ")
+                    assert stated_numbers(turkish, code) == stated_numbers(
+                        written, code
+                    ), turkish
 
 
 class TestNumbersGluedToUnspacedText:
