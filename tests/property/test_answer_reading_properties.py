@@ -274,6 +274,23 @@ def test_only_a_multiplier_joins_the_digits_of_two_systems(
         assert not phrase_in_text(f"{number}元", joined, "zh"), joined
 
 
+@settings(max_examples=300, deadline=None)
+@given(
+    tens_of_thousands=st.integers(1, 9999),
+    rest=st.integers(1, 9999),
+    form=st.sampled_from([("ja", "万", "円"), ("zh", "萬", "元"), ("ko", "만", "원")]),
+)
+def test_a_number_written_with_a_multiplier_is_one_number(
+    tens_of_thousands: int, rest: int, form: tuple[str, str, str]
+) -> None:
+    language, multiplier, unit = form
+    number = f"{tens_of_thousands}{multiplier}{rest}"
+    for text in (number, number + unit, f"{number} kg"):
+        assert stated_numbers(text, language) == {tens_of_thousands * 10**4 + rest}
+        for part in (tens_of_thousands, rest):
+            assert not phrase_in_text(str(part), text, language), (part, text)
+
+
 @settings(max_examples=600, deadline=None)
 @given(first=_SPACED_WORDS, second=_SPACED_WORDS, number=st.integers(0, 2999))
 def test_a_hyphen_is_a_space_in_every_script_written_with_them(
