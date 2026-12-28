@@ -63,12 +63,14 @@ class PipelineStateManager:
         "communities",
         "community_reports",
         "documents",
+        "failed_source_files",
         "graph",
         "knowledge_graph",
         "member_summaries",
         "resolved_claims",
         "resolved_entities",
         "resolved_relationships",
+        "skipped_source_files",
         "text_units",
         "translated_units",
         "unit_extractions",
@@ -382,15 +384,26 @@ class PipelineStateManager:
         self.save_pipeline_metadata(context)
 
 
+# What a stage that reads the corpus produces: its documents, and the files they
+# come without. Kept in the run metadata, those files were the last run's: a
+# corpus that went back to an earlier state was restored with its cached parse
+# but without the file that fails in it, which then read as removed, and an
+# incremental run deleted what it had given.
+_CORPUS_OUTPUTS: dict[str, type[Any]] = {
+    "documents": Document,
+    "failed_source_files": str,
+    "skipped_source_files": str,
+}
+
 # Single source of truth for what each stage caches: stage -> {context
-# attribute: model class}. The pipeline saves exactly these attributes after a
-# stage completes and the resume manager loads exactly these back. Two
-# hand-written mappings drifted: gleaning's relationships were saved but never
-# restored, so a resume after gleaning silently dropped every gleaned
+# attribute: item type, a model class or str}. The pipeline saves exactly these
+# attributes after a stage completes and the resume manager loads exactly these
+# back. Two hand-written mappings drifted: gleaning's relationships were saved
+# but never restored, so a resume after gleaning silently dropped every gleaned
 # relationship (the context kept extraction's relationships only).
 STAGE_OUTPUTS: dict[PipelineStageType, dict[str, type[Any]]] = {
-    PipelineStageType.DOCUMENT_PARSING: {"documents": Document},
-    PipelineStageType.DOCUMENT_LOADING: {"documents": Document},
+    PipelineStageType.DOCUMENT_PARSING: _CORPUS_OUTPUTS,
+    PipelineStageType.DOCUMENT_LOADING: _CORPUS_OUTPUTS,
     PipelineStageType.TEXT_CHUNKING: {"text_units": TextUnit},
     PipelineStageType.TRANSLATION: {"translated_units": TextUnit},
     PipelineStageType.GRAPH_EXTRACTION: {"unit_extractions": TextUnitExtraction},
@@ -684,18 +697,19 @@ class PipelineResumeManager:
         except ValueError:
             return []
 
+        # Loaded documents filtered by another attempt's delta (another reset,
+        # retry or corpus setting): recomputed with the delta.
+        refiltered = (
+            stage_type is PipelineStageType.DOCUMENT_LOADING
+            and self._loading_key is not _NO_DELTA
+            and self._loading_key != loading_key(self.config, self.corpus_fingerprint)
+        )
         missing = []
         for context_attr in self.STAGE_CACHE_MAPPING.get(stage_type, {}):
             cache_key = stage_cache_key(
                 self.config, stage_type, context_attr, self.corpus_fingerprint
             )
-            if (
-                stage_type is PipelineStageType.DOCUMENT_LOADING
-                and self._loading_key is not _NO_DELTA
-                and self._loading_key != cache_key
-            ):
-                # Filtered by another attempt's delta (another reset, retry
-                # or corpus setting): recomputed with the delta.
+            if refiltered:
                 missing.append((context_attr, cache_key))
                 continue
             if load:
@@ -709,11 +723,11 @@ class PipelineResumeManager:
         return missing
 
     def _load_output(self, pipeline_id: str, context_attr: str, cache_key: str) -> Any:
-        model_class = self.CONTEXT_ATTR_TO_MODEL.get(context_attr)
+        item_type = self.CONTEXT_ATTR_TO_MODEL.get(context_attr)
         return self.cache_manager.load_stage_result(
             cache_key=cache_key,
             pipeline_id=pipeline_id,
-            data_type=model_class if model_class else None,
+            data_type=None if item_type is str else item_type,
         )
 
     def _log_unbacked_stage(

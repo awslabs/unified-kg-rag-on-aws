@@ -348,9 +348,7 @@ class DataIngestionPipeline:
 
     # What each stage caches, derived from the single shared definition the
     # resume manager also reads, so save and restore cannot drift apart.
-    STAGE_OUTPUT_MAPPING: dict[
-        PipelineStageType, dict[str, tuple[type[BaseModel], str]]
-    ] = {
+    STAGE_OUTPUT_MAPPING: dict[PipelineStageType, dict[str, tuple[type[Any], str]]] = {
         stage: {attr: (model, attr) for attr, model in outputs.items()}
         for stage, outputs in STAGE_OUTPUTS.items()
     }

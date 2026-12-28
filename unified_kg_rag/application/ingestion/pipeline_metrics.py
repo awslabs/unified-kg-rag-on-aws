@@ -198,11 +198,10 @@ def create_pipeline_metrics(
             get_stage_metric(context, "document_loading", "documents_excluded")
         ),
         # Corpus files the run could not read: their documents are
-        # neither processed nor deleted.
-        "total_files_failed": sum(
-            int(get_stage_metric(context, stage, "files_failed"))
-            for stage in ("document_parsing", "document_loading")
-        ),
+        # neither processed nor deleted. Of the context, as run-ingestion's
+        # JSON result: a parse restored from the cache left no result of its
+        # own in this run.
+        "total_files_failed": len(context.failed_source_files),
         "total_files_skipped": int(
             get_stage_metric(context, "document_parsing", "files_skipped")
         ),

@@ -603,17 +603,17 @@ def test_create_pipeline_metrics_surfaces_corpus_coverage() -> None:
     ctx = _ctx_with_results(
         [
             _result(
-                "document_parsing", metrics={"files_failed": 2, "files_skipped": 3}
+                "document_parsing", metrics={"files_failed": 1, "files_skipped": 3}
             ),
-            _result(
-                "document_loading",
-                metrics={"files_failed": 1, "documents_excluded": 4},
-            ),
+            _result("document_loading", metrics={"documents_excluded": 4}),
             _result("indexing", metrics={"documents_deleted": 5}),
         ]
     )
     ctx.duration_seconds = 1.0
     ctx.incremental_delta = DocumentDelta(deleted=["x"])
+    # As the JSON result counts them, not by the stages' results: a parse
+    # restored from the cache left none of its own.
+    ctx.failed_source_files = ["x.pdf", "y.txt", "z.txt"]
     ctx.recorded_failed_doc_ids = ["a", "b"]
     ctx.retrying_doc_ids = ["a"]
     ctx.claims_missing_doc_ids = ["c", "d", "e"]

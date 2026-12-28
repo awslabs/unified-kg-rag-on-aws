@@ -3,7 +3,7 @@
 """A pipeline id run again on the embedded stores (``backend: local``).
 
 A finished pipeline id run again resumes: it restores its delta and its
-stages' cached outputs. Two ways that went wrong:
+stages' cached outputs. Three ways that went wrong:
 
 - Another pipeline id wrote a document of the delta since (left it PENDING
   or FAILED under other settings, or removed and retried it): the restored
@@ -15,6 +15,10 @@ stages' cached outputs. Two ways that went wrong:
   documents FAILED once more without extracting them again, so each rerun
   counted one more failure until the documents were excluded for good. The
   resume starts at the earliest such stage instead.
+- The corpus went back to an earlier state, a file of it failing to parse
+  again: the parse of that state came from the cache and the failed files from
+  the last run, which had none, so the file read as removed and an incremental
+  run deleted what it gave before.
 """
 
 from __future__ import annotations
@@ -35,7 +39,12 @@ from tests.integration.test_ingestion_stages import _source_text
 from tests.integration.test_name_variant_convergence import _Died, _dying, _respond
 from unified_kg_rag.adapters.storage.sqlite_graph_indexer import SQLiteGraphIndexer
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
-from unified_kg_rag.domain.models import Config, PipelineConfig, PipelineStageType
+from unified_kg_rag.domain.models import (
+    Config,
+    PipelineConfig,
+    PipelineStageStatus,
+    PipelineStageType,
+)
 from unified_kg_rag.domain.models.config import ChunkingStrategy, ChunkLengthUnit
 from unified_kg_rag.shared import PipelineExecutionError
 
@@ -443,3 +452,56 @@ def test_an_explicit_indexing_only_rerun_warns_and_counts_again(
         r for r in all_records(providers.build_doc_status()) if r.file_path == "d5.txt"
     ]
     assert (record.status.value, record.failure_count) == ("failed", 2)
+
+
+# --- the corpus went back to an earlier state --------------------------------
+
+
+@pytest.mark.parametrize("registry", [True, False], ids=["registry", "full-build"])
+def test_a_cached_parse_is_restored_with_the_files_it_failed_on(
+    tmp_path: Path, registry: bool
+) -> None:
+    config, providers, _ = _setup(tmp_path, lambda _unit: False)
+    config.providers.doc_status.enabled = registry
+    good = {
+        "a.txt": "Acme Inc and Depot trade goods 1.",
+        "b.txt": "Carrier and Buyer trade parts 2.",
+        "c.txt": "Acme Inc and Buyer trade cash 3.",
+    }
+    # An empty file fails to parse.
+    broken = {**good, "b.txt": ""}
+    source = tmp_path / "corpus"
+
+    def run(files: dict[str, str]) -> Any:
+        _write_corpus(source, files)
+        context = e2e._ingest(config, providers, source, tmp_path / "nightly")
+        assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+        assert context.global_metrics.total_files_failed == len(
+            context.failed_source_files
+        )
+        return context
+
+    def held() -> set[str | None]:
+        return {r.file_path for r in all_records(providers.build_doc_status())}
+
+    failed = [str(source / "b.txt")]
+    assert run(good).failed_source_files == []
+    assert run(broken).failed_source_files == failed
+    later = {**good, "later.txt": "Initech and Depot trade cash 4."}
+    assert run(later).failed_source_files == []
+
+    again = run(broken)
+
+    assert again.failed_source_files == failed
+    if registry:
+        # What the file gave before is kept; the file that is gone is deleted.
+        assert held() == set(good)
+        assert len(again.incremental_delta.deleted) == 1
+        assert {"Carrier", "Buyer"} <= e2e._entity_names(providers)
+        assert "Initech" not in e2e._entity_names(providers)
+    # And the state without a failed file names none.
+    fixed = run(good)
+    assert fixed.failed_source_files == []
+    if registry:
+        assert fixed.incremental_delta.is_empty
+        assert held() == set(good)
