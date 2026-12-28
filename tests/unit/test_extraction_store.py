@@ -949,9 +949,10 @@ def _pipeline(config: Config, indexer) -> Any:
 
 
 def _run_context(incremental: bool = False) -> Any:
+    metadata = {"index": "tenant-a", "filters": {"team": "a"}}
     return SimpleNamespace(
         incremental_delta=object() if incremental else None,
-        documents=[object()],
+        documents=[SimpleNamespace(metadata=metadata)],
         stage_results=[],
         pipeline_id="pid",
     )
@@ -975,8 +976,10 @@ class TestRunIndexCreationCheck:
         )
         if incremental:
             indexer.check_index_settings.assert_called_once_with("tenant-a")
+            indexer.check_document_filters.assert_called_once_with({"team"}, "tenant-a")
         else:
             indexer.check_index_settings.assert_not_called()
+            indexer.check_document_filters.assert_not_called()
         indexer.close.assert_called_once_with()
 
     def test_a_failed_check_is_logged_and_its_indexer_closed(

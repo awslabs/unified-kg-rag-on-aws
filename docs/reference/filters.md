@@ -86,6 +86,14 @@ graph carries it ([Seed graphs](../guides/seed-graphs.md)), so a document's
 own filters and a seed graph's `filters` cannot give it, and a query names it
 (`attr_seed_graph`) to keep what a seed states.
 
+A value is a string, a number or a boolean, or, in a document's own filters, a
+list of them. A pre-parsed document may also give `null`, which matches no
+filter, and a list in a list. An object is refused at any depth: a filter's
+field has one type in an index, and the first object would set it for every
+document. A pre-parsed document that gives one is not loaded, as with a refused
+key, nor is one that gives a number that is not finite (`NaN`) or text that is
+not valid Unicode (half of an escaped `\ud83d\ude00` pair).
+
 A document indexed
 before 0.5.0 with a decomposed key or value of its own filters matches it
 only until it is stored composed: the next incremental run reads it as
@@ -171,7 +179,10 @@ text (`{"gte": "10"}` matches `9`). A document's value of another type than
 an earlier one's (`"draft"` after `2023`) is stored either way. On an
 OpenSearch index an earlier release built, a field mapped then by its first
 number or boolean keeps that type until `indexing.reset: true` (a warning
-names it).
+names it). So does one mapped as an object, by a pre-parsed document whose
+value was one (0.4.0 and earlier loaded it): that index refuses every string,
+number and boolean of the key, so an incremental run whose documents give one
+stops before any model call.
 
 ## Per-strategy applicability
 

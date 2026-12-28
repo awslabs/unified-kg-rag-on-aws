@@ -118,9 +118,10 @@ from unified_kg_rag.domain.models import (
     TextUnit,
     settings_changed,
 )
+from unified_kg_rag.domain.retrieval.source_fields import plain_filter_keys
 from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
 from unified_kg_rag.ports import DocStatusPort
-from unified_kg_rag.ports.indexer import BaseIndexer
+from unified_kg_rag.ports.indexer import BaseIndexer, VectorIndexer
 from unified_kg_rag.shared import (
     ConfigurationError,
     ConfirmationDeclinedError,
@@ -4183,6 +4184,26 @@ def context_lineages(
     )
 
 
+def check_document_filters(
+    vector_indexer: VectorIndexer, documents: Iterable[Document]
+) -> None:
+    """Refuse an incremental run whose ``documents`` give a document filter a
+    value the live indices cannot hold (``VectorIndexer.check_document_filters``),
+    in the namespace each document's ``index`` metadata names.
+
+    Raises:
+        ConfigurationError: One does.
+    """
+    given: dict[str | None, set[str]] = defaultdict(set)
+    for document in documents:
+        filters = document.metadata.get(Constants.FILTERS.value)
+        if isinstance(filters, dict) and (keys := plain_filter_keys(filters)):
+            suffix = index_suffix(document.metadata.get(Constants.INDEX.value))
+            given[suffix] |= keys
+    for suffix, keys in given.items():
+        vector_indexer.check_document_filters(keys, suffix)
+
+
 def index_delta(
     doc_status: Callable[[], DocStatusPort],
     indexing_manager: IndexingManager,
@@ -4218,9 +4239,11 @@ def index_delta(
     lineages = context_lineages(context, incremental.suffix, text_units)
     # Checked before any write: the live indices must have been built for
     # this run's embedding model and languages by a run that kept the
-    # registry (unchanged documents are not rewritten), and the graph must
-    # still hold the registry's documents.
+    # registry (unchanged documents are not rewritten) and take the
+    # documents' filters, and the graph must still hold the registry's
+    # documents.
     indexing_manager.vector_indexer.check_index_settings(incremental.suffix)
+    check_document_filters(indexing_manager.vector_indexer, context.documents)
     incremental.check_graph_holds_registry(delta)
     reannotate = annotations_due(incremental, delta)
     # Write ahead before any store write: the new and changed docs are

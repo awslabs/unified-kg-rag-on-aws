@@ -19,12 +19,11 @@ a character, stays far under the 32 766-byte limit of an indexed keyword
 from __future__ import annotations
 
 import math
-import re
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from unified_kg_rag.shared.utils import clean_display_name
+from unified_kg_rag.shared.utils import clean_display_name, reject_lone_surrogates
 
 # A property value: a JSON scalar. ``None`` is accepted and dropped.
 SeedPropertyValue = str | int | float | bool
@@ -40,23 +39,6 @@ MAX_IRI_CHARS = 4000
 # The longest type label: types are short labels (a mapped ontology type is
 # at most 64 characters).
 MAX_TYPE_CHARS = 256
-
-_SURROGATE = re.compile(r"[\ud800-\udfff]")
-
-
-def reject_lone_surrogates(value: str, what: str) -> str:
-    """``value``, unless it holds a lone surrogate (a surrogate pair decodes
-    to one character, so any surrogate left is lone): no UTF-8 encodes it.
-
-    Raises:
-        ValueError: It does.
-    """
-    if match := _SURROGATE.search(value):
-        raise ValueError(
-            f"{what} holds a lone surrogate (U+{ord(match.group()):04X}) at "
-            f"character {match.start()}: it is not valid Unicode"
-        )
-    return value
 
 
 def _scalar_properties(value: Any) -> dict[str, SeedPropertyValue]:

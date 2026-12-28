@@ -1041,6 +1041,20 @@ class VectorIndexer(
         """
         return None
 
+    def check_document_filters(
+        self, keys: Collection[str], suffix: str | None = None
+    ) -> None:
+        """Raise before an incremental write when a live index of ``suffix``
+        cannot hold a string, a number or a boolean as the value of one of
+        the document filter ``keys``, which documents of the run give.
+
+        The first value written to a filter's field may set the field's type,
+        which a live index keeps. Raises
+        :class:`~unified_kg_rag.shared.ConfigurationError`. Default does
+        nothing (a backend whose filter fields take any value).
+        """
+        return None
+
     def set_doc_status_tracking(self, tracked: bool) -> None:
         """Record whether the doc-status registry tracks the documents of the
         indices a full build creates from now on (``check_index_settings``

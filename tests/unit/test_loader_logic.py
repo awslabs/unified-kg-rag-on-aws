@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -226,6 +227,91 @@ def test_a_document_whose_filter_key_is_given_in_two_forms_is_refused(
     assert "bad.json' gives a filter key twice, in two Unicode forms" in caplog.text
     # The refused document's source path, which keys it under the root.
     assert loader.recorded_paths == {str(bad): str(bad)}
+
+
+_HALF_AN_EMOJI = "Vendor \ud83d"  # as a JSON "\\ud83d" cut from its pair gives
+_AT_7 = "that is not valid Unicode (a lone surrogate (U+D83D) at character 7)"
+
+
+@pytest.mark.parametrize(
+    ("changes", "refusal"),
+    [
+        ({"filters": {"team": {"name": "x"}}}, "a filter value that is an object"),
+        ({"filters": {"team": {}}}, "a filter value that is an object"),
+        ({"filters": {"team": ["x", {"a": 1}]}}, "a filter value that is an object"),
+        ({"filters": {"team": [["x", [{}]]]}}, "a filter value that is an object"),
+        (
+            {"filters": {"team": float("nan")}},
+            "a filter value that is not a finite number",
+        ),
+        (
+            {"filters": {"team": [1.5, float("-inf")]}},
+            "a filter value that is not a finite number",
+        ),
+        ({"filters": {"team": _HALF_AN_EMOJI}}, f"a filter value {_AT_7}"),
+        ({"filters": {"team": ["x", [_HALF_AN_EMOJI]]}}, f"a filter value {_AT_7}"),
+        ({"index": _HALF_AN_EMOJI}, f"a metadata.index {_AT_7}"),
+        ({"page_content": _HALF_AN_EMOJI}, f"a page_content {_AT_7}"),
+        ({"file_name": _HALF_AN_EMOJI}, f"a file_name {_AT_7}"),
+        ({"file_path": _HALF_AN_EMOJI}, f"a file_path {_AT_7}"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else ",".join(value),
+)
+def test_a_document_with_a_value_no_store_holds_is_refused(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    changes: dict[str, Any],
+    refusal: str,
+) -> None:
+    # Regression: one such file failed the whole run without a word on which
+    # (or, an object, kept every other document of its key out of OpenSearch).
+    _write_json_doc(tmp_path / "good.json", "good", "Vendor ships widgets.")
+    bad = tmp_path / "bad.json"
+    _write_json_doc(bad, "bad", "Buyer orders widgets.")
+    data = json.loads(bad.read_text(encoding="utf-8"))
+    fields = {k: v for k, v in changes.items() if k in data}
+    data |= {**fields, "metadata": {k: v for k, v in changes.items() if k not in data}}
+    bad.write_text(json.dumps(data), encoding="utf-8")
+    loader = DirectoryLoader(tmp_path)
+    with caplog.at_level("WARNING"):
+        assert [d.document_id for d in loader.load()] == ["good"]
+    assert loader.failed_files == [str(bad)]
+    assert f"Pre-parsed document '{bad}' gives {refusal}: not loaded; fix the file" in [
+        record.getMessage() for record in caplog.records
+    ]
+    # A path that is no text keys no document: the file may hold any.
+    recorded = None if "file_path" in changes else str(bad)
+    assert loader.recorded_paths == {str(bad): recorded}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"filters": {"team": None, "year": [2023, 2.5], "flag": True}},
+        {"filters": {"team": [], "tags": [["x"], None]}},
+        {"filters": {"team": "caf\u00e9 \U0001f600"}},
+        {"filters": {}},
+        {"filters": None},
+        # No store gets the rest of the metadata, nor a file's own id.
+        {"parser": {"note": _HALF_AN_EMOJI, "score": float("nan")}},
+        {"document_id": _HALF_AN_EMOJI},
+    ],
+    ids=lambda value: ",".join(value),
+)
+def test_a_document_whose_values_a_store_holds_is_loaded(
+    tmp_path: Path, changes: dict[str, Any]
+) -> None:
+    path = tmp_path / "memo.json"
+    _write_json_doc(path, "memo", "Vendor ships \U0001f600 widgets.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    given = {k: v for k, v in changes.items() if k not in data}
+    data |= {**{k: v for k, v in changes.items() if k in data}, "metadata": given}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    loader = DirectoryLoader(tmp_path)
+    (document,) = loader.load()
+    assert loader.failed_files == []
+    for key, value in given.items():
+        assert repr(document.metadata[key]) == repr(value)
 
 
 def test_duplicate_documents_collapse(tmp_path: Path) -> None:

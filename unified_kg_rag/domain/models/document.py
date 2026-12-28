@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from unified_kg_rag.domain.retrieval.source_fields import refuse_document_filter_keys
 from unified_kg_rag.shared.logging import get_logger
+from unified_kg_rag.shared.utils import lone_surrogate, reject_lone_surrogates
 from unified_kg_rag.shared.utils.files import atomic_write_text, read_user_text
 
 logger = get_logger(__name__)
@@ -546,6 +547,20 @@ def ignore_metadata_keys(metadata: dict[str, Any], keys: Collection[str]) -> lis
 FilterValue = str | int | float | bool
 
 
+def _reject_lone_surrogates_in(value: Any) -> None:
+    """:func:`reject_lone_surrogates` for every text of a JSON value, its
+    keys too."""
+    if isinstance(value, str):
+        reject_lone_surrogates(value, "a text")
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            _reject_lone_surrogates_in(key)
+            _reject_lone_surrogates_in(item)
+    elif isinstance(value, list | tuple | set | frozenset):
+        for item in value:
+            _reject_lone_surrogates_in(item)
+
+
 class InputDocument(BaseModel):
     """A document given from memory to ``DataIngestionPipeline.insert_documents``.
 
@@ -580,6 +595,12 @@ class InputDocument(BaseModel):
         default_factory=dict,
         description="Other metadata, stored on the document as given",
     )
+
+    @field_validator("*")
+    @classmethod
+    def _check_unicode(cls, value: Any) -> Any:
+        _reject_lone_surrogates_in(value)
+        return value
 
     @field_validator("id")
     @classmethod
@@ -689,7 +710,8 @@ class Document(BaseModel):
         """The source path (``file_path``) the ``Document`` JSON file at
         ``input_path`` records, as text, also when the file is no valid
         ``Document`` (another field missing or invalid); ``None`` when it is
-        no JSON object or records none. A pre-parsed document is keyed by
+        no JSON object or records none (or one that is not valid Unicode,
+        which keys no document). A pre-parsed document is keyed by
         that path when it lies under the corpus root, so a file that fails
         to load still names its document's key."""
         try:
@@ -697,7 +719,7 @@ class Document(BaseModel):
             recorded = _RecordedSource.model_validate(data).file_path
         except Exception:  # noqa: BLE001 - a best-effort read of a failed file
             return None
-        return recorded if recorded.strip() else None
+        return recorded if recorded.strip() and not lone_surrogate(recorded) else None
 
     def to_json_file(self, output_path: str | Path | None = None, **kwargs: Any) -> str:
         kwargs.setdefault("indent", 2)

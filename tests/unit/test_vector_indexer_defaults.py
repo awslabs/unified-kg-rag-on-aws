@@ -111,6 +111,8 @@ def test_a_bare_store_inherits_every_cannot_default() -> None:
     assert store.read_schema_annotations("entities", "x") is None
     assert store.holds_any_item("x") is None
     assert store.write_schema_annotations("entities", {}, "x").total_items == 0
+    store.check_index_settings("x")
+    store.check_document_filters({"team"}, "x")
 
 
 def test_the_implements_checks_tell_a_bare_store_from_a_backend() -> None:
