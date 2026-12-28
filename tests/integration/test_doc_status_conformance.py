@@ -191,6 +191,8 @@ def test_diff_partitions_like_the_reference(store: DocStatusPort) -> None:
         assert sorted(got.deleted) == sorted(want.deleted), scope
         assert sorted(got.retried) == sorted(want.retried), scope
         assert got.stored_scopes == want.stored_scopes == ["s1", "s2"]
+        # What an interrupted run left unfinished, whatever its scope.
+        assert got.pending == want.pending == ["busy"], scope
 
     scoped = store.diff(incoming, scope="s1")
     assert sorted(scoped.changed) == ["busy", "edited", "retry"]

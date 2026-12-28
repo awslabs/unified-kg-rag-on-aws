@@ -55,6 +55,21 @@ def test_classify_partitions_the_corpus() -> None:
     assert delta.stored_scopes == ["s", "t"]
 
 
+def test_what_interrupted_runs_left_unfinished_is_listed() -> None:
+    # Of any scope, one of the corpus included: the run derives the claims of
+    # the other documents without what the stores hold of them.
+    stored = {
+        **_STORED,
+        "stopped": StoredDocument("pending", "s", "pending", None, "default"),
+        "retried": StoredDocument("pending", "s", "pending", "fp", "default"),
+        "other-scope": StoredDocument("pending", "t", "pending", None, "default"),
+    }
+    delta = DocumentDelta.classify({**_INCOMING, "retried": "h10"}, stored, "s", "fp")
+    assert delta.pending == ["stopped", "retried", "other-scope"]
+    assert delta.changed[-1] == "retried" and delta.deleted == ["gone", "stopped"]
+    assert DocumentDelta.classify(_INCOMING, _STORED, "s", "fp").pending == []
+
+
 def test_the_unchanged_suffixes_are_reported_only_when_read() -> None:
     # A registry that does not read the suffixes leaves them unknown: the
     # run reads the records then.

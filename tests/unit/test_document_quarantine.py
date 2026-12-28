@@ -463,6 +463,29 @@ def test_a_resumed_delta_is_recomputed_when_another_run_deleted_a_document_outsi
     assert not delta_still_applies(harness.store, delta, fingerprints, 3, scope=scope)
 
 
+def test_a_resumed_delta_learns_what_other_runs_left_unfinished_since() -> None:
+    # The delta still applies, and its run leaves out of the claims it
+    # derives what the stores hold of those documents now.
+    harness, docs, delta, fingerprints = _resumable_delta()
+    scope = "default|corpus"
+    assert delta.pending == []
+    other = DocStatusRecord(
+        doc_id="default#other",
+        content_hash="pending",
+        status=DocStatus.PENDING,
+        scope="default|another-source",
+        text_unit_ids=["t"],
+    )
+    own = document_doc_id(docs[1])  # b.txt, whose attempt this run opened
+    for status, pending in (
+        (DocStatus.PENDING, [own, other.doc_id]),
+        (DocStatus.PROCESSED, [own]),
+    ):
+        harness.store.put(other.model_copy(update={"status": status}))
+        assert delta_still_applies(harness.store, delta, fingerprints, 3, scope=scope)
+        assert delta.pending == pending
+
+
 def test_a_resumed_delta_is_recomputed_when_another_run_indexed_a_document_outside_the_corpus() -> (
     None
 ):

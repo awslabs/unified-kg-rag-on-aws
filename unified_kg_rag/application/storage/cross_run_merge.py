@@ -37,6 +37,7 @@ from unified_kg_rag.domain.ingestion.merge import (
     merge_relationships,
     relationship_id_remap,
     relationship_key,
+    remove_claim_text_units,
     remove_text_units,
 )
 from unified_kg_rag.domain.ingestion.names import compact_name_key
@@ -1632,8 +1633,28 @@ class CrossRunMerge:
         records, resolved against their subject and object entities: as this
         run derived them, else as stored (stripped of ``removed`` text
         units). A claim whose derived id differs is retired (see
-        :meth:`delete_retired_ids`)."""
+        :meth:`delete_retired_ids`).
+
+        A document an interrupted run left half written and this run does not
+        finish (``IndexingManager.expect_delta``) may have its claims stored
+        without its entities. Derived with the others, its spellings would
+        decide which entity their claims are about, and removing it later
+        would not move those back. So its own claims are returned as they
+        are, for the run that finishes or removes it, and a claim another
+        document states too is derived from that one's text units."""
         m = self._m
+        unfinished = m._unfinished_units
+        left = [
+            c
+            for c in claims
+            if c.text_unit_ids and unfinished.issuperset(c.text_unit_ids)
+        ]
+        if unfinished:
+            shared = {c.id: c for c in remove_claim_text_units(claims, unfinished)}
+            left_ids = {c.id for c in left}
+            claims = [shared.get(c.id, c) for c in claims if c.id not in left_ids]
+        if not claims:
+            return left
         rekeyed = m._rekeyed.get(suffix, {})
         split_from = m._split_from.get(suffix, {})
         derived_entities = m._derived_entities.get(suffix, {})
@@ -1721,4 +1742,7 @@ class CrossRunMerge:
             {old: new for old, new in derived.id_remap.items() if old in claim_ids},
             dropped=[i for i in derived.dropped if i in claim_ids],
         )
-        return derived.claims
+        # One that now has the id of a half-written document's claim states
+        # it for a document that is whole: it is the one to store.
+        derived_ids = {c.id for c in derived.claims}
+        return [*derived.claims, *(c for c in left if c.id not in derived_ids)]

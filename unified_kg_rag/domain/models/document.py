@@ -361,6 +361,13 @@ class DocumentDelta(BaseModel):
         "of killing it (``domain.ingestion.attempts.plan_attempts``). Neither "
         "processed nor deleted; their records are left as they are",
     )
+    pending: list[str] = Field(
+        default_factory=list,
+        description="Doc ids of the index namespace, of any scope, whose stored "
+        "record is PENDING: an interrupted run may have written or removed a "
+        "part of each. Informational, like ``stored_scopes``: those the run "
+        "indexes or removes are in the lists above too",
+    )
     kept: list[str] = Field(
         default_factory=list,
         description="Doc ids of the run's scope absent from a run of document "
@@ -471,6 +478,11 @@ class DocumentDelta(BaseModel):
         delta.stored_scopes = sorted(
             {r.scope for r in stored.values() if r.scope is not None}
         )
+        delta.pending = [
+            doc_id
+            for doc_id, record in stored.items()
+            if record.status == DocStatus.PENDING.value
+        ]
         suffixes = [stored[doc_id].suffix for doc_id in delta.unchanged]
         if None not in suffixes:
             delta.unchanged_suffixes = sorted({s for s in suffixes if s})
