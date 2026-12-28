@@ -911,6 +911,12 @@ class DocumentLoadingStage(_RegistryStage):
             documents = kept
         # After deduplication: a seed shard is no copy of a file.
         seeds = self._seed_documents()
+        if deletions is None and not documents and not seeds:
+            # Before the registry is asked: diffed, an empty corpus deletes
+            # every document of its source scope. Files that failed to load
+            # keep theirs, but not in a reset, which keeps nothing.
+            if not input_count or self.config.indexing.reset:
+                self._validate_critical_stage_output(input_count, 0, failed_files)
         documents.extend(seeds)
 
         # Incremental indexing: when a doc-status registry is injected or the
@@ -974,6 +980,16 @@ class DocumentLoadingStage(_RegistryStage):
         }
 
         return input_count + len(seeds), output_count, metrics
+
+    def _empty_input_hint(self) -> str:
+        return (
+            f"No document reached this run from '{self.loader.source_directory}' "
+            "and its stored documents are kept: check that the corpus is in "
+            "place (a volume not mounted, an S3 sync that copied nothing). "
+            "Without document_parsing this stage reads pre-parsed Document "
+            ".json files there; with --force-rebuild it takes nothing from the "
+            "document_parsing of an earlier run, so enable that stage too."
+        )
 
     def _seed_documents(self) -> list[Document]:
         """The seed graphs' shard documents, identified like the corpus's:

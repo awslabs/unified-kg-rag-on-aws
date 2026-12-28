@@ -62,8 +62,9 @@ re-run with `indexing.reset: true`.
   metadata), its namespace lists a rebuild reason
   ([Rebuild due](#rebuild-due)), and the next run tries again. A corpus run
   cannot delete the last document: a source directory with no file left
-  fails at `document_parsing` ("No supported source files found"), so an
-  unmounted volume never empties the index. Delete it with
+  fails at `document_parsing` ("No supported source files found"), or, for a
+  corpus of pre-parsed `Document` JSON, at `document_loading` ("received 0
+  inputs"), so an unmounted volume never empties the index. Delete it with
   `DataIngestionPipeline.delete_documents([relative path],
   source_scope=<the directory's scope>)`
   ([Python library: Documents from memory](./python-library.md#documents-from-memory)),

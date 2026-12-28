@@ -55,8 +55,10 @@ SQLite 파일입니다(`providers.doc_status.kind: sqlite`. [로컬 모드](./lo
   출처의 메타데이터)에서 `outdated`로 표시되고, 그 네임스페이스에는 재구축 이유가 남으며
   ([재구축이 필요한 때](#재구축이-필요한-때)), 다음 실행이 다시 시도합니다. 코퍼스
   실행으로는 마지막 문서를 지울 수 없습니다. 파일이 하나도 남지 않은 원본 디렉터리는
-  `document_parsing` 단계에서 실패하므로("No supported source files found") 마운트되지
-  않은 볼륨이 인덱스를 비우는 일은 없습니다. 마지막 문서는 상대 경로와 디렉터리의 범위를 넘겨
+  `document_parsing` 단계에서 실패하고("No supported source files found"), 미리 파싱된
+  `Document` JSON 코퍼스는 `document_loading` 단계에서 실패하므로("received 0 inputs")
+  마운트되지 않은 볼륨이 인덱스를 비우는 일은 없습니다. 마지막 문서는 상대 경로와 디렉터리의
+  범위를 넘겨
   `DataIngestionPipeline.delete_documents([relative path], source_scope=<the directory's scope>)`로
   지우거나([Python library: Documents from memory](./python-library.md#documents-from-memory), 영문),
   다른 디렉터리를 대상으로 한 실행에서 그 범위를 은퇴시킵니다(`--retire-source-scope`,

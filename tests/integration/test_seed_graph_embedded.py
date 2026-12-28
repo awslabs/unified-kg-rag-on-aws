@@ -588,6 +588,25 @@ def test_an_empty_corpus_never_deletes_the_scopes_documents(tmp_path: Path) -> N
     assert harness.state() == indexed
 
 
+@pytest.mark.parametrize("reset", [False, True])
+def test_an_empty_corpus_beside_an_empty_seed_deletes_nothing(
+    tmp_path: Path, reset: bool
+) -> None:
+    # Regression: a seed that imports no node adds no document either, so the
+    # run was not one of seeds alone, and completed having deleted all.
+    harness = _Harness(tmp_path / "run")
+    harness.ok()
+    indexed = harness.state()
+    for path in harness.source.iterdir():
+        path.unlink()
+    harness.seed.write_text("")
+    harness.config.indexing.reset = reset
+    context = harness.run(confirm=lambda q: True)
+    assert context.status is PipelineStageStatus.FAILED
+    assert "received 0 inputs" in e2e._errors(context)
+    assert harness.state() == indexed
+
+
 def test_registry_off_seeds_alone_replace_an_index_only_when_confirmed(
     tmp_path: Path,
 ) -> None:

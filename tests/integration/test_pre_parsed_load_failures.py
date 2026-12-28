@@ -76,7 +76,12 @@ class _PreParsedCorpus:
             ensure_ascii=False,
         )
 
-    def run(self, files: dict[str, str], pipeline_id: str) -> PipelineContext:
+    def run(
+        self,
+        files: dict[str, str],
+        pipeline_id: str,
+        status: PipelineStageStatus = PipelineStageStatus.COMPLETED,
+    ) -> PipelineContext:
         if self.source.exists():
             shutil.rmtree(self.source)
         self.source.mkdir(parents=True)
@@ -101,7 +106,7 @@ class _PreParsedCorpus:
             context = pipeline.run(self.source, pipeline_id=pipeline_id)
         finally:
             pipeline.close()
-        assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+        assert context.status is status, e2e._errors(context)
         return context
 
     def recorded_paths(self) -> list[str]:
@@ -166,3 +171,63 @@ def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
     assert (delta.new, delta.changed, delta.deleted) == ([], [], [])
     assert len(delta.unchanged) == 2
     assert corpus.recorded_paths() == indexed
+
+
+def test_a_corpus_whose_every_file_fails_to_load_keeps_its_documents(
+    tmp_path: Path,
+) -> None:
+    corpus = _PreParsedCorpus(tmp_path, under_root=True)
+    good = _good(corpus)
+    corpus.run(good, "first")
+    delta = corpus.run(dict.fromkeys(good, "{ not json"), "broken").incremental_delta
+    assert delta.deleted == []
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+
+
+def test_a_reset_of_which_no_file_loads_changes_nothing(tmp_path: Path) -> None:
+    # Regression: it completed having cleared the registry and left the
+    # stores as they were, and every later run was refused until a reset.
+    corpus = _PreParsedCorpus(tmp_path, under_root=True)
+    good = _good(corpus)
+    corpus.run(good, "first")
+    indexed = corpus.recorded_paths()
+    corpus.config.indexing.reset = True
+    broken = dict.fromkeys(good, "{ not json")
+    failed = corpus.run(broken, "reset", PipelineStageStatus.FAILED)
+    assert "It failed on 2 files" in e2e._errors(failed)
+    assert "a.json" in e2e._errors(failed)
+    assert corpus.recorded_paths() == indexed
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+    corpus.config.indexing.reset = False
+    assert corpus.run(good, "fixed").incremental_delta.is_empty
+
+
+@pytest.mark.parametrize("mode", ["incremental", "reset", "registry off"])
+def test_a_directory_without_pre_parsed_files_deletes_nothing(
+    tmp_path: Path, mode: str
+) -> None:
+    # Regression: with the registry on, such a run completed having deleted
+    # every document of its scope (a scope of ten or more was asked about),
+    # as if the corpus had been emptied, though a volume that is not mounted
+    # and a corpus of source files run without document_parsing look alike.
+    corpus = _PreParsedCorpus(tmp_path, under_root=False)
+    corpus.config.providers.doc_status.enabled = mode != "registry off"
+    good = _good(corpus)
+    corpus.run(good, "first")
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+    corpus.config.indexing.reset = mode == "reset"
+
+    files = {"a.pdf": "not parsed", ".hidden.json": good["a.json"]}
+    for number, left in enumerate(({}, files)):
+        failed = corpus.run(left, f"none-{number}", PipelineStageStatus.FAILED)
+        assert "received 0 inputs" in e2e._errors(failed)
+        assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+
+    corpus.config.indexing.reset = False
+    back = corpus.run(good, "back")
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+    if mode == "registry off":
+        return
+    delta = back.incremental_delta
+    assert (delta.new, delta.changed, delta.deleted) == ([], [], [])
+    assert len(delta.unchanged) == 2
