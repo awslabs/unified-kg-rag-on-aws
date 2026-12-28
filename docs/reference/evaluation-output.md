@@ -819,8 +819,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   way. A possessive is read as its word (`Depot` matches `Depot's`;
   `Depots` is another word); `graph_aware` matches the same way.
 - **Korean and CJK.** Korean particles are tolerated after a word (`AWS`
-  matches `AWS는`); a bare number may carry a Korean unit (`2024` matches
-  `2024년에`) but not a magnitude numeral (`3` does not match `3억`); spacing
+  matches `AWS는`, `서울 시장` `서울 시장으로부터`); a bare number may carry a
+  Korean unit (`2024` matches `2024년에`) but not a magnitude numeral (`3`
+  does not match `3억`; after a percent sign `만` is the particle "only", so
+  `7%` matches `7%만이`); spacing
   next to CJK letters is ignored (`3억 원` = `3억원`); a single-word CJK gold
   is matched as a substring, but not inside a longer number or Latin word
   (`2년` does not match `12년`). In Chinese and Japanese, which put no space
@@ -1057,8 +1059,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   `서울에서는`, `서울입니다` for `서울`) is dropped first, which KorQuAD
   does not do: so `東京都です` scores 0.75 against `東京都` and
   `서울대학교` 0.57 against `서울` (other Hangul after a gold word is
-  another word). `answer_contains` keeps the wider rule (any one to three
-  Hangul syllables after a gold word). Under `official_squad` and `hotpotqa` tokens are
+  another word). `answer_contains` keeps the wider rule (such a run, or any
+  one to three Hangul syllables, after a gold word). Under `official_squad` and `hotpotqa` tokens are
   whitespace words, as in those scripts (`whitespace`), so for Chinese and
   Japanese token F1 degrades to exact match there. Exact match compares
   whole strings, so a Korean particle or a CJK copula still makes it

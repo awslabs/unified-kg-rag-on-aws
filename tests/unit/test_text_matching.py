@@ -52,6 +52,12 @@ class TestPhraseInText:
             ("1.5 million", "about 1.5 million users"),
             ("C++", "written in C++."),
             ("서울 특별시", "본사는 서울 특별시에 있다"),  # particle on last word
+            ("AWS", "공급자는 AWS이었고"),  # any three syllables
+            # A run of particles, however many syllables it has.
+            ("서울 시장", "서울 시장으로부터 허가를 받았다"),
+            ("서울 협약", "흔히 서울 협약이라고도 한다"),
+            ("AWS", "AWS로부터는 받지 못했다"),
+            ("가나다 상사", "가나다상사로부터는 받았다"),
             ("서울", "본사는 서울은 아니다"),  # single word: substring
             ("東京電力", "本契約は東京電力と締結された"),
             # Latin gold answers followed by an attached Korean particle
@@ -73,6 +79,10 @@ class TestPhraseInText:
             ("3", "참석자는 3명이었다"),
             ("5000", "수수료는 5,000원이다"),
             ("12", "총 12회"),
+            # After a percent sign 만 and 조 begin a particle ("only", "even").
+            ("7%", "이 중 겨우 7%만이 통과했다"),
+            ("3.5%", "3.5%만큼 올랐다"),
+            ("7%", "7 %조차 되지 않는다"),
             # separators and dashes
             ("2,000", "a fee of 2000 applies"),
             ("1990", "from 1990-1995"),
@@ -94,6 +104,7 @@ class TestPhraseInText:
             ("at works", "she works at acme"),
             ("서울 특별시", "서울에 있는 특별시"),  # words not contiguous
             ("서울 특별시", "서울 특별시청사관리본부"),  # suffix longer than a particle
+            ("AI", "AI인공지능"),
             ("", "anything"),
             ("the", "the vendor"),  # normalizes to nothing
             # a number inside a longer number is a different number
@@ -109,6 +120,8 @@ class TestPhraseInText:
             ("3", "금액은 3억원이다"),
             ("5", "금액은 5천만 원이다"),
             ("2", "인원은 2만 명이다"),
+            ("7%", "이 중 17%만이 통과했다"),
+            ("7", "이 중 7%만이 통과했다"),
             ("2년", "변동폭은 -2년이다"),
             # sign, ranges and percent signs are part of the value
             ("5", "the balance is -5 units"),
@@ -389,6 +402,7 @@ class TestSpacelessScriptsAndUnitExponents:
             # gold number (token F1's strict reading): the number alone.
             ("2024년에", "2024", 1.0),
             ("3명이", "3", 1.0),
+            ("7%만이", "7%", 1.0),
             # A magnitude numeral changes the value: it stays a token.
             ("3억", "3", 2 / 3),
         ],
