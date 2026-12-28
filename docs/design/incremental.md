@@ -495,7 +495,13 @@ whose processing kills the task would stop every later run the same way.
   optional extra dropped from an image would read as the deletion of every
   such file). Skipped files are kept apart from failed ones only for the empty
   corpus rule: a seed-only scope with a stray unsupported file is still a
-  seed-only run. Before its first write (`open_attempts`),
+  seed-only run. Pre-parsed files that record one source path share its
+  registry key, so `fingerprint_documents` hashes the content hashes of all of
+  them, in load order. While one of them cannot be read, the others are not
+  the document: `detect_delta` leaves it as a commit stored it, also when the
+  unread file is not JSON and so names no source (`_read_in_part`: the
+  record's text units show that several files gave it, and that this run read
+  not all of them). Before its first write (`open_attempts`),
   `incremental._confirm_mass_deletion` asks the pipeline's
   `confirm_deletions` when the run's own deletions exceed
   `indexing.max_deletion_share` of `DocumentDelta.scope_documents` (the

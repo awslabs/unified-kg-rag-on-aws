@@ -314,7 +314,12 @@ names them:
   own path. One that is not JSON, or records no `file_path`, may hold any
   document keyed by a recorded source path, so while it is unread the run
   deletes none of those (a WARNING names the file): fix or remove it, and
-  the next run deletes the documents that are gone. On the CDK stack, keep the
+  the next run deletes the documents that are gone. Several files that
+  record one source path (one per page, say) are one document: it is indexed
+  again when any of them changes, is added or is removed. While one of them
+  cannot be read, the others are not the whole document, so it stays as it is
+  stored, whatever changed in the others (one not stored yet is indexed from
+  the files that load). On the CDK stack, keep the
   corpus out of the expiring `pipeline-runs/` prefix
   ([Caches and prefixes](../operations.md#caches-and-prefixes)).
 - **One namespace and config file per tenant or corpus version**
