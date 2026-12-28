@@ -229,7 +229,7 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
 - 전략을 지정한 질의에서 답변 호출이 들어가지 못하면(한도가 남긴 크기에 컨텍스트 구획이 하나도
   들어가지 않으면) 답변 호출 없이 정해진 거절 답변을 돌려주고 `abstention_reason: query_limit`을
   남깁니다. 미리 실패하는 것은 `auto`뿐입니다. 분기할 수 있는 전략 가운데 호출 수 한도에 들어가는
-  전략이 없으면 호출을 하나도 하기 전에 `UsageLimitExceededError`(`unified_kg_rag`에서 내보냄,
+  전략이 없으면 라우터를 호출하기 전에 `UsageLimitExceededError`(`unified_kg_rag`에서 내보냄,
   오류 분류 `limit_exceeded`, 종료 코드 `1`. 호출하는 쪽의 오류로 보고 `query_failed` 지표에는
   세지 않음)로 실패하고, `processing.ignore_errors`를 켜면 오류 답변을 돌려줍니다.
 - 질의의 `effort`(아래)는 그 수준의 추론 몫만큼 답변의 `max_tokens`를 늘립니다. 이때 답변

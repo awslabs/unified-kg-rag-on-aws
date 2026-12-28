@@ -27,7 +27,13 @@ from unified_kg_rag.domain.models import (
     SearchQuery,
     SearchStrategy,
 )
+from unified_kg_rag.domain.retrieval.filters import FilterFields
 from unified_kg_rag.ports.guardrail import GuardAction, GuardSource, GuardVerdict
+from unified_kg_rag.shared.exceptions import (
+    InvalidFilterError,
+    MethodologyNotIndexedError,
+    UsageLimitExceededError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -255,6 +261,37 @@ async def test_a_search_reads_the_history(config: Config) -> None:
     out = await chain.asearch(_query(_TURNS))
     assert out.processed_query.standalone_query is not None
     assert store.queries[0] == out.processed_query.standalone_query
+
+
+@pytest.mark.parametrize("turns", [None, _TURNS], ids=["alone", "conversation"])
+@pytest.mark.parametrize("refused", ["filter", "limit", "strategies"])
+async def test_auto_refuses_before_its_router_call(
+    config: Config, refused: str, turns: list[dict[str, Any]] | None
+) -> None:
+    # A key no route applies, a call limit no route fits and an allowed list
+    # the namespace serves nothing of: alone the question costs no call, in a
+    # conversation the follow-up's rewrite only, which the route is chosen for.
+    chain, store, prompts = _chain(config)
+    fields: dict[str, Any] = {}
+    error: type[Exception] = MethodologyNotIndexedError
+    if refused == "filter":
+        store.filter_fields_for = lambda _: FilterFields(frozenset({"type"}))  # type: ignore[assignment,return-value]
+        fields, error = {"filters": {"team": "x"}}, InvalidFilterError
+    elif refused == "limit":
+        config.search.auto_routable_strategies = [SearchStrategy.DRIFT]
+        fields, error = {"limits": {"max_model_calls": 2}}, UsageLimitExceededError
+    else:
+        chain.allowed_strategies = frozenset({SearchStrategy.AUTO, SearchStrategy.TREE})
+    with pytest.raises(error):
+        await chain.ainvoke(
+            RAGInput(
+                query="And Vendor's?",
+                search_strategy=SearchStrategy.AUTO,
+                history=turns,
+                **fields,
+            )
+        )
+    assert len(prompts) == len(_rewrites(prompts)) == (1 if turns else 0)
 
 
 def test_a_turn_with_an_unknown_key_is_refused() -> None:

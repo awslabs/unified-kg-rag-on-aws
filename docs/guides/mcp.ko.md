@@ -168,7 +168,7 @@ id, 시드 그래프의 계보 유닛)나 호출의 `filters`가 제외한 청�
 |---|---|---|
 | `mcp.tools` | 여섯 개 모두 | 제공할 도구. `kg_answer`를 빼면 답변 모델을 호출하지 않음 |
 | `mcp.allowed_namespaces` | `[]` | 호출이 추가로 지정할 수 있는 네임스페이스 |
-| `mcp.strategies` | 모든 전략 | `kg_search`와 `kg_answer`가 실행할 수 있는 전략. 목록에 `auto`가 있으면 `auto`도 목록 안에서만 라우팅하고, 네임스페이스가 목록의 전략을 하나도 제공하지 않으면 모델 호출 전에 거부 |
+| `mcp.strategies` | 모든 전략 | `kg_search`와 `kg_answer`가 실행할 수 있는 전략. 목록에 `auto`가 있으면 `auto`도 목록 안에서만 라우팅하고, 네임스페이스가 목록의 전략을 하나도 제공하지 않으면 라우터를 호출하기 전에 거부 |
 | `mcp.max_top_k` | `20` | 검색의 `top_k`(`kg_search`가 돌려주는 레코드 수의 상한. `kg_answer`의 답변이 읽는 문맥은 전략마다 더 넓으며 `records: all`이 그 목록입니다), `kg_get_entity`의 `limit`, `kg_get_chunks`의 `ids` |
 | `mcp.max_hops`, `mcp.max_neighbors` | `2`, `50` | `kg_neighbors` 탐색 |
 | `mcp.max_query_chars` | `2000` | 질의나 엔터티 이름 |

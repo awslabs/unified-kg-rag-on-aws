@@ -283,7 +283,7 @@ run's budgets (`processing.max_run_*`) count every attempt. A call past one is r
   Only `auto` fails up front: when no strategy it may route to fits the
   call limit, it raises `UsageLimitExceededError` (exported from
   `unified_kg_rag`; error class `limit_exceeded`, exit code `1`; a caller's
-  error, not counted in the `query_failed` metric) before any call, or
+  error, not counted in the `query_failed` metric) before the router call, or
   returns the error answer under `processing.ignore_errors`.
 - A query's `effort` (below) raises its answer's `max_tokens` for that
   level's reasoning; the answer's context then takes only what the model's

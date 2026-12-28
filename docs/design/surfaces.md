@@ -130,7 +130,7 @@ and `auto`'s candidates (the routing fallback of
 `strategy_registry.routable_strategies` included) are cut to the list
 before the router is asked, so neither the router nor the fallback after
 a failed routing can pick another. When the namespace serves none of the
-listed strategies, `auto` is refused before any model call
+listed strategies, `auto` is refused before the router call
 (`MethodologyNotIndexedError`, naming the allowed list and what `auto`
 could have routed to).
 
