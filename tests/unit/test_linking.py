@@ -454,3 +454,33 @@ def test_a_focus_names_something_stored_or_written_in_the_query(
     names: bool,
 ) -> None:
     assert focus_names_anything(focus, hits, text) is names
+
+
+# One letter of a script written without spaces beside a digit or a Latin
+# letter makes no bigram, and the word after it takes it into one of its own.
+@pytest.mark.parametrize(
+    ("focus", "text", "names"),
+    [
+        ("제5조", "제5조의 내용은 무엇인가?", True),
+        ("第5条", "第5条の内容は何ですか。", True),
+        ("第5条", "第5条的内容是什么？", True),
+        # In the middle of a question, whose spaces the name key drops.
+        ("제5조", "이 계약의 제5조는 무엇을 정하나?", True),
+        ("B사", "우리 회사와 B사의 계약 기간은?", True),
+        ("A社", "当社とA社の契約期間は?", True),
+        # The one letter stands before the digit.
+        ("제2공장", "경기 제2공장의 책임자는 누구인가?", True),
+        # A longer number or Latin word is another name.
+        ("5조", "제15조의 내용은 무엇인가?", False),
+        ("제5", "제50조의 내용은 무엇인가?", False),
+        ("A사", "LGA사의 담당자는 누구인가?", False),
+        # A word of a script that spaces its words is whole, its marks too.
+        ("टाट", "टाटा का मुख्यालय कहाँ है?", False),
+        # A name of one letter must be a whole word.
+        ("金", "金正恩は誰ですか。", False),
+    ],
+)
+def test_a_name_with_a_lone_letter_is_read_in_the_query(
+    focus: str, text: str, names: bool
+) -> None:
+    assert focus_names_anything([focus], [[_hit("Vendor", 0.4)]], text) is names
