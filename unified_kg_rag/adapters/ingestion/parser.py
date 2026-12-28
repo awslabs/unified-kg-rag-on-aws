@@ -24,6 +24,7 @@ from unified_kg_rag.adapters.ingestion.file_loaders import (
     UnstructuredPartitionLoader,
 )
 from unified_kg_rag.adapters.ingestion.json_loader import JsonTextLoader
+from unified_kg_rag.domain.languages.code_pages import detect_encoding
 from unified_kg_rag.domain.models import Config, Document
 from unified_kg_rag.shared import DataProcessingError, get_logger
 from unified_kg_rag.shared.exceptions import causes, with_own_text
@@ -44,7 +45,7 @@ _UNSTRUCTURED_AVAILABLE = module_installed("unstructured")
 class FileParser:
     """Parses one source file into a ``Document`` with a registered loader
     (``ParserFactory``), retrying a decode error of a text format with the
-    encoding charset-normalizer detects."""
+    configured encoding or the detected one."""
 
     def __init__(
         self,
@@ -61,7 +62,7 @@ class FileParser:
     def _detect_encoding(self, file_path: str | Path) -> str:
         """The encoding a text file that is not UTF-8 is read in: the
         configured ``processing.document_parsing.encoding``, else the one
-        charset-normalizer detects (logged at debug).
+        ``detect_encoding`` finds (logged at debug).
 
         Raises:
             DataProcessingError: Nothing is configured and no encoding is
@@ -71,18 +72,16 @@ class FileParser:
         configured = self.config.processing.document_parsing.encoding
         if configured is not None:
             return configured
-        from charset_normalizer import from_path
-
-        best = from_path(file_path).best()
-        if best is None:
+        encoding = detect_encoding(Path(file_path).read_bytes())
+        if encoding is None:
             raise with_own_text(
                 DataProcessingError(
                     "not text in any detected encoding (set "
                     "processing.document_parsing.encoding to read it in one)"
                 )
             )
-        logger.debug("Detected encoding '%s' for '%s'", best.encoding, file_path)
-        return best.encoding
+        logger.debug("Detected encoding '%s' for '%s'", encoding, file_path)
+        return encoding
 
     def _load_with_encoding(
         self, file_path: str | Path, encoding: str | None
@@ -142,12 +141,11 @@ class FileParser:
 
 # Text-based loaders accept an ``encoding`` kwarg. When a non-UTF-8 file
 # (e.g. cp949, latin-1) raises UnicodeDecodeError, FileParser retries with an
-# explicit ``encoding=``: the configured one, else the one charset-normalizer
-# detects (none detected: the file fails, it is not text).
+# explicit ``encoding=``: the configured one, else the one detected (none
+# detected: the file fails, it is not text).
 # Detection runs only after a decode error, so a file that decodes keeps the
-# text it always had (charset-normalizer is a declared dependency, reused by
-# ``Document.from_json_file``, which also fails on bytes it detects no
-# encoding of: one rule for what is text).
+# text it always had (``Document.from_json_file`` reads by the same
+# ``detect_encoding``: one rule for what is text).
 _ENCODING_AWARE_LOADERS = (
     CsvFileLoader,
     HtmlFileLoader,
@@ -375,6 +373,7 @@ def _fingerprint(
     for module in {
         __name__,
         convert_langchain_to_document.__module__,
+        detect_encoding.__module__,
         loader_class.__module__,
     }:
         try:

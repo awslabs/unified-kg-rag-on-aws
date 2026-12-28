@@ -59,9 +59,8 @@ _COMMUNITY = importlib.util.find_spec("langchain_community") is not None
 
 # name -> (text hash, document_id relative to the corpus root), as the
 # langchain-community TextLoader/CSVLoader/PyPDFLoader parsed the corpus.
-# latin1.txt depends on what charset-normalizer detects for it (a Baltic
-# code page); that is the parser's behaviour, kept as it was. bom.csv is
-# read without its byte-order mark (``_REREAD``).
+# latin1.txt is not UTF-8: it is read as written, in the page the parser
+# detects. bom.csv is read without its byte-order mark (``_REREAD``).
 _GOLDEN: dict[str, tuple[str, str]] = {
     "bare_cr.txt": (
         "48022b44dbc640a5239e29701d5c2644",
@@ -88,8 +87,8 @@ _GOLDEN: dict[str, tuple[str, str]] = {
         "2e493070-2aba-5b86-9557-a87efb702398",
     ),
     "latin1.txt": (
-        "7b121ce6ebbf86797d612b54fddd4af4",
-        "fb827430-b34b-5035-a094-1099d9d43e55",
+        "eb83bb6e60c953b9b8361489e2398b3b",
+        "f273ed1d-bd5f-5252-8056-d12e735aa933",
     ),
     "mixed_newlines.txt": (
         "bc0775799d8b1d47111cbfee16a29589",

@@ -67,7 +67,9 @@ down (the application imports the domain directly, every layer the kernel).
   legal forms, yes/no words, quote pairs) and the rule by which a text's
   script decides its language (`dense_language`, `text_language`). A
   consumer reads the union over the profiles, not a word list of its own;
-  `tests/unit/test_languages.py` lists each profile's known gaps.
+  `tests/unit/test_languages.py` lists each profile's known gaps. The
+  alphabets that tell the code page of a file that is not UTF-8
+  (`code_pages.detect_encoding`) cover languages without a profile too.
 - **Evaluation reaches the stores through the chain** (its retrievers,
   `GraphRAGChain.check_filter_values` / `check_filter_keys`) and imports no
   store adapter.

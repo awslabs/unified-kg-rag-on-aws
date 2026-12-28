@@ -331,12 +331,14 @@ requests count in neither.
   full build; an incremental run keeps its documents
   ([Keep the corpus in place](./incremental.md#keep-the-corpus-in-place)).
   A text format (`.txt`, `.md`, `.csv`, `.json`, `.html`) is read
-  as UTF-8, else in the encoding charset-normalizer detects; a file whose
-  encoding is not detected (a binary file with a text suffix) fails to parse
-  and counts as failed. If detection picks a neighbouring encoding (cp1250
-  for a French cp1252 file), set `processing.document_parsing.encoding`: the
-  next run parses again the files that are not UTF-8 (a UTF-8 file keeps its
-  record).
+  as UTF-8, else in the encoding its HTML or XML head declares, else in the
+  detected one: for a text in the Latin script, the code page in which its
+  words are written in the alphabet of one language. A file whose encoding is
+  not detected (a binary file with a text suffix) fails to parse and counts
+  as failed. If detection picks a neighbouring encoding (it can for a file of
+  a few words, or in an old DOS or Mac page), set
+  `processing.document_parsing.encoding`: the next run parses again the files
+  that are not UTF-8 (a UTF-8 file keeps its record).
 - **Multilingual:** see [Multilingual corpora](./multilingual.md).
 - **Heterogeneous domains:** tune `entity_types` to the union of the domains,
   or give each its own [namespace](../concepts/scopes-and-namespaces.md#namespace).

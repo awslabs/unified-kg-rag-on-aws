@@ -28,6 +28,7 @@ from unified_kg_rag.domain.ingestion.document_identity import (
     compute_text_hash,
     is_unparsed,
 )
+from unified_kg_rag.domain.languages import code_pages
 from unified_kg_rag.domain.models import Config
 
 pytestmark = pytest.mark.unit
@@ -90,6 +91,21 @@ def test_the_parser_fingerprint_follows_the_parsing_library_versions(
     monkeypatch.setattr(
         parser_module, "_PARSING_DISTRIBUTIONS", ("pypdf", "no-such-distribution")
     )
+    try:
+        assert parser_module.ParserFactory.parser_fingerprint(".txt") != text
+    finally:
+        parser_module._fingerprint.cache_clear()
+
+
+def test_the_parser_fingerprint_follows_the_encoding_rule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The encoding a file that is not UTF-8 is read in changes its text.
+    text = parser_module.ParserFactory.parser_fingerprint(".txt")
+    changed = tmp_path / "code_pages.py"
+    changed.write_bytes(Path(code_pages.__file__).read_bytes() + b"\n")
+    parser_module._fingerprint.cache_clear()
+    monkeypatch.setattr(code_pages, "__file__", str(changed))
     try:
         assert parser_module.ParserFactory.parser_fingerprint(".txt") != text
     finally:

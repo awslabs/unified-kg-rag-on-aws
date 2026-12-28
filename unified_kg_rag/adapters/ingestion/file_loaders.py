@@ -27,7 +27,7 @@ document. ``tests/unit/test_file_loaders_golden.py`` pins the parity.
 Encoding detection is not done here: a text loader without an ``encoding``
 reads UTF-8 (:data:`DEFAULT_ENCODING`, whatever the locale), and
 ``FileParser`` retries a ``UnicodeDecodeError`` with the configured encoding
-or the one charset-normalizer detects.
+or the detected one.
 """
 
 from __future__ import annotations
