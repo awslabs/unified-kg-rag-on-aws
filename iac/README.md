@@ -794,7 +794,7 @@ is not recorded (`observability.capture_content` stays `false`).
 What the option changes:
 
 - **Task definition**: a non-essential `otel-collector` container (ADOT
-  collector `v0.51.0`, pinned by digest in `compute_stack.py`), so a collector
+  collector `v0.52.0`, pinned by digest in `compute_stack.py`), so a collector
   that crashes or cannot export loses traces but never stops a run (an image
   ECS cannot pull does). The `app` container starts after it with
   `UKR__OBSERVABILITY__ENABLED=true`, `UKR__OBSERVABILITY__BACKEND=otlp`,

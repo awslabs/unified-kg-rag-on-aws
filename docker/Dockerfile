@@ -20,7 +20,7 @@ FROM ${BASE_IMAGE} AS build
 # uv (static binary) for fast, locked installs, in the build stage only: the
 # runtime image gets the virtual environment, not uv. Pinned by tag and
 # digest so a new uv release cannot change the build; bump both together.
-COPY --from=ghcr.io/astral-sh/uv:0.12.24@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \

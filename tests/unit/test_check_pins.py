@@ -169,7 +169,7 @@ def test_current_pins_report_nothing() -> None:
             {"base": "sha256:" + "1" * 64, "linux/arm64": "sha256:" + "7" * 64},
             "Base image",
         ),
-        ({"uv": "0.12.99"}, "uv 0.12.99 is released"),
+        ({"uv": "0.14.99"}, "uv 0.14.99 is released"),
         ({"uv_digest": "sha256:" + "2" * 64}, "the tag was re-pushed"),
         ({"adot": "v9.0.0"}, "ADOT collector v9.0.0 is released"),
         ({"collector_digest": "sha256:" + "3" * 64}, "the tag was re-pushed"),
@@ -227,9 +227,19 @@ def test_a_new_base_index_of_the_pinned_images_is_not_drift() -> None:
     assert report == check_pins.Report([], [])
 
 
-def test_a_release_past_a_held_series_is_held_not_behind() -> None:
+def _hold_uv(monkeypatch: pytest.MonkeyPatch, pins: Any) -> Any:
+    """Hold uv at the series of its pin."""
+    series = pins.uv_version.rpartition(".")[0]
+    hold = check_pins.Held(series=series, reason="a reason to stay")
+    monkeypatch.setitem(check_pins.HELD, "uv", hold)
+    return hold
+
+
+def test_a_release_past_a_held_series_is_held_not_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pins = check_pins.read_pins()
-    hold = check_pins.HELD["uv"]
+    hold = _hold_uv(monkeypatch, pins)
     assert pins.uv_version.startswith(hold.series + ".")
     report = check_pins.check(pins, _lookups(pins, uv="99.0.0"))
     assert report.behind == []
@@ -240,9 +250,11 @@ def test_a_release_past_a_held_series_is_held_not_behind() -> None:
     assert "Every pin is current." in rendered and "Held on purpose" in rendered
 
 
-def test_a_newer_patch_inside_a_held_series_is_behind() -> None:
+def test_a_newer_patch_inside_a_held_series_is_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     pins = check_pins.read_pins()
-    series = check_pins.HELD["uv"].series
+    series = _hold_uv(monkeypatch, pins).series
     newer = f"{series}.{check_pins._version(pins.uv_version)[-1] + 1}"
     report = check_pins.check(
         pins, _lookups(pins, uv="99.0.0", uv_list=["99.0.0", f"v{newer}", "0.1.0"])
@@ -260,6 +272,7 @@ def test_a_newer_patch_inside_a_held_series_is_behind() -> None:
 
 def test_only_a_pin_behind_exits_1(monkeypatch: pytest.MonkeyPatch) -> None:
     pins = check_pins.read_pins()
+    _hold_uv(monkeypatch, pins)
     monkeypatch.setattr(check_pins, "NETWORK", _lookups(pins, uv="99.0.0"))
     assert check_pins.main([]) == 0
     monkeypatch.setattr(check_pins, "NETWORK", _lookups(pins, cdk="99.0.0"))
