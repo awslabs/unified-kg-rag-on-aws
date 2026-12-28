@@ -62,6 +62,7 @@ __all__ = [
     "is_dense_script_char",
     "is_hangul",
     "is_hangul_syllable",
+    "is_mark",
     "is_unspaced_char",
     "join_dense_middle_dots",
     "letter_class",
@@ -719,7 +720,10 @@ def drop_dense_script_spaces(text: str, *, spaceless: bool = False) -> str:
     return _WHITESPACE.sub(replace, text)
 
 
-def _is_mark(ch: str) -> bool:
+def is_mark(ch: str) -> bool:
+    """True if ``ch`` is a combining mark (category M): a vowel sign of
+    Devanagari or Thai, an accent no composed letter has, an emoji's
+    variation selector."""
     return unicodedata.category(ch)[0] == "M"
 
 
@@ -739,7 +743,7 @@ def count_graphemes(text: str) -> int:
     NFKC splits it (Thai ก็ and ดำ are one letter each, ไม่ two)."""
     for split, am in _SARA_AM_SPLIT.items():
         text = text.replace(split, am)
-    return sum(not _is_mark(c) and c not in _SARA_AM for c in text)
+    return sum(not is_mark(c) and c not in _SARA_AM for c in text)
 
 
 # A run of letters and numbers (Unicode L and N: "[^\W_]" is exactly them).
@@ -772,11 +776,11 @@ def word_spans(text: str) -> list[tuple[int, int]]:
             return
         i = low
         while i < high:
-            if not _is_mark(text[i]):
+            if not is_mark(text[i]):
                 i += 1
                 continue
             j = i + 1
-            while j < high and _is_mark(text[j]):
+            while j < high and is_mark(text[j]):
                 j += 1
             add(i, j)
             i = j

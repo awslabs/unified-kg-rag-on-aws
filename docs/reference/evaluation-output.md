@@ -861,7 +861,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
   text written without spaces by the rule below. Any other dash separates
   two words or numbers, and so does a tilde (`~`, `〜`, `～`), which is
-  never a sign: `3~5명` states 3 and 5 and equals `3-5명`. A number ends
+  never a sign: `3~5명` states 3 and 5 and equals `3-5명`. A combining
+  mark is part of the letter before it, so a word that ends in a vowel sign
+  is one too: `राज्य-संचालित` is two words, and `धारा-370` holds 370, no
+  sign, as `Section-370` does. A number ends
   with the sign or mark written on it (`%`, `°`, `'`, `"`, a currency
   sign, an ordinal's dot), so `10%` matches `5%-10%`, `$10` `$5-$10`,
   `15 °C` `10 °C–15 °C`, `103°48'` `105°45'-103°48'` and `29. Oktober`
@@ -1014,10 +1017,11 @@ list, top level or under `metadata`, which wins), taking the maximum.
 
   Each report records `answer_span` and the `scored_span`. The normalization
   is SQuAD v1.1's after the fold entity names key by (`match_fold`: the invisible format characters dropped,
-  `Micro\u00adsoft` is `Microsoft`; NFKC; the decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are
-  `1815`, and so are the percent sign, the separators and the comma of an Arabic number, `٩٦٫٤٪` is `96.4%` and
-  `1،200` `1,200`, as the number rule reads them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is
-  `STRASSE` and `İZMİR` is `İzmir` (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
+  `Micro\u00adsoft` is `Microsoft`, and with them the zero-width joiners, which only shape letters; NFKC; the
+  decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are `1815`, and so are the percent sign, the
+  separators and the comma of an Arabic number, `٩٦٫٤٪` is `96.4%` and `1،200` `1,200`, as the number rule reads
+  them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is `STRASSE` and `İZMİR` is `İzmir`
+  (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
   a dash or a tilde that is no minus sign read as a space, other
   punctuation and English articles removed (the `A` of `A+` and `A$5` is
   none), whitespace collapsed; for an
