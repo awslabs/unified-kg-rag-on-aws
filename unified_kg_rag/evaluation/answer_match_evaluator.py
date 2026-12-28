@@ -66,7 +66,9 @@ records the span mode (``answer_span``) and the text scored
   first line and the list right after it, ``first_answer_block``) must be
   exactly those items, so listing every candidate is no match and a later
   "Delta is fourth" no pick.
-- ``exact_match``: 1.0 if the normalized span equals the normalized reference.
+- ``exact_match``: 1.0 if the normalized span equals the normalized reference
+  (under ``default`` a plain space that may group digits is read both ways
+  here and in ``token_f1``: ``text_matching.number_readings``).
 - ``token_f1``: harmonic mean of token precision/recall (multiset overlap).
   Under ``default`` the tokens are script-aware
   (``text_matching.script_tokens``): whitespace words, but a Han, Hangul,
@@ -143,6 +145,7 @@ from unified_kg_rag.shared.utils.sentences import CLOSERS, SPACED_STOPS, UNSPACE
 from .text_matching import (
     normalize_answer,
     normalize_answer_squad,
+    number_readings,
     number_value,
     phrase_in_text,
     script_tokens,
@@ -959,16 +962,26 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
         )
         yes_no_exact = normalization == "hotpotqa"
         script_aware = token_f1_tokens(normalization) == SCRIPT_AWARE_TOKENS
-        em = max(exact_match(span, ref, normalize) for ref in references)
+        # The official scripts compare the texts as they are.
+        pairs = [
+            pair
+            for ref in references
+            for pair in (
+                number_readings(span, ref)
+                if normalization == "default"
+                else [(span, ref)]
+            )
+        ]
+        em = max(exact_match(text, ref, normalize) for text, ref in pairs)
         f1 = max(
             token_f1(
-                span,
+                text,
                 ref,
                 normalize,
                 yes_no_exact=yes_no_exact,
                 script_aware=script_aware,
             )
-            for ref in references
+            for text, ref in pairs
         )
         return EvaluationReport(
             query_id=query.query_id,

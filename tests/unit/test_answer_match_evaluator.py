@@ -95,7 +95,8 @@ class TestNormalization:
         # "3\u202f500" as one token.
         assert exact_match("3\u202f500", "3500") == 1.0
         assert answer_contains("Il y a 3\u00a0500 habitants.", "3500", "fr") == 1.0
-        # A plain space separates two numbers there.
+        # A plain space separates two numbers there; the metrics read it as
+        # a separator too (TestEvaluator).
         assert exact_match("3 500", "3500") == 0.0
 
     @pytest.mark.parametrize(
@@ -743,6 +744,35 @@ class TestEvaluator:
         report = _report(config, "A.", "A", {})
         values = {m.metric_type.value: m.value for m in report.metrics}
         assert values == {"answer_contains": 1.0, "exact_match": 1.0, "token_f1": 1.0}
+
+    @pytest.mark.parametrize(
+        ("answer", "gold"),
+        [
+            # Regression: a gold typed with no-break spaces scored 0 against
+            # the same number typed with plain ones.
+            ("17 786 419", "17\u00a0786\u00a0419"),
+            ("12\u202f500 euros", "12 500 euros"),
+            ("12 500 euros", "12,500 euros"),
+            ("12500", "12 500"),
+        ],
+    )
+    @pytest.mark.parametrize("metadata", [{}, {"answer_type": "number"}])
+    def test_digits_grouped_by_any_space_are_one_number(
+        self, config: Config, answer: str, gold: str, metadata: dict
+    ) -> None:
+        report = _report(config, answer, gold, metadata)
+        assert set(_values(report).values()) == {1.0}
+
+    def test_digits_grouped_by_a_plain_space_are_two_numbers_too(
+        self, config: Config
+    ) -> None:
+        # The reading that scores higher counts, so none scores lower.
+        report = _report(config, "Room 12 500 seats", "Room 12", {})
+        assert _values(report)["token_f1"] == pytest.approx(2 / 3)
+        # The official script compares the texts as they are.
+        config.evaluation.answer_normalization = "official_squad"
+        report = _report(config, "12500", "12 500", {})
+        assert _values(report)["exact_match"] == 0.0
 
     def test_long_answer_contains_gold(self, config: Config) -> None:
         report = _report(

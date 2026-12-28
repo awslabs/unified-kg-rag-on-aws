@@ -719,6 +719,42 @@ class TestArabicNumberSigns:
         assert normalize_answer("1،200", "ar") == normalize_answer("1200")
 
 
+class TestDigitGroups:
+    """Digits grouped in threes are one number whatever groups them: a
+    comma, a thin, no-break or narrow no-break space, or a plain one, which
+    separates two numbers too."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # Regression: only the no-break kinds joined the digits, so a
+            # gold typed with one was not in an answer with plain spaces.
+            ("17\u00a0786\u00a0419", "Население 17 786 419 человек.", "ru", True),
+            ("17 786 419", "Население 17\u00a0786\u00a0419 человек.", "ru", True),
+            ("12 500 euros", "Il coûte 12\u202f500 euros.", "fr", True),
+            ("1 311,94 km²", "Pinta-ala on 1\u00a0311,94 km².", "fi", True),
+            ("12 500 euros", "Il coûte 12500 euros.", "fr", True),
+            ("12,500", "Il coûte 12 500 euros.", "fr", True),
+            ("3 500円", "価格は3,500円です", "ja", True),
+            ("29.530\u00a0589日", "約29.530 589日である", "ja", True),
+            ("-3 500", "La valeur est -3500.", "fr", True),
+            ("3 500", "La valeur est -3500.", "fr", False),
+            # Two numbers as well, with a plain space only.
+            ("500", "Il coûte 12 500 euros.", "fr", True),
+            ("500", "Il coûte 12\u202f500 euros.", "fr", False),
+            ("800 342 1119", "Call 800-342-1119.", "en", True),
+            # Part of another number, or no group of three.
+            ("2 500", "Il coûte 12 500 euros.", "fr", False),
+            ("2012500", "In 2012 500 people came.", "en", False),
+            ("125000", "Rooms 12 5000 and 12 50.", "en", False),
+        ],
+    )
+    def test_a_gold_in_any_grouping(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+
 class TestMarksBetweenWords:
     """What separates two words where no space does: every punctuation mark
     but those written inside a word or a value."""
@@ -1218,6 +1254,10 @@ class TestStatedNumbers:
             ("Il y a 1\u2009250\u2009000 habitants.", {1250000}),
             ("La population est de 3 500 habitants.", {3, 500, 3500}),
             ("La población es de 12 345 678 habitantes.", {12, 345, 678, 12345678}),
+            # Part of a decimal, so no group of it is a whole number.
+            ("La surface est de 1 234 567,89 m².", {1, 234}),
+            ("The month has 29.530 589 days.", {29.53, 589}),
+            ("The values are 1.500 200 300.", {1.5, 200, 300}),
             # A group of other than three digits is two numbers.
             ("In 1990 2000 vendors and 3 50 plants.", {1990, 2000, 3, 50}),
             ("3\u00a05 vendors", {3, 5}),
@@ -2461,6 +2501,8 @@ class TestNumberValue:
             # One number.
             ("3", 3),
             ("4,486", 4486),
+            ("4 486", 4486),
+            ("-12 345 678", -12345678),
             ("three", 3),
             ("none", 0),
             ("0", 0),
@@ -2475,6 +2517,7 @@ class TestNumberValue:
             ("1990-1995", None),
             ("2020年-2021年", None),
             ("2 or 3", None),
+            ("2 30", None),
             ("Jan 5, 2024", None),
             ("3 (as of 2024)", None),
         ],
