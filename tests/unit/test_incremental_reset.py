@@ -261,7 +261,11 @@ def test_a_failed_reset_keeps_the_replaced_documents_records(mocker) -> None:
     with pytest.raises(PipelineStageError):
         stage._execute_core(_reset_context(config, store))
 
-    assert store.get(stale.doc_id) == stale
+    kept = store.get(stale.doc_id)
+    assert kept is not None and kept.status is DocStatus.PENDING
+    assert (kept.scope, kept.text_unit_ids) == (stale.scope, stale.text_unit_ids)
+    # And say that the next run finishes the removal, whatever it cannot read.
+    assert kept.removing
 
 
 def test_reset_keeps_the_records_of_another_namespace_of_the_suffix(
@@ -364,16 +368,21 @@ def test_reset_surfaces_a_registry_configuration_error_as_itself(mocker) -> None
     assert not isinstance(info.value, DocStatusRegistryError)
 
 
-def test_a_reset_writes_the_records_it_drops_from_its_listing(mocker) -> None:
+@pytest.mark.parametrize("status", list(DocStatus), ids=str)
+def test_a_reset_writes_the_records_it_drops_from_its_listing(
+    mocker, status: DocStatus
+) -> None:
     # The records of the documents a reset drops come from the namespace
     # listing that found them: they are written PENDING from it, not read
-    # again by id (a second corpus-sized read on a large namespace).
+    # again by id (a second corpus-sized read on a large namespace). Of any
+    # status: a FAILED or QUARANTINED one keeps an indexed version too, which
+    # the next run would take for whole after an interrupted rebuild.
     store = FakeDocStatusStore()
     dropped = DocStatusRecord(
         doc_id=compute_doc_id("gone.txt", "default", "/"),
         content_hash="h",
         scope="default|/",
-        status=DocStatus.PROCESSED,
+        status=status,
         text_unit_ids=["tu-gone"],
     )
     store.put(dropped)
@@ -388,6 +397,7 @@ def test_a_reset_writes_the_records_it_drops_from_its_listing(mocker) -> None:
     assert not any(dropped.doc_id in call.args[0] for call in asked.call_args_list)
     first = {r.doc_id: r for r in written.call_args_list[0].args[0]}
     assert first[dropped.doc_id].status is DocStatus.PENDING
+    assert first[dropped.doc_id].removing
     assert first[dropped.doc_id].text_unit_ids == dropped.text_unit_ids
 
 

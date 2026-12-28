@@ -1198,7 +1198,8 @@ records every new and changed document `PENDING` with its old and new text
 units, and every deleted one before its removal, and marks it `PROCESSED` or
 `FAILED` (or drops a deleted one's record) only after the writes, so the next
 run re-extracts each `PENDING` document still in the corpus, a deleted one
-restored meanwhile included, and removes what was written for one that is gone
+restored meanwhile included, and removes what was written for one that is gone,
+also when it cannot read every file
 ([Design §5.3](./design/incremental.md#53-crash-recovery-write-ahead-protocol)).
 
 - **Leave `PENDING` records alone** (`status` `pending`, `content_hash`

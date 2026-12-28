@@ -111,6 +111,7 @@ def test_round_trip_keeps_every_field(store: DocStatusPort) -> None:
         updated_at="2026-01-01T00:00:00+00:00",
         failure_count=5,
         retry_count=6,
+        removing=True,
     )
     # Every field set: one a registry does not store fails the test.
     assert record.model_fields_set == set(DocStatusRecord.model_fields)

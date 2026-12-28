@@ -613,9 +613,9 @@ class IncrementalIndexer:
     ) -> None:
         """Record the documents about to be (re)indexed PENDING, before any
         store write, and the ``dropped`` ones a reset's rebuild leaves out (it
-        replaces their stores; their records go once it is recorded), from
-        their records as the caller listed them (none of the delta's or the
-        ``lineages``' documents).
+        replaces their stores; their records, marked ``removing``, go once it
+        is recorded), from their records as the caller listed them (none of
+        the delta's or the ``lineages``' documents).
 
         Call after extraction and before removing or writing anything for the
         delta. Each new and changed document (and any other document with a
@@ -689,7 +689,7 @@ class IncrementalIndexer:
             [
                 *self._pending.values(),
                 *(
-                    self._pending_record(record.doc_id, record, None)
+                    self._pending_record(record.doc_id, record, None, removing=True)
                     for record in dropped
                 ),
             ]
@@ -704,6 +704,8 @@ class IncrementalIndexer:
         doc_id: str,
         prior: DocStatusRecord | None,
         lineage: DocumentLineage | None,
+        *,
+        removing: bool = False,
     ) -> DocStatusRecord:
         suffix = lineage.suffix if lineage else self.suffix
         base = prior or DocStatusRecord(
@@ -713,6 +715,7 @@ class IncrementalIndexer:
             update={
                 "content_hash": PENDING_CONTENT_HASH,
                 "status": DocStatus.PENDING,
+                "removing": removing,
                 "error_info": _WRITE_AHEAD_INFO,
                 "failure_count": 0,
                 "retry_count": 0,
@@ -1562,7 +1565,9 @@ class IncrementalIndexer:
         kept = {
             doc_id
             for doc_id, record in held.items()
-            if record.status is not DocStatus.PENDING and record.text_unit_ids
+            if record.status is not DocStatus.PENDING
+            and not record.removing
+            and record.text_unit_ids
         }
         doc_ids = list(
             dict.fromkeys(
@@ -1584,9 +1589,10 @@ class IncrementalIndexer:
         changed and one deleted document; planning the two sets separately
         would treat each as a survivor of the other.
 
-        The deleted documents are first recorded PENDING (their text units
-        kept), so one restored before the removal finished reads changed and
-        is indexed again. Their records are deleted only when the
+        The deleted documents are first recorded PENDING and ``removing``
+        (their text units kept), so one restored before the removal finished
+        reads changed and is indexed again, and one still gone is deleted
+        whatever the next run cannot read. Their records are deleted only when the
         removal fully succeeded: deleting them first would strand the
         still-live artifacts with no lineage to clean them up. Returns False
         on a partial failure. The caller MUST NOT :meth:`commit` changed
@@ -1610,7 +1616,9 @@ class IncrementalIndexer:
             return True
         # Deleted documents are written ahead too: one restored before its
         # removal finished (it failed, or the run died) then reads changed,
-        # not unchanged over the artifacts the removal already deleted. Not
+        # not unchanged over the artifacts the removal already deleted, and
+        # one that is gone is deleted even by a run that cannot read every
+        # file (``removing``: an interrupted update's record lacks it). Not
         # _pending_record: that moves a record into the run's scope, and a
         # deleted document may be a retired scope's.
         pending = [
@@ -1618,13 +1626,14 @@ class IncrementalIndexer:
                 update={
                     "content_hash": PENDING_CONTENT_HASH,
                     "status": DocStatus.PENDING,
+                    "removing": True,
                     "error_info": _WRITE_AHEAD_INFO,
                     "failure_count": 0,
                     "retry_count": 0,
                 }
             )
             for record in self.doc_status.get_many(delta.deleted).values()
-            if record.status is not DocStatus.PENDING
+            if record.status is not DocStatus.PENDING or not record.removing
         ]
         if pending:
             check_write_fence()
@@ -1660,6 +1669,7 @@ class IncrementalIndexer:
                 record.model_copy(
                     update={
                         "status": DocStatus.QUARANTINED,
+                        "removing": False,
                         "content_hash": attempted,
                         "text_unit_ids": (
                             record.text_unit_ids if doc_id in kept else []
@@ -3413,6 +3423,12 @@ def delta_still_applies(
             report_settings_fingerprint,
         ):
             return False
+    # Kept because its file could not be read, and another run began to
+    # remove it since: a new diff finishes that removal (detect_delta).
+    if delta.failed and any(
+        record.removing for record in store.get_many(delta.failed).values()
+    ):
+        return False
     if scope is not None and delta.deleted:
         namespace = scope_namespace(scope)
         expected = {scope} | {

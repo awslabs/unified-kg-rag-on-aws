@@ -24,7 +24,8 @@ record without one is compared by content only).
 
 Deletion is scoped: a run only classifies registry documents of its own scope
 (index namespace + corpus source, see :func:`registry_scope`) as deleted, and
-never a corpus file that merely failed to parse this run.
+never a corpus file that merely failed to parse this run, unless an earlier
+run began to remove its document (``DocStatusRecord.removing``).
 
 A document whose processing keeps killing the run (its record counts the
 runs that died, see ``domain.ingestion.attempts``) is isolated once the count
@@ -398,6 +399,7 @@ def _read_in_part(
         if (
             record is not None
             and record.status is not DocStatus.PENDING
+            and not record.removing
             and _held_by_unread_files(record)
         ):
             read[record.doc_id] |= text_unit_ids(
@@ -437,11 +439,15 @@ def detect_delta(
             scope can be classified deleted. ``None`` diffs against the whole
             registry (the direct API without a scope).
         failed_doc_ids: Registry ids of corpus files that failed to parse or
-            load this run. They are reported as ``failed`` and never deleted.
+            load this run. They are reported as ``failed`` and not deleted,
+            unless an earlier run began to remove the document
+            (``DocStatusRecord.removing``: a part of it may be gone): a run
+            of the corpus finishes that removal, whatever it cannot read
+            (these files, ``unread_files`` or ``unread_folders``).
             One that other files of ``documents`` give too (several
             pre-parsed files recording one source path) is left as a commit
             stored it: those files alone are not the document. One no commit
-            stored is indexed from them.
+            stored, or a run began to remove, is indexed from them.
         max_failures: A document whose unchanged content was recorded FAILED
             this many consecutive times is classified unchanged instead of
             changed, so a deterministic failure is not re-extracted every run.
@@ -509,7 +515,7 @@ def detect_delta(
         stored_whole = {
             doc_id: record.file_path or doc_id
             for doc_id, record in doc_status.get_many(sorted(partial)).items()
-            if committed_record(record)
+            if committed_record(record) and not record.removing
         }
         documents = [d for d in documents if document_doc_id(d) not in stored_whole]
         if stored_whole:
@@ -540,7 +546,7 @@ def detect_delta(
     seeds = {document_doc_id(d) for d in documents if is_seed_document(d)}
     # The records of seed graph shards the corpus no longer has: a seed graph
     # taken out of processing.seed_graphs, or resharded.
-    unread_held: list[str] = []
+    unread_held: set[str] = set()
     failed: set[str] = set()
     if delta.deleted:
         gone = doc_status.get_many(delta.deleted)
@@ -556,10 +562,30 @@ def detect_delta(
                 if _held_by_unread_folders(record, unread_folders)
             }
             if unread_files:
-                unread_held = sorted(
+                unread_held = {
                     doc_id
                     for doc_id, record in gone.items()
                     if _held_by_unread_files(record)
+                }
+            # None of these is kept once a run began to remove it: a part of
+            # it may be gone already, so this run finishes the removal.
+            unread = failed_doc_ids | failed | unread_held
+            begun = {
+                doc_id: record.file_path or doc_id
+                for doc_id, record in gone.items()
+                if record.removing and doc_id in unread
+            }
+            if begun:
+                failed_doc_ids -= begun.keys()
+                failed -= begun.keys()
+                unread_held -= begun.keys()
+                logger.warning(
+                    "%d documents count as deleted though this run could not read "
+                    "every file: an earlier run began to remove them and did not "
+                    "finish, so a part of each may be gone already (one whose file "
+                    "is back is indexed once a run reads it): %s",
+                    len(begun),
+                    first_names(sorted(begun.values())),
                 )
     # Before anything moves between the lists: a new document has no record,
     # every other one of the corpus has one of the scope (its id holds it).

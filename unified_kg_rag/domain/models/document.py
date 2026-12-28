@@ -141,6 +141,15 @@ class DocStatusRecord(BaseModel):
         "found in the stores by the text units it cites, so removing the "
         "document removes what it alone states and strips the rest",
     )
+    removing: bool = Field(
+        default=False,
+        description="Whether the last run that changed what the stores hold of "
+        "the document was removing it (its file left the corpus, a call "
+        "deleted it, or a reset left it out): set before the first removal, "
+        "so still set on the next run it means that a part of the document "
+        "may be gone, and that run finishes the removal. False again once a "
+        "run starts writing the document",
+    )
     error_info: str | None = Field(
         default=None, description="Error detail if status is FAILED"
     )

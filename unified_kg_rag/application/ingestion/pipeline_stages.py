@@ -162,7 +162,6 @@ from unified_kg_rag.domain.models import (
     CommunityReport,
     Config,
     Constants,
-    DocStatus,
     Document,
     DocumentDelta,
     Entity,
@@ -3295,11 +3294,12 @@ class IndexingStage(_RegistryStage):
                     text_units,
                 )
                 lineages = context_lineages(context, incremental.suffix, text_units)
-                # And the documents it drops: once it swaps an index in, an
-                # interrupted rebuild left their records PROCESSED over stores
-                # that no longer hold them (diffed unchanged, never indexed
-                # again). Not a document of the corpus (quarantined ones
-                # included): write_ahead takes them as listed.
+                # And the documents it drops, whatever their status: once it
+                # swaps an index in, an interrupted rebuild left their records
+                # as those of stored documents over stores that no longer hold
+                # them (diffed unchanged, never indexed again, or kept for a
+                # file that cannot be read). Not a document of the corpus
+                # (quarantined ones included): write_ahead takes them as listed.
                 kept = set(context.incremental_fingerprints or ())
                 dropped = [
                     record
@@ -3308,7 +3308,6 @@ class IndexingStage(_RegistryStage):
                     )
                     for record in incremental.doc_status.list_namespace(namespace)
                     if record.doc_id not in kept
-                    and record.status is DocStatus.PROCESSED
                 ]
                 incremental.write_ahead(
                     context.incremental_delta, lineages, dropped=dropped

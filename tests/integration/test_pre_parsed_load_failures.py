@@ -98,7 +98,9 @@ class _PreParsedCorpus:
             shutil.rmtree(self.source)
         self.source.mkdir(parents=True)
         for name, text in files.items():
-            (self.source / name).write_text(text, encoding="utf-8")
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
         stages = dict.fromkeys(PipelineStageType, True)
         stages[PipelineStageType.DOCUMENT_PARSING] = False
         pipeline = DataIngestionPipeline(

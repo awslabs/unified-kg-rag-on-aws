@@ -505,6 +505,65 @@ def test_a_deleted_documents_write_ahead_resets_its_failure_count() -> None:
     assert (record.status, record.failure_count) == (DocStatus.PENDING, 0)
 
 
+def _stored(doc_id: str, status: DocStatus, removing: bool = False) -> DocStatusRecord:
+    return DocStatusRecord(
+        doc_id=doc_id,
+        content_hash="h",
+        status=status,
+        removing=removing,
+        text_unit_ids=[f"t-{doc_id}"],
+    )
+
+
+@pytest.mark.parametrize(
+    "status", [DocStatus.PROCESSED, DocStatus.FAILED, DocStatus.PENDING], ids=str
+)
+def test_a_deleted_document_is_recorded_so_before_its_first_removal(
+    status: DocStatus,
+) -> None:
+    # The next run finishes what the record says was begun, whatever it can
+    # read (detect_delta). PENDING: an update interrupted before, whose record
+    # says nothing of a removal.
+    store = FakeDocStatusStore()
+    store.put(_stored("gone", status))
+    seen = []
+
+    class _Dies(_RemovalRecorder):
+        def remove_text_units(self, suffix, text_unit_ids):
+            record = store.get("gone")
+            assert record is not None
+            seen.append((record.status, record.removing))
+            raise Killed("mid-removal")
+
+    inc = IncrementalIndexer(store, indexing_manager=_Dies())  # type: ignore[arg-type]
+    with pytest.raises(Killed):
+        inc.remove_changed_and_deleted(DocumentDelta(deleted=["gone"]))
+    assert seen == [(DocStatus.PENDING, True)]
+
+
+def test_only_what_is_being_removed_is_recorded_so() -> None:
+    # A document brought back is written again: its record no longer says it
+    # is being removed. One a reset leaves out is, until its record goes.
+    store = FakeDocStatusStore()
+    back, dropped = "doc-back", "doc-dropped"
+    store.put(_stored(back, DocStatus.PENDING, removing=True))
+    store.put(_stored(dropped, DocStatus.PROCESSED))
+    inc = IncrementalIndexer(store, indexing_manager=_RemovalRecorder())  # type: ignore[arg-type]
+    inc.write_ahead(
+        DocumentDelta(new=["doc-new"], changed=[back]),
+        [
+            DocumentLineage(doc_id=doc_id, text_unit_ids=["t-x"])
+            for doc_id in ("doc-new", back)
+        ],
+        dropped=[r for r in all_records(store) if r.doc_id == dropped],
+    )
+    assert {r.doc_id: r.removing for r in all_records(store)} == {
+        "doc-new": False,
+        back: False,
+        dropped: True,
+    }
+
+
 def test_a_lost_lease_writes_no_deleted_document_ahead() -> None:
     # The deleted documents' write-ahead is a registry write: a run that
     # lost its lease must not record them PENDING over the new holder's.

@@ -120,6 +120,22 @@ def test_writer_round_trips_and_a_record_without_one_reads_as_unknown() -> None:
     assert DocStatusRecord.model_validate(stored_json).written_by is None
 
 
+def test_a_begun_removal_round_trips_and_a_record_without_it_reads_as_none() -> None:
+    record = _full_record().model_copy(
+        update={"status": DocStatus.PENDING, "removing": True}
+    )
+    item = DynamoDBDocStatusStore._serialize(record)
+    assert item["removing"] == {"BOOL": True}
+    assert DynamoDBDocStatusStore._deserialize(item) == record
+
+    # Written before the attribute (DynamoDB) or the field (the SQLite
+    # registry's JSON) existed.
+    del item["removing"]
+    assert DynamoDBDocStatusStore._deserialize(item).removing is False
+    stored_json = record.model_dump(exclude={"removing"})
+    assert DocStatusRecord.model_validate(stored_json).removing is False
+
+
 def test_report_settings_round_trip_and_a_record_without_them_reads_as_none() -> None:
     record = _full_record().model_copy(
         update={"status": DocStatus.FAILED, "report_settings_fingerprint": "r1"}

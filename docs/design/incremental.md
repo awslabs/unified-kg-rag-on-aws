@@ -408,6 +408,12 @@ the document's writes landed. The next run repairs an interrupted one:
   reads changed, even if its file went back to the indexed version; one no
   longer in the corpus reads deleted, and its text units cover everything the
   interrupted run may have written.
+- The record of a document being removed says so (`DocStatusRecord.removing`:
+  set by the write-ahead of a deletion and of the documents a reset leaves
+  out, cleared by the one of an update). A run keeps the stored document of a
+  file or folder it cannot read, but only a whole one: `detect_delta`
+  finishes a removal that was begun whatever the run cannot read. A document
+  whose *update* was interrupted is kept until its file is read again.
 - The removal plans from the record stored before the current run's own
   `PENDING` record, so a recovery run removes the partial writes first.
 - An interruption is not counted toward `indexing.max_document_failures`
