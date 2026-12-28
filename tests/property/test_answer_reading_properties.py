@@ -6,9 +6,9 @@ state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
 clause leaves an amount as it was, a phrase with a unit is found inside such a
-clause, a run of particles leaves the word before it, the next word adds
-nothing to a number written in digits, and a number is the same whatever groups
-its digits and in Arabic and in ASCII signs."""
+clause, a run of particles leaves the word before it and a prefix the amount
+after it, the next word adds nothing to a number written in digits, and a number
+is the same whatever groups its digits and in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -397,6 +397,37 @@ def test_what_token_f1_reads_as_the_gold_is_found_too(
     )
     if predicted == reference:
         assert phrase_in_text(gold, answer)
+
+
+# Every prefix Hebrew and Arabic write onto the next word, with its language.
+_PREFIXES = [(p, lang.code.value) for lang in profiles() for p in lang.proclitics]
+
+
+@settings(max_examples=400, deadline=None)
+@given(
+    prefix=st.sampled_from(_PREFIXES),
+    joint=st.sampled_from(["", "-", "\u05be"]),
+    sign=st.sampled_from(["", "$"]),
+    number=st.integers(1, 9999),
+    unit=st.sampled_from(["km", "GB", "kg", "m", "°C", "km/h", "N\u00b7m", "%"]),
+    spaces=st.tuples(st.sampled_from(["", " "]), st.sampled_from(["", " "])),
+    other=st.sampled_from(["m", "M", "m/s", "%", ""]),
+)
+def test_a_prefix_leaves_the_amount_after_it_as_it_was(
+    prefix: tuple[str, str],
+    joint: str,
+    sign: str,
+    number: int,
+    unit: str,
+    spaces: tuple[str, str],
+    other: str,
+) -> None:
+    letters, language = prefix
+    written = f"{sign}{number}{spaces[0]}{unit}"
+    for gold in (f"{number}{spaces[1]}{unit}", f"{number}{spaces[1]}{other}"):
+        assert phrase_in_text(gold, f"{letters}{joint}{written}", language) is (
+            phrase_in_text(gold, written, language)
+        ), gold
 
 
 # What groups digits in threes: nothing, a comma, a plain, a no-break, a thin

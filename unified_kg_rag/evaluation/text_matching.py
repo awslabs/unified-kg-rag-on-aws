@@ -882,6 +882,19 @@ def _after_proclitics(expected: str, actual: str) -> bool:
     )
 
 
+# A number after the letters written onto it: a digit, or the one mark a
+# written token keeps before one, a currency sign.
+_NUMBER_NEXT = re.compile(r"[^\w\s]?\d")
+
+
+def _number_start(token: str) -> int:
+    """Where the number of ``token`` starts, a currency sign with it: after the
+    run of proclitics written onto it ("ב5", "و5km", "ב$5"), else at the
+    token's start."""
+    run = None if _PROCLITIC_RUN is None else _PROCLITIC_RUN.match(token)
+    return run.end() if run and _NUMBER_NEXT.match(token, run.end()) else 0
+
+
 # A unit symbol written after a number ("5km", "130TW", "8,848.86m"), in
 # its case, as the SI defines it: an SI prefix (BIPM, The International
 # System of Units, 9th ed., Table 7; the common ones from pico to tera,
@@ -1242,6 +1255,23 @@ def _glued_units(tokens: list[str], written: list[str]) -> tuple[list[str], list
     return glued, glued_written
 
 
+def _number_tokens(
+    tokens: list[str], written: list[str]
+) -> tuple[list[str], list[str]]:
+    """``tokens`` (and ``written``, the same tokens as written) with each
+    number and its unit a token of their own: without the proclitics written
+    onto it (``_number_start``: "כ-16 GB" is about 16 GB), apart from the text
+    before it (``_split_before_numbers``) and joined with the unit after it
+    (``_glued_units``)."""
+    starts = [_number_start(token) for token in written]
+    return _glued_units(
+        *_split_before_numbers(
+            [token[start:] for token, start in zip(tokens, starts, strict=True)],
+            [token[start:] for token, start in zip(written, starts, strict=True)],
+        )
+    )
+
+
 def _unit_as_written(token: str) -> str | None:
     """The letters after the number that starts ``token`` (as written), read
     as a unit: the unit symbol (``_unit_symbol_end``: "m" of "5m이다",
@@ -1375,11 +1405,9 @@ def _form_in_text(
     # As written, for a unit symbol after a number (case-sensitive), which
     # matches glued to the number or spaced from it (``_glued_units``).
     expected_written, written = phrase_written.split(), text_written.split()
-    if any(_NUMBER.match(e) for e in expected):
-        expected, expected_written = _glued_units(
-            *_split_before_numbers(expected, expected_written)
-        )
-        actual, written = _glued_units(*_split_before_numbers(actual, written))
+    if any(_NUMBER.match(e, _number_start(e)) for e in expected):
+        expected, expected_written = _number_tokens(expected, expected_written)
+        actual, written = _number_tokens(actual, written)
     window = len(expected)
     if any(
         all(
