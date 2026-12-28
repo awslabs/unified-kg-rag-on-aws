@@ -6,8 +6,9 @@ state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
 clause leaves an amount as it was, a phrase with a unit is found inside such a
-clause, a run of particles leaves the word before it, and a number is the
-same in Arabic and in ASCII signs."""
+clause, a run of particles leaves the word before it, the next word adds
+nothing to a number written in digits, and a number is the same in Arabic and
+in ASCII signs."""
 
 from __future__ import annotations
 
@@ -309,6 +310,32 @@ def test_a_number_written_with_a_multiplier_is_one_number(
         assert stated_numbers(text, language) == {tens_of_thousands * 10**4 + rest}
         for part in (tens_of_thousands, rest):
             assert not phrase_in_text(str(part), text, language), (part, text)
+
+
+# Words whose first letter is a numeral too, and whose second is none.
+_NUMERAL_WORDS = {
+    "ko": ["이상", "이다", "일자리", "사용자", "오류", "구독자", "이사"],
+    "zh": ["一直", "二手", "三角", "五岁", "两侧", "兩"],
+    "ja": ["一般", "二次", "三角形", "五輪"],
+}
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    number=st.integers(1, 9999),
+    form=st.sampled_from([("ja", "万"), ("zh", "萬"), ("zh", "亿"), ("ko", "만")]),
+    space=st.sampled_from(["", " "]),
+    data=st.data(),
+)
+def test_the_next_word_adds_nothing_to_a_number_in_digits(
+    number: int, form: tuple[str, str], space: str, data: st.DataObject
+) -> None:
+    language, multiplier = form
+    word = data.draw(st.sampled_from(_NUMERAL_WORDS[language]))
+    amount = f"{number}{multiplier}"
+    assert stated_numbers(amount + space + word, language) == stated_numbers(
+        amount, language
+    )
 
 
 @settings(max_examples=600, deadline=None)
