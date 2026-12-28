@@ -405,6 +405,48 @@ class TestSpacelessScriptsAndUnitExponents:
     @pytest.mark.parametrize(
         ("phrase", "text", "expected"),
         [
+            # Regression: a Hebrew or Arabic prefix written onto the number
+            # hid an amount, its unit glued to the number or spaced from it.
+            ("104 km", "הוא ב104 km.", True),
+            ("104km", "הוא ב104km.", True),
+            ("104 km", "הוא ב104km.", True),
+            ("16 GB", "לשרת יש כ-16 GB זיכרון.", True),
+            ("30°C", "הטמפרטורה עולה ל-30 °C.", True),
+            ("104 km/h", "המהירות היא כ-104 km/h.", True),
+            ("100-300 km", "המרחק הוא כ-100-300 km.", True),
+            ("5 GB", "سعة التخزين و5 GB إضافية.", True),
+            ("5 GB", "بسعة تبلغ بـ5GB.", True),
+            # The unit is read in its case and to its end, as everywhere, and
+            # the number from its first digit.
+            ("5 m", "הוא ב5M.", False),
+            ("5 M", "הוא ב5 m.", False),
+            ("104 km", "המהירות היא כ-104 km/h.", False),
+            ("4 km", "הוא ב104 km.", False),
+            # Letters that are no run of prefixes are a word.
+            ("5 km", "דגם קב5 km.", False),
+            # The prefix is no part of the number in a gold either.
+            ("כ-104 km", "המרחק הוא 104 km.", True),
+            ("ב-1990", "החברה נוסדה בשנת 1990.", True),
+            ("9–18", "تتراوح أعمارهن بين 9 و18 عاماً.", True),
+            ("ב5", "הוא 15.", False),
+            # Nor of a sum of money, whose letters are its magnitude.
+            ("כרטיס $5", "כרטיס ב$5.", True),
+            ("כרטיס $6", "כרטיס ב$5.", False),
+            ("5 m", "הוא ב$5m.", False),
+            # A word keeps the letters it starts with, a prefix's or not.
+            ("3 שלום", "אמר 3 שלום.", True),
+            ("3 שלום", "אמר 3 כלום.", False),
+            ("מק5 3", "דגם ק5 3.", False),
+        ],
+    )
+    def test_an_amount_after_a_prefix(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
             # The SI writes the litre "l" or "L", prefixed too.
             ("5 L", "It holds 5 l.", True),
             ("5 l", "It holds 5L.", True),

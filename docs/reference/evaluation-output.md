@@ -845,7 +845,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   Arabic `و ف ب ل ك ال`) is tolerated before a gold word, as Korean
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
-  read).
+  read), and is no part of a number, in the gold either (`16 GB` matches
+  `כ-16 GB`, and `ב-1990` `בשנת 1990`).
 - **Marks between words.** A punctuation mark ends the word it touches,
   with or without a space after it: a bracket or a quotation mark
   (`AI(인공지능)` states `AI`), the marks Chinese and Japanese write no space
