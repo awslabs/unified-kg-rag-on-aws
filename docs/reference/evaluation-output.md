@@ -883,7 +883,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   (`42，2024年` states 42 and 2024). A space groups them too: a thin, a
   no-break or a narrow no-break one always, and a plain one is read both ways,
   so `12 500 €` matches `12,500 €` and `12500 €`, and `500` still matches
-  `12 500` typed with a plain space. A currency sign after a letter starts a
+  `12 500` typed with a plain space. India's grouping, the last three digits
+  and then twos, is one number too (`5,00,000` matches `500,000`). A currency sign after a letter starts a
   number (`$500` matches `US$500`, and `US$500` does not match `$500`).
 - **Dashes and tildes.** A dash before a digit is a minus sign after a
   space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
@@ -985,7 +986,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
     only that (French typography's narrow no-break space reads as a
     comma does), with a plain space also each group (`3 500` states 3500,
     3 and 500, since a plain space separates two numbers too; the gold
-    `3 500` is 3500). A Han
+    `3 500` is 3500). So are digits in India's grouping (`5,00,000`). A Han
     numeral without a counter after it is no number (`答案是二十一。` states none;
     `共有二十一家。` states 21). A dash glued after a letter of a script
     that writes no space between words is a minus sign in a name too

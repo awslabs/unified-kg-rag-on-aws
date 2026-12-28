@@ -494,8 +494,15 @@ def test_turkish_endings_leave_the_word_before_them_as_it_was(
 
 
 # What groups digits in threes: nothing, a comma, a plain, a no-break, a thin
-# and a narrow no-break space.
-_GROUPINGS = ["", ",", " ", "\u00a0", "\u2009", "\u202f"]
+# and a narrow no-break space; and India's commas, the last three and then twos.
+_GROUPINGS = ["", ",", " ", "\u00a0", "\u2009", "\u202f", "lakhs"]
+
+
+def _grouped(whole: int, by: str) -> str:
+    """``whole`` with its digits grouped by one of ``_GROUPINGS``."""
+    if by == "lakhs":
+        return re.sub(r"(?<=\d)(?=(?:\d\d)*\d{3}$)", ",", str(whole))
+    return f"{whole:,}".replace(",", by)
 
 
 @settings(max_examples=400, deadline=None)
@@ -509,7 +516,7 @@ _GROUPINGS = ["", ",", " ", "\u00a0", "\u2009", "\u202f"]
 def test_a_number_is_the_same_whatever_groups_its_digits(
     whole: int, decimals: str, groupings: tuple[str, str], after: str, frame: str
 ) -> None:
-    gold, written = (f"{whole:,}{decimals}".replace(",", by) for by in groupings)
+    gold, written = (_grouped(whole, by) + decimals for by in groupings)
     assert phrase_in_text(gold + after, frame.format(written + after))
     assert number_value(gold) == float(f"{whole}{decimals}")
 

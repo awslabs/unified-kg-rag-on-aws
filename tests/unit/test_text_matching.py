@@ -765,7 +765,7 @@ class TestArabicNumberSigns:
 class TestDigitGroups:
     """Digits grouped in threes are one number whatever groups them: a
     comma, a thin, no-break or narrow no-break space, or a plain one, which
-    separates two numbers too."""
+    separates two numbers too; and so are India's groups of two."""
 
     @pytest.mark.parametrize(
         ("phrase", "text", "language", "expected"),
@@ -790,12 +790,46 @@ class TestDigitGroups:
             ("2 500", "Il coûte 12 500 euros.", "fr", False),
             ("2012500", "In 2012 500 people came.", "en", False),
             ("125000", "Rooms 12 5000 and 12 50.", "en", False),
+            # India's grouping: the last three digits, then twos.
+            ("500,000", "The fund holds 5,00,000 rupees.", "en", True),
+            ("5,00,000", "The fund holds 500000 rupees.", "en", True),
+            ("415,000", "एकूण ४,१५,००० चौरस किलोमीटर", "hi", True),
+            ("12,500,000", "It cost 1,25,00,000, a record.", "en", True),
+            ("500,000", "آبادی ۵٬۰۰٬۰۰۰ ہے", "ar", True),
+            ("500,000", "जनसंख्या 5,00,000.50 थी", "hi", False),
+            ("5", "The fund holds 5,00,000 rupees.", "en", False),
+            ("00,000", "The fund holds 5,00,000 rupees.", "en", False),
+            # Commas that group no number so: a list of numbers.
+            ("111219", "Triples such as (11,12,19) fit.", "en", False),
+            ("1012345678", "Lines 10,12,345,678 differ.", "en", False),
+            ("201412100", "Codes 2014,12,100 match.", "en", False),
+            ("20112100", "Rooms 201,12,100 are free.", "en", False),
         ],
     )
     def test_a_gold_in_any_grouping(
         self, phrase: str, text: str, language: str, expected: bool
     ) -> None:
         assert phrase_in_text(phrase, text, language) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("5,00,000", {500000}),
+            ("४,१५,००० चौरस किलोमीटर", {415000}),
+            ("آبادی ۵٬۰۰٬۰۰۰ ہے", {500000}),
+            ("-1,25,00,000.5", {-12500000.5}),
+            ("1,00,000-5,00,000 people", {100000, 500000}),
+            ("(11,12,19)", set()),
+            ("1.10,20,300", set()),
+        ],
+    )
+    def test_the_number_in_india_s_grouping(
+        self, text: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text) == numbers
+
+    def test_exact_match_reads_india_s_grouping(self) -> None:
+        assert normalize_answer("5,00,000") == normalize_answer("500,000")
 
 
 class TestMarksBetweenWords:
