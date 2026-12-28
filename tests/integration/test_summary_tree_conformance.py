@@ -287,7 +287,7 @@ def _alias_indices(harness: StoreHarness, prefix: str, suffix: str | None) -> se
 def test_an_index_a_killed_swap_left_goes_before_the_next_writes(
     harness: StoreHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # r13e2e-2: a run killed between the summary tree's alias swap and the
+    # A run killed between the summary tree's alias swap and the
     # cleanup left the previous tree's index; the resumed run found the tree
     # current and wrote none, so the index stayed until the tree was written
     # again. The check every incremental run makes before its writes
@@ -371,7 +371,7 @@ def _left_indices(harness: StoreHarness, suffix: str) -> dict[str, str]:
 def test_the_left_index_reaper_deletes_only_older_unaliased_indices(
     harness: StoreHarness,
 ) -> None:
-    # r14diff-3: of the indices under a namespace's alias, the check before
+    # Of the indices under a namespace's alias, the check before
     # an incremental run's writes deletes only those older than the live
     # index that no longer carry the alias. An older one still aliased
     # (the alias on two indices) is live data; a newer unaliased one may be
@@ -388,7 +388,7 @@ def test_the_left_index_reaper_deletes_only_older_unaliased_indices(
 def test_the_left_index_reaper_deletes_nothing_once_the_lease_is_lost(
     harness: StoreHarness, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # r14diff-3: the reaper checks the run's write lease before it deletes:
+    # The reaper checks the run's write lease before it deletes:
     # a run that lost it leaves every index in place and stops, without
     # sending the delete (the packaged clients would refuse it too, as they
     # check the lease before each write request; a custom one may not).

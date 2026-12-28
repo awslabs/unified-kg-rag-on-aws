@@ -78,7 +78,7 @@ def test_reports_written_under_other_settings_stay_due_until_a_reset(
 def test_reports_an_earlier_release_wrote_are_due_whatever_the_record_says(
     tmp_path, caplog
 ) -> None:
-    # R3A-1 (s17 lostrec): a 0.3.0 store whose record was lost. A run that
+    # A 0.3.0 store whose record was lost. A run that
     # indexed nothing rewrote it dated by this release, so the reason read
     # off the record's version was gone, and global search stepped below
     # depth 0 onto the next delta alone. The reports tell it instead.
@@ -128,7 +128,7 @@ def test_reports_an_earlier_release_wrote_are_due_whatever_the_record_says(
 def test_old_reports_of_a_namespace_are_due_whatever_the_default_holds(
     tmp_path,
 ) -> None:
-    # R4A-4: the indexing stage asked the store about the default namespace
+    # The indexing stage asked the store about the default namespace
     # (no reports, so no reason) instead of the namespace it wrote.
     harness = _Harness(tmp_path)
     harness.config.processing.document_parsing.namespace = "tenant-a"

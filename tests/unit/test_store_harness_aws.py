@@ -165,7 +165,7 @@ def test_a_snapshot_outlasting_the_wait_fails_the_clear() -> None:
 
 
 def test_the_clears_of_one_teardown_share_one_wait() -> None:
-    # r11diff-5: the bound was per clear, so a teardown of several clears
+    # The bound was per clear, so a teardown of several clears
     # (3 per harness) could wait 30 s for each and outlast the test timeout.
     clock = _Clock()
     wait = clock.wait()
@@ -281,7 +281,7 @@ def test_the_aws_teardown_reports_a_snapshot_that_does_not_end(clock: _Clock) ->
 
 
 def test_the_aws_teardown_waits_once_for_every_harness(clock: _Clock) -> None:
-    # r11diff-5: the root and its derived harnesses are cleared in one
+    # The root and its derived harnesses are cleared in one
     # teardown, so their waits share one deadline.
     root, _ = _aws_harness(refusals=100)
     derived, derived_client = _aws_harness(refusals=100, parent=root)

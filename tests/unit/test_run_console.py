@@ -129,7 +129,7 @@ def test_the_web_directory_follows_the_environment(
 def test_the_unbuilt_client_hint_says_where_a_build_comes_from(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # r12base-3: from an installed wheel the hint said to build the client
+    # From an installed wheel the hint said to build the client
     # inside site-packages, which holds no sources, and did not name
     # UKR_CONSOLE_WEB_DIRECTORY; the page served in its place did.
     env = run_console.WEB_DIRECTORY_ENV
@@ -279,7 +279,7 @@ def test_a_signal_s_stop_exits_with_its_code(
     signum: int,
     code: int,
 ) -> None:
-    # Final review D-3: uvicorn raises the signal that stopped it again once
+    # Uvicorn raises the signal that stopped it again once
     # it served, and that exits 130 or 143, but a SIGINT the process
     # inherited ignored (a background launch) raised nothing: the console
     # exited 0. It exits as a signal's stop does either way.
@@ -333,7 +333,7 @@ def test_a_port_in_use_fails(
         busy.close()
     assert code == 1
     # On stderr, as run-mcp-server prints it and the exit-code reference
-    # says (r13base-2: text mode printed it on stdout).
+    # says (text mode printed it on stdout).
     out, err = capsys.readouterr()
     assert "Cannot listen" in err and "Cannot listen" not in out
 
@@ -367,7 +367,7 @@ def test_a_port_in_use_fails_with_the_json_failure_schema(
     assert status["status"] == "failed" and status["exit_code"] == 1
     assert status["error_type"] == "OSError"
     # The status names the address and the reason, not "a store or model
-    # error" (r13base-2).
+    # error".
     assert status["error"].startswith(f"Cannot listen on 127.0.0.1:{port}: ")
     assert "store or model" not in status["error"]
     assert "Cannot listen" in err
@@ -410,7 +410,7 @@ def test_a_base_url_the_flags_select_is_not_called_ignored(
     flags: list[str],
     ignored: bool,
 ) -> None:
-    # r13e2e-4: under --backend local run-console (and its pages' load)
+    # Under --backend local run-console (and its pages' load)
     # judged the config before the flags (the default aws backend) and
     # warned that providers.*.base_url "is ignored", then answered through
     # it. Judged after the flags, as load_cli_config judges every CLI's.
@@ -468,7 +468,7 @@ def test_the_settings_page_judges_a_base_url_with_the_flags_applied(
     flags: tuple[str, ...],
     ignored: bool,
 ) -> None:
-    # r14e2e-2: the Settings page's view, preview and save loaded the file
+    # The Settings page's view, preview and save loaded the file
     # without the console's provider flags (under the default aws backend)
     # and logged, on each, that the providers.*.base_url the console
     # answers through under --backend local "is ignored". Its validation

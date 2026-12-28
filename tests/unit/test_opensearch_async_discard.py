@@ -120,7 +120,7 @@ async def test_close_from_inside_the_bound_loop_closes_the_connections_at_once()
 
 
 def test_a_sync_close_that_blocks_the_bound_loop_still_closes_the_session() -> None:
-    # R4B-1: GraphRAGChain.close() called from a coroutine runs the
+    # GraphRAGChain.close() called from a coroutine runs the
     # retrievers' sync closes on a worker thread while the loop's thread
     # waits for it; the awaited close the worker scheduled on that loop was
     # cancelled by asyncio.run before its first step, and the session and
@@ -288,7 +288,7 @@ def _session_of_a_closed_loop(
 def test_closing_a_client_whose_loop_is_closed_closes_its_sockets(
     tls: bool, how: str
 ) -> None:
-    # R5B-2: aiohttp's connector close returns early on a closed loop, so a
+    # aiohttp's connector close returns early on a closed loop, so a
     # client bound to the loop of an earlier asyncio.run (the chain's
     # dead-loop eviction, close() or aclose() after it) closed none of its
     # sockets: each stayed open until the cyclic GC collected its transport.
@@ -337,7 +337,7 @@ def test_closing_a_client_whose_loop_is_closed_closes_its_sockets(
 def test_closing_a_client_whose_loop_is_closed_closes_its_acquired_sockets(
     tls: bool, how: str
 ) -> None:
-    # R6B-2: a connection still acquired when its loop closed (a response
+    # A connection still acquired when its loop closed (a response
     # left unreleased) is in the connector's _acquired, not its pool: the
     # closed-loop close closes its socket as well.
     server_ssl, client_ssl = _tls_contexts() if tls else (None, False)

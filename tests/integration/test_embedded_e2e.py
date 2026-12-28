@@ -1230,7 +1230,7 @@ def test_path_filters_scope_a_question_to_a_file_or_folder_on_each_store_backend
     # Every file the walk found is stamped, the one in a folder named like a
     # drive too: it was refused as a Windows path, so a filter on its folder
     # was silently empty and a WARNING said its path was not relative to
-    # the corpus root (R3B-6).
+    # the corpus root.
     assert not [r for r in caplog.records if "carry no path filters" in r.message]
 
     vectors = providers.build_vector_indexer()
@@ -1320,7 +1320,7 @@ def test_path_filters_scope_a_question_to_a_file_or_folder_on_each_store_backend
 def _assert_drive_named_folder_is_cited_with_its_path(
     chain: GraphRAGChain, config: Config
 ) -> None:
-    """R4A-6 / R4B-5: a document in a folder named like a drive (``x:``)
+    """A document in a folder named like a drive (``x:``)
     was scoped by its path filters but cited with no path (the read side
     refused ``x:/y.txt`` as a Windows path), so it read as a root file of
     the same name: in ``run-rag``'s citations, the console's and

@@ -66,7 +66,7 @@ def test_a_small_kind_keeps_a_seat_beside_a_large_one() -> None:
 
 
 def test_apportion_breaks_a_tie_in_exact_arithmetic() -> None:
-    # R3B-3: largest remainder in floats read 4*2/6 - 1 as 0.33333333333333326,
+    # Largest remainder in floats read 4*2/6 - 1 as 0.33333333333333326,
     # below text's and entity's 1/3, so text took relationship's seat. Two
     # seats for three kinds: the first two ranked, each its first seat.
     assert apportion({"text": 1, "entity": 1, "relationship": 4}, 2) == {
@@ -82,7 +82,7 @@ def test_apportion_breaks_a_tie_in_exact_arithmetic() -> None:
 
 
 def test_a_larger_bound_never_takes_a_kinds_seat() -> None:
-    # R3B-3: largest remainder (the Alabama paradox) gave text 1 of 3 seats
+    # Largest remainder (the Alabama paradox) gave text 1 of 3 seats
     # and 0 of 4, so kg_search at top_k 4 dropped the chunk top_k 3 returned.
     counts = {"text": 1, "entity": 3, "relationship": 3}
     assert apportion(counts, 3) == {"text": 1, "entity": 1, "relationship": 1}
@@ -170,7 +170,7 @@ def test_a_larger_bound_keeps_every_record_a_smaller_one_kept(
 def test_a_cut_of_a_cut_on_the_first_lists_counts_is_a_direct_cut(
     kinds: list[str], outer: int, inner: int
 ) -> None:
-    # R4B-4: cutting a cut again on its own composition apportioned the
+    # Cutting a cut again on its own composition apportioned the
     # first cut's seats a second time, which differs from the direct cut
     # (438,465 of the (outer, inner) pairs in probes/hh_props.py); on the
     # uncut list's counts it is the direct cut.
@@ -235,7 +235,7 @@ def test_cut_by_kind_keeps_each_kinds_best_in_order() -> None:
 
 
 def test_a_searchs_cut_keeps_the_graph_beside_reranked_chunks() -> None:
-    # R2B-1: the cut took the first top_k of that list: chunks only.
+    # The cut took the first top_k of that list: chunks only.
     sr = SearchResult(
         query=SearchQuery(query="q"),
         results=_mixed(),
@@ -268,7 +268,7 @@ def _reranked(kind: str, score: float, n: int) -> RetrievalResult:
 
 
 def test_records_the_reranker_scored_together_compete_by_score() -> None:
-    # R3B-1: tree reranks its summaries and passages in one pool (RAPTOR's
+    # Tree reranks its summaries and passages in one pool (RAPTOR's
     # collapsed tree). Cut per kind, the passages (many more: each kept
     # summary's expanded children) took the seats of summaries the
     # reranker ranked above every passage.

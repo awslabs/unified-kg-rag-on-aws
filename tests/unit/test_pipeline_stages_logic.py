@@ -960,7 +960,7 @@ def test_a_stage_hands_on_the_units_failed_for_their_own_error(
 def test_a_failed_gleaning_keeps_the_extraction_without_earlier_rounds(
     mocker,
 ) -> None:
-    # R2A-3: the record stored for the unit (an ungleaned one) is what the
+    # The record stored for the unit (an ungleaned one) is what the
     # graph holds of it, so a round that added items before a later round
     # failed adds none.
     from unified_kg_rag.adapters.ingestion.gleaner import GleaningStats

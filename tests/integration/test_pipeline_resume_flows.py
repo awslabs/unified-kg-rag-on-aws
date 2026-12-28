@@ -759,7 +759,7 @@ def _delta(harness: _Harness, capsys: pytest.CaptureFixture[str], pid: str) -> A
 def test_a_rerun_of_a_finished_pipeline_id_says_its_delta_is_reused(
     harness: _Harness, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Final review D-1: a finished pipeline id run again resumes it and
+    # A finished pipeline id run again resumes it and
     # indexes its delta again (documented); its JSON delta read as a new
     # diff of the corpus ("new": 2 for nothing new). It says it is reused.
     first = _delta(harness, capsys, "p1")

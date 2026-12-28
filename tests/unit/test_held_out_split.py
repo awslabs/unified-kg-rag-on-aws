@@ -249,7 +249,7 @@ def test_the_manifest_records_the_half_the_draw_and_the_settings(
 def test_prepared_json_is_recorded_only_for_the_dataset_it_describes(
     tmp_path: Path,
 ) -> None:
-    # RV4-4: any dataset beside a prepared.json got its provenance (seed,
+    # Any dataset beside a prepared.json got its provenance (seed,
     # sizes, split) in its manifest, a 2-item file beside a 42-question one.
     out = tmp_path / "bench"
     structural.prepare(out, seed=0)

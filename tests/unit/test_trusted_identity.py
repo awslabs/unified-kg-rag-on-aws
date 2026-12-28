@@ -43,7 +43,7 @@ _HEADER = "x-amzn-oidc-identity"
             [(b"x-amzn-oidc-identity", b"a"), (b"x-amzn-oidc-identity", b"b")],
             IdentityRefusal.REPEATED,
         ),
-        # The same, folded into one line (RFC 9110 §5.3): RV4-8 took it.
+        # The same, folded into one line (RFC 9110 §5.3): it was taken.
         ([(b"x-amzn-oidc-identity", b"mallory, alice")], IdentityRefusal.REPEATED),
         (
             [(b"x-amzn-oidc-identity", b"u" * (MAX_IDENTITY_CHARS + 1))],
@@ -105,7 +105,7 @@ async def test_on_the_request_is_served_as_its_caller_and_refused_without_one(
     assert status == 401 and seen == ["user-42"]  # the app never ran
     assert b"trusted identity header) is missing" in sent[1]["body"]
     assert "x-amzn-oidc-identity" in caplog.text
-    # RV7-6: the body said "missing" for every refusal; it names which.
+    # The body said "missing" for every refusal; it names which.
     twice = [(b"x-amzn-oidc-identity", b"a"), (b"x-amzn-oidc-identity", b"b")]
     status, sent = await _call(guarded, twice)
     assert status == 401 and b"sent more than once" in sent[1]["body"]

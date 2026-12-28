@@ -854,7 +854,7 @@ async def test_held_methodologies_come_from_the_namespace_s_build_record(
 async def test_the_rebuild_notice_reads_old_reports_off_the_stores(
     tmp_path: Path,
 ) -> None:
-    # R3A-1: the community_depths reason read the build record, which a
+    # The community_depths reason read the build record, which a
     # principal without the mapping grant cannot read and a rewrite dates
     # as this release; it reads the reports, as global search does.
     chain = _RecordChain(
@@ -1321,7 +1321,7 @@ async def test_a_job_records_its_warnings_and_a_stopped_one_no_error(
 async def test_a_job_reads_ended_only_with_its_error_question_and_warnings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R4C-1: the status was set before the warnings were read off the log
+    # The status was set before the warnings were read off the log
     # (an await) and the error and question after it, so a poll in between
     # read "failed" with neither; the page stops polling at the first ended
     # record, and its confirm button never showed.
@@ -1455,7 +1455,7 @@ class _RoutedThenWaitingChain(_Chain):
 async def test_a_stopped_question_is_recorded_as_its_audit_record_names_it(
     tmp_path: Path, requested: str, named: str
 ) -> None:
-    """R2C-2: a question its page stopped was recorded ``cancelled`` with no
+    """A question its page stopped was recorded ``cancelled`` with no
     strategy, where its audit record says ``stopped`` and names the
     strategy it was routed to (an explicit one is its own route)."""
     store = ConsoleStore(tmp_path / "s.sqlite3")

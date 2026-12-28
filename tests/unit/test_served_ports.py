@@ -52,7 +52,7 @@ def test_a_server_on_port_0_reports_the_port_it_bound(
 def test_a_server_that_cannot_bind_fails_with_an_assertion_not_an_exit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # r12base-1: uvicorn's sys.exit(3) on a taken port escaped the test as
+    # uvicorn's sys.exit(3) on a taken port escaped the test as
     # SystemExit and failed the tests after it on the worker.
     uvicorn = pytest.importorskip("uvicorn")
     served = ServedPorts(monkeypatch)

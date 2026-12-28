@@ -223,7 +223,7 @@ def test_a_run_killed_in_the_report_refresh_resumes_to_the_unkilled_run(
     context = e2e._ingest(config, _providers_of(config), source, cache)
     assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
     assert _reports_state(providers) == unkilled
-    # R2A-5: the deleted document's extraction records, whose keys the
+    # The deleted document's extraction records, whose keys the
     # killed removal held in memory only, were left behind.
     assert _extraction_records(providers) == unkilled_records
     vectors = providers.build_vector_indexer()
@@ -331,7 +331,7 @@ _TWO_GROUPS = {
 def test_a_crash_note_outlives_a_later_commit_that_writes_no_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_aws  # noqa: F811
 ) -> None:
-    # R2A-2: a run killed in the refresh leaves its outdated report in its
+    # A run killed in the refresh leaves its outdated report in its
     # note only. A later run whose commit tolerated one failed write wrote
     # no report again: its build record listed only its own, and it deleted
     # the note, so the killed run's report kept the deleted text, flagged,
@@ -386,7 +386,7 @@ def test_a_crash_note_outlives_a_later_commit_that_writes_no_report(
 def test_a_resume_reads_the_members_its_killed_removal_stripped(
     tmp_path: Path, no_aws  # noqa: F811 - the fixture
 ) -> None:
-    # R2A-7: Carrier's only unit the report cites goes with b.txt; c.txt,
+    # Carrier's only unit the report cites goes with b.txt; c.txt,
     # added after the report was written, keeps Carrier. The report's
     # refresh finds Carrier only among the entities the removal stripped
     # (the member candidates), which a resume reads off the killed run's
@@ -429,7 +429,7 @@ def test_a_resume_reads_the_members_its_killed_removal_stripped(
 def test_a_run_killed_before_its_commit_clears_the_strip_note_leaves_none(
     tmp_path: Path, no_aws  # noqa: F811 - the fixture
 ) -> None:
-    # R3A-4: killed after the removal stripped the deleted document's text
+    # Killed after the removal stripped the deleted document's text
     # from the shared entities (noting them: stripped-summaries) and deleted
     # its registry record, before the commit cleared the note. The resume
     # removes nothing and merges no delta, so nothing read the note and it

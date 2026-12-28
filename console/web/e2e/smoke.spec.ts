@@ -219,7 +219,7 @@ for (const locale of ["en", "de"]) {
   });
 }
 
-// Regression (R4C-5): a source's "Cited by" and "Stated in passages" #n
+// Regression: a source's "Cited by" and "Stated in passages" #n
 // links were 13-20 px wide and 20 px high, 6 px apart, under WCAG 2.2's
 // 24 px target size (2.5.8). Each is 24 px at least, and axe agrees.
 test("a source's passage links are 24 px targets", async ({ page, baseURL }) => {

@@ -385,7 +385,7 @@ def test_phoenix_project_and_service_name_resource(no_global_provider: None) -> 
 def test_the_resource_names_the_package_version_unless_the_environment_does(
     no_global_provider: None,
 ) -> None:
-    # G-4: no resource attribute told one release's traces from another's.
+    # No resource attribute told one release's traces from another's.
     from unified_kg_rag import __version__
 
     _, tracer = _install("otlp", environ={})

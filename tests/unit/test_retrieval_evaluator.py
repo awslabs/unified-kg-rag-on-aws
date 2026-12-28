@@ -180,7 +180,7 @@ class TestMetrics:
         [
             # Each title's own document: the stem was dropped as a spelling
             # of the longer title, so Amazon.txt scored 0 and Amazon.com.txt
-            # alone scored perfect (R2B-4).
+            # alone scored perfect.
             ([["Amazon.txt"]], (1.0, 0.5, 1 / (1 + 1 / math.log2(3)), 1.0)),
             ([["Amazon.com.txt"]], (1.0, 0.5, 1 / (1 + 1 / math.log2(3)), 1.0)),
             ([["Amazon.com.txt"], ["Amazon.txt"]], (1.0, 1.0, 1.0, 1.0)),
@@ -220,7 +220,7 @@ class TestMetrics:
     def test_a_file_past_the_cutoff_never_changes_a_score_at_it(
         self, config: Config
     ) -> None:
-        # R3B-4: the stem merge read every ranked file, so a.txt at rank 20
+        # The stem merge read every ranked file, so a.txt at rank 20
         # (past k 5) kept "a" a reference of its own and perfect retrieval
         # at 5 scored nDCG 0.61.
         config.evaluation.retrieval_k = 5
@@ -246,7 +246,7 @@ class TestMetrics:
     @pytest.mark.parametrize(
         ("ranked", "ndcg"),
         [
-            # R4B-3: a.pdf named both references and was credited to both,
+            # a.pdf named both references and was credited to both,
             # so a.txt, the file "a" alone names, gained nothing: 0.613 in
             # this order, 1.0 in the other. Credited to its full name, each
             # file gains once: DCG 1 + 1/log2 3 over the same ideal.

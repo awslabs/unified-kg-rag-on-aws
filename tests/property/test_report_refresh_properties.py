@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """A community report written again after a removal reads what a full
-build's detector reads for the same community (``ReportRefresh``, B-2).
+build's detector reads for the same community (``ReportRefresh``).
 
 Random level-0 communities under one parent, random members citing random
 text units, random edges inside and across communities, and a random set of
@@ -228,14 +228,14 @@ def _hierarchy_corpus(draw: st.DrawFn) -> dict[str, Any]:
 def test_reports_written_again_converge_with_a_full_build_over_any_hierarchy(
     corpus: dict,
 ) -> None:
-    """B-1 / G-2: with a seed graph, report-less communities (seed-only ones,
+    """With a seed graph, report-less communities (seed-only ones,
     those whose report failed in the full build) and communities a removal
     deletes anywhere in a two- or three-level hierarchy, every outdated
     report is written again as a full build's detector packs it, or deleted
     where a full build has none, and none is kept; flagged again later,
     none is kept either. Every community vertex citing a removed unit, with
     a report or without, holds its surviving members' units and size, or
-    is deleted with none left (r8diff-6)."""
+    is deleted with none left."""
     from tests.unit.test_report_refresh import _vertex
     from unified_kg_rag.domain.ingestion.seed_graph import seed_only
 
@@ -376,7 +376,7 @@ def test_reports_written_again_converge_with_a_full_build_over_any_hierarchy(
     assert not done.kept
     vertices = graph.data.get("communities", {})
     for report in vector.read_community_reports(sorted(done.written)):
-        # No deleted child is listed, nor one with no vertex (r9diff-2).
+        # No deleted child is listed, nor one with no vertex.
         assert not set(report.child_community_ids) & gone
         assert all(("default", k) in vertices for k in report.child_community_ids)
     for c in every:

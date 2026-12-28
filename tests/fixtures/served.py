@@ -6,7 +6,7 @@ A port picked free beforehand and bound by uvicorn later can be taken in
 between, by another worker's port-0 bind or any outgoing connection on the
 host. uvicorn then calls ``sys.exit(3)`` inside the serving task, and that
 ``SystemExit`` escapes the test through the event loop and leaves pytest's
-state torn, failing the tests after it on the same worker (r12base-1). The
+state torn, failing the tests after it on the same worker. The
 servers here are given port 0 and the test asks the port they bound, and a
 server that exits before it listens fails its own test with an
 ``AssertionError``.

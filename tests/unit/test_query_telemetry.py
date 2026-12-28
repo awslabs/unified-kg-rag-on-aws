@@ -3,7 +3,7 @@
 """What a query's trace and metrics say of its evidence and spend: bounded
 scores and ids on the retrieval and fusion spans, the cited ids, query id
 and USD on the query span, ``metadata["cost_usd"]``, the token and cost
-query metrics, and the package version on the trace resource (G-3..G-5)."""
+query metrics, and the package version on the trace resource."""
 
 from __future__ import annotations
 
@@ -76,13 +76,13 @@ async def test_the_spans_carry_scores_cited_ids_the_query_id_and_cost(
     finally:
         await chain.aclose()
     query = _attrs(_one(exporter, "kg_rag.query"))
-    # G-4: the query span names the id its log lines and result carry.
+    # The query span names the id its log lines and result carry.
     assert query["kg_rag.query_id"] == output.metadata["query_id"]
-    # G-5: and what the query cost.
+    # And what the query cost.
     assert output.metadata["cost_usd"] > 0
     assert output.metadata["unpriced_models"] == []
     assert query["kg_rag.cost_usd"] == output.metadata["cost_usd"]
-    # G-3: the ids of the sections the answer cites.
+    # The ids of the sections the answer cites.
     cited = [c.source_id for c in output.citations if c.cited]
     assert cited and list(query["kg_rag.cited_source_ids"]) == cited
     retrieve, *_ = _by_name(exporter)["kg_rag.retrieve"]
@@ -137,7 +137,7 @@ async def test_a_priced_query_publishes_its_tokens_and_cost() -> None:
 
 
 async def test_an_unpriced_embedding_model_leaves_the_query_cost_a_number() -> None:
-    """R2C-7: query_cost_usd is published when every language model (and
+    """query_cost_usd is published when every language model (and
     reranker) the query called is priced; an embedding model without
     embedding_per_million_tokens leaves its requests out, the cost a
     number, as telemetry.md says and the --metrics-sink help now does."""
@@ -171,7 +171,7 @@ async def test_an_unpriced_embedding_model_leaves_the_query_cost_a_number() -> N
 
 
 async def test_an_answer_is_priced_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    # RV6-5: the metric priced the usage again after metadata["cost_usd"];
+    # The metric priced the usage again after metadata["cost_usd"];
     # it reads that one (the audit record prices the snapshot on its own).
     from unified_kg_rag.application.retrieval import rag_chain
 
@@ -198,7 +198,7 @@ async def test_an_answer_is_priced_once(monkeypatch: pytest.MonkeyPatch) -> None
 def test_the_console_prices_a_question_as_the_chain_does(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # RV6-5: the console's _priced_usage was a copy of snapshot_cost_usd.
+    # The console's _priced_usage was a copy of snapshot_cost_usd.
     pytest.importorskip("fastapi")
     from unified_kg_rag.application.cli.console import ask
     from unified_kg_rag.domain.models import Config
@@ -237,7 +237,7 @@ async def test_a_wall_clock_step_back_leaves_the_processing_time_right(
 
 @pytest.mark.parametrize("capture", [False, True])
 async def test_the_retriever_call_span_is_a_genai_retrieval(capture: bool) -> None:
-    # RA11-3: a generic GenAI trace backend classified no span as a
+    # A generic GenAI trace backend classified no span as a
     # retrieval; the retriever call's span now carries the convention's
     # operation and top-k, and its documents (ids and scores) only with
     # capture_content, as the other content is.

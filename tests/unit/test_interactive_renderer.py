@@ -39,7 +39,7 @@ def _graph() -> nx.Graph:
 
 
 def test_an_edge_title_names_every_relationship_it_merges(mocker) -> None:
-    """E-3: an exported edge of two or more relationships of one pair lists
+    """An exported edge of two or more relationships of one pair lists
     them; the edge's tooltip names each, by type and description (its
     scalar lines are the first one's only)."""
     g = _graph()
@@ -58,7 +58,7 @@ def test_an_edge_title_names_every_relationship_it_merges(mocker) -> None:
 
 
 def test_an_edge_drawn_with_part_of_its_relationships_says_so(mocker) -> None:
-    # r9diff-8: max_edges draws a pair merging more than fits with the
+    # max_edges draws a pair merging more than fits with the
     # heaviest of them; its tooltip says how many it merges, also when one
     # is drawn.
     g = _graph()
@@ -155,7 +155,7 @@ class TestNetworkVisualization:
     def test_a_capped_page_says_what_it_drew_and_the_run_warns(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """R2C-4: a page that drew 600 of 732 nodes and 3,000 of 27,712
+        """A page that drew 600 of 732 nodes and 3,000 of 27,712
         links said nothing of either cap (an INFO line only), where the
         console's Graph page states both."""
         graph = nx.complete_graph(6)
@@ -178,7 +178,7 @@ class TestNetworkVisualization:
     def test_the_notice_counts_the_relationships_a_link_merges(
         self, tmp_path: Path
     ) -> None:
-        # r8diff-5: max_edges counts relationships; the notice counts the
+        # max_edges counts relationships; the notice counts the
         # same (a link of 3 relationships is 3), not the drawn lines.
         graph = nx.complete_graph(4)
         graph.edges[0, 1]["relationships"] = [{"id": f"r{i}"} for i in range(3)]

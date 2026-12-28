@@ -173,7 +173,7 @@ def test_a_reset_rebuild_indexes_without_the_failed_gleaning(tmp_path: Path) -> 
 def test_a_deletion_derives_shared_entities_from_an_ungleaned_record(
     tmp_path: Path,
 ) -> None:
-    # R2A-3: a unit whose gleaning failed stored no record, so a later
+    # A unit whose gleaning failed stored no record, so a later
     # deletion of a document sharing its entities could not derive them
     # again: Depot kept the deleted document's text and file filter.
     mode = {"m": "cut"}

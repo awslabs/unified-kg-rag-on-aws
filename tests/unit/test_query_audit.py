@@ -102,7 +102,7 @@ def _sha(text: str) -> str:
 async def test_an_answer_writes_one_record_naming_its_build_settings_and_evidence(
     audit: _Captured,
 ) -> None:
-    # G-1: no surface recorded which build and settings answered a query.
+    # No surface recorded which build and settings answered a query.
     chain = _simple_chain(_counted(_FakeModelFactory()))
     chain.config.models.prices = {
         _MODEL: ModelPrice(input_per_million_tokens=1.0, output_per_million_tokens=2.0)
@@ -129,7 +129,7 @@ async def test_an_answer_writes_one_record_naming_its_build_settings_and_evidenc
         await chain.aclose()
     record = _one(audit)
     assert record.record_version == 2
-    # RV4-12: the query's own search settings (the config's search type when
+    # The query's own search settings (the config's search type when
     # it names none), its filters by key only.
     assert (record.search_type, record.top_k) == ("hybrid", query.top_k)
     assert record.filter_keys == []
@@ -335,7 +335,7 @@ async def test_a_query_a_host_gave_up_on_writes_one_record(audit: _Captured) -> 
     record = _one(audit)
     assert (record.outcome, record.error_class) == (AuditOutcome.FAILED, "timeout")
     assert record.namespace == "default" and record.question is None
-    # Final review D-8: a timeout in the slot queue paid nothing (0.0), as
+    # A timeout in the slot queue paid nothing (0.0), as
     # one in the chain records, not null (a model without a price).
     assert (record.cost_usd, record.unpriced_models) == (0.0, [])
 
@@ -343,7 +343,7 @@ async def test_a_query_a_host_gave_up_on_writes_one_record(audit: _Captured) -> 
 async def test_a_cancelled_ainvoke_writes_one_stopped_record(
     audit: _Captured,
 ) -> None:
-    # RV4-1: a cancelled ainvoke (an MCP client that disconnected) wrote no
+    # A cancelled ainvoke (an MCP client that disconnected) wrote no
     # record and no metric, where a console reader's stop writes `stopped`
     # (ADR 0007: a cancelled caller is a stopped reader).
     chain = _simple_chain()
@@ -370,7 +370,7 @@ async def test_a_cancelled_ainvoke_writes_one_stopped_record(
     assert record.outcome is AuditOutcome.STOPPED
     assert record.error_class is None and record.answer is None
     assert record.requested_strategy == "simple"
-    # Stopped before its route: an explicit strategy is its own (R2C-2),
+    # Stopped before its route: an explicit strategy is its own,
     # as its metrics name it.
     assert record.strategy == "simple"
     assert record.question is not None
@@ -383,7 +383,7 @@ async def test_a_cancelled_ainvoke_writes_one_stopped_record(
 async def test_a_cancelled_ainvoke_names_the_strategy_it_was_routed_to(
     audit: _Captured, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R2C-2: a cancelled ainvoke (no events reader) recorded no strategy,
+    """A cancelled ainvoke (no events reader) recorded no strategy,
     though it was routed, where its metrics named one: the route is kept
     for its records whether or not a reader takes its events."""
     from unified_kg_rag.application.retrieval import rag_chain
@@ -429,7 +429,7 @@ async def test_a_cancelled_ainvoke_names_the_strategy_it_was_routed_to(
 async def test_a_host_s_stopped_unrun_query_names_its_caller_and_strategy(
     audit: _Captured,
 ) -> None:
-    """R2C-1: a query a host ended before the chain ran it, its caller
+    """A query a host ended before the chain ran it, its caller
     gone (an MCP call that left waiting for a slot), is one stopped record
     with what it asked; a search's has no answer metrics."""
     from unified_kg_rag.domain.models import SearchStrategy
@@ -456,7 +456,7 @@ async def test_a_host_s_stopped_unrun_query_names_its_caller_and_strategy(
         assert (record.user_id, record.top_k) == ("user-42", 3)
         assert record.filter_keys == ["n_tokens"] and record.strategy == "local"
         assert record.question is not None
-        # Final review D-8: it sent no model call, so it paid 0.0, as a
+        # It sent no model call, so it paid 0.0, as a
         # query that ran and called nothing; null is a model without a price.
         assert record.usage is not None and record.usage.llm_calls == 0
         assert (record.cost_usd, record.unpriced_models) == (0.0, [])

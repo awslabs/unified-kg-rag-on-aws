@@ -156,7 +156,7 @@ def test_cli_sink_takes_the_environment_from_the_task(monkeypatch) -> None:  # t
 
 
 def test_a_cli_s_emf_goes_to_stderr_in_text_mode_too() -> None:
-    # RV5-05: in text mode the EMF went to stdout, so `run-rag --metrics-sink
+    # In text mode the EMF went to stdout, so `run-rag --metrics-sink
     # cloudwatch --query ... > answer.txt` appended a JSON line per query to
     # the answer. It goes to stderr with the logs, in either output format.
     import subprocess

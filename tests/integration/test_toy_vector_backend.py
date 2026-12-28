@@ -237,8 +237,8 @@ def test_a_test_needing_a_default_method_skips_naming_its_port(
     # A method the store overrides runs its test.
     harness.vector_indexer = _FindingToy(harness.config)
     harness.needs("find_documents")
-    # So does a default that derives its answer from one it overrides
-    # (R3D-2), and a port with any method of its own runs its suite.
+    # So does a default that derives its answer from one it overrides, and
+    # a port with any method of its own runs its suite.
     harness.vector_indexer = _AnnotatingToy(harness.config)
     assert harness.implements("holds_any_item")
     assert not harness.implements("holds_any_text_unit")
@@ -296,7 +296,7 @@ def test_the_suites_pass_or_skip_on_the_smallest_backend(tmp_path: Path) -> None
 def test_the_suites_fail_a_backend_that_overrides_methods_wrongly(
     tmp_path: Path,
 ) -> None:
-    # Regression (R3D-2): one method of a port left at its default (the
+    # Regression: one method of a port left at its default (the
     # optional read_text_unit_fields, a holds probe's derived default)
     # skipped every test of the port, so a summary tree that keeps nothing
     # and a text-unit probe that always answers no passed: 0 failed. Each

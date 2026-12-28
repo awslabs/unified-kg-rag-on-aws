@@ -330,7 +330,7 @@ async def test_a_cut_over_the_cap_gives_way_to_the_deepest_cut_that_fits() -> No
 
 
 async def test_a_depth_past_the_hierarchy_steps_down_from_the_deepest_one() -> None:
-    # B-3: community_depth 2000 ("a large value = the leaves") over a cap
+    # community_depth 2000 ("a large value = the leaves") over a cap
     # walked 1,998 empty depths, one browse each (25.9 s on a 450-document
     # store), before the depth-1 cut that fits. The walk starts at the
     # deepest stored depth (2), found in ceil(log2(2001)) = 11 probes.
@@ -595,11 +595,11 @@ def _mixed_documents() -> list[dict[str, Any]]:
     [
         _incremental_record("0.3.0"),
         {"mode": "full", "package_version": "0.3.0"},
-        # R3A-1(a), s17 lostrec: the 0.3.0 record was lost and a no-op run
+        # The 0.3.0 record was lost and a no-op run
         # rewrote it, dated by the release that rewrote it.
         {"mode": "full", "package_version": "0.4.0.dev0"},
         {"mode": "full", "package_version": None},
-        # R3A-1(b): the record cannot be read (a principal without the
+        # The record cannot be read (a principal without the
         # mapping grant): read as none.
         None,
     ],
@@ -608,9 +608,9 @@ def _mixed_documents() -> list[dict[str, Any]]:
 async def test_a_store_holding_reports_without_the_cut_bounds_stops_at_depth_0(
     record: dict[str, Any] | None,
 ) -> None:
-    # R2A-1: the probe found the delta's coarser level, whose cut (J, I, Z)
-    # held none of the old reports, and that was mapped, uncapped. R3A-1:
-    # the gate read the build record, which a rewrite dates wrong and a
+    # The probe found the delta's coarser level, whose cut (J, I, Z)
+    # held none of the old reports, and that was mapped, uncapped.
+    # The gate read the build record, which a rewrite dates wrong and a
     # search-only principal cannot read; it reads the reports now.
     store = _ReportStore(_mixed_documents(), record=record)
     strat = _strategy(store, max_reports_per_level=4)
@@ -640,7 +640,7 @@ async def test_a_store_whose_reports_hold_the_cut_bounds_steps_past_depth_0(
 
 
 async def test_the_old_report_gate_reads_the_querys_namespace() -> None:
-    # R4A-4: the gate asked the store about the default namespace, which
+    # The gate asked the store about the default namespace, which
     # holds no reports (False): a tenant holding a 0.3.0 report stepped
     # below depth 0 and its delta's coarser cut covered the delta alone.
     class _Tenant(_ReportStore):
@@ -681,7 +681,7 @@ class _DefaultDepthStore(_ReportStore):
 async def test_a_retriever_left_at_the_gates_default_is_warned_of_once(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R4A-3: the default answers None, so the cut stays at depth 0 above the
+    # The default answers None, so the cut stays at depth 0 above the
     # cap; the extender is told why, once, by the retriever's class.
     monkeypatch.setattr(shared_logging, "_warned_once", set())
     store = _DefaultDepthStore(
@@ -706,7 +706,7 @@ class _OtherDefaultDepthStore(_DefaultDepthStore):
 async def test_each_retriever_class_left_at_the_gates_default_is_warned_of(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R5A-5: the warning is once per class, so a second class is told too
+    # The warning is once per class, so a second class is told too
     # (a key without the class name warned of the first one only).
     monkeypatch.setattr(shared_logging, "_warned_once", set())
     with caplog.at_level("WARNING", logger=global_search_module.__name__):

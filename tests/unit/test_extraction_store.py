@@ -1134,7 +1134,7 @@ class TestChunkBoundaryRecords:
     def test_a_store_that_cannot_find_the_naming_units_keeps_the_records(
         self,
     ) -> None:
-        # Regression (R3D-6): find_documents left at the port's default
+        # Regression: find_documents left at the port's default
         # (None: cannot tell) was read as "no text unit names these", so a
         # custom store with extraction records deleted the records its live
         # units still name, and the note with them.
@@ -1168,11 +1168,11 @@ class TestChunkBoundaryRecords:
     def test_a_note_an_earlier_store_wrote_is_kept_where_units_cannot_be_read(
         self,
     ) -> None:
-        # Regression (R4A-5 / R4B-6): find_documents implemented but
+        # Regression: find_documents implemented but
         # read_text_unit_attributes left at the port's default ({}): the
         # units naming the records were found, their keys read as none, and
         # every record was deleted, those a live unit still names too. Such
-        # a store notes no key itself (R5A-2): the keys here are a note a
+        # a store notes no key itself: the keys here are a note a
         # removal on a store class that could read them left (a run killed
         # before its commit), then read by one that cannot.
         from unified_kg_rag.application.storage.stored_items import REMOVED_RECORDS
@@ -1210,7 +1210,7 @@ class TestChunkBoundaryRecords:
     def test_a_removed_units_records_on_a_store_that_cannot_read_units(
         self, tmp_path, reads: bool
     ) -> None:
-        # R5A-2: on the embedded OpenSearch indexer with
+        # On the embedded OpenSearch indexer with
         # read_text_unit_attributes left at the port's default (the shape of
         # a custom store), a removal finds no key of the removed units: their
         # records are never collected (garbage, the documented cost), and no

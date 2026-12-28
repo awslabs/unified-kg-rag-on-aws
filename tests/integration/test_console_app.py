@@ -234,7 +234,7 @@ def test_a_follow_up_carries_the_conversation_as_history(client: Any) -> None:
 
 
 def test_a_trusted_identity_header_names_who_asked(workspace: Path) -> None:
-    # G-2: the console never set RAGInput.user_id; behind a proxy that
+    # The console never set RAGInput.user_id; behind a proxy that
     # names the caller (--trusted-identity-header), its questions take it.
     from fastapi.testclient import TestClient
 
@@ -273,7 +273,7 @@ def test_a_trusted_identity_header_names_who_asked(workspace: Path) -> None:
                 headers={**HEADERS, "x-amzn-oidc-identity": ""},
             )
             assert refused.status_code == 401
-            # R4C-7: the history names who asked, and the namespace.
+            # The history names who asked, and the namespace.
             (row,) = identified.get("/api/history").json()["queries"]
             assert (row["user_id"], row["namespace"]) == ("user-42", "default")
             # The records are the console's, not a browser's: another user
@@ -914,8 +914,8 @@ def test_an_incomplete_cache_ingests_again_once_its_question_is_confirmed(
     # A completed stage whose output the cache lost: the run asks before it
     # writes, and the job names the question instead of failing for good.
     second = _ingest(client, "uploads:damaged")
-    # The whole record on a failure (exit code, error, log tail): R4C-1's
-    # flake read only "None".
+    # The whole record on a failure (exit code, error, log tail): a flake
+    # read only "None".
     assert second["status"] == "failed", second
     assert second["confirmation"] == "integrity", second
     assert second["confirmation_reason"] == "cache", second
@@ -1240,7 +1240,7 @@ def test_every_request_needs_the_access_token(client: Any) -> None:
         == 401
     )
     wrong = anonymous.get("/api/status", headers={"X-Console-Token": "wrong"})
-    # A wrong token is not called missing (D-9).
+    # A wrong token is not called missing.
     assert wrong.status_code == 401 and wrong.json()["code"] == "unauthorized"
     assert wrong.json()["error"] == "the console's access token is wrong"
     entry = anonymous.get(f"/ask?token={TOKEN}", follow_redirects=False)
@@ -1383,7 +1383,7 @@ def test_the_history_records_the_namespace_asked(client: Any) -> None:
     _ask(client, query="Who carries the lidar units?", search_strategy="local")
     (latest,) = client.app.state.console.store.queries(limit=1)
     assert latest["suffix"] == "default"
-    # R4C-7: the history's rows name it too (and no user: no trusted
+    # The history's rows name it too (and no user: no trusted
     # identity header is configured).
     row = client.get("/api/history").json()["queries"][0]
     assert (row["id"], row["namespace"], row["user_id"]) == (

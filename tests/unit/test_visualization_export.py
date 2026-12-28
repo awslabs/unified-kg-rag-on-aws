@@ -98,7 +98,7 @@ def test_the_stored_graph_and_its_communities_are_one_deterministic_file() -> No
 
 
 def test_every_relationship_of_a_pair_is_exported() -> None:
-    """E-3: an edge stands for every relationship of its pair; the export
+    """An edge stands for every relationship of its pair; the export
     dropped all but the smallest-id one (101 of 433 on the baseline index),
     so a renderer could show only it. Kept, without their vectors, when the
     pair has two or more; an edge of one keeps no list (it repeats the

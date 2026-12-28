@@ -832,7 +832,7 @@ def test_a_run_with_no_change_reads_the_suffixes_from_the_diff(mocker) -> None:
     [
         (False, DocumentDelta(unchanged=["d"]), 2),
         (False, DocumentDelta(deleted=["d"]), 2),
-        # A run that edits every stored document (R6A-2).
+        # A run that edits every stored document.
         (False, DocumentDelta(changed=["d"]), 2),
         (True, DocumentDelta(unchanged=["d"]), 0),
         # A first build keeps nothing stored.
@@ -842,7 +842,7 @@ def test_a_run_with_no_change_reads_the_suffixes_from_the_diff(mocker) -> None:
 def test_every_incremental_run_on_a_store_that_cannot_read_units_warns(
     mocker, caplog, monkeypatch, reads: bool, delta: DocumentDelta, warnings: int
 ) -> None:
-    """R5A-1: on a store that leaves read_text_unit_attributes at its
+    """On a store that leaves read_text_unit_attributes at its
     default the documents and filters an incremental run keeps stay as the
     last full build wrote them; the WARNING was once per process and only
     on a run that removed or refreshed something, so a later run (one that

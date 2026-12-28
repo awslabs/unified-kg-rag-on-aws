@@ -2605,7 +2605,7 @@ async def test_an_mcp_call_whose_client_left_names_its_strategy_on_its_span(
     strategy: str,
     named: str | None,
 ) -> None:
-    # Regression (R3C-1): an MCP kg_answer whose client left once the chain
+    # Regression: an MCP kg_answer whose client left once the chain
     # took it (a task cancel, not a reader stop) named its strategy in its
     # audit record and metrics, but its kg_rag.query span had none. Its
     # span now names the one its metrics do. Left during its admission it
@@ -2679,7 +2679,7 @@ async def test_an_mcp_call_whose_client_left_names_its_strategy_on_its_span(
     assert values["query_failed"] == (1.0 if held == "past-deadline" else 0.0)
     assert properties["Strategy"] == (named or strategy)
     assert _attrs(_one(exporter, "kg_rag.mcp.tool"))["kg_rag.cancelled"] is True
-    # R4C-2 / R4D-3: its client leaving is its reader's stop, so no span of
+    # Its client leaving is its reader's stop, so no span of
     # the call is an error (its query span was, with CancelledError); past
     # its deadline it is a timeout, an error.
     errors = [
@@ -2816,7 +2816,7 @@ async def _stop_on_the_console(
 async def test_a_query_its_reader_stopped_ends_its_spans_unset_and_stopped(
     tracing: Tracing, tmp_path: Path, stop: str, where: str
 ) -> None:
-    # R4C-2 / R4D-3 (maintainer decision): a reader's stop (an MCP client
+    # A reader's stop (an MCP client
     # that left, the console's Stop or a closed page) ended the query span
     # (MCP), the console's root span (console) and the in-flight retrieval
     # or model span with status ERROR, error.type CancelledError, while its
@@ -2929,8 +2929,8 @@ def test_a_cli_query_a_signal_stops_keeps_its_error_spans(
 ) -> None:
     # The maintainer decision: a process stopping (a CLI's Ctrl-C or
     # SIGTERM, which cancel its main task) is not a reader's stop; its query
-    # span and the in-flight span stay ERROR, none marked stopped. R5D-1 /
-    # R5C-1: a server stopped so (run-mcp-server, whose tool calls run the
+    # span and the in-flight span stay ERROR, none marked stopped.
+    # A server stopped so (run-mcp-server, whose tool calls run the
     # query as their reader, and run-console, whose ask stream stops its
     # query as its reader) ended them UNSET and stopped, as a client that
     # left.
@@ -2958,7 +2958,7 @@ def test_a_cli_query_a_signal_stops_keeps_its_error_spans(
 def test_an_interactive_question_ctrl_c_stops_ends_its_spans_unset_and_stopped(
     tracing: Tracing, tmp_path: Path, where: str
 ) -> None:
-    # R5C-2 (maintainer decision): a Ctrl-C on one question of run-rag
+    # A Ctrl-C on one question of run-rag
     # --interactive, the session going on, is its reader's stop, as the
     # console's Stop: its spans ended ERROR CancelledError. They end UNSET,
     # marked stopped, and the CLI goes on (no stop of its own).
@@ -3007,7 +3007,7 @@ def test_an_interactive_question_ctrl_c_stops_ends_its_spans_unset_and_stopped(
 
 
 def test_a_served_signal_marks_the_process_stopping() -> None:
-    # R5C-1: uvicorn takes SIGINT and SIGTERM while it serves (run-console,
+    # Uvicorn takes SIGINT and SIGTERM while it serves (run-console,
     # run-mcp-server over HTTP); a request its shutdown then cancels is the
     # server stopping, not a client that left.
     pytest.importorskip("uvicorn")
@@ -3064,9 +3064,9 @@ async def _ask_served(surface: str, url: str) -> Any:
 
 
 def _assert_shutdown_answer(response: Any) -> None:
-    """``response`` is the MCP server's answer to a call its shutdown cut
-    (D-7): 503 with a JSON-RPC error naming the shutdown, under the
-    request's id, not a bare 500."""
+    """``response`` is the MCP server's answer to a call its shutdown cut:
+    503 with a JSON-RPC error naming the shutdown, under the request's id,
+    not a bare 500."""
     from unified_kg_rag.application.cli.mcp_server import SHUTDOWN_ERROR_CODE
 
     assert response.status_code == 503, response.text
@@ -3083,7 +3083,7 @@ def test_a_second_ctrl_c_cancels_a_draining_server_s_request(
     monkeypatch: pytest.MonkeyPatch,
     surface: str,
 ) -> None:
-    # R6C-1: a second Ctrl-C while run-mcp-server (streamable HTTP) or
+    # A second Ctrl-C while run-mcp-server (streamable HTTP) or
     # run-console drained did not cut the request in flight short: uvicorn's
     # force exit then waits for every connection to close (CPython 3.12+),
     # so the query answered and the server exited when it ended. It cancels
@@ -3173,7 +3173,7 @@ def test_a_second_ctrl_c_cancels_a_draining_server_s_request(
 def test_one_sigterm_cuts_an_http_mcp_call_at_the_graceful_shutdown_limit(
     tracing: Tracing, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # C-3: run-mcp-server over HTTP set no graceful-shutdown limit, so one
+    # run-mcp-server over HTTP set no graceful-shutdown limit, so one
     # SIGTERM (all ECS sends before its kill) drained a call to its end:
     # one longer than the task's stopTimeout was killed with no span and
     # no audit record. Past the limit the call is cut: its query ends
@@ -3412,7 +3412,7 @@ _HTTP_SERVER = textwrap.dedent("""
 def test_a_signal_ends_a_stdio_server_whose_stdin_stays_open(
     tmp_path: Path, signum: int, where: str
 ) -> None:
-    # R6C-2: the SDK's stdin reader waits for its read before a cancel ends
+    # The SDK's stdin reader waits for its read before a cancel ends
     # it, so a stdio server stopped by a signal with its host's stdin open
     # (a kill or a supervisor, not a host closing stdin first) exited only
     # at the stop's 100 s watchdog, its spans exported at that exit or
@@ -3560,13 +3560,13 @@ def _server_state(process: subprocess.Popen[str]) -> str:
 def test_a_second_signal_on_the_http_mcp_server_keeps_the_cut_call_s_trace(
     tmp_path: Path, signals: tuple[int, int], hold: str
 ) -> None:
-    # r8e2e-1: uvicorn raises every signal it took again once it served;
+    # Uvicorn raises every signal it took again once it served;
     # the second read as a second stop and ended the process at once,
     # before the cut call's audit record and with its spans in the OTLP
     # backend's unflushed batch (0 spans in 5 of 5 runs, the audit record
     # in 3). The process stops as the first signal's stop: the call's spans
     # are exported, its audit record written, and the client gets a
-    # JSON-RPC error naming the shutdown (D-7). r9diff-1: the second
+    # JSON-RPC error naming the shutdown. The second
     # signal's cancel lands in serve()'s chain.aclose() and skipped the
     # executor's abandon after it, so a model call held in an executor
     # thread (``hold`` ``thread``: a sync Bedrock call) held the exit
@@ -3586,7 +3586,7 @@ def test_a_second_signal_on_the_http_mcp_server_keeps_the_cut_call_s_trace(
             if (tmp_path / "held").exists():
                 break
             time.sleep(0.05)
-        # r11base-3: a miss says what the server was doing.
+        # A miss says what the server was doing.
         assert (tmp_path / "held").exists(), (
             f"the call was never held (client: {responses}): "
             f"{_server_state(process)}"
@@ -3622,7 +3622,7 @@ def test_a_second_signal_on_the_http_mcp_server_keeps_the_cut_call_s_trace(
 def test_an_http_mcp_server_started_with_sigint_ignored_exits_130_at_one(
     tmp_path: Path,
 ) -> None:
-    # r8docs-4: started in the background (SIGINT inherited ignored),
+    # Started in the background (SIGINT inherited ignored),
     # uvicorn takes the SIGINT and raises it again into SIG_IGN, so the
     # server exited 0, as if no signal had stopped it. It exits 130, as
     # run-console does (served_exit_code).
@@ -3665,7 +3665,7 @@ async def test_a_reader_stop_sets_no_stop_while_the_process_stops() -> None:
 def test_an_idle_stdio_server_takes_a_signal_another_thread_received(
     tmp_path: Path, signum: int
 ) -> None:
-    # r8base-1: CPython runs a signal's Python handler on the main thread
+    # CPython runs a signal's Python handler on the main thread
     # when it next runs Python code, so a stop the kernel delivered to
     # another thread (a kill may land on any of the process's threads)
     # left an idle stdio server blocked in its selector with the handler
@@ -3755,7 +3755,7 @@ async def test_a_query_past_its_deadline_keeps_its_error_spans(
         # The deadline passes once the query is held, not a fixed time
         # after it started: under load (a cold process beside a busy suite)
         # reaching the hold took longer than any short timeout, and the
-        # query timed out before its in-flight span began (r8base-3).
+        # query timed out before its in-flight span began.
         async def hold(self) -> None:
             scope = deadline._DEADLINE_SCOPE.get()
             assert scope is not None and scope._timeout is not None

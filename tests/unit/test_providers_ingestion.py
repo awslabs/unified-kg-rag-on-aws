@@ -212,7 +212,7 @@ def test_an_incremental_pipeline_warns_of_unrefreshed_opensearch_writes(
     refresh: bool,
     warned: bool,
 ) -> None:
-    # R16V-2: a removal finds what earlier runs stored by search, which an
+    # A removal finds what earlier runs stored by search, which an
     # OpenSearch write reaches only once its index refreshed.
     config = Config()
     config.providers.vector.kind = vector

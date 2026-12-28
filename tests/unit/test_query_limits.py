@@ -937,7 +937,7 @@ def test_a_model_without_the_usage_callback_is_warned_of_once(
 
 
 async def test_global_maps_what_an_input_token_limit_leaves_beside_the_answer() -> None:
-    # Regression (W1 verification 1): global reserved the config ceilings
+    # Regression: global reserved the config ceilings
     # of what its answer may read (max_map_reduce_tokens, evidence_tokens:
     # 12k) beside every map call, so under any smaller limit it mapped
     # nothing; the answer's context is cut to what is left anyway, so a
@@ -963,7 +963,7 @@ async def test_global_maps_what_an_input_token_limit_leaves_beside_the_answer() 
 
 
 def test_auto_makes_no_router_call_an_input_token_limit_cannot_take() -> None:
-    # Regression (W1 verification 3): auto weighed a call limit but not an
+    # Regression: auto weighed a call limit but not an
     # input-token one, so at a small token limit its router call was refused
     # and the query failed where any explicit strategy degraded; the router
     # call is optional too: without room for it beside the answer, auto
@@ -1129,11 +1129,11 @@ def test_auto_without_a_router_call_still_checks_the_call_limit() -> None:
             )
 
 
-# --- what an optional call leaves the answer (W1 verification residuals) ----
+# --- what an optional call leaves the answer ---------------------------------
 
 
 def test_an_optional_call_leaves_the_answer_its_input_tokens() -> None:
-    # Regression (W1 verification, low 1): an optional call kept the call
+    # Regression: an optional call kept the call
     # for the answer but not its input tokens, so on a Korean question at a
     # small max_input_tokens the translation and extraction took the tokens
     # the answer's prompt needed and the query failed on the answer.
@@ -1195,7 +1195,7 @@ def test_a_query_keeps_its_answer_s_prompt_and_question_tokens() -> None:
 
 
 async def test_a_follow_up_at_one_call_searches_the_question_as_written() -> None:
-    # Regression (W1 verification, low 2): the history rewrite was no
+    # Regression: the history rewrite was no
     # optional call, so a follow-up at max_model_calls=1 failed on its
     # answer. It answers now, the follow-up searched as written and the
     # rewrite recorded as degraded by the limit.

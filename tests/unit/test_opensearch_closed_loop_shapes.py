@@ -4,7 +4,7 @@
 asyncio's private shapes differ from the ones the socket release reads
 (AWS-free): the release is best-effort, the connector's close is not.
 
-R6B-1: a raise while the release read a pool of another shape (``_conns``
+A raise while the release read a pool of another shape (``_conns``
 a list, entries that are not pairs, a read-only ``_closing``, no
 ``_conns`` or no ``_loop``) skipped the connector's close for that
 connection and every later one, so their sessions stayed open.

@@ -272,7 +272,7 @@ def long_index(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Index]:
 async def test_the_response_cap_keeps_the_graph_beside_long_chunks(
     long_index: Index, strategy: str
 ) -> None:
-    # R3B-2: the cap trimmed the cut from its tail, the graph records (their
+    # The cap trimmed the cut from its tail, the graph records (their
     # fusion scores below every reranked chunk), so at max_top_k 60 a search
     # returned text chunks only.
     chain = long_index.chain()
@@ -478,7 +478,7 @@ async def test_kg_describe_schema_says_when_a_rebuild_is_due(index: Index) -> No
 async def test_kg_describe_schema_reads_old_reports_off_the_stores(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R3A-1: the community_depths reason reads the reports, as global search
+    # The community_depths reason reads the reports, as global search
     # does, not the build record (which a search-only principal cannot read).
     chain = index.chain()
     try:
@@ -1079,7 +1079,7 @@ def test_a_mounted_app_checks_the_hosts_it_is_given(index: Index) -> None:
 def test_a_trusted_identity_header_names_the_caller_of_its_queries(
     index: Index, trusted: bool
 ) -> None:
-    # G-2: no surface set RAGInput.user_id, so who asked was in no span or
+    # No surface set RAGInput.user_id, so who asked was in no span or
     # record of a multi-user server.
     import logging
 
@@ -1369,7 +1369,7 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
     # The SDK answers a stateless JSON POST once its tool call returns and
     # does not watch the connection meanwhile: a client that left held its
     # call slot until its query ended. Its disconnect now cancels the call,
-    # which the chain records as a stopped query (RV4-1: it recorded none).
+    # which the chain records as a stopped query (it recorded none).
     import asyncio
 
     import httpx
@@ -1421,7 +1421,7 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
         async with httpx.AsyncClient(headers=_HEADERS, timeout=60) as client:
             # The client leaves once its call holds the slot (inside the
             # chain), not after a guessed time: on a slow host it could
-            # leave before the call started (r11base-1).
+            # leave before the call started.
             leaving = asyncio.create_task(client.post(url, json=call))
             for _ in range(600):
                 if calls or leaving.done():
@@ -1450,7 +1450,7 @@ async def test_a_client_that_disconnects_frees_its_call_slot(
 async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_caller(
     index: Index, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """R2C-1: a call that ended before it reached the chain, waiting for a
+    """A call that ended before it reached the chain, waiting for a
     call slot, was recorded unreliably: a kg_answer whose client left got
     no record, a kg_answer that timed out got one without its caller, top_k
     or filter keys, and a kg_search that timed out got none. Each gets one
@@ -1580,7 +1580,7 @@ async def test_a_call_that_ends_waiting_for_a_slot_is_recorded_once_with_its_cal
         assert record.top_k == 3 and record.filter_keys == ["n_tokens"]
         assert record.requested_strategy == "local"
         assert record.namespace == "default" and record.question is not None
-        # Final review D-8: no model call, so 0.0 as a query that ran and
+        # No model call, so 0.0 as a query that ran and
         # called nothing records (null is a model without a price).
         assert record.usage is not None and record.usage.llm_calls == 0
         assert (record.cost_usd, record.unpriced_models) == (0.0, [])

@@ -374,7 +374,7 @@ def test_reduce_hands_the_ranked_points_to_the_answer_model() -> None:
 
 
 def test_a_point_drawn_from_an_outdated_report_is_flagged_outdated() -> None:
-    # B-2: a report a removal kept (it may state a deleted document's text)
+    # A report a removal kept (it may state a deleted document's text)
     # is flagged where it is read; a point the map drew from it is too.
     strat = _strategy()
     reports = _communities(2)

@@ -138,7 +138,7 @@ def test_a_failed_incident_edge_read_fails_only_its_suffix() -> None:
 
 @pytest.mark.parametrize("rejected", [False, True])
 def test_a_rejected_community_prune_deletes_nothing(rejected: bool) -> None:
-    # r15v-2 (M5): a removal removes the communities it deletes from the
+    # A removal removes the communities it deletes from the
     # text units naming them before it deletes their vertices (a retry
     # finds them through the vertices). That write rejected, nothing is
     # deleted and the removal fails: the next run retries it with the

@@ -6,7 +6,7 @@ The allowlist in ``.gitleaks.toml`` matches the whole secret a rule
 reports, under that rule: a line-numbered fingerprint (``.gitleaksignore``)
 went stale as soon as a line was added above it, a global allowlist would
 hide a real key of any rule, and a pattern on the line's text hid any key
-on a line that also held the text (R3D-1). The ``gitleaks`` job of ``security.yml`` and the command in
+on a line that also held the text. The ``gitleaks`` job of ``security.yml`` and the command in
 CONTRIBUTING.md run the same pinned image, so a local clean scan means a
 clean job.
 """

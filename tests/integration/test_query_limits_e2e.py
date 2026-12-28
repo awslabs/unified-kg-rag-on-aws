@@ -6,10 +6,10 @@ Under a small limit a strategy does what fits and answers from it: DRIFT
 and global reserved config ceilings (an action's local_context_tokens, the
 answer's max_answer_tokens) for what the answer would read, so under any
 ``search.query_max_input_tokens`` below about 21k tokens DRIFT made no call
-and answered "no information" (W1 verification 1); and the optional query
+and answered "no information"; and the optional query
 processing calls (a translation, an extraction, the structured planner)
 took the call kept for the answer, so an explicit strategy at one call
-failed where it could have answered (W1 verification 2).
+failed where it could have answered.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ def test_optional_query_calls_leave_the_answer_its_call(
 
 def test_a_limit_that_leaves_no_context_says_so(chain: GraphRAGChain) -> None:
     # An answer from no context because a limit cut every step names the
-    # limit, not "no information" (W1 verification 1).
+    # limit, not "no information".
     out = _ask(
         chain, SearchStrategy.DRIFT, QueryLimits(max_input_tokens=1_300), ENGLISH
     )
@@ -130,7 +130,7 @@ def test_a_limit_that_leaves_no_context_says_so(chain: GraphRAGChain) -> None:
 def test_auto_under_a_small_token_limit_degrades_rather_than_fails(
     chain: GraphRAGChain, limit: int
 ) -> None:
-    # W1 verification 3: the router call was refused at 800 tokens and the
+    # The router call was refused at 800 tokens and the
     # query failed where every explicit strategy degraded.
     out = _ask(chain, SearchStrategy.AUTO, QueryLimits(max_input_tokens=limit), ENGLISH)
     assert out.answer == ANSWER or out.metadata["abstention_reason"] == "query_limit"

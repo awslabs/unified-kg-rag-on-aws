@@ -767,7 +767,7 @@ class _AssumedRoleSession(FakeBotoSession):
             False,
         ),
         # A same-named role of another account: assumed (the name alone
-        # kept the caller's session, ARCH CD-3).
+        # kept the caller's session).
         (
             "arn:aws:sts::111111111111:assumed-role/Reader/s",
             "arn:aws:iam::222222222222:role/Reader",

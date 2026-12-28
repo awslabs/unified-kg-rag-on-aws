@@ -841,7 +841,7 @@ class TestEndToEndDetection:
         assert members == [["a"], ["b"], ["c"]]
 
     def test_zero_weight_singletons_still_merge_to_min_community_size(self) -> None:
-        # B-2: the zero-weight branch returned before the small-leaf merge,
+        # The zero-weight branch returned before the small-leaf merge,
         # so a 5-entity chain of strength-0 relationships gave 5 one-entity
         # communities (5 report calls) where min_community_size is 3.
         g = nx.Graph()

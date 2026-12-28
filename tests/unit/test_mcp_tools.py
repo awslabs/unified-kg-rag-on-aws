@@ -524,7 +524,7 @@ async def test_text_is_cut_and_the_response_capped() -> None:
 
 
 async def test_the_response_cap_keeps_each_score_groups_share() -> None:
-    # R3B-2: the cap trimmed the search's cut from its tail, and the tail is
+    # The cap trimmed the search's cut from its tail, and the tail is
     # the graph (fusion scores about 0.016, below every reranked chunk), so
     # with mcp.max_top_k raised to 60 and long chunks a search returned
     # chunks only, the symptom the search's cut by kind had fixed.
@@ -611,7 +611,7 @@ def _ranked_mix(counts: dict[str, int]) -> list[RetrievalResult]:
 
 
 async def test_a_trimmed_search_is_the_searchs_own_cut_at_that_size() -> None:
-    # R4B-4: the trim apportioned the seats of the chain's cut again, not
+    # The trim apportioned the seats of the chain's cut again, not
     # the strategy's counts, so trimmed to 10 the search's cut of 20 kept
     # {reranked 6, entity 2, relationship 1, community 1}, while the
     # search's own cut to 10 keeps {5, 2, 2, 1} (probes/recut_example.txt).
@@ -638,7 +638,7 @@ async def test_a_trimmed_search_is_the_searchs_own_cut_at_that_size() -> None:
 async def test_documents_count_in_the_response_cap_at_raised_caps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # R4B-2: the cap measured the records before their documents were
+    # The cap measured the records before their documents were
     # filled in (up to 20 file names each), so with raised caps a response
     # ran 1.5 to 2.9 times max_response_chars (probes/docs_overshoot.py).
     async def names(
@@ -687,7 +687,7 @@ def _long_file_names(monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_documents_and_the_start_entity_count_in_kg_neighbors_cap(
     monkeypatch: pytest.MonkeyPatch, caps: dict[str, int]
 ) -> None:
-    # R5B-1: kg_neighbors capped its records before their documents were
+    # kg_neighbors capped its records before their documents were
     # filled in, and left the start entity out of the budget: a hub's
     # response ran 3.94 times max_response_chars at the defaults
     # (probes/hub_probe.py).
@@ -729,7 +729,7 @@ async def test_documents_and_the_start_entity_count_in_kg_neighbors_cap(
 async def test_documents_count_in_kg_get_entity_cap(
     monkeypatch: pytest.MonkeyPatch, caps: dict[str, int]
 ) -> None:
-    # R5B-1: kg_get_entity capped before filling in documents, too.
+    # kg_get_entity capped before filling in documents, too.
     _long_file_names(monkeypatch)
     units = [f"u{i}" for i in range(20)]
     limit = caps.get("max_top_k", 20)
@@ -747,7 +747,7 @@ async def test_documents_count_in_kg_get_entity_cap(
 
 
 async def test_a_kept_chunk_names_only_kept_entity_records() -> None:
-    # R4B-2: the chunks' entities were filled in before the cap, so a kept
+    # The chunks' entities were filled in before the cap, so a kept
     # chunk named entity records the cap dropped, of "the same response".
     chain = FakeChain()
     text = _text()
@@ -791,7 +791,7 @@ async def test_answer_returns_the_sources_usage_and_abstention() -> None:
 async def test_search_and_answer_return_the_chain_s_cost(
     cost: float | None, unpriced: list[str]
 ) -> None:
-    # D-5: run-rag, the console and RAGOutput.metadata carry the query's
+    # run-rag, the console and RAGOutput.metadata carry the query's
     # USD; kg_answer and kg_search returned only its usage. They state the
     # chain's price as it is: 0.0 a priced call that cost nothing, null one
     # a model it called has no price for.
@@ -1106,7 +1106,7 @@ async def test_a_backstop_timeout_counts_a_query_the_chain_did_not_record_once(
 ) -> None:
     """``kg_answer`` records a timed-out query as a failed one only when it
     never reached the chain: once the chain took it, the chain records it
-    however it ends (cancelled at the backstop too, RV4-1), and a second
+    however it ends (cancelled at the backstop too), and a second
     record would count the query twice."""
     unrun: list[Any] = []
     stalled: list[bool] = []
@@ -1153,7 +1153,7 @@ async def test_a_backstop_timeout_counts_a_query_the_chain_did_not_record_once(
 async def test_a_call_that_ends_waiting_for_a_slot_records_what_it_asked_once(
     monkeypatch: pytest.MonkeyPatch, tool: str, ends: str
 ) -> None:
-    """R2C-1: a kg_search or kg_answer call that never reached the chain
+    """A kg_search or kg_answer call that never reached the chain
     (it timed out waiting for a call slot, or its client left there) is
     recorded once by the chain's record path, with its caller, top_k and
     filters; a kg_search that timed out and a call whose client left were
@@ -1199,7 +1199,7 @@ async def test_a_call_that_ends_waiting_for_a_slot_records_what_it_asked_once(
 async def test_a_waiting_call_with_arguments_it_never_checked_records_them_as_given(
     monkeypatch: pytest.MonkeyPatch, tool: str, ends: str
 ) -> None:
-    """R3C-5: a call that ends waiting for a slot never checked its
+    """A call that ends waiting for a slot never checked its
     arguments; when they do not make an input (a strategy no tool takes, a
     top_k past mcp.max_top_k) it is still recorded once, as a refused input
     is, with the fields as given and its caller."""

@@ -4,7 +4,7 @@
 ``application/storage/stored_items.py``) is named wherever a list of them
 tells an operator when the index is safe to delete: the field's description
 (so docs/reference/configuration.md), the runbook's row and the CHANGELOG
-bullet. The lists were kept by hand and fell behind twice (R2D-3, R3D-4)."""
+bullet. The lists were kept by hand and fell behind twice."""
 
 from __future__ import annotations
 

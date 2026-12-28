@@ -2200,7 +2200,7 @@ def test_holds_any_text_unit_tells_a_suffix_with_text_units(
 def test_holds_root_depth_reports_tells_reports_written_without_the_cut_bounds(
     harness: StoreHarness,
 ) -> None:
-    # R3A-1: global search's step-down and the community_depths reason read
+    # Global search's step-down and the community_depths reason read
     # the reports (one without min_cut_depth: an earlier release wrote it),
     # not the build record. A field query: no mapping read.
     harness.needs("holds_root_depth_reports")
@@ -2439,7 +2439,7 @@ def test_a_re_key_repoints_the_stored_reports_findings(harness: StoreHarness) ->
 def test_an_outdated_report_is_flagged_where_it_is_read_until_written_again(
     harness: StoreHarness,
 ) -> None:
-    # B-2: a removal flags the reports it keeps (they may state removed
+    # A removal flags the reports it keeps (they may state removed
     # text) in place; a query reads the flag; writing the report drops it.
     report = _report_with_findings()
     _write(harness, "community_reports", "upsert", [report])
