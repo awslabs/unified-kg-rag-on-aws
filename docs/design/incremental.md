@@ -818,11 +818,13 @@ since the caller named them. The call's cache keys are those of the
 documents and ids it is given (`cache_keys.changes_fingerprint`), not of the
 temporary directory, which is another one each time and shows no id to
 delete: under a `pipeline_id` used before, a call given the same resumes and
-one given others diffs again. A document the last run of that id left
-`PENDING` and the call does not name is not finished unasked, since the
-caller did not ask for it now: `filter_to_delta` names it in a WARNING. A
-call needs the registry (without it every run is a full build of its
-documents) and refuses `indexing.reset`, or a run the pipeline would rebuild
+one given others diffs again. The parsing stage a corpus run recorded under
+that id is dropped first (`PipelineStateManager.forget_stage`): the loading
+stage would take its documents for the call's. A document the last run of
+that id left `PENDING` and the call does not name is not finished unasked,
+since the caller did not ask for it now: `filter_to_delta` names it in a
+WARNING. A call needs the registry (without it every run is a full build of
+its documents) and refuses `indexing.reset`, or a run the pipeline would rebuild
 to add a methodology (read from the build record before the lease,
 `missing_artifacts`):
 either would rebuild the namespace from the call's documents alone. A

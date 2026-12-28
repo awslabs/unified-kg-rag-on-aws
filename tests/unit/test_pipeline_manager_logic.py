@@ -152,6 +152,53 @@ def test_an_unreadable_metadata_file_is_a_state_error_naming_it(
     assert state.verify_pipeline_metadata("pid") is False
 
 
+def test_a_forgotten_stage_is_gone_and_the_rest_of_the_record_stays(tmp_path) -> None:
+    # What a run of document changes drops of a corpus run under its id: the
+    # parsing, which later saves would merge back from the file.
+    state = PipelineStateManager(_StubCacheManager(tmp_path))
+    names = ["document_parsing", "document_loading", "text_chunking"]
+    context = _context("pid", [_stage_result(name) for name in names])
+    context.incremental_scope = "scope-a"
+    state.save_pipeline_metadata(context)
+    before = state.load_pipeline_metadata("pid")
+
+    state.forget_stage("pid", "document_parsing")
+
+    after = state.load_pipeline_metadata("pid")
+    assert [r["stage_name"] for r in after["stage_results"]] == names[1:]
+    assert {**after, "stage_results": None} == {**before, "stage_results": None}
+    later = _context("pid", [_stage_result("document_loading")])
+    state.save_pipeline_metadata(later)
+    assert [r.stage_name for r in later.stage_results] == names[1:]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        "",
+        "[1, 2]",
+        '{"pipeline_id": "pid", "status": ',
+        '{"pipeline_id": "p", "status": "failed", "start_time": 1, "stage_results": 3}',
+        '{"pipeline_id": "p", "status": "failed", "start_time": 1, "stage_results": [3]}',
+    ],
+    ids=["none", "empty", "not-an-object", "truncated", "no-list", "no-results"],
+)
+def test_forgetting_a_stage_leaves_a_record_it_cannot_read(
+    tmp_path, content: str | None
+) -> None:
+    # The run reports it where it loads or saves its record.
+    state = PipelineStateManager(_StubCacheManager(tmp_path))
+    path = tmp_path / "pid" / state.PIPELINE_METADATA_FILE
+    path.parent.mkdir(parents=True)
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+
+    state.forget_stage("pid", "document_parsing")
+
+    assert (path.read_text(encoding="utf-8") if path.exists() else None) == content
+
+
 def test_save_excludes_heavy_data_fields(tmp_path) -> None:
     # Heavy graph payloads must never be serialized into the metadata file.
     state = PipelineStateManager(_StubCacheManager(tmp_path))

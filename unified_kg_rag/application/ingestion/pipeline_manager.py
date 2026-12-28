@@ -95,6 +95,32 @@ class PipelineStateManager:
         if self._rerun_from is None or position < self._rerun_from:
             self._rerun_from = position
 
+    def forget_stage(self, pipeline_id: str, stage_name: str) -> None:
+        """Drop what earlier runs of ``pipeline_id`` recorded of ``stage_name``.
+
+        For a run that has no such stage upstream of its own: kept, the
+        result would name outputs of another corpus as this run's. Metadata
+        that cannot be read is left for the run to report."""
+        try:
+            metadata = self.load_pipeline_metadata(pipeline_id)
+        except PipelineStateError:
+            return  # no earlier run, or a record the run reports
+        results = metadata.get("stage_results")
+        if not isinstance(results, list):
+            return
+        kept = [
+            result
+            for result in results
+            if not (isinstance(result, dict) and result.get("stage_name") == stage_name)
+        ]
+        if len(kept) < len(results):
+            atomic_write_text(
+                self.cache_manager.get_pipeline_cache_dir(pipeline_id)
+                / self.PIPELINE_METADATA_FILE,
+                json.dumps({**metadata, "stage_results": kept}, indent=2),
+                fsync=True,
+            )
+
     def create_context_from_metadata(self, metadata: dict[str, Any]) -> PipelineContext:
         context_data = {
             k: v for k, v in metadata.items() if k not in self.EXCLUDED_DATA_FIELDS
