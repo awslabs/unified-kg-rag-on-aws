@@ -844,13 +844,19 @@ list, top level or under `metadata`, which wins), taking the maximum.
   is (`코로나-19` matches `코로나19` and `19`; `기온은-5°C이다` reads 5,
   and `기온은 -5°C이다` -5). A sum of money glued to any of these is one
   token, its letters its magnitude (`$5m` matches `費用は$5mです` and
-  `비용은$5m입니다`, not `費用は$5m/sです`). A dash between two numbers
-  that write the same unit, past their magnitude numerals, is a range's,
-  as one between two digits is (`2021年` matches `2020年-2021年`, `5억 원`
-  matches `3억-5억 원`). A Chinese or Japanese name that writes a sign's
-  dash before its number writes that number's sign too, so it matches
-  only as written: neither `19` nor `新冠19` matches `新冠-19`, nor
-  `新冠-19` `新冠19`.
+  `비용은$5m입니다`, not `費用は$5m/sです`). A dash between a number's unit
+  and a number that writes the same unit, past their magnitude numerals, is
+  a range's, as one between two digits is (`2021年` matches `2020年-2021年`,
+  `5억 원` matches `3억-5억 원`), and so is one before a larger unit of the
+  same measure (`LanguageProfile.measure_units`: time, angle, length, area,
+  mass, volume): `2022年12月31日` matches `2020年1月1日-2022年12月31日`,
+  `2公里` `500米-2公里` and `1 ปี` `6 เดือน-1 ปี`; a date's unit may carry a
+  word there (`1548年頃-1636年`). Before a smaller unit, or one of another
+  measure, it is the sign of a value (`-5分` matches `3月-5分`), so a range
+  whose unit shrinks (`3天-12小时`) reads its end as negative. A Chinese or
+  Japanese name that writes a sign's dash before its number writes that
+  number's sign too, so it matches only as written: neither `19` nor
+  `新冠19` matches `新冠-19`, nor `新冠-19` `新冠19`.
 - **Structured golds.** An item's `metadata.answer_type` changes how
   `answer_contains` reads it: `number` reads the answer's first line
   (its extracted span, with `extracted`) and scores 1.0 on

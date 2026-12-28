@@ -1191,8 +1191,8 @@ class TestNumbersGluedToUnspacedText:
             ("๓วัน-๕วัน", {3, 5}),
             ("๓-๕", {3, 5}),
             ("1990-1995年", {1990, 1995}),
-            # Another unit after the number, or a word before the dash: a
-            # sign, though a number opens the clause.
+            # A unit of another kind after the number, or a word before the
+            # dash: a sign, though a number opens the clause.
             ("2023年净利润为-3亿元", {2023, -300_000_000}),
             ("利润从3亿元降至-2亿元", {300_000_000, -200_000_000}),
             # A range that writes its unit on its first number only reads
@@ -1204,6 +1204,74 @@ class TestNumbersGluedToUnspacedText:
         self, text: str, numbers: set[float]
     ) -> None:
         assert stated_numbers(text) == numbers
+
+    @pytest.mark.parametrize(
+        ("text", "language", "end", "numbers"),
+        [
+            # A date or a time closes with its smallest unit and the next
+            # opens with its largest.
+            (
+                "合同期限为2020年1月1日-2022年12月31日。",
+                "zh",
+                "2022年12月31日",
+                {2020, 1, 2022, 12, 31},
+            ),
+            (
+                "活动时间：9月30日10时-10月8日24时。",
+                "zh",
+                "10月8日24时",
+                {9, 30, 10, 8, 24},
+            ),
+            ("営業時間は9時30分-17時です。", "ja", "17時", {9, 30, 17}),
+            ("北緯28度10分-32度13分。", "zh", "32度13分", {28, 10, 32, 13}),
+            ("期間は2023年第3四半期-2024年です。", "ja", "2024年", {2023, 2024}),
+            ("統治は8世紀-1349年です。", "ja", "1349年", {8, 1349}),
+            # A length of time, a length and a weight.
+            ("合同期为6个月-1年。", "zh", "1年", {6, 1}),
+            ("所要時間は90分-2時間です。", "ja", "2時間", {90, 2}),
+            ("ระยะเวลา 6 เดือน-1 ปี", "th", "1 ปี", {6, 1}),
+            ("距离为500米-2公里。", "zh", "2公里", {500, 2}),
+            ("ระยะทาง 500เมตร-2กิโลเมตร", "th", "2กิโลเมตร", {500, 2}),
+            ("重量为800克-1公斤。", "zh", "1公斤", {800, 1}),
+            # A date's unit with a word on it, before another date's.
+            ("在位は1548年頃-1636年です。", "ja", "1636年", {1548, 1636}),
+            ("見頃は9月下旬-10月上旬です。", "ja", "10月上旬", {9, 10}),
+        ],
+    )
+    def test_a_range_may_change_its_unit_to_a_larger_one(
+        self, text: str, language: str, end: str, numbers: set[float]
+    ) -> None:
+        # Regression: the end read as a negative number (-2022), so neither
+        # it nor the whole range matched.
+        assert stated_numbers(text, language) == numbers
+        assert phrase_in_text(end, text, language) is True
+        assert phrase_in_text(f"-{end}", text, language) is False
+
+    @pytest.mark.parametrize(
+        ("text", "language", "value"),
+        [
+            # A smaller unit than the date's, or one of another measure, is
+            # of a value beside the date.
+            ("月度得分变化：3月-5分，5月+3分。", "zh", "5分"),
+            ("指数在2023年-5点收盘。", "zh", "5点"),
+            ("交付周期变化：2022年-3天，2023年-5天。", "zh", "5天"),
+            ("天数变化：1月1日-5天，1月2日+3天。", "zh", "5天"),
+            ("交付周期变化：3月-2个月。", "zh", "2个月"),
+            ("水位变化：1月-2米，2月+1米。", "zh", "2米"),
+            ("売上は2023年-3億円でした。", "ja", "3億円"),
+            ("気温は1月-5度でした。", "ja", "5度"),
+            ("记录：8时30分-5度，9时-4度。", "zh", "5度"),
+            # A word after a unit that no date writes.
+            ("得分从3分降至-5分。", "zh", "5分"),
+            ("气温从3度降至-5度。", "zh", "5度"),
+            ("利润从3亿元降至-2亿元。", "zh", "2亿元"),
+        ],
+    )
+    def test_a_value_after_a_number_keeps_its_sign(
+        self, text: str, language: str, value: str
+    ) -> None:
+        assert phrase_in_text(f"-{value}", text, language) is True
+        assert phrase_in_text(value, text, language) is False
 
     @pytest.mark.parametrize(
         ("phrase", "text", "language", "expected"),

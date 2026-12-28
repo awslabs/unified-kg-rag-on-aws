@@ -160,6 +160,7 @@ _FACETS = (
     "open_date_words",
     "month_words",
     "date_units",
+    "measure_units",
     "weekday_words",
     "quarter_words",
     "eras",
@@ -188,6 +189,8 @@ _GAPS: dict[str, set[str]] = {
     # characters, a weekday after it and a quarter word; Korean counts no
     # era.
     "date_units": _WORD_DATES,
+    # Read only in the scripts that write no space between words.
+    "measure_units": {code.value for code in PROFILES} - {"ja", "th", "zh"},
     "weekday_words": _WORD_DATES,
     "quarter_words": _WORD_DATES,
     "eras": _WORD_DATES | {"ko"},
@@ -283,6 +286,22 @@ def test_a_decimal_point_of_numerals_is_none_of_them(code: LanguageCode) -> None
         assert len(point) == 1
         assert point not in numerals
     assert not language.numeral_decimal_points or language.counter_numerals
+
+
+@pytest.mark.parametrize("code", list(PROFILES))
+def test_a_measure_lists_its_units_once_from_the_smallest(code: LanguageCode) -> None:
+    language = PROFILES[code]
+    for measure in language.measure_units:
+        words = [word for units in measure for word in units]
+        assert len(words) == len(set(words)), measure
+    if language.date_units and language.measure_units:
+        year, month, day = language.date_units
+        time = {
+            word: place
+            for place, units in enumerate(language.measure_units[0])
+            for word in units
+        }
+        assert time[day] < time[month] < time[year]
 
 
 def test_a_profile_is_frozen() -> None:
