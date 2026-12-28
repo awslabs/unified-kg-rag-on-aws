@@ -1369,6 +1369,13 @@ class DataIngestionPipeline:
             if self.pipeline_config.s3_sync_enabled:
                 self._sync_cache_with_s3(pipeline_id, "download")
                 self._checkpoint_id = pipeline_id
+            if self._deletions is not None:
+                # Document changes are staged parsed: a parsing stage recorded
+                # under this id is a corpus run's, and the loading stage would
+                # read its documents instead of these.
+                self.state_manager.forget_stage(
+                    pipeline_id, PipelineStageType.DOCUMENT_PARSING.value
+                )
 
             # Before any cache key is computed: a rebuild is keyed so.
             self._rebuild_for_added_artifacts(source_path)

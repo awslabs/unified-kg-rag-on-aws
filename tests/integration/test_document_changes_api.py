@@ -789,9 +789,10 @@ def test_a_call_does_not_name_what_another_run_left_unfinished(
     assert _stored_texts(config, providers) == {edited[0]["text"], _FOUR["c"]}
 
 
+@pytest.mark.parametrize("used", [False, True], ids=["new id", "a corpus run's id"])
 @pytest.mark.parametrize("stage", ["graph_extraction", "indexing"])
 def test_an_interrupted_insertion_resumes_where_it_stopped(
-    tmp_path: Path, mocker, caplog: pytest.LogCaptureFixture, stage: str
+    tmp_path: Path, mocker, caplog: pytest.LogCaptureFixture, stage: str, used: bool
 ) -> None:
     # Regression: the directory a call stages its documents in, another one
     # each time, was part of its cache keys, so a retry found none of the
@@ -810,6 +811,12 @@ def test_an_interrupted_insertion_resumes_where_it_stopped(
     pipeline = _pipeline(config, providers, tmp_path / "cache")
     try:
         _ok(pipeline.insert_documents(_given("a", "b")))
+        if used:
+            source = tmp_path / "corpus"
+            source.mkdir()
+            (source / "b.txt").write_text(_FOUR["b"], encoding="utf-8")
+            _ok(pipeline.run(source, pipeline_id="ins-1"))
+        prompts.clear()
         if stage == "indexing":
             _interrupt(mocker, pipeline.insert_documents, batch, pipeline_id="ins-1")
         else:
@@ -827,7 +834,9 @@ def test_an_interrupted_insertion_resumes_where_it_stopped(
         assert f"will start from stage: '{stage}'" in caplog.text
         # Asked for once, whichever run did.
         assert any(edited["text"] in prompt for prompt in prompts) != extracted
-        assert _records(providers) == dict.fromkeys("abcd", DocStatus.PROCESSED)
+        assert _records(providers) == dict.fromkeys(
+            [*"abcd", *(["b.txt"] if used else [])], DocStatus.PROCESSED
+        )
         assert _stored_texts(config, providers) == {
             edited["text"],
             *(_FOUR[name] for name in "bcd"),
@@ -862,6 +871,47 @@ def test_an_insertion_repeated_under_its_id_restores_its_documents(
     # And the deletion again, whose stages are cached by now as well.
     _ok(pipeline.delete_documents(["a"], pipeline_id="run-1"))
     _holds(config, providers, "b", "c")
+
+
+@pytest.mark.parametrize("force", [False, True], ids=["resumed", "force_rebuild"])
+def test_one_pipeline_id_serves_a_corpus_and_its_document_changes(
+    setup, tmp_path: Path, force: bool
+) -> None:
+    # Regression: the parsing stage the corpus run recorded under the id was
+    # taken for the call's. Resumed, the call was refused as a phase whose
+    # parsing is missing; with force_rebuild it read the parsing's documents,
+    # none, and returned COMPLETED with nothing inserted.
+    config, providers, _ = setup
+    source = tmp_path / "corpus"
+    source.mkdir()
+    for name in "ab":
+        (source / f"{name}.txt").write_text(_FOUR[name], encoding="utf-8")
+    pipeline = _pipeline(
+        config,
+        providers,
+        tmp_path / "cache",
+        pipeline_id="run-001",
+        force_rebuild=force,
+    )
+
+    def held() -> set[str]:
+        texts = _stored_texts(config, providers)
+        return {name for name, text in _FOUR.items() if text in texts}
+
+    try:
+        for _ in range(2):
+            _ok(pipeline.run(source))
+            assert held() == {"a", "b"}
+            _ok(pipeline.insert_documents(_given("c", "d")))
+            assert held() == {"a", "b", "c", "d"}
+            _ok(pipeline.delete_documents(["c"]))
+            assert held() == {"a", "b", "d"}
+            _ok(pipeline.run(source))
+            assert held() == {"a", "b", "d"}
+            _ok(pipeline.delete_documents(["d"]))
+            assert held() == {"a", "b"}
+    finally:
+        pipeline.close()
 
 
 def test_a_deletion_names_the_documents_it_removes(
