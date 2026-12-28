@@ -339,34 +339,29 @@ async def test_the_admission_counts_a_question_off_the_event_loop() -> None:
     # model whose counts are CountTokens round trips, every new question
     # stalled every query in flight for one round trip, one after another.
     import asyncio
-    import time
+    import threading
 
     config = Config()
     config.providers.rerank.kind = "none"
     chain = _chain(_Retriever({"default"}), _Factory(), config)
     inner = chain.token_manager._token_counter
-    round_trip = 0.3
+    loop = asyncio.get_running_loop()
+    # Whether the loop ran a callback while each count was under way. A count
+    # the loop waits for never sees one, however long it waits, and a slow
+    # machine only delays it: no measured time decides the test.
+    answered: list[bool] = []
 
     class _RoundTrips:
         counts_via_api = True
 
         def count_tokens(self, text: str) -> int:
-            time.sleep(round_trip)
+            if all(answered):
+                ran = threading.Event()
+                loop.call_soon_threadsafe(ran.set)
+                answered.append(ran.wait(timeout=20))
             return int(inner.count_tokens(text))
 
     chain.token_manager._token_counter = _RoundTrips()  # type: ignore[assignment]
-    gaps: list[float] = []
-    done = asyncio.Event()
-
-    async def beat() -> None:
-        last = time.monotonic()
-        while not done.is_set():
-            await asyncio.sleep(0.005)
-            now = time.monotonic()
-            gaps.append(now - last)
-            last = now
-
-    beating = asyncio.create_task(beat())
     try:
         await asyncio.gather(
             *(
@@ -381,8 +376,6 @@ async def test_the_admission_counts_a_question_off_the_event_loop() -> None:
             return_exceptions=True,
         )
     finally:
-        done.set()
-        await beating
         await chain.aclose()
-    # Inline, the four counts stalled the loop for their sum (1.2 s).
-    assert max(gaps) < round_trip, max(gaps)
+    assert all(answered), "the event loop waited for a count"
+    assert len(answered) >= 4
