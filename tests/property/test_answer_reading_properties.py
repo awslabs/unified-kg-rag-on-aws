@@ -187,7 +187,7 @@ _SPACED_WORDS = st.sampled_from(
 # a number may end with before the dash of a range).
 _ITEMS = [
     *("Acme", "Beta Works", "가나다", "东方公司", "ユニオン", "กรุงเทพ"),
-    *("42", "8848 m", "-5°C", "5%", "$10", "3명"),
+    *("42", "8848 m", "-5°C", "5%", "$10", "3명", "第三", "二十人"),
 ]
 _SEPARATORS = "、。，；！・;!|=()[]「」“"
 
@@ -254,6 +254,23 @@ def test_a_dot_between_digits_reads_the_same_whatever_dot_it_is(
 ) -> None:
     phrase, text = (dot.join(map(str, parts)) + word for dot in dots)
     assert phrase_in_text(phrase, f"1980, {text}.")
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    number=st.integers(0, 10**6).map(str),
+    numeral=st.text("一二三四五六七八九", min_size=1, max_size=4),
+    space=st.sampled_from(["", " "]),
+)
+def test_only_a_multiplier_joins_the_digits_of_two_systems(
+    number: str, numeral: str, space: str
+) -> None:
+    for text in (f"{numeral}{space}{number}", f"{number}{space}{numeral}"):
+        assert phrase_in_text(number, text, "zh"), text
+        assert phrase_in_text(numeral, text, "zh"), text
+    for multiplier in "十百千万億":
+        joined = f"{numeral}{multiplier}{space}{number}元"
+        assert not phrase_in_text(f"{number}元", joined, "zh"), joined
 
 
 @settings(max_examples=600, deadline=None)

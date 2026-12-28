@@ -828,7 +828,12 @@ list, top level or under `metadata`, which wins), taking the maximum.
   substring (`AWS` matches `AWSは`, `2024` matches `2024年`; `AI` does not
   match `airport附近` nor `2` `12年`), except a number with a unit symbol,
   which the unit rules above read (`5 m` does not match `長さは5Mです`); next
-  to Hangul the Korean rules above decide.
+  to Hangul the Korean rules above decide. A Han multiplier (`万`, `億`, `十`)
+  continues a number it touches (`3` does not match `3億円`, nor `5000円`
+  `3万5000円`). A Han numeral continues neither a Latin word (`AWS` and `三年`
+  match `使用AWS三年`), nor, unless a multiplier, a number in decimal digits
+  (`2001年` matches `中國大陸2001年`), nor any number across a punctuation mark
+  (`1957年` matches `达到84万，1957年超过100万`).
 - **Thai, Lao, Myanmar and Khmer** write no spaces between words either, so
   they take the CJK substring path (`กรุงเทพ` matches
   `อยู่ที่กรุงเทพ`, `Acme` matches `บริษัทAcmeตั้งอยู่`). **Hebrew and
