@@ -1449,7 +1449,7 @@ would stop every later run, so runs count deaths and isolate the culprit.
   registry no longer matches it (another pipeline id has since written one of
   its documents, or changed the scope outside it), a culprit can be isolated,
   or `document_loading`'s inputs changed (a reset, retry or corpus setting,
-  or the ids a `delete_documents` call names);
+  or what an `insert_documents` or `delete_documents` call is given);
   they then resume from `document_loading` (WARNING `... resuming from
   'document_loading' ...` or `Rewinding resume point from ... to
   'document_loading'`). A finished pipeline id run again counts as resumed;

@@ -96,8 +96,8 @@ from unified_kg_rag.application.storage.visualization_export import (
     write_visualization_data,
 )
 from unified_kg_rag.domain.ingestion.cache_keys import (
+    changes_fingerprint,
     corpus_manifest_fingerprint,
-    deletions_fingerprint,
     loading_settings_key,
     report_settings_fingerprint,
     seed_corpus_fingerprint,
@@ -418,6 +418,8 @@ class DataIngestionPipeline:
     # delete_documents: empty when it deletes none), each with whether the
     # last run of its pipeline id deleted it already; None for a corpus run.
     _deletions: Mapping[str, bool] | None = None
+    # The digests of the documents such a run is given (_stage_document).
+    _given: tuple[str, ...] = ()
     # The source scope documents given from memory belong to by default.
     API_SOURCE_SCOPE = "api"
     _checkpointing: bool = False
@@ -1090,8 +1092,10 @@ class DataIngestionPipeline:
         )
         with tempfile.TemporaryDirectory(prefix="ukr-changes-") as staging:
             root = Path(staging)
-            for number, document in enumerate(documents):
+            given = tuple(
                 self._stage_document(document, root, number)
+                for number, document in enumerate(documents)
+            )
             parsing.source_scope = source_scope
             indexing.retire_source_scopes = []
             # The staged documents are parsed already: the loading stage
@@ -1101,11 +1105,11 @@ class DataIngestionPipeline:
                 for stage in self.stages
                 if not isinstance(stage, DocumentParsingStage)
             ]
-            self._deletions = deletions
+            self._deletions, self._given = deletions, given
             try:
                 return self.run(root, pipeline_id=pipeline_id)
             finally:
-                self._deletions = None
+                self._deletions, self._given = None, ()
                 (
                     parsing.source_scope,
                     indexing.retire_source_scopes,
@@ -1194,11 +1198,12 @@ class DataIngestionPipeline:
             "namespace), which extracts them again."
         )
 
-    def _stage_document(self, given: InputDocument, root: Path, number: int) -> None:
+    def _stage_document(self, given: InputDocument, root: Path, number: int) -> str:
         """Write ``given`` under ``root`` as the ``Document`` the parsing
         stage would have made of it: NFC text without a byte-order mark, the
         run's index value, its filters; its ``file_path`` is ``root/<id>``,
-        so its relative path, and registry key, is its id."""
+        so its relative path, and registry key, is its id. Returns the
+        document's digest, the same whatever ``root`` is."""
         text = unicodedata.normalize("NFC", given.text).lstrip("\ufeff")
         metadata: dict[str, Any] = dict(given.metadata)
         if given.filters:
@@ -1207,13 +1212,17 @@ class DataIngestionPipeline:
             index_value := self.config.processing.document_parsing.namespace
         ) is not None:
             metadata[Constants.INDEX.value] = index_value
-        Document(
+        document = Document(
             document_id=compute_document_id(given.id, compute_text_hash(text)),
             file_name=given.cited_name,
-            file_path=str(root.joinpath(*given.id.split("/"))),
+            file_path=given.id,
             page_content=text,
             metadata=metadata,
-        ).to_json_file(root / f"{number:06d}.json")
+        )
+        digest = compute_hash(document.model_dump_json(), length=64)
+        document.file_path = str(root.joinpath(*given.id.split("/")))
+        document.to_json_file(root / f"{number:06d}.json")
+        return digest
 
     def _run(
         self,
@@ -2014,23 +2023,23 @@ class DataIngestionPipeline:
         return self.resume_manager.validate_pipeline_integrity(pipeline_id)
 
     def _compute_corpus_fingerprint(self, source_directory: Path) -> str:
-        """Fingerprint the files this run can ingest, the ids it deletes by
-        name and the seed graphs it imports (see cache_keys)."""
-        extensions = {*ParserFactory.get_supported_extensions(), ".json"}
-        owned = [Path(self.pipeline_config.local_directory)]
-        if self.target_directory is not None:
-            owned.append(self.target_directory)
+        """Fingerprint the files this run can ingest, or the document changes
+        it was given, and the seed graphs it imports (see cache_keys)."""
+        if self._deletions is not None:
+            corpus = changes_fingerprint(self._given, self._deletions)
+        else:
+            extensions = {*ParserFactory.get_supported_extensions(), ".json"}
+            owned = [Path(self.pipeline_config.local_directory)]
+            if self.target_directory is not None:
+                owned.append(self.target_directory)
+            corpus = corpus_manifest_fingerprint(
+                source_directory,
+                extensions,
+                owned,
+                functools.partial(fingerprint_digest, config=self.config),
+            )
         fingerprint = seed_corpus_fingerprint(
-            deletions_fingerprint(
-                corpus_manifest_fingerprint(
-                    source_directory,
-                    extensions,
-                    owned,
-                    functools.partial(fingerprint_digest, config=self.config),
-                ),
-                self._deletions or (),
-            ),
-            [conversion.digest for conversion in self.seed_conversions],
+            corpus, [conversion.digest for conversion in self.seed_conversions]
         )
         logger.info("Corpus manifest fingerprint: '%s'", fingerprint)
         return fingerprint

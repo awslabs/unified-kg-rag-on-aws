@@ -12,6 +12,7 @@ key-building helper in isolation.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,6 +34,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
 from unified_kg_rag.domain.models import (
     Config,
     Entity,
+    InputDocument,
     LanguageModelId,
     ModelRole,
     PipelineContext,
@@ -571,24 +573,54 @@ class TestCorpusManifest:
         )
         assert self._fingerprint(root, (root / "cache",)) == baseline
 
-    def test_the_ids_a_run_deletes_are_part_of_the_corpus(self) -> None:
+    def test_the_changes_a_run_is_given_are_its_corpus(self) -> None:
         # A deletion by id stages no file: the empty corpus's fingerprint
         # alone keyed every deletion of a scope alike.
-        keyed = cache_keys.deletions_fingerprint
-        assert keyed("corpus", ()) == "corpus"
-        keys = {
-            keyed(corpus, ids)
-            for corpus, ids in [
-                ("corpus", ()),
-                ("corpus", ("a",)),
-                ("corpus", ("b",)),
-                ("corpus", ("a", "b")),
-                ("other", ("a",)),
-            ]
-        }
-        assert len(keys) == 5
-        # A retry names the same ids in any order.
-        assert keyed("corpus", ["b", "a"]) == keyed("corpus", ["a", "b"])
+        keyed = cache_keys.changes_fingerprint
+        changes = [
+            ((), ()),
+            ((), ("a",)),
+            ((), ("b",)),
+            ((), ("a", "b")),
+            (("one",), ()),
+            (("two",), ()),
+            (("one", "two"), ()),
+            (("two", "one"), ()),
+            (("one",), ("a",)),
+            (("a",), ("one",)),
+        ]
+        assert len({keyed(*given) for given in changes}) == len(changes)
+        # A retry names the same ids in any order, however it holds them.
+        assert keyed((), ["b", "a", "b"]) == keyed([], {"a": True, "b": False})
+
+    def test_a_document_from_memory_is_keyed_apart_from_its_staging(
+        self, tmp_path
+    ) -> None:
+        # Regression: the directory a call stages its documents in, another
+        # one each time, was part of its corpus.
+        pipeline = object.__new__(DataIngestionPipeline)
+        pipeline.config = Config()
+
+        def digest(root: str, number: int = 0, **changed: Any) -> str:
+            given = {"id": "a/b.txt", "text": "Vendor pays Buyer.", **changed}
+            (tmp_path / root).mkdir(exist_ok=True)
+            return pipeline._stage_document(
+                InputDocument(**given), tmp_path / root, number
+            )
+
+        first = digest("one")
+        assert digest("two") == digest("two", number=7) == first
+        # The staged file is found under its root.
+        staged = json.loads((tmp_path / "two" / "000007.json").read_text())
+        assert staged["file_path"] == str(tmp_path / "two" / "a" / "b.txt")
+        others = [
+            digest("one", id="b.txt"),
+            digest("one", text="Vendor pays Buyer!"),
+            digest("one", file_name="b.pdf"),
+            digest("one", filters={"year": 2024}),
+            digest("one", metadata={"year": 2024}),
+        ]
+        assert len({first, *others}) == len(others) + 1
 
     def test_each_file_is_resolved_once_whatever_the_excluded_dirs(
         self, tmp_path, monkeypatch

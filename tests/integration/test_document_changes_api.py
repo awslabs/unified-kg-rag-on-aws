@@ -557,6 +557,10 @@ class _Killed(BaseException):
     """A process death: no ``except Exception`` handler absorbs it."""
 
 
+def _dies(*args: Any, **kwargs: Any) -> None:
+    raise _Killed
+
+
 @pytest.mark.parametrize("after", [False, True], ids=["first-only", "both"])
 def test_a_deletion_killed_after_its_first_record_delete_is_retried(
     setup, mocker, caplog: pytest.LogCaptureFixture, after: bool
@@ -783,6 +787,81 @@ def test_a_call_does_not_name_what_another_run_left_unfinished(
     assert not _unfinished(caplog)
     _ok(pipeline.insert_documents(edited, pipeline_id="ins-1"))
     assert _stored_texts(config, providers) == {edited[0]["text"], _FOUR["c"]}
+
+
+@pytest.mark.parametrize("stage", ["graph_extraction", "indexing"])
+def test_an_interrupted_insertion_resumes_where_it_stopped(
+    tmp_path: Path, mocker, caplog: pytest.LogCaptureFixture, stage: str
+) -> None:
+    # Regression: the directory a call stages its documents in, another one
+    # each time, was part of its cache keys, so a retry found none of the
+    # stages its run had finished and started over.
+    prompts: list[str] = []
+
+    def respond(system: str, human: str) -> str:
+        prompts.append(human)
+        return _respond(system, human)
+
+    config = _config(tmp_path / "stores", tmp_path / "viz")
+    server = FakeOllama(respond, ANSWER, DIM)
+    providers = _providers(config, server, FakeCrossEncoder("rerank"))
+    edited = {"id": "a", "text": "Vendor rents a crane to Carrier."}
+    batch = [edited, *_given("c", "d")]
+    pipeline = _pipeline(config, providers, tmp_path / "cache")
+    try:
+        _ok(pipeline.insert_documents(_given("a", "b")))
+        if stage == "indexing":
+            _interrupt(mocker, pipeline.insert_documents, batch, pipeline_id="ins-1")
+        else:
+            mocker.patch.object(ps.GraphExtractionStage, "_execute_core", _dies)
+            with pytest.raises(_Killed):
+                pipeline.insert_documents(batch, pipeline_id="ins-1")
+            mocker.stopall()
+        extracted = any(edited["text"] in prompt for prompt in prompts)
+        assert extracted == (stage == "indexing")
+        prompts.clear()
+
+        caplog.set_level(logging.INFO)
+        _ok(pipeline.insert_documents(batch, pipeline_id="ins-1"))
+
+        assert f"will start from stage: '{stage}'" in caplog.text
+        # Asked for once, whichever run did.
+        assert any(edited["text"] in prompt for prompt in prompts) != extracted
+        assert _records(providers) == dict.fromkeys("abcd", DocStatus.PROCESSED)
+        assert _stored_texts(config, providers) == {
+            edited["text"],
+            *(_FOUR[name] for name in "bcd"),
+        }
+    finally:
+        pipeline.close()
+
+
+@pytest.mark.parametrize("under", ["the same id", "another id"])
+@pytest.mark.parametrize("since", ["deleted", "edited"])
+def test_an_insertion_repeated_under_its_id_restores_its_documents(
+    setup, since: str, under: str
+) -> None:
+    # Every stage of the repeated call is cached, the delta of its first run
+    # too, but the scope holds something else by now.
+    config, providers, pipeline = setup
+    _ok(pipeline.insert_documents(_given("a", "b"), pipeline_id="run-1"))
+    _ok(pipeline.insert_documents(_given("c")))
+    between = "run-1" if under == "the same id" else "run-2"
+    if since == "deleted":
+        _ok(pipeline.delete_documents(["a"], pipeline_id=between))
+        _holds(config, providers, "b", "c")
+    else:
+        edited = {"id": "a", "text": "Vendor rents a crane to Carrier."}
+        _ok(pipeline.insert_documents([edited], pipeline_id=between))
+        assert edited["text"] in _stored_texts(config, providers)
+
+    _ok(pipeline.insert_documents(_given("a", "b"), pipeline_id="run-1"))
+
+    _holds(config, providers, "a", "b", "c")
+    assert _entity_names(providers) == {"Vendor", "Buyer", "Depot", "Carrier"}
+    # And the deletion again, whose stages are cached by now as well.
+    _ok(pipeline.delete_documents(["a"], pipeline_id="run-1"))
+    _holds(config, providers, "b", "c")
 
 
 def test_a_deletion_names_the_documents_it_removes(
