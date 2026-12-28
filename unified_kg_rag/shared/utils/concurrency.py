@@ -185,7 +185,8 @@ async def single_flight(
             pending.add_done_callback(
                 functools.partial(_settle_shared, memo, key, keep)
             )
-        return await _await_shared_call(memo, key, pending)
+        shared_result: _T = await _await_shared_call(memo, key, pending)
+        return shared_result
     if pending is not None:
         shared = await asyncio.shield(pending)
         return await compute() if shared is _COMPUTE_AGAIN else shared
