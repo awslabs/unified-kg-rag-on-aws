@@ -571,6 +571,25 @@ class TestCorpusManifest:
         )
         assert self._fingerprint(root, (root / "cache",)) == baseline
 
+    def test_the_ids_a_run_deletes_are_part_of_the_corpus(self) -> None:
+        # A deletion by id stages no file: the empty corpus's fingerprint
+        # alone keyed every deletion of a scope alike.
+        keyed = cache_keys.deletions_fingerprint
+        assert keyed("corpus", ()) == "corpus"
+        keys = {
+            keyed(corpus, ids)
+            for corpus, ids in [
+                ("corpus", ()),
+                ("corpus", ("a",)),
+                ("corpus", ("b",)),
+                ("corpus", ("a", "b")),
+                ("other", ("a",)),
+            ]
+        }
+        assert len(keys) == 5
+        # A retry names the same ids in any order.
+        assert keyed("corpus", ["b", "a"]) == keyed("corpus", ["a", "b"])
+
     def test_each_file_is_resolved_once_whatever_the_excluded_dirs(
         self, tmp_path, monkeypatch
     ) -> None:

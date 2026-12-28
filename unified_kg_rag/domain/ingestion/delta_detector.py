@@ -474,6 +474,10 @@ def detect_delta(
         + len(delta.kept)
         - len(delta.seed_deleted)
     )
+    if changes is not None:
+        # No record of these is left to remove; listed, the run's saved
+        # delta tells its next retry that they are deleted.
+        delta.deleted.extend(sorted(changes.deleted.difference(delta.deleted)))
     exempt = keep_seed_settings_unchanged(delta, seeds)
     delta.seed_settings_exempt = exempt
     if exempt:
@@ -608,12 +612,15 @@ class DocumentChanges:
     (``DataIngestionPipeline.insert_documents`` / ``delete_documents``): its
     documents are added or updated, the documents ``delete`` names (registry
     doc id -> the caller's id) are deleted, and every other stored document
-    of the scope is kept. ``copies`` (registry doc ids) are the documents
+    of the scope is kept. ``deleted`` (registry doc ids) are those of
+    ``delete`` that the last run of this pipeline id deleted already: the
+    scope need not hold them. ``copies`` (registry doc ids) are the documents
     ``processing.deduplicate`` dropped: those the scope holds are deleted,
     as a corpus run deletes them (their text is another document's), and
     the others, never indexed, are left out."""
 
     delete: Mapping[str, str] = field(default_factory=dict)
+    deleted: frozenset[str] = frozenset()
     copies: frozenset[str] = frozenset()
 
 
@@ -624,9 +631,9 @@ def _apply_changes(delta: DocumentDelta, changes: DocumentChanges) -> None:
         DocumentNotFoundError: A document to delete is not stored in the
             scope, or is also one the run adds.
     """
-    absent = set(delta.deleted)
+    known = changes.deleted.union(delta.deleted)
     missing = sorted(
-        given for doc_id, given in changes.delete.items() if doc_id not in absent
+        given for doc_id, given in changes.delete.items() if doc_id not in known
     )
     if missing:
         raise DocumentNotFoundError(
