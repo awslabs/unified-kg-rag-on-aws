@@ -103,11 +103,11 @@ Four things differ for Claude 4.7-and-later models:
   `bedrock:ListInferenceProfiles`; the adapter fails fast with the remedy if no
   profile resolves. Note that in `ap-northeast-2` only `global.` profiles exist
   for Claude 5 (no `apac.`), so disabling the global profile leaves no path.
-  With it off, only the region's own prefix is tried (`apac.` for every
-  `ap-*` region, else the region's first two letters): name the profile
-  yourself where the model has another, such as
-  `in.anthropic.claude-sonnet-5-6` in India or
-  `us.anthropic.claude-sonnet-5-6` in Canada.
+  With it off, the profile of the region's country is used (`jp.`, `au.`,
+  `in.`, `ca.`), else its geography's (`us.`, `us-gov.`, `eu.`, `apac.`). One
+  that takes the requests to another geography is not: where only that one is
+  listed, as `us.anthropic.claude-sonnet-5-6` in Canada, the error names it,
+  and configuring its id as the model chooses it.
 - **`effort` replaces the thinking token budget.** `thinking_budget_tokens` is
   ignored for these models (the old `budget_tokens` request shape is rejected
   with a 400); set `bedrock.default_effort` / `bedrock.fast_effort` instead.

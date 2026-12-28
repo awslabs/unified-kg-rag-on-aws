@@ -205,12 +205,11 @@ def _clear_profile_cache() -> Any:
 
 
 def test_gpt_ids_build_us_and_global_profiles() -> None:
-    build = BedrockCrossRegionModelHelper._build_cross_region_model_id
-    assert build(LanguageModelId.GPT_V6_1_SOL, "us-west-2") == "us.openai.gpt-6.1-sol"
-    assert (
-        build(LanguageModelId.GPT_V6_1_SOL, "us-west-2", is_global=True)
-        == "global.openai.gpt-6.1-sol"
-    )
+    candidates = BedrockCrossRegionModelHelper._profile_candidates
+    assert candidates(LanguageModelId.GPT_V6_1_SOL, "us-west-2", True) == [
+        "global.openai.gpt-6.1-sol",
+        "us.openai.gpt-6.1-sol",
+    ]
 
 
 @pytest.mark.parametrize("enable_global", [True, False])
@@ -225,6 +224,62 @@ def test_gpt_id_resolves_to_available_profile(enable_global: bool) -> None:
     )
     prefix = "global" if enable_global else "us"
     assert resolved == f"{prefix}.{model_id.value}"
+
+
+# What Bedrock lists for one model in a region (December 2026): a country's
+# profile stands beside `apac.` in the list, never for the same model.
+@pytest.mark.parametrize(
+    ("region", "listed", "resolved"),
+    [
+        ("ap-northeast-1", ["global", "jp"], "jp"),
+        ("ap-southeast-2", ["global", "au"], "au"),
+        ("ap-south-1", ["global", "in"], "in"),
+        ("ap-southeast-1", ["apac", "global"], "apac"),
+        ("ca-central-1", ["ca", "global", "us"], "ca"),
+        ("us-gov-west-1", ["us-gov"], "us-gov"),
+        ("eu-west-1", ["eu", "global"], "eu"),
+    ],
+)
+def test_without_the_global_profile_a_region_s_own_resolves(
+    region: str, listed: list[str], resolved: str
+) -> None:
+    # Regression: every ap-* region asked for `apac.` and GovCloud for `us.`,
+    # so Tokyo, Sydney and Mumbai found no profile of the default models.
+    model_id = LanguageModelId.CLAUDE_V5_5_HAIKU
+    session = _ProfileSession({f"{prefix}.{model_id.value}" for prefix in listed})
+    config = Config()
+    config.aws.bedrock.enable_global_profile = False
+    factory = BedrockLanguageModelFactory(
+        config, boto_session=session, region_name=region  # type: ignore[arg-type]
+    )
+    assert factory.resolved_model_id(model_id) == f"{resolved}.{model_id.value}"
+
+
+@pytest.mark.parametrize(
+    ("listed", "remedy"),
+    [
+        # Another geography's takes the requests abroad: named, not chosen.
+        (["us", "global"], "lists global.{0}, us.{0} there: configure the one to use"),
+        ([], "lists none for it there: choose another region"),
+        (None, "could not be listed: grant bedrock:ListInferenceProfiles"),
+    ],
+    ids=["another-geography", "none", "not-listed"],
+)
+def test_an_unresolved_profile_names_what_the_region_lists(
+    listed: list[str] | None, remedy: str
+) -> None:
+    model_id = LanguageModelId.CLAUDE_V5_6_SONNET.value
+    session = _ProfileSession({f"{prefix}.{model_id}" for prefix in listed or []})
+    if listed is None:
+        session._client = None  # type: ignore[assignment]
+    config = Config()
+    config.aws.bedrock.enable_global_profile = False
+    factory = BedrockLanguageModelFactory(
+        config, boto_session=session, region_name="ca-central-1"  # type: ignore[arg-type]
+    )
+    with pytest.raises(LanguageModelError) as raised:
+        factory.get_model(model_id)
+    assert remedy.format(model_id) in (own_text(raised.value) or "")
 
 
 def test_gpt_get_model_uses_converse(mocker) -> None:

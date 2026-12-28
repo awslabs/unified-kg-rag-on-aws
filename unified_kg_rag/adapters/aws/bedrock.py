@@ -40,6 +40,7 @@ from unified_kg_rag.adapters.aws.bedrock_models import (
     get_language_model_info,
     get_rerank_model_info,
     profile_target_model_id,
+    regional_profile_ids,
     requires_embedding_profile,
 )
 from unified_kg_rag.adapters.aws.bedrock_retry import (
@@ -588,31 +589,14 @@ class BedrockCrossRegionModelHelper:
             )
             bedrock_client = boto_session.client("bedrock", region_name=region_name)
 
-            if enable_global_profile:
-                global_model_id = (
-                    BedrockCrossRegionModelHelper._build_cross_region_model_id(
-                        model_id, region_name, is_global=True
-                    )
-                )
-                if BedrockCrossRegionModelHelper._is_cross_region_model_available(
-                    bedrock_client, global_model_id, region_name
-                ):
-                    logger.debug(
-                        "Using global cross-region model: '%s'", global_model_id
-                    )
-                    return global_model_id
-            regional_model_id = (
-                BedrockCrossRegionModelHelper._build_cross_region_model_id(
-                    model_id, region_name, is_global=False
-                )
-            )
-            if BedrockCrossRegionModelHelper._is_cross_region_model_available(
-                bedrock_client, regional_model_id, region_name
+            for profile_id in BedrockCrossRegionModelHelper._profile_candidates(
+                model_id, region_name, enable_global_profile
             ):
-                logger.debug(
-                    "Using regional cross-region model: '%s'", regional_model_id
-                )
-                return regional_model_id
+                if BedrockCrossRegionModelHelper._is_cross_region_model_available(
+                    bedrock_client, profile_id, region_name
+                ):
+                    logger.debug("Using cross-region model: '%s'", profile_id)
+                    return profile_id
             logger.debug(
                 "Cross-region models not available, using standard model: '%s'",
                 model_id,
@@ -645,15 +629,16 @@ class BedrockCrossRegionModelHelper:
         model_id: str,
         region_name: str,
         error_class: type[LanguageModelError] | type[EmbeddingModelError],
-        message: str,
+        problem: str,
     ) -> Exception:
         """The error of ``model_id``, which needs a cross-region inference
-        profile none resolved for in ``region_name``: ``message`` (a grant,
-        a setting) as ``error_class``, or a ``ModelUnreachableError`` naming
-        the region when its control plane could not be reached."""
+        profile none resolved for in ``region_name``: ``problem`` and what to
+        change as ``error_class``, or a ``ModelUnreachableError`` naming the
+        region when its control plane could not be reached."""
         unreachable = cls._unreachable_by_region.get(region_name)
         if unreachable is None:
-            return with_own_text(error_class(message))
+            remedy = cls._unresolved_profile_remedy(model_id, region_name)
+            return with_own_text(error_class(f"{problem} {remedy}"))
         error = ModelUnreachableError(
             f"Amazon Bedrock in region '{region_name}' could not be reached "
             f"({type(unreachable).__name__}) to resolve the inference profile "
@@ -664,14 +649,37 @@ class BedrockCrossRegionModelHelper:
         error.__cause__ = unreachable
         return error
 
+    @classmethod
+    def _unresolved_profile_remedy(cls, model_id: str, region_name: str) -> str:
+        """What to change when no profile resolved for ``model_id`` in
+        ``region_name``, by what its profile list holds."""
+        profiles = cls._profiles_by_region.get(region_name)
+        if profiles is None:
+            return (
+                "The profiles there could not be listed: grant "
+                "bedrock:ListInferenceProfiles, or configure the id of a profile "
+                "as the model (models.*)."
+            )
+        listed = sorted(p for p in profiles if p.endswith(f".{model_id}"))
+        if not listed:
+            return (
+                "Bedrock lists none for it there: choose another region "
+                "(aws.bedrock.region_name) or another model (models.*)."
+            )
+        return (
+            f"Bedrock lists {', '.join(listed)} there: configure the one to use "
+            "as the model (models.*), or turn aws.bedrock.enable_global_profile "
+            "on for a global one."
+        )
+
     @staticmethod
-    def _build_cross_region_model_id(
-        model_id: str, region_name: str, is_global: bool = False
-    ) -> str:
-        if is_global:
-            return f"global.{model_id}"
-        prefix = "apac" if region_name.startswith("ap-") else region_name[:2]
-        return f"{prefix}.{model_id}"
+    def _profile_candidates(
+        model_id: str, region_name: str, enable_global_profile: bool
+    ) -> list[str]:
+        """The inference profiles to invoke ``model_id`` by in
+        ``region_name``: the first that is listed there."""
+        regional = regional_profile_ids(model_id, region_name)
+        return [f"global.{model_id}", *regional] if enable_global_profile else regional
 
     @classmethod
     def _get_available_profiles(cls, bedrock_client: Any, region_name: str) -> set[str]:
@@ -718,12 +726,9 @@ class BedrockCrossRegionModelHelper:
         profiles = cls._profiles_by_region.get(region_name)
         if profiles is None:
             return False
-        candidates = {cls._build_cross_region_model_id(model_id, region_name)}
-        if enable_global_profile:
-            candidates.add(
-                cls._build_cross_region_model_id(model_id, region_name, is_global=True)
-            )
-        return not candidates & profiles
+        return profiles.isdisjoint(
+            cls._profile_candidates(model_id, region_name, enable_global_profile)
+        )
 
 
 def _raise_if_unread(**_: Any) -> None:
@@ -1024,9 +1029,7 @@ class BedrockEmbeddingModelFactory(
                 EmbeddingModelError,
                 f"Embedding model '{catalog_id.value}' has no on-demand "
                 f"throughput in region '{region}' and no cross-region inference "
-                f"profile resolved for it. Enable aws.bedrock.enable_global_profile, "
-                f"grant bedrock:ListInferenceProfiles, or choose a region where "
-                f"the model is offered in-region.",
+                f"profile resolved for it.",
             )
         return resolved
 
@@ -1196,9 +1199,7 @@ class BedrockLanguageModelFactory(
                 LanguageModelError,
                 f"Model '{model_id}' is only available through a "
                 f"cross-region inference profile, but none resolved in region "
-                f"'{self.region_name}'. Enable aws.bedrock.enable_global_profile, "
-                f"grant bedrock:ListInferenceProfiles, or choose a region where "
-                f"a profile for this model exists.",
+                f"'{self.region_name}'.",
             )
         # ChatBedrock speaks the Anthropic InvokeModel body; every other provider
         # (and every inference profile) goes through the provider-neutral

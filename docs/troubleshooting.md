@@ -126,10 +126,11 @@ Analyzers of a live index cannot change: a switch needs one run with
 
 Claude Sonnet 5.5 and Haiku 5.5 have no on-demand throughput: they are
 invoked through a cross-region inference profile, which the model factory
-resolves by listing the account's profiles. Keep
-`aws.bedrock.enable_global_profile: true`, grant
-`bedrock:ListInferenceProfiles`, or choose a region where a profile for the
-model exists
+resolves by listing the profiles of the region. The message says which case
+it is: the role may not list them (grant `bedrock:ListInferenceProfiles`),
+the region has none for the model (choose another region), or it has only the
+global one or another geography's (keep
+`aws.bedrock.enable_global_profile: true`, or configure the id it names)
 ([Required models](./getting-started/aws.md#required-models),
 [Model Catalog](./reference/models.md)).
 
@@ -234,7 +235,7 @@ model or credential error fails a query rather than answering from no context.
 | Message (abridged) | Meaning | Action |
 |---|---|---|
 | `No valid AWS credentials for Amazon Bedrock in region ... (<error>)` (exit 2) | No credentials, an SSO token that is expired, not cached (never logged in, or after `aws sso logout`) or refused, or a `credential_process` that fails | Run `aws sso login` for an SSO profile, fix the profile's `credential_process`, or refresh the credentials; check `AWS_PROFILE` / `aws.profile_name` |
-| `Model '<id>' is only available through a cross-region inference profile, but none resolved ...` | No on-demand throughput and no profile found | Keep `aws.bedrock.enable_global_profile: true`, grant `bedrock:ListInferenceProfiles`, or use another region |
+| `Model '<id>' is only available through a cross-region inference profile, but none resolved ...` | No on-demand throughput and no profile found | Keep `aws.bedrock.enable_global_profile: true`, configure one of the profile ids the message lists, grant `bedrock:ListInferenceProfiles`, or use another region |
 | `Amazon Bedrock refused model '<id>' in region ... (<error>): <remedy>` (exit 2) | Bedrock refuses the model to this account or role, whatever the request: no permission or no subscription (`AccessDeniedException`), the account's data retention mode (`ValidationException`: Claude Opus 5.6 needs `aws_review`), an id or a region without it, a model past its active life | Follow the remedy the message names; the subscription and the data retention mode are in the [Model Catalog](./reference/models.md#curated-language-models) |
 | `Reranking failed: ...` (per query, `metadata.rerank.status: failed`) / `Reranking initialization failed; queries keep the fused order ...` (`unavailable`) | The Rerank call was denied or the model is not in the region (`AccessDeniedException`), `bedrock:InvokeModel` is not granted on the rerank model (`ValidationException`), or the rerank model could not be built | Grant `bedrock:Rerank` on `Resource: "*"` and `bedrock:InvokeModel` on the rerank model, use a region with the model, check `models.rerank` / `providers.rerank`, or set `providers.rerank.kind: none` |
 | `RerankModelError: ...` | As above, with `search.reranking.required: true` | Fix the cause, or `required: false` to answer from the fused order |

@@ -562,19 +562,23 @@ _RERANK_MODEL_INFO: dict[str, RerankModelInfo] = {
 }
 
 
-# Geography prefixes of system-defined cross-region inference profiles. An id
-# that already carries one is a profile id: it is invoked as-is and its
+# The geographies of system-defined cross-region inference profiles, each with
+# the start of the names of its regions: a country's before the one it lies in.
+_PROFILE_REGIONS: dict[str, tuple[str, ...]] = {
+    "jp": ("ap-northeast-1", "ap-northeast-3"),
+    "au": ("ap-southeast-2", "ap-southeast-4"),
+    "in": ("ap-south-",),
+    "apac": ("ap-",),
+    "ca": ("ca-",),
+    "eu": ("eu-",),
+    "us-gov": ("us-gov-",),
+    "us": ("us-",),
+}
+# An id that already carries one is a profile id: it is invoked as-is and its
 # capabilities are those of the base model id behind the prefix.
 _PROFILE_PREFIXES: tuple[str, ...] = (
     "global.",
-    "us-gov.",
-    "us.",
-    "eu.",
-    "apac.",
-    "jp.",
-    "au.",
-    "ca.",
-    "in.",
+    *(f"{geography}." for geography in _PROFILE_REGIONS),
 )
 
 # Claude generation from either id style: 'claude-3-5-haiku-…' / 'claude-3-haiku-…'
@@ -651,6 +655,18 @@ def base_model_id(model_id: str) -> str:
         if model_id.startswith(prefix):
             return model_id[len(prefix) :]
     return model_id
+
+
+def regional_profile_ids(model_id: str, region_name: str) -> list[str]:
+    """The cross-region inference profiles that keep the requests for
+    ``model_id`` nearest to ``region_name``: its country's, then its
+    geography's. Not another one Bedrock may list there (``us.`` in Canada):
+    it takes them abroad, which is the config's to choose."""
+    return [
+        f"{geography}.{model_id}"
+        for geography, regions in _PROFILE_REGIONS.items()
+        if region_name.startswith(regions)
+    ]
 
 
 _PROFILE_ARN_MARKER = ":inference-profile/"
