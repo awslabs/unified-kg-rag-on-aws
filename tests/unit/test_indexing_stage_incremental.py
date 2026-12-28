@@ -65,6 +65,7 @@ class _RecordingManager:
         self.reset_only_reports: dict[str, set[str]] = {}
         self.stale_communities: dict[str, set[str]] = {}
         self.deleted_communities: dict[str, set[str]] = {}
+        self.unfinished_units: set[str] | None = None
         # The graph still holds what the registry lists.
         self.graph_indexer = SimpleNamespace(
             find_ids_citing=lambda ids, suffix=None: {"e": list(ids)}
@@ -113,9 +114,14 @@ class _RecordingManager:
         return None
 
     def expect_delta(
-        self, entities: Any, relationships: Any, text_units: Any = ()
+        self,
+        entities: Any,
+        relationships: Any,
+        text_units: Any = (),
+        *,
+        unfinished_units: Any = (),
     ) -> None:
-        return None
+        self.unfinished_units = set(unfinished_units)
 
     def collect_extraction_records(self) -> dict[str, IndexingStats]:
         return {}
@@ -256,6 +262,42 @@ def test_removes_changed_and_deleted_in_one_pass_then_commits(mocker) -> None:
     assert changed.content_hash == "hash-v2"
     assert changed.text_unit_ids == ["t-new"]
     assert store.get(compute_doc_id(_DELETED)) is None
+
+
+def test_the_commit_is_told_what_interrupted_runs_left_half_written(mocker) -> None:
+    # The text units of the PENDING documents the run does not finish: one
+    # another call's documents are kept beside, and one it defers. Not the
+    # run's own, which it writes or removes, nor those of one finished since
+    # the diff.
+    store = FakeDocStatusStore()
+    _seed_registry(store)
+    quarantined = "default#quarantined"
+    for doc_id, status in {
+        "default#kept": DocStatus.PENDING,
+        "default#deferred": DocStatus.PENDING,
+        "default#finished": DocStatus.PROCESSED,
+        quarantined: DocStatus.PENDING,
+    }.items():
+        store.put(
+            DocStatusRecord(
+                doc_id=doc_id,
+                content_hash="h",
+                status=status,
+                text_unit_ids=[f"t-{doc_id}", f"t-{doc_id}-2"],
+            )
+        )
+    delta = _full_delta()
+    delta.quarantined = [quarantined]
+    delta.pending = [record.doc_id for record in all_records(store)]
+    manager = _RecordingManager()
+    text_units, entities = _delta_inputs()
+    ctx = _context(delta, [_document("run-changed", _CHANGED)])
+
+    _run(_stage(mocker, store, manager), ctx, text_units, entities)
+
+    assert manager.unfinished_units == {
+        f"t-default#{name}{end}" for name in ("kept", "deferred") for end in ("", "-2")
+    }
 
 
 def test_suffix_is_taken_from_first_text_unit(mocker) -> None:

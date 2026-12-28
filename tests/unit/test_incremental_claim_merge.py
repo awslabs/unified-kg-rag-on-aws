@@ -31,6 +31,7 @@ from unified_kg_rag.domain.ingestion.delta_detector import (
     detect_delta,
     document_doc_id,
 )
+from unified_kg_rag.domain.ingestion.derivation import Derived
 from unified_kg_rag.domain.ingestion.merge import (
     merge_claims,
     remove_claim_text_units,
@@ -163,6 +164,54 @@ def test_deleting_a_document_strips_its_text_units_from_a_shared_claim(
     (stored,) = vector.data["claims"].values()
     assert stored.text_unit_ids == ["tu-a.txt"]
     assert stored.attributes == {"index": suffix}
+
+
+def test_a_half_written_document_decides_nothing_about_the_claims_of_others(
+    stores, mocker
+) -> None:
+    # An interrupted run left the text unit "half" of a document no run
+    # finished. The claims it alone states are left as stored; one another
+    # document states too is derived from that one's unit; and a claim that
+    # now takes the id of one it alone states is the one stored, with the
+    # unit of the document that is whole.
+    _, manager, _ = stores
+    claims = [
+        _claim("a.txt").model_copy(update={"id": id_, "text_unit_ids": units})
+        for id_, units in {
+            "moved": ["a"],
+            "shared": ["half", "a"],
+            "its-own": ["half"],
+            "taken": ["half"],
+        }.items()
+    ]
+
+    def derive(_suffix, _entities, _edges, given, *_args, **_kwargs) -> Derived:
+        return Derived(
+            claims=[
+                c.model_copy(update={"id": "taken"}) if c.id == "moved" else c
+                for c in given
+            ],
+            id_remap={"moved": "taken"},
+        )
+
+    derived = mocker.patch.object(manager, "derive", side_effect=derive)
+    manager.expect_delta([], [], unfinished_units={"half"})
+
+    stored = manager._merge._derive_claims("default", claims)
+
+    assert {c.id: c.text_unit_ids for c in stored} == {
+        "taken": ["a"],
+        "shared": ["a"],
+        "its-own": ["half"],
+    }
+    assert len(stored) == 3
+    # Nothing but such claims: nothing to derive.
+    assert manager._merge._derive_claims("default", claims[2:]) == claims[2:]
+    assert derived.call_count == 1
+    # The next run that finishes the document derives them all.
+    manager.reset_run_state()
+    manager._merge._derive_claims("default", claims[1:])
+    assert derived.call_args.args[3] == claims[1:]
 
 
 def test_merge_claims_is_idempotent_and_disputes_disagreeing_statuses() -> None:

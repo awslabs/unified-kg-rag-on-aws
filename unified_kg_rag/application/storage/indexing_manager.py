@@ -304,6 +304,9 @@ class IndexingManager:
         # By suffix, the run's text units by id (see expect_delta): a removal
         # keeps the summaries of one it writes back with the leaf unchanged.
         self._delta_units: dict[str, dict[str, TextUnit]] = {}
+        # The text units of the documents an interrupted run left half
+        # written and this run does not finish (see expect_delta).
+        self._unfinished_units: set[str] = set()
         # The collaborators the public methods delegate to; they read and
         # write the stores and the run state above through this manager.
         self._merge = CrossRunMerge(self)
@@ -1379,6 +1382,7 @@ class IndexingManager:
         self._noted_stripped_ids.clear()
         self._delta_ids.clear()
         self._delta_units.clear()
+        self._unfinished_units.clear()
         self._pending_writes.reset()
 
     def expect_delta(
@@ -1386,6 +1390,8 @@ class IndexingManager:
         entities: Sequence[Entity],
         relationships: Sequence[Relationship],
         text_units: Sequence[TextUnit] = (),
+        *,
+        unfinished_units: Collection[str] = (),
     ) -> None:
         """The items the run's commit derives (its delta), told before the
         removals: one a removal derives again under the same id is derived
@@ -1394,7 +1400,13 @@ class IndexingManager:
         (one call, from every line its text units state, as a full build).
         A text unit the commit writes back under its id (a FAILED
         document's retry) as the summary tree's leaf it was keeps the
-        summaries citing it. Grouped by their index suffix."""
+        summaries citing it. Grouped by their index suffix.
+
+        ``unfinished_units`` are the text units of the documents an
+        interrupted run left half written and this run neither indexes nor
+        removes: the claims it derives leave out what those state (see
+        ``CrossRunMerge._derive_claims``)."""
+        self._unfinished_units.update(unfinished_units)
         for suffix, group in self._group_by_suffix([*entities, *relationships]).items():
             self._delta_ids.setdefault(suffix, set()).update(i.id for i in group)
         for suffix, units in self._group_by_suffix(list(text_units)).items():

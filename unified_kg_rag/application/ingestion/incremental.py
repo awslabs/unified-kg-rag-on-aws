@@ -1578,6 +1578,25 @@ class IncrementalIndexer:
         )
         return doc_ids, kept
 
+    def unfinished_text_units(self, delta: DocumentDelta) -> set[str]:
+        """The text units of the documents an interrupted run left PENDING
+        that this run neither indexes nor removes: one it keeps, defers or
+        cannot read, or one of another source scope. The stores may hold a
+        part of what each states."""
+        doc_ids = set(delta.pending) - {
+            *delta.to_process,
+            *delta.deleted,
+            *delta.quarantined,
+        }
+        if not doc_ids:
+            return set()
+        return {
+            unit_id
+            for record in self.doc_status.get_many(sorted(doc_ids)).values()
+            if record.status is DocStatus.PENDING
+            for unit_id in record.text_unit_ids
+        }
+
     def remove_changed_and_deleted(self, delta: DocumentDelta) -> bool:
         """Remove the stale artifacts of changed AND deleted docs in one pass.
 
@@ -3373,6 +3392,10 @@ def delta_still_applies(
     this scope moved that scope's record here, a run of this scope deleted
     it, and a run of the other scope indexed it again. Deleting it would
     remove that scope's live document.
+
+    ``delta.pending`` is brought up to date when the delta applies: another
+    pipeline id's run may have been interrupted since, or have finished what
+    was unfinished, which changes none of the delta's own documents.
     """
     stored = store.get_many(delta.to_process)
     for doc_id in delta.to_process:
@@ -3484,6 +3507,7 @@ def delta_still_applies(
             }
         if moved:
             return False
+        delta.pending = fresh.pending
     return True
 
 
@@ -4291,7 +4315,12 @@ def index_delta(
     # does not write again stays wrong). Deleted docs keep their registry
     # rows, and the delta its PENDING records, for the next run's retry.
     # A shared item the delta derives again is summarized by the commit only.
-    indexing_manager.expect_delta(entities, relationships, text_units)
+    indexing_manager.expect_delta(
+        entities,
+        relationships,
+        text_units,
+        unfinished_units=incremental.unfinished_text_units(delta),
+    )
     if not incremental.remove_changed_and_deleted(delta):
         doc_ids, _ = incremental.documents_to_remove(delta)
         removed = sorted(

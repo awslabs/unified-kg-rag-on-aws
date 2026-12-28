@@ -416,6 +416,15 @@ the document's writes landed. The next run repairs an interrupted one:
   whose *update* was interrupted is kept until its file is read again.
 - The removal plans from the record stored before the current run's own
   `PENDING` record, so a recovery run removes the partial writes first.
+- What an interrupted run stored of a document decides nothing about the
+  claims of the others. A run that neither indexes nor removes the document
+  (a call that inserts another one, a run of another source scope, or one
+  that cannot read its file) lists it (`DocumentDelta.pending`) and derives
+  their claims without its text units. An interrupted commit can leave its
+  claims without its entities: counted with the others, its spelling of a
+  name could move their claims to another entity, and removing the document
+  later would not move them back, as nothing of theirs cites it. Its own
+  claims stay as stored until a run finishes or removes it.
 - An interruption is not counted toward `indexing.max_document_failures`
   (a `PENDING` record has `failure_count` 0).
 - Old ids of re-keyed items are deleted only after their new copies are
