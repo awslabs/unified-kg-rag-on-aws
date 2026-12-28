@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 import secrets
 import signal
 import tempfile
@@ -82,6 +83,7 @@ from unified_kg_rag.application.ingestion.pipeline_stages import (
     TextChunkingStage,
     TranslationStage,
     is_incremental_build,
+    unlisted_folders,
 )
 from unified_kg_rag.application.ingestion.source_parsing import fingerprint_digest
 from unified_kg_rag.application.ingestion.summary_tree_stage import SummaryTreeStage
@@ -180,6 +182,7 @@ from unified_kg_rag.shared.exceptions import (
     StoreConnectionError,
     classify,
     operator_error_text,
+    with_own_text,
 )
 from unified_kg_rag.shared.logging import log_error, log_failure
 from unified_kg_rag.shared.metrics import MetricsSink, NullMetricsSink
@@ -189,6 +192,7 @@ from unified_kg_rag.shared.store_lookups import (
 )
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import compute_hash, first_names
+from unified_kg_rag.shared.utils.files import FileListing, list_files
 from unified_kg_rag.shared.utils.validation import format_validation_errors
 from unified_kg_rag.shared.write_fence import (
     check_fences_held,
@@ -391,6 +395,9 @@ class DataIngestionPipeline:
     # Fingerprint of the run's corpus contents, computed in run(); part of every
     # stage cache key so a changed corpus is a cache miss, not a stale resume.
     corpus_fingerprint: str | None = None
+    # The listing of the source directory it was computed from, until a stage
+    # reads the corpus (_take_corpus_listing); None for document changes.
+    _corpus_listing: FileListing | None = None
     # The seed graphs the run imports, converted
     # (application.bootstrap.load_seed_graphs): part of its corpus, so their
     # content is folded into the corpus fingerprint. None imported yet.
@@ -610,6 +617,7 @@ class DataIngestionPipeline:
                     if self._stage_enabled(PipelineStageType.DOCUMENT_LOADING)
                     else None
                 ),
+                "corpus_listing": self._take_corpus_listing,
             },
             PipelineStageType.DOCUMENT_LOADING: {
                 "source_directory": self.source_directory,
@@ -619,6 +627,7 @@ class DataIngestionPipeline:
                 "confirm_deletions": self._confirm_deletions,
                 "rebuild_for_artifacts": lambda: self._reset_for_run,
                 "deletions": lambda: self._deletions,
+                "corpus_listing": self._take_corpus_listing,
             },
             # --force-rebuild re-extracts every unit (and refreshes the
             # extraction store) instead of reusing the stored records, asks
@@ -1381,6 +1390,7 @@ class DataIngestionPipeline:
             # Part of every stage cache key, so it must be set before the
             # resume decision reads the cache.
             self._set_corpus_fingerprint(source_path)
+            self._check_unread_folders(source_path)
             self._open_llm_response_cache(pipeline_id)
 
             # force_rebuild must ignore ALL existing cache: skip the resume path
@@ -1997,6 +2007,7 @@ class DataIngestionPipeline:
                     target_directory=stage.target_directory,
                     cache_directory=stage.cache_directory,
                     doc_status=stage._doc_status,
+                    corpus_listing=stage.corpus_listing,
                 )
             elif isinstance(stage, DocumentLoadingStage):
                 self.stages[index] = type(stage)(
@@ -2009,6 +2020,7 @@ class DataIngestionPipeline:
                     confirm_deletions=stage.confirm_deletions,
                     rebuild_for_artifacts=stage.rebuild_for_artifacts,
                     deletions=stage.deletions,
+                    corpus_listing=stage.corpus_listing,
                 )
 
     def _set_corpus_fingerprint(self, source_directory: Path) -> None:
@@ -2031,6 +2043,7 @@ class DataIngestionPipeline:
     def _compute_corpus_fingerprint(self, source_directory: Path) -> str:
         """Fingerprint the files this run can ingest, or the document changes
         it was given, and the seed graphs it imports (see cache_keys)."""
+        self._corpus_listing = None
         if self._deletions is not None:
             corpus = changes_fingerprint(self._given, self._deletions)
         else:
@@ -2038,17 +2051,63 @@ class DataIngestionPipeline:
             owned = [Path(self.pipeline_config.local_directory)]
             if self.target_directory is not None:
                 owned.append(self.target_directory)
+            self._corpus_listing = list_files(source_directory, owned)
             corpus = corpus_manifest_fingerprint(
                 source_directory,
                 extensions,
                 owned,
                 functools.partial(fingerprint_digest, config=self.config),
+                self._corpus_listing,
             )
         fingerprint = seed_corpus_fingerprint(
             corpus, [conversion.digest for conversion in self.seed_conversions]
         )
         logger.info("Corpus manifest fingerprint: '%s'", fingerprint)
         return fingerprint
+
+    def _take_corpus_listing(self) -> FileListing | None:
+        """The listing the run's corpus fingerprint was computed from, once:
+        for the stage that reads the corpus, so what it reads is what its
+        cache key names (an error that lasts one listing would leave a folder
+        out of the one and not of the other)."""
+        listing, self._corpus_listing = self._corpus_listing, None
+        return listing
+
+    def _check_unread_folders(self, source_directory: Path) -> None:
+        """Report the folders of the corpus this run cannot list. An
+        incremental run keeps the documents below them as they are stored
+        (``detect_delta``); a full build replaces the index with the files it
+        reads and would lose them without a word.
+
+        Raises:
+            PipelineExecutionError: There are some, and the run is a full
+                build.
+        """
+        if self._corpus_listing is None:
+            return
+        problem = unlisted_folders(source_directory, self._corpus_listing)
+        if not problem:
+            return
+        remedy = (
+            "Give the run's user read and execute permission on them or fix "
+            "the mount, or choose a source directory without them"
+        )
+        if self._doc_status is None or self.config.indexing.reset:
+            raise with_own_text(
+                PipelineExecutionError(
+                    f"{problem} A full build (incremental indexing off, or "
+                    "indexing.reset) replaces the index with the files it "
+                    "reads, so the documents below them would be lost from it. "
+                    f"{remedy}, and re-run."
+                )
+            )
+        logger.warning(
+            "%s Nothing below them is read, and the documents they gave "
+            "before are kept as they are stored (not treated as deleted) until "
+            "a run lists them. %s.",
+            problem,
+            remedy,
+        )
 
     @staticmethod
     def _validate_source_directory(source_directory: Path) -> None:
@@ -2100,10 +2159,11 @@ class DataIngestionPipeline:
         if source_directory is None:
             return f"pipeline-{timestamp}"
 
+        # A folder that cannot be listed is the run's to report, not the id's.
         subdirs = [
-            str(path.relative_to(source_directory))
-            for path in source_directory.rglob("*")
-            if path.is_dir()
+            str(Path(folder, name).relative_to(source_directory))
+            for folder, names, _ in os.walk(source_directory)
+            for name in names
         ]
 
         subdirs.sort()

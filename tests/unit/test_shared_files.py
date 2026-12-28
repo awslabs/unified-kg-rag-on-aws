@@ -1,7 +1,9 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """``atomic_write_text``: a reader sees the old file or the new one, and a
-failed write leaves neither a torn file nor a temporary one behind."""
+failed write leaves neither a torn file nor a temporary one behind.
+``list_files``: every file below a folder, and the folders it could not read,
+which a walk that passes over them makes look empty."""
 
 from __future__ import annotations
 
@@ -14,8 +16,13 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.unlistable_folders import REASON, unlistable
 from unified_kg_rag.shared.utils import files
-from unified_kg_rag.shared.utils.files import atomic_write_text, temporary_sibling
+from unified_kg_rag.shared.utils.files import (
+    atomic_write_text,
+    list_files,
+    temporary_sibling,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -844,3 +851,163 @@ def test_files_moved_in_together_move_none_when_a_mode_cannot_be_given(
     with pytest.raises(PermissionError):
         files.replace_together(staged)
     assert [p.read_text() for p in paths] == ["old", "old"]
+
+
+# --- list_files --------------------------------------------------------------
+
+
+def _tree(root: Path, *names: str) -> Path:
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(name)
+    return root
+
+
+def _names(listing: files.FileListing) -> list[str]:
+    return [path.as_posix() for path in listing.files]
+
+
+def test_every_file_below_a_folder_is_listed_in_path_order(tmp_path: Path) -> None:
+    root = _tree(
+        tmp_path / "corpus",
+        *("b.txt", "a/z.txt", "a/b/c.txt", "a.txt", "한글/가.txt", "noext"),
+        *(".hidden", ".git/config", "a/.tmp/x.txt", "a/__pycache__/m.pyc"),
+    )
+    (root / "empty").mkdir()
+    listing = list_files(root)
+    assert _names(listing) == [
+        "a/b/c.txt",
+        "a/z.txt",
+        "a.txt",
+        "b.txt",
+        "noext",
+        "한글/가.txt",
+    ]
+    assert listing.unread == {}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symlinks need a privilege here")
+def test_a_link_to_a_file_is_listed_and_one_to_a_folder_not_followed(
+    tmp_path: Path,
+) -> None:
+    root = _tree(tmp_path / "corpus", "a.txt")
+    elsewhere = _tree(tmp_path / "elsewhere", "b.txt")
+    (root / "file.txt").symlink_to(elsewhere / "b.txt")
+    (root / "folder").symlink_to(elsewhere)
+    (root / "up").symlink_to(root)
+    (root / "nowhere.txt").symlink_to(tmp_path / "missing")
+    (root / "loop.txt").symlink_to(root / "loop.txt")
+    (root / "through-a-file.txt").symlink_to(root / "a.txt" / "x.txt")
+    assert list_files(root) == ([Path("a.txt"), Path("file.txt")], {})
+    # The folder itself may be a link.
+    (tmp_path / "link").symlink_to(root)
+    assert list_files(tmp_path / "link") == list_files(root)
+
+
+def test_a_folder_it_cannot_list_is_named_and_the_others_are_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Regression: Path.rglob passed over it, so its files read as removed.
+    root = _tree(
+        tmp_path, "a.txt", "team/b.txt", "team/x/c.txt", "z/deep/d.txt", "z/e.txt"
+    )
+    with unlistable(monkeypatch, root / "team", root / "z" / "deep"):
+        listing = list_files(root)
+    assert _names(listing) == ["a.txt", "z/e.txt"]
+    assert listing.unread == {"team": REASON, "z/deep": REASON}
+    assert _names(list_files(root)) == [
+        "a.txt",
+        "team/b.txt",
+        "team/x/c.txt",
+        "z/deep/d.txt",
+        "z/e.txt",
+    ]
+
+
+@pytest.mark.skipif(_ROOT or os.name != "posix", reason="root reads any directory")
+@pytest.mark.parametrize("mode", [0o000, 0o111, 0o444], ids=["---", "--x", "r--"])
+def test_a_folder_listed_or_entered_but_not_both_is_not_read(
+    tmp_path: Path, mode: int
+) -> None:
+    # r--: its names are listed, but nothing about them can be looked up.
+    root = _tree(tmp_path, "a.txt", "team/b.txt")
+    (root / "team").chmod(mode)
+    try:
+        listing = list_files(root)
+    finally:
+        (root / "team").chmod(0o755)
+    assert listing == ([Path("a.txt")], {"team": os.strerror(errno.EACCES)})
+
+
+@pytest.mark.skipif(_ROOT or os.name != "posix", reason="root reads any directory")
+def test_a_link_to_a_file_out_of_reach_is_a_file_that_fails_when_read(
+    tmp_path: Path,
+) -> None:
+    root = _tree(tmp_path / "corpus", "a.txt")
+    locked = _tree(tmp_path / "locked", "b.txt")
+    (root / "b.txt").symlink_to(locked / "b.txt")
+    locked.chmod(0o000)
+    try:
+        assert list_files(root) == ([Path("a.txt"), Path("b.txt")], {})
+    finally:
+        locked.chmod(0o755)
+
+
+def test_a_folder_that_holds_no_source_file_need_not_be_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A volume's lost+found is root's alone, and what the caller writes below
+    # the folder (a cache of another user's run) is not its input.
+    root = _tree(
+        tmp_path,
+        *("a.txt", "lost+found/b.txt", "vol/lost+found/c.txt"),
+        *("cache/run/d.json", "cache-2/e.txt"),
+    )
+    refused = [
+        root / "lost+found",
+        root / "vol" / "lost+found",
+        root / "cache" / "run",
+        root / "cache-2",
+    ]
+    with unlistable(monkeypatch, *refused):
+        assert list_files(root, [root / "cache", root / "gone"]) == (
+            [Path("a.txt")],
+            {"cache-2": REASON},
+        )
+        assert list_files(root).unread == {"cache/run": REASON, "cache-2": REASON}
+    # Listed, they are folders like any other.
+    assert "lost+found/b.txt" in _names(list_files(root, [root / "cache"]))
+
+
+def test_a_folder_removed_meanwhile_is_gone_not_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _tree(tmp_path, "a.txt", "team/b.txt", "mount/c.txt")
+    real = os.scandir
+
+    def scandir(path: Any = ".") -> Any:
+        if str(path) == str(root / "team"):
+            (root / "team" / "b.txt").unlink(missing_ok=True)
+            (root / "team").rmdir()
+        elif str(path) == str(root / "mount"):
+            # An automount point: there, though its mount fails.
+            raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    assert list_files(root) == (
+        [Path("a.txt")],
+        {"mount": os.strerror(errno.ENOENT)},
+    )
+
+
+def test_the_folder_itself_must_be_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _tree(tmp_path / "corpus", "a.txt")
+    with unlistable(monkeypatch, root), pytest.raises(OSError, match=REASON):
+        list_files(root)
+    with pytest.raises(FileNotFoundError):
+        list_files(tmp_path / "missing")
+    with pytest.raises(NotADirectoryError):
+        list_files(root / "a.txt")

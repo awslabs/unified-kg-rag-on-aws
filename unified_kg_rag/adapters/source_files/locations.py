@@ -25,6 +25,8 @@ from urllib.request import url2pathname
 from pydantic import BaseModel, ConfigDict
 
 from unified_kg_rag.shared.exceptions import ConfigurationError, SchemaSourceError
+from unified_kg_rag.shared.utils import first_names
+from unified_kg_rag.shared.utils.files import list_files
 from unified_kg_rag.shared.utils.s3_uri import S3_SCHEME, is_s3_uri, split_s3_uri
 
 _MISSING = {"404", "NoSuchKey", "NotFound"}
@@ -162,6 +164,42 @@ class SourceFile(BaseModel):
         if is_s3_uri(self.location):
             return self.location
         return Path(self.location).resolve().as_uri()
+
+
+def list_folder(path: Path, *, terms: SourceTerms) -> list[tuple[str, SourceFile]]:
+    """The files below the local folder ``path``, each with its path relative
+    to it, sorted: what :meth:`SourceReader.list_prefix` is for S3. Hidden
+    ones are left out (:func:`list_files`).
+
+    Raises:
+        terms.error: ``path``, a folder below it or a file cannot be looked
+            at. A source is read whole: one read in part would remove what
+            the rest of it states.
+    """
+    try:
+        files, unread = list_files(path)
+        found = [
+            (
+                relative.as_posix(),
+                SourceFile(
+                    location=str(path / relative), size=(path / relative).stat().st_size
+                ),
+            )
+            for relative in files
+        ]
+    except OSError as e:
+        raise terms(
+            f"Cannot read {terms.noun.lower()} directory '{path}': {e.strerror or e}"
+        ) from e
+    if unread:
+        named = first_names(f"'{name}' ({why})" for name, why in unread.items())
+        raise terms(
+            f"Cannot list {len(unread)} folder(s) of {terms.noun.lower()} "
+            f"directory '{path}', which is read whole or not at all: {named}. "
+            "Give the run's user read and execute permission on them, or fix "
+            "the mount"
+        )
+    return found
 
 
 class SourceReader:

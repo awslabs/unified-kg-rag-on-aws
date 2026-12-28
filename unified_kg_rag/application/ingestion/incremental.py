@@ -1890,6 +1890,17 @@ def unread_source_files(context: PipelineContext) -> list[str]:
     return [*context.failed_source_files, *context.skipped_source_files]
 
 
+def unread_source_folders(context: PipelineContext, source_directory: Path) -> set[str]:
+    """The relative paths of the failed corpus files, a folder that could not
+    be listed among them: every stored document below one is kept (a file's
+    path is above no document)."""
+    relative = (
+        relative_source_path(path, source_directory)
+        for path in context.failed_source_files
+    )
+    return {path for path in relative if path is not None}
+
+
 def unread_pre_parsed_files(
     recorded_paths: Mapping[str, str | None], source_directory: Path
 ) -> list[str]:
@@ -2885,6 +2896,7 @@ def filter_to_delta(
             unread_files=unread_pre_parsed_files(
                 recorded_paths or {}, source_directory
             ),
+            unread_folders=unread_source_folders(context, source_directory),
         )
     except (DocStatusRegistryError, ConfigurationError, DocumentNotFoundError):
         raise

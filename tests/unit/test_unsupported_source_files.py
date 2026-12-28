@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.registries import isolate_loaders
+from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.ingestion import parser
 from unified_kg_rag.adapters.ingestion.file_loaders import DOCX_INSTALL_HINT
 from unified_kg_rag.application.ingestion.pipeline_stages import DocumentParsingStage
@@ -111,6 +112,39 @@ def test_a_binary_file_with_a_text_suffix_counts_as_failed(tmp_path: Path) -> No
 
     assert context.failed_source_files == [str(tmp_path / "binary.txt")]
     assert metrics is not None and metrics["files_failed"] == 1
+
+
+def test_a_folder_it_cannot_list_counts_as_failed_unless_the_pipeline_writes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The stage on its own lists the directory itself.
+    for name in ("keep.txt", "team/b.txt", "cache/x/c.txt", "parsed/x/d.txt"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("Vendor ships goods to Buyer.")
+    context = PipelineContext(
+        pipeline_id="p",
+        config={},
+        status=PipelineStageStatus.RUNNING,
+        start_time=datetime(2026, 1, 1),
+        source_directory=tmp_path,
+    )
+    stage = DocumentParsingStage(
+        Config(),
+        source_directory=tmp_path,
+        target_directory=tmp_path / "parsed",
+        cache_directory=tmp_path / "cache",
+    )
+    refused = [tmp_path / name for name in ("team", "cache/x", "parsed/x")]
+
+    with unlistable(monkeypatch, *refused):
+        read, parsed, metrics = stage._execute_core(context)
+
+    assert (read, parsed) == (1, 1)
+    assert context.failed_source_files == [str(tmp_path / "team")]
+    assert metrics is not None and metrics["files_failed"] == 1
+    assert metrics["failed_files"] == context.failed_source_files
+    # Of the files it read.
+    assert metrics["success_rate"] == 1.0
 
 
 def test_files_under_hidden_directories_are_neither_parsed_nor_fingerprinted(

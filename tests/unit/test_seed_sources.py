@@ -33,6 +33,7 @@ from tests.fixtures.seed_graphs import (
     PROCURE,
     lines,
 )
+from tests.fixtures.unlistable_folders import REASON, unlistable
 from tests.fixtures.url_credentials import userinfo_url
 from unified_kg_rag.adapters.seed_sources import (
     SeedSourceContext,
@@ -455,6 +456,29 @@ def test_jsonl_reads_a_directory_in_sorted_order(tmp_path: Path) -> None:
     assert [node.id for node in graph.nodes] == ["b1", "v1"]
     assert graph.edges == PROCURE.edges
     assert graph.report.files == 3
+
+
+def test_jsonl_refuses_a_directory_it_can_read_only_in_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The nodes of a folder left out read as removed from the seed, and the
+    # run deletes what they brought to the graph.
+    root = tmp_path / "seed"
+    _write(root / "nodes.jsonl", lines(*NODES))
+    _write(root / "links" / "edges.jsonl", lines(*EDGES))
+    refused = pytest.raises(
+        SeedGraphError,
+        match=rf"directory '{root}', which is read whole or not at all: "
+        rf"'links' \({REASON}\)\. Give the run's user read and execute permission",
+    )
+    with unlistable(monkeypatch, root / "links"), refused:
+        _load(root)
+    with (
+        unlistable(monkeypatch, root),
+        pytest.raises(SeedGraphError, match=rf"directory '{root}': {REASON}"),
+    ):
+        _load(root)
+    assert _shape(_load(root)) == _shape(PROCURE)
 
 
 def test_jsonl_skips_blank_lines_and_a_byte_order_mark(tmp_path: Path) -> None:

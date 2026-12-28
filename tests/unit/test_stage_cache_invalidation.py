@@ -13,6 +13,7 @@ key-building helper in isolation.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.unlistable_folders import REASON, unlistable
 from unified_kg_rag.application.ingestion.cache_manager import CacheManager
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.pipeline_manager import (
@@ -44,6 +46,7 @@ from unified_kg_rag.domain.models import (
     Relationship,
     TextUnitExtraction,
 )
+from unified_kg_rag.shared.utils.files import list_files
 
 pytestmark = pytest.mark.unit
 
@@ -572,6 +575,29 @@ class TestCorpusManifest:
             },
         )
         assert self._fingerprint(root, (root / "cache",)) == baseline
+
+    def test_a_folder_that_cannot_be_listed_is_part_of_the_corpus(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        # What is read without its files is neither the corpus with them nor
+        # the one whose folder was removed.
+        root = _write_corpus(tmp_path / "src", {"a.txt": "A.", "team/b.txt": "B."})
+        whole = self._fingerprint(root)
+        with unlistable(monkeypatch, root / "team"):
+            partial = self._fingerprint(root)
+            listing = list_files(root)
+        assert listing.unread == {"team": REASON}
+        # A listing given is the one read.
+        given = cache_keys.corpus_manifest_fingerprint(
+            root, _EXTENSIONS, listing=listing
+        )
+        assert given == partial != whole
+        given = cache_keys.corpus_manifest_fingerprint(
+            root, _EXTENSIONS, listing=list_files(root)
+        )
+        assert given == whole
+        shutil.rmtree(root / "team")
+        assert self._fingerprint(root) not in (whole, partial)
 
     def test_the_changes_a_run_is_given_are_its_corpus(self) -> None:
         # A deletion by id stages no file: the empty corpus's fingerprint

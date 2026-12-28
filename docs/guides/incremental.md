@@ -322,6 +322,17 @@ names them:
   the files that load). On the CDK stack, keep the
   corpus out of the expiring `pipeline-runs/` prefix
   ([Caches and prefixes](../operations.md#caches-and-prefixes)).
+- **A folder the run cannot list is not an empty one**: one its user has no
+  read and execute permission on, or a network mount that went away. The
+  documents below it stay as they are stored until a run lists it, whatever
+  changed in it meanwhile, and the rest of the corpus is indexed as usual. A
+  WARNING names it and why (`N folder(s) of the source directory '...'
+  could not be listed`), and `files_failed` counts it once. Pre-parsed files
+  in it may record any source path, so, as with a file that is not JSON, the
+  run deletes no document keyed by one. A full build (the registry off, or
+  `indexing.reset`) replaces the index with the files it reads, so it stops
+  before it writes instead. Give the run's user the permission, fix the
+  mount, or choose a source directory without the folder.
 - **One namespace and config file per tenant or corpus version**
   ([Scopes and namespaces: Namespace](../concepts/scopes-and-namespaces.md#namespace)).
 

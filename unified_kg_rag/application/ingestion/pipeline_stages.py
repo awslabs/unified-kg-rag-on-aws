@@ -3,7 +3,7 @@
 import logging
 from abc import ABC, abstractmethod
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
@@ -210,7 +210,7 @@ from unified_kg_rag.shared.exceptions import (
 from unified_kg_rag.shared.genai import ERROR_TYPE
 from unified_kg_rag.shared.logging import log_error, log_failure
 from unified_kg_rag.shared.utils import first_names
-from unified_kg_rag.shared.utils.files import fitting_name
+from unified_kg_rag.shared.utils.files import FileListing, fitting_name, list_files
 from unified_kg_rag.shared.utils.scripts import LATIN_CHARS_PER_TOKEN
 from unified_kg_rag.shared.write_fence import check_write_fence
 
@@ -330,6 +330,18 @@ def _failed_files_note(failed_files: Sequence[str]) -> str:
     if not failed_files:
         return ""
     return f" It failed on {len(failed_files)} files: {first_names(failed_files)}"
+
+
+def unlisted_folders(source_directory: Path, listing: FileListing) -> str:
+    """A sentence naming the folders of ``source_directory`` that ``listing``
+    could not read, and why; empty when it read every one."""
+    if not listing.unread:
+        return ""
+    named = first_names(f"'{name}' ({why})" for name, why in listing.unread.items())
+    return (
+        f"{len(listing.unread)} folder(s) of the source directory "
+        f"'{source_directory}' could not be listed: {named}."
+    )
 
 
 class PipelineStage(ABC):
@@ -720,7 +732,22 @@ class _RegistryStage(PipelineStage):
         return self.providers.build_doc_status()
 
 
-class DocumentLoadingStage(_RegistryStage):
+class _CorpusStage(_RegistryStage):
+    """A stage that reads the files of the source directory: those of the
+    run's one listing (``corpus_listing``: the corpus fingerprint's, which
+    keys what the stage caches), else of its own."""
+
+    corpus_listing: Callable[[], FileListing | None] | None = None
+
+    def _list_corpus(
+        self, source_directory: Path, owned: Collection[Path] = ()
+    ) -> FileListing:
+        """``owned`` are the folders the pipeline writes to (``list_files``)."""
+        listing = self.corpus_listing() if self.corpus_listing is not None else None
+        return list_files(source_directory, owned) if listing is None else listing
+
+
+class DocumentLoadingStage(_CorpusStage):
     """Produce the run's document set (dedup + incremental filter).
 
     When the parsing stage completed in this pipeline, its parsed documents are
@@ -751,6 +778,7 @@ class DocumentLoadingStage(_RegistryStage):
         confirm_deletions: Callable[[str], bool] | None = None,
         rebuild_for_artifacts: Callable[[], bool] | None = None,
         deletions: Callable[[], Mapping[str, bool] | None] | None = None,
+        corpus_listing: Callable[[], FileListing | None] | None = None,
     ):
         super().__init__(PipelineStageType.DOCUMENT_LOADING, config, providers)
         # The run's seed graphs (bootstrap.load_seed_graphs): their shards
@@ -772,6 +800,7 @@ class DocumentLoadingStage(_RegistryStage):
         # (DataIngestionPipeline.insert_documents / delete_documents); None
         # for a corpus run.
         self.deletions = deletions
+        self.corpus_listing = corpus_listing
         # Without parsing, the directory holds pre-parsed Document JSON.
         # Deduplication runs in this stage, after document identity is
         # assigned, so an incremental run can prefer indexed documents.
@@ -848,8 +877,9 @@ class DocumentLoadingStage(_RegistryStage):
         deletions = self.deletions() if self.deletions is not None else None
 
         failed_files: list[str] = []
-        # The pre-parsed files not loaded, each with the source path its JSON
-        # records (run_registry_scope); a parsed file is keyed by its path.
+        # The pre-parsed files not loaded and the folders not listed, each with
+        # the source path its JSON records (run_registry_scope); a parsed file
+        # is keyed by its path.
         recorded_paths: dict[str, str | None] = {}
         if self._parsing_completed(context):
             documents = list(context.documents)
@@ -860,12 +890,14 @@ class DocumentLoadingStage(_RegistryStage):
                 PipelineStageType.DOCUMENT_PARSING.value,
             )
         else:
-            discovered_files = self.loader.discover_files()
+            discovered_files = self.loader.discover_files(
+                self._list_corpus(self.loader.source_directory)
+            )
             input_count = len(discovered_files)
             # A deletion from memory stages no document: no empty corpus to
             # warn of ("No supported files found").
             deletion_only = deletions is not None and not discovered_files
-            documents = [] if deletion_only else self.loader.load()
+            documents = [] if deletion_only else self.loader.load(discovered_files)
             for document in documents:
                 assign_document_identity(
                     document,
@@ -945,7 +977,7 @@ class DocumentLoadingStage(_RegistryStage):
         self._warn_of_another_script(documents, context)
 
         if failed_files:
-            logger.warning("Failed to load %s files", len(failed_files))
+            logger.warning("Failed to load %s files or folders", len(failed_files))
 
         metrics = {
             "file_count": input_count,
@@ -1146,7 +1178,7 @@ class DocumentLoadingStage(_RegistryStage):
         )
 
 
-class DocumentParsingStage(_RegistryStage):
+class DocumentParsingStage(_CorpusStage):
     """Parse the raw corpus into ``Document`` objects.
 
     When ``target_directory`` is set, each parsed document is also exported
@@ -1170,12 +1202,14 @@ class DocumentParsingStage(_RegistryStage):
         cache_directory: Path | None = None,
         providers: Providers | None = None,
         doc_status: "DocStatusPort | None" = None,
+        corpus_listing: Callable[[], FileListing | None] | None = None,
     ):
         super().__init__(PipelineStageType.DOCUMENT_PARSING, config, providers)
         # The registry whose records tell which files need no parse
         # (source_parsing); injected by the pipeline when the loading stage
         # runs too, since it reads the documents that are not parsed here.
         self._doc_status = doc_status
+        self.corpus_listing = corpus_listing
         self.source_directory = Path(source_directory)
         self.target_directory = Path(target_directory) if target_directory else None
         self.cache_directory = Path(cache_directory) if cache_directory else None
@@ -1199,17 +1233,32 @@ class DocumentParsingStage(_RegistryStage):
         )
         return seed_only_run or super()._allows_empty_output(context)
 
+    @property
+    def _owned_dirs(self) -> list[Path]:
+        """Pipeline-written trees that may be nested under the source dir (the
+        export target, or the cache dir, e.g. source "." with cache "./cache"):
+        they hold JSON this pipeline produced, never source documents."""
+        return [d.resolve() for d in (self.target_directory, self.cache_directory) if d]
+
     def _empty_input_hint(self) -> str:
         return (
             f"No supported source files found in '{self.source_directory}' "
             f"(supported: {', '.join(sorted(self.supported_extensions))}); see "
-            "the warnings above for skipped files."
+            "the warnings above for skipped files and folders."
         )
 
     def _execute_core(
         self, context: PipelineContext
     ) -> tuple[int, int, dict[str, Any] | None]:
-        files_to_parse, skipped_files = self._discover_source_files()
+        if not self.source_directory.exists():
+            raise FileNotFoundError(
+                f"Source directory not found: {self.source_directory}"
+            )
+        listing = self._list_corpus(self.source_directory, self._owned_dirs)
+        # A folder that could not be listed is a source that could not be
+        # read: what it gave before is kept as a failed file's is.
+        unread_folders = [str(self.source_directory / f) for f in listing.unread]
+        files_to_parse, skipped_files = self._discover_source_files(listing)
         input_count = len(files_to_parse)
         # Incremental delta detection must not mistake a file of a type no
         # loader reads (an optional extra dropped from the image, a loader
@@ -1217,7 +1266,7 @@ class DocumentParsingStage(_RegistryStage):
         context.skipped_source_files = skipped_files
 
         if not files_to_parse:
-            if self.config.processing.seed_graphs:
+            if self.config.processing.seed_graphs and not unread_folders:
                 logger.info(
                     "No supported files found in '%s': the corpus is its seed "
                     "graphs",
@@ -1229,14 +1278,14 @@ class DocumentParsingStage(_RegistryStage):
                 )
             # Cleared: a context restored from an earlier run keeps its files.
             context.documents = []
-            context.failed_source_files = []
+            context.failed_source_files = unread_folders
             return (
                 0,
                 0,
                 {
                     "parsed_files": [],
-                    "failed_files": [],
-                    "files_failed": 0,
+                    "failed_files": unread_folders,
+                    "files_failed": len(unread_folders),
                     "files_skipped": len(skipped_files),
                 },
             )
@@ -1248,9 +1297,10 @@ class DocumentParsingStage(_RegistryStage):
         reusable: dict[Path, Document] = {}
         if self._registry_on:
             digests, reusable = self._reusable_parses(parser, files_to_parse, context)
-        parsed, failed_files = parser.parse(
+        parsed, parse_failures = parser.parse(
             [path for path in files_to_parse if path not in reusable], digests
         )
+        failed_files = [*unread_folders, *parse_failures]
         parsed_documents = []
         for file_path in files_to_parse:
             if (unparsed := reusable.get(file_path)) is not None:
@@ -1349,29 +1399,22 @@ class DocumentParsingStage(_RegistryStage):
             )
             return digests, {}
 
-    def _discover_source_files(self) -> tuple[list[Path], list[str]]:
-        """The files to parse, and the files skipped for a file type no
+    def _discover_source_files(
+        self, listing: FileListing | None = None
+    ) -> tuple[list[Path], list[str]]:
+        """The files of ``listing`` (of the source directory, listed here
+        when not given) to parse, and those skipped for a file type no
         loader reads (one WARNING names them by extension)."""
-        if not self.source_directory.exists():
-            raise FileNotFoundError(
-                f"Source directory not found: {self.source_directory}"
-            )
-
-        # Pipeline-written trees nested under the source dir (the export
-        # target, or the cache dir, e.g. source "." with cache "./cache") hold
-        # JSON this pipeline produced, never source documents.
-        owned_dirs = [
-            d.resolve() for d in (self.target_directory, self.cache_directory) if d
-        ]
+        owned_dirs = self._owned_dirs
+        if listing is None:
+            listing = self._list_corpus(self.source_directory, owned_dirs)
         files = []
         skipped_files: list[str] = []
         skipped: Counter[str] = Counter()
         outside: list[str] = []
         root = self.source_directory
         resolved_root = root.resolve()
-        for file_path in root.rglob("*"):
-            if not file_path.is_file():
-                continue
+        for file_path in map(root.joinpath, listing.files):
             if is_excluded_source_path(file_path, root, resolved_root):
                 if leaves_source_root(file_path, root, resolved_root):
                     outside.append(str(file_path))

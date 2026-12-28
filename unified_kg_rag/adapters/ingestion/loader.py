@@ -42,6 +42,7 @@ from unified_kg_rag.shared.utils.concurrency import (
     process_pool,
     shut_down_after,
 )
+from unified_kg_rag.shared.utils.files import FileListing, list_files
 from unified_kg_rag.shared.utils.scripts import script_named, script_of
 
 logger = get_logger(__name__)
@@ -166,13 +167,15 @@ class DirectoryLoader:
     Used by the loading stage when the parsing stage did not run; the stage
     also calls :meth:`deduplicate_documents` on the run's documents.
 
-    :attr:`failed_files` are the files it did not load, and
+    :attr:`failed_files` are the files it did not load, with the folders it
+    could not list (:attr:`unread_folders`), and
     :attr:`recorded_paths` what each of them records of its document: the
     source path (``file_path``) a pre-parsed document is keyed by when it
     lies under the corpus root, so an incremental run keeps the document
     that path keys (``incremental.run_registry_scope``), or ``None`` for a
-    file that records none (not JSON, no ``file_path``), which may be any
-    document keyed so (``delta_detector.detect_delta``'s ``unread_files``).
+    folder and for a file that records none (not JSON, no ``file_path``),
+    which may hold any document keyed so
+    (``delta_detector.detect_delta``'s ``unread_files``).
     """
 
     SUPPORTED_EXTENSIONS = frozenset({PRE_PARSED_SUFFIX})
@@ -182,13 +185,18 @@ class DirectoryLoader:
         self.max_workers = default_max_workers()
         self.failed_files: list[str] = []
         self.recorded_paths: dict[str, str | None] = {}
+        self.unread_folders: list[str] = []
 
-    def load(self) -> list[Document]:
+    def load(self, files: list[Path] | None = None) -> list[Document]:
+        """The documents of ``files``, what :meth:`discover_files` returned
+        (called here when not given)."""
         start_time = time.time()
         logger.info("Starting document loading from: '%s'", self.source_directory)
 
         self._validate_directory()
-        discovered_files = self.discover_files()
+        discovered_files = self.discover_files() if files is None else files
+        self.recorded_paths = dict.fromkeys(self.unread_folders)
+        self.failed_files = sorted(self.recorded_paths)
 
         if not discovered_files:
             logger.warning("No supported files found in '%s'.", self.source_directory)
@@ -197,10 +205,10 @@ class DirectoryLoader:
         logger.info("Discovered %s files", len(discovered_files))
 
         docs, failed_paths = self._load_files_concurrently(discovered_files)
-        self.failed_files = sorted(map(str, failed_paths))
-        self.recorded_paths = {
-            str(path): recorded for path, recorded in failed_paths.items()
-        }
+        self.recorded_paths.update(
+            (str(path), recorded) for path, recorded in failed_paths.items()
+        )
+        self.failed_files = sorted(self.recorded_paths)
 
         success_rate = (
             (len(docs) / len(discovered_files)) * 100 if discovered_files else 0
@@ -215,8 +223,8 @@ class DirectoryLoader:
             success_rate,
         )
 
-        if self.failed_files:
-            logger.warning("Failed to load %s files", len(self.failed_files))
+        if failed_paths:
+            logger.warning("Failed to load %s files", len(failed_paths))
 
         return docs
 
@@ -230,24 +238,22 @@ class DirectoryLoader:
                 f"Path is not a valid directory: '{self.source_directory}'"
             )
 
-    def discover_files(self) -> list[Path]:
-        resolved_root = self.source_directory.resolve()
-        files = [
-            p
-            for p in self.source_directory.rglob("*")
-            if self._is_valid_file(p, resolved_root)
-        ]
-        return sorted(files)
-
-    def _is_valid_file(self, path: Path, resolved_root: Path | None = None) -> bool:
+    def discover_files(self, listing: FileListing | None = None) -> list[Path]:
+        """The pre-parsed files below the directory, sorted (of ``listing``,
+        the caller's of it; listed here when not given), noting the folders
+        that could not be listed (:attr:`unread_folders`)."""
+        root = self.source_directory
+        files, unread = list_files(root) if listing is None else listing
+        self.unread_folders = [str(root / folder) for folder in unread]
         # Hidden paths and __pycache__ follow the rule discovery and the
         # corpus fingerprint use; only the part below the root is tested, so
         # a hidden ancestor of the source directory does not hide the corpus.
-        return (
-            path.is_file()
-            and path.suffix.lower() in self.SUPPORTED_EXTENSIONS
-            and not is_excluded_source_path(path, self.source_directory, resolved_root)
-        )
+        return [
+            path
+            for path in map(root.joinpath, files)
+            if path.suffix.lower() in self.SUPPORTED_EXTENSIONS
+            and not is_excluded_source_path(path, root, root)
+        ]
 
     def _load_files_concurrently(
         self, file_paths: list[Path]

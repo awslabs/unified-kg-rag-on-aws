@@ -38,7 +38,10 @@ from pathlib import Path
 from unified_kg_rag.adapters.ingestion.chunker import PreChunker, SimpleTextChunker
 from unified_kg_rag.adapters.ingestion.loader import DirectoryLoader
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
-from unified_kg_rag.application.ingestion.pipeline_stages import DocumentParsingStage
+from unified_kg_rag.application.ingestion.pipeline_stages import (
+    DocumentParsingStage,
+    unlisted_folders,
+)
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
 from unified_kg_rag.domain.ingestion.delta_detector import assign_document_identity
 from unified_kg_rag.domain.ingestion.estimate import (
@@ -71,6 +74,10 @@ from unified_kg_rag.domain.prompts import (
     TextChunkingPrompt,
     TextTranslationPrompt,
 )
+from unified_kg_rag.shared import get_logger
+from unified_kg_rag.shared.utils.files import list_files
+
+logger = get_logger(__name__)
 
 __all__ = ["estimate_ingestion"]
 
@@ -100,7 +107,12 @@ def _parse(config: Config, source: Path) -> list[Document]:
         start_time=datetime.now(),
         source_directory=source,
     )
-    result = DocumentParsingStage(config, source).execute(context)
+    listing = list_files(source)
+    if problem := unlisted_folders(source, listing):
+        logger.warning("%s The estimate counts nothing below them.", problem)
+    result = DocumentParsingStage(
+        config, source, corpus_listing=lambda: listing
+    ).execute(context)
     if result.status is PipelineStageStatus.FAILED:
         raise ValueError(result.error_message or "the corpus could not be parsed")
     documents = [d for d in context.documents if not is_seed_document(d)]

@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
@@ -260,6 +261,18 @@ def test_generate_pipeline_id_deterministic_hash_for_same_subdirs(tmp_path) -> N
     hash2 = id2.split("-")[1]
     assert hash1 == hash2
     assert id1.startswith("pipeline-")
+
+
+def test_a_folder_that_cannot_be_listed_is_no_error_of_the_generated_id(
+    tmp_path, monkeypatch
+) -> None:
+    # The run reports it, naming the folder. (Python 3.11's Path.rglob raises
+    # every error but a missing permission.)
+    (tmp_path / "team" / "x").mkdir(parents=True)
+    with unlistable(monkeypatch, tmp_path / "team"):
+        partial = DataIngestionPipeline._generate_pipeline_id(tmp_path)
+    whole = DataIngestionPipeline._generate_pipeline_id(tmp_path)
+    assert partial.split("-")[1] != whole.split("-")[1]
 
 
 def test_generate_pipeline_id_none_source() -> None:

@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Crash-safe file writes."""
+"""Crash-safe file writes, and the listing of a folder's files."""
 
 import errno
 import hashlib
@@ -12,12 +12,92 @@ import stat
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, NamedTuple
 
 logger = logging.getLogger(__name__)
+
+
+# A folder a file system makes for itself at the root of a volume, which only
+# root may list (ext4's).
+_VOLUME_FOLDER = "lost+found"
+
+
+class FileListing(NamedTuple):
+    """What :func:`list_files` found below a folder."""
+
+    # Every file, relative to the folder and sorted.
+    files: list[Path]
+    # The folders it could not read, relative to the folder (POSIX), each with
+    # why: what they hold is unknown, not gone.
+    unread: dict[str, str]
+
+
+def _is_file(entry: os.DirEntry[str]) -> bool:
+    """Whether ``entry`` is a regular file or a link to one. A link to what
+    this user may not look at counts: it fails when it is read.
+
+    Raises:
+        OSError: ``entry`` is no link and cannot be looked at (its folder may
+            be listed, not entered: mode ``r--``).
+    """
+    try:
+        return stat.S_ISREG(entry.stat().st_mode)
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        if not entry.is_symlink():
+            raise
+        return e.errno not in (errno.ELOOP, errno.ENOTDIR)
+
+
+def list_files(root: Path, owned: Collection[Path] = ()) -> FileListing:
+    """Every file below ``root``, at any depth, and the folders below it that
+    could not be read.
+
+    ``Path.rglob`` passes over a folder it cannot list without a word (which
+    errors depends on the Python release), so its files read as removed ones.
+    Left out: names that start with ``.`` and ``__pycache__``, which are no
+    source files; and a folder behind a symlink. Of the folders it cannot
+    list it passes over one removed since its parent was listed, and two
+    kinds that hold no source file: a ``lost+found``, and one in ``owned``,
+    the folders the caller writes to.
+
+    Raises:
+        OSError: ``root`` itself cannot be read.
+    """
+    files: list[Path] = []
+    unread: dict[str, str] = {}
+    folders = [Path()]
+    while folders:
+        folder = folders.pop()
+        found: list[Path] = []
+        below: list[Path] = []
+        try:
+            with os.scandir(root / folder) as entries:
+                for entry in entries:
+                    if entry.name.startswith(".") or entry.name == "__pycache__":
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        below.append(folder / entry.name)
+                    elif _is_file(entry):
+                        found.append(folder / entry.name)
+        except OSError as e:
+            if folder == Path():
+                raise
+            path = root / folder
+            if (
+                os.path.lexists(path)
+                and folder.name != _VOLUME_FOLDER
+                and not any(path.resolve().is_relative_to(o.resolve()) for o in owned)
+            ):
+                unread[folder.as_posix()] = e.strerror or type(e).__name__
+            continue
+        files += found
+        folders += below
+    return FileListing(sorted(files), dict(sorted(unread.items())))
 
 
 # The longest file name, in bytes, of the file systems written to (ext4,

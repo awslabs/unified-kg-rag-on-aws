@@ -12,7 +12,8 @@ as a registered seed source
 
 `kind: jsonl`: one file (any name), or a directory whose
 `*.jsonl` files are read recursively in sorted order (names starting with
-`.` skipped). Each non-blank line is a JSON object whose `"kind"` is
+`.` skipped; a folder that cannot be listed fails the import, as what it
+states would read as removed). Each non-blank line is a JSON object whose `"kind"` is
 `node` or `edge`:
 
 ```json
