@@ -4,7 +4,7 @@ import copy
 import logging
 import math
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime
 from typing import Any, TypeVar
 
@@ -165,7 +165,7 @@ def union_document_filters(
 
 
 def union_all_document_filters(
-    attribute_maps: list[dict[str, Any] | None],
+    attribute_maps: Sequence[dict[str, Any] | None],
 ) -> dict[str, Any] | None:
     """The first attributes with the later ones' document ``filters``
     unioned in.
