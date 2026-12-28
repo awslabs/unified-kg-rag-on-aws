@@ -13,6 +13,7 @@ the release SBOM step and the ``licenses`` workflow had no date: their
 from __future__ import annotations
 
 import re
+import subprocess  # nosec B404 - runs a step of a workflow in this repository
 from pathlib import Path
 
 import pytest
@@ -71,3 +72,31 @@ def test_every_tool_overlay_resolves_as_of_a_date() -> None:
     }
     undated = [(n, c) for n, c in overlays if "--exclude-newer" not in c]
     assert not undated, undated
+
+
+def test_the_fidelity_overlay_is_dated_after_the_newest_locked_upload(
+    tmp_path: Path,
+) -> None:
+    # An overlay dated before an upload in the lock cannot resolve the locked
+    # packages it shares: the weekly run failed before any test started.
+    path = REPO_ROOT / ".github" / "workflows" / "fidelity.yml"
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    (step,) = (
+        step
+        for step in workflow["jobs"]["parity"]["steps"]
+        if step.get("name") == "Date the overlay"
+    )
+    out = tmp_path / "env"
+    subprocess.run(  # nosec B603 B607 - the step's own script, no user input
+        ["bash", "-e", "-c", step["run"]],
+        cwd=REPO_ROOT,
+        env={"PATH": "/usr/bin:/bin", "GITHUB_ENV": str(out)},
+        check=True,
+    )
+    name, _, date = out.read_text(encoding="utf-8").strip().partition("=")
+    assert name == "OVERLAY_DATE"
+    lock = (REPO_ROOT / "uv.lock").read_text(encoding="utf-8")
+    uploads = re.findall(r'upload-time = "([^"]+)"', lock)
+    assert uploads and max(uploads) < date
+    dated = [c for n, c in _overlays() if n == "fidelity.yml"]
+    assert dated and all('--exclude-newer "$OVERLAY_DATE"' in c for c in dated)

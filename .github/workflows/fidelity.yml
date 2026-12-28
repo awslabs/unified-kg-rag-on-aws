@@ -55,12 +55,9 @@ env:
   LIGHTRAG_REPO: https://github.com/HKUDS/LightRAG
   LIGHTRAG_COMMIT: 4e1f95269b32cd803cb96e0acc24d922aa6b6932  # pragma: allowlist secret
   # HippoRAG's own pin; scikit-learn as uv.lock has it; benchmark-qed from PyPI.
-  # The overlay is resolved outside the lock, so --exclude-newer freezes the
-  # transitive dependencies (igraph's and benchmark-qed's) at the day after the
-  # newest upload in uv.lock: a weekly run differs from the last one only when
-  # this date or a pin changes. Move it forward with the lock.
+  # The overlay is resolved outside the lock; the "Date the overlay" step
+  # freezes its transitive dependencies (igraph's and benchmark-qed's).
   WITH_ORIGINALS: >-
-    --exclude-newer 2026-11-30T00:00:00Z
     --with python-igraph==0.11.8
     --with scikit-learn==1.9.1
     --with benchmark-qed==0.4.0
@@ -83,6 +80,16 @@ jobs:
       - name: Sync dependencies
         # eval brings pandas, which the BenchmarkQED comparison needs.
         run: uv sync --locked --extra eval
+
+      - name: Date the overlay
+        # The day after the newest upload in uv.lock, so a run differs from the
+        # last one only when the lock or a pin changes. Read from the lock: a
+        # date written here fell behind it, and uv then found no version of the
+        # locked packages that the originals share.
+        run: |
+          newest=$(grep -oE 'upload-time = "[0-9]{4}-[0-9]{2}-[0-9]{2}' uv.lock | cut -d'"' -f2 | sort | tail -n 1)
+          [ -n "$newest" ] || { echo "uv.lock names no upload time"; exit 1; }
+          echo "OVERLAY_DATE=$(date -u -d "$newest + 1 day" +%F)T00:00:00Z" >> "$GITHUB_ENV"
 
       - name: Check out the originals at their pinned commits
         # Source only, outside the workspace: never vendored or installed.
@@ -107,7 +114,7 @@ jobs:
         # job pass without comparing anything.
         run: |
           # shellcheck disable=SC2086 # WITH_ORIGINALS is a list of flags
-          uv run --frozen $WITH_ORIGINALS python -c "import benchmark_qed, igraph, pandas, sklearn"
+          uv run --frozen --exclude-newer "$OVERLAY_DATE" $WITH_ORIGINALS python -c "import benchmark_qed, igraph, pandas, sklearn"
 
       - name: Parity tests and the weekly fidelity cases
         # -m overrides the default selector (pyproject addopts), so the
@@ -119,7 +126,7 @@ jobs:
           LIGHTRAG_SRC: ${{ runner.temp }}/LightRAG
         run: |
           # shellcheck disable=SC2086
-          uv run --frozen $WITH_ORIGINALS pytest -m "not aws and not perf and not quarantine" -rs -n logical \
+          uv run --frozen --exclude-newer "$OVERLAY_DATE" $WITH_ORIGINALS pytest -m "not aws and not perf and not quarantine" -rs -n logical \
             --junitxml="$RUNNER_TEMP/fidelity.xml" \
             tests/unit/test_ppr_hipporag_parity.py \
             tests/unit/test_raptor_fidelity.py \
