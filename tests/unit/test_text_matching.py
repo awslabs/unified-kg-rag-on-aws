@@ -419,6 +419,26 @@ class TestLoneLetters:
     def test_matching(self, phrase: str, text: str, expected: bool) -> None:
         assert phrase_in_text(phrase, text) is expected
 
+    @pytest.mark.parametrize("letter", ["ß", "ẞ"])
+    def test_a_lone_letter_the_case_fold_doubles_stays_one_token(
+        self, letter: str
+    ) -> None:
+        # Regression: folded, the text split at the dash ("ss 5"), and as
+        # written it did not ("ß5"), so a number it does not state raised.
+        text = f"Teil {letter}-5 gilt, Teil 6 nicht."
+        assert phrase_in_text("7", text, "de") is False
+        assert phrase_in_text("5", text, "de") is False
+        assert phrase_in_text("6", text, "de") is True
+        assert phrase_in_text(f"{letter}-5", text, "de") is True
+
+    def test_a_letter_before_a_sign_is_no_article(self) -> None:
+        # "A$5" is one word, as "US$5" is, and "A+" a grade.
+        assert phrase_in_text("A$5 million", "It cost A$5 million.", "en") is True
+        assert phrase_in_text("A$5 million", "It cost 5 million.", "en") is False
+        assert phrase_in_text("A+", "The grade is A+.", "en") is True
+        assert phrase_in_text("A+", "The grade is B+.", "en") is False
+        assert tokenize("a vendor, the A") == ["vendor"]
+
     def test_a_spaced_lone_capital_stays_its_own_word(self) -> None:
         assert tokenize("Yes I agree") == ["yes", "i", "agree"]
         assert tokenize("Vitamin A") == tokenize("vitamin a")
