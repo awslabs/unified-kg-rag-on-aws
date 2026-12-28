@@ -57,6 +57,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageStatus,
 )
 from unified_kg_rag.shared import ConfigurationError
+from unified_kg_rag.shared.exceptions import PipelineStageError
 
 pytestmark = pytest.mark.unit
 
@@ -901,16 +902,20 @@ def test_a_bare_value_that_is_the_runs_own_name_points_to_dot_slash(
     assert "working directory" not in str(exc.value)
 
 
-def test_an_empty_json_corpus_run_warns_of_its_empty_corpus(tmp_path, caplog) -> None:
+def test_a_run_of_an_empty_json_corpus_fails_and_reads_no_registry(
+    tmp_path, caplog
+) -> None:
     # The pipeline always installs the loading stage's deletions callable; a
     # corpus run (it returns None) is no deletion from memory, so an empty
-    # corpus of pre-parsed JSON is warned of as one.
+    # corpus of pre-parsed JSON is warned of as one. Diffed, it would delete
+    # every document of its scope: the run fails before the registry is read.
     root = tmp_path / "corpus"
     root.mkdir()
+    registry = MagicMock()
     stage = DocumentLoadingStage(
         _config(),
         source_directory=root,
-        doc_status=FakeDocStatusStore(),
+        doc_status=registry,
         deletions=lambda: None,
     )
     context = PipelineContext(
@@ -920,7 +925,12 @@ def test_an_empty_json_corpus_run_warns_of_its_empty_corpus(tmp_path, caplog) ->
         start_time=datetime(2026, 1, 1),
         source_directory=root,
     )
-    with caplog.at_level("WARNING"):
+    with (
+        caplog.at_level("WARNING"),
+        pytest.raises(PipelineStageError, match="received 0 inputs") as raised,
+    ):
         stage._execute_core(context)
 
     assert any("No supported files found" in r.message for r in caplog.records)
+    assert str(root.resolve()) in str(raised.value)
+    assert registry.mock_calls == []

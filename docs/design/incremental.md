@@ -511,8 +511,10 @@ whose processing kills the task would stop every later run the same way.
   the registry off is not checked: the stores hold no per-document count
   to compare the corpus with (a port method on every backend for one
   check), and its empty-corpus case, the likeliest mistake, is already
-  asked (`_confirm_seeds_alone` with seeds; without them an empty corpus
-  fails the parsing stage). Metrics: `total_files_failed`,
+  asked (`_confirm_seeds_alone` with seeds). Without seeds an empty corpus
+  fails whether the registry is on or off, in the parsing stage or, in a run
+  without one, in the loading stage before it reads the registry: diffed, it
+  would delete the scope. Metrics: `total_files_failed`,
   `total_files_skipped`, `total_documents_excluded`,
   `total_documents_deleted`.
 

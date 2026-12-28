@@ -45,8 +45,15 @@ that copied nothing, a wrong prefix), or every file is of a type no loader
 reads (see the question above). The message lists the supported extensions,
 and the warnings before it name the skipped files. Check the directory and
 its contents, then re-run. A run whose corpus is seed graphs alone does not
-fail here ([Seed graphs: Lifecycle](./guides/seed-graphs.md#lifecycle)). To
-delete the last document of a corpus, which an empty directory cannot do,
+fail here ([Seed graphs: Lifecycle](./guides/seed-graphs.md#lifecycle)).
+
+A run without `document_parsing` reads pre-parsed `Document` `.json` files
+and fails at `document_loading` ("received 0 inputs") when the directory has
+none. Over a directory of source files, enable `document_parsing` too, also
+when an earlier run of the pipeline id parsed them and this one has
+`--force-rebuild`, which ignores what that run left.
+
+To delete the last document of a corpus, which an empty directory cannot do,
 call `DataIngestionPipeline.delete_documents` with its relative path and
 the directory's `source_scope`, or retire the scope with
 `--retire-source-scope` from a run over another directory

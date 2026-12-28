@@ -435,6 +435,40 @@ def test_force_rebuild_rewrites_the_stage_cache(harness: _Harness) -> None:
     assert harness.llm_calls == calls
 
 
+def _held(harness: _Harness) -> dict[str, Any]:
+    """What the namespace holds, in both stores and the registry."""
+    return {
+        "entities": harness.graph.ids("entities"),
+        "text_units": harness.vectors.ids("text_units"),
+        "records": {r.doc_id: r.status for r in all_records(harness.registry)},
+    }
+
+
+@pytest.mark.parametrize("parsed", [True, False], ids=["parsed before", "new id"])
+def test_a_forced_phase_without_parsing_deletes_nothing(
+    harness: _Harness, parsed: bool
+) -> None:
+    # Regression: a forced run restores no earlier stage's output, so the
+    # loading stage took the recorded parsing's documents, none, for the
+    # corpus: the run deleted every document and exited 0. So did the phase
+    # under a new id, which looks for pre-parsed JSON among the source files.
+    assert harness.run("--pipeline-id", "p1") == 0
+    held = _held(harness)
+    assert len(held["records"]) == 2 and held["entities"] and held["text_units"]
+    phase = ",".join(
+        stage for stages in _PHASES for stage in stages if stage != "document_parsing"
+    )
+    flags = ["--pipeline-id", "p1", "--force-rebuild"] if parsed else []
+
+    assert harness.run("--enabled-stages", phase, *flags) == 1
+
+    assert _held(harness) == held
+    if parsed:
+        # Not forced, the phase still finds the parsing of its id.
+        assert harness.run("--enabled-stages", phase, "--pipeline-id", "p1") == 0
+        assert _held(harness) == held
+
+
 @pytest.mark.parametrize(
     "stage_class", [ps.GraphExtractionStage, ps.CommunityDetectionStage]
 )
