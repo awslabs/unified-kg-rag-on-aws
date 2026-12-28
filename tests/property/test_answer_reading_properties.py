@@ -4,13 +4,16 @@
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
 state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
-a word later in a clause leaves an amount as it was, and a number is the same
-in Arabic and in ASCII signs."""
+a hyphen between two words is a space in every script, a word later in a
+clause leaves an amount as it was, and a number is the same in Arabic and in
+ASCII signs."""
 
 from __future__ import annotations
 
+import unicodedata
+
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from unified_kg_rag.domain.languages import profiles
@@ -20,6 +23,8 @@ from unified_kg_rag.evaluation.text_matching import (
     phrase_in_text,
     stated_numbers,
 )
+from unified_kg_rag.shared.utils.common import match_fold
+from unified_kg_rag.shared.utils.scripts import SCRIPTS, Spacing
 
 pytestmark = pytest.mark.property
 
@@ -149,6 +154,33 @@ def test_a_tilde_is_never_a_sign(before: str, tilde: str, number: int) -> None:
     assert "-" not in normalize_answer(text)
 
 
+def _spells(ch: str) -> bool:
+    """Whether NFKC writes ``ch`` in letters and marks only ("ŀ" is "l·")."""
+    return all(
+        unicodedata.category(c)[0] in "LM" for c in unicodedata.normalize("NFKC", ch)
+    )
+
+
+# Words of each script written with spaces between them: a letter, then
+# letters and combining marks.
+_SPACED_WORDS = st.sampled_from(
+    [
+        [
+            ch
+            for low, high in script.ranges
+            for ch in map(chr, range(low, high + 1))
+            if _spells(ch)
+        ]
+        for script in SCRIPTS
+        if script.spacing is Spacing.SPACED
+    ]
+).flatmap(
+    lambda chars: st.text(st.sampled_from(chars), min_size=1, max_size=6).filter(
+        lambda word: word[0].isalpha()
+    )
+)
+
+
 # Items of a list in scripts of every spacing, none a part of another, and
 # the marks that separate them with no space after (not ":", ",", "·" and
 # "•", which may write one value of two numbers, nor '"', "?" and a dot, which
@@ -222,6 +254,23 @@ def test_a_dot_between_digits_reads_the_same_whatever_dot_it_is(
 ) -> None:
     phrase, text = (dot.join(map(str, parts)) + word for dot in dots)
     assert phrase_in_text(phrase, f"1980, {text}.")
+
+
+@settings(max_examples=600, deadline=None)
+@given(first=_SPACED_WORDS, second=_SPACED_WORDS, number=st.integers(0, 2999))
+def test_a_hyphen_is_a_space_in_every_script_written_with_them(
+    first: str, second: str, number: int
+) -> None:
+    # A letter and more, once what the fold drops is gone: beside a lone
+    # letter the hyphen is deleted ("Type-A").
+    for word in (first, second):
+        folded = match_fold(word, keep_case=True)
+        assume(folded[:1].isalpha() and len(folded) > 1)
+    for after in (second, str(number)):
+        compound, spaced = f"{first}-{after}", f"{first} {after}"
+        assert normalize_answer(compound) == normalize_answer(spaced)
+        assert phrase_in_text(spaced, compound) and phrase_in_text(compound, spaced)
+    assert all(value >= 0 for value in stated_numbers(f"{first}-{number}"))
 
 
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")

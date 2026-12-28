@@ -23,6 +23,7 @@ from unified_kg_rag.domain.languages import (
 from unified_kg_rag.shared.utils.common import match_fold
 from unified_kg_rag.shared.utils.scripts import (
     DENSE_SCRIPT_LETTERS,
+    INVISIBLE_FORMAT_CHARS,
     SCRIPTS,
     SPACELESS_SCRIPT_LETTERS,
     Spacing,
@@ -31,6 +32,7 @@ from unified_kg_rag.shared.utils.scripts import (
     has_unspaced_script,
     is_hangul,
     is_hangul_syllable,
+    is_mark,
     is_unspaced_char,
     letter_class,
 )
@@ -91,14 +93,20 @@ _ARABIC_SIGNS = {"\u066a": "%", "\u066b": ".", "\u066c": ",", "\u060c": ","}
 _MIDDLE_DOT = str.maketrans(
     dict.fromkeys("\u2022\u2027\u2219\u22c5\u2024\u318d", "\u00b7")
 )
+# The characters that write nothing: the invisible ones a name key drops and
+# the two joiners, which only shape the letters beside them ("و" and a
+# joiner before "ممثل" is "وممثل").
+_WRITES_NOTHING = str.maketrans(dict.fromkeys(INVISIBLE_FORMAT_CHARS + "\u200c\u200d"))
+_PLAIN_CHARACTERS = _MIDDLE_DOT | _WRITES_NOTHING
 
 
-def _plain_signs(text: str) -> str:
-    """``text`` with the signs the rules below read where NFKC, applied
-    next, would not write them: its digit-group spaces (``_GROUP_SPACE``)
-    deleted, the Arabic signs of a number (``_ARABIC_SIGN``) as ASCII ones
-    ("٩٦٫٤٪" as "٩٦.٤%") and every middle dot (``_MIDDLE_DOT``) as "\u00b7"."""
-    text = _GROUP_SPACE.sub("", text.translate(_MIDDLE_DOT))
+def _plain_text(text: str) -> str:
+    """``text`` as the rules below read it where NFKC, applied next, would
+    not write it so: what writes nothing (``_WRITES_NOTHING``) dropped, every
+    middle dot (``_MIDDLE_DOT``) as "\u00b7", the spaces that group digits
+    (``_GROUP_SPACE``) deleted, and the Arabic signs of a number
+    (``_ARABIC_SIGN``) as ASCII ones ("٩٦٫٤٪" as "٩٦.٤%")."""
+    text = _GROUP_SPACE.sub("", text.translate(_PLAIN_CHARACTERS))
     return _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
 
 
@@ -108,10 +116,10 @@ _LIST_COMMA = re.compile(r"(?<=\d)\uff0c(?!\d{3}(?!\d))(?=\d)")
 
 
 def _nfkc(text: str) -> str:
-    """``text`` in NFKC, its signs plain (``_plain_signs``) and a comma that
-    sets two numbers off (``_LIST_COMMA``) the ideographic one, a word break
+    """``text`` (``_plain_text``) in NFKC, a comma that sets two numbers off
+    (``_LIST_COMMA``) the ideographic one, a word break
     (``_separates_words``)."""
-    text = _LIST_COMMA.sub("\u3001", _plain_signs(text))
+    text = _LIST_COMMA.sub("\u3001", _plain_text(text))
     return unicodedata.normalize("NFKC", text)
 
 
@@ -130,8 +138,9 @@ _DASH_BEFORE_DIGIT = re.compile(rf"[{_MINUS_SIGNS}](?=\d)")
 # Punctuation that carries meaning and is kept: a minus sign, the one "-"
 # before a digit ``_read_dash`` leaves ("-5" is not "5"), a decimal point or
 # comma between digits ("1.5" is not "15"), a percent sign after a number
-# ("3.5%" is not "3.5") and "+"/"#" ending a word ("C++", "C#").
-_KEPT_PUNCTUATION = re.compile(r"-(?=\d)|(?<=\d)[.,](?=\d)|(?<=\d)%|(?<=\w)[+#]+")
+# ("3.5%" is not "3.5") and "+"/"#" where they end a word ("C++", "C#";
+# ``_in_word``).
+_KEPT_PUNCTUATION = re.compile(r"-(?=\d)|(?<=\d)[.,](?=\d)|(?<=\d)%|[+#]+")
 # The number after a dash, with its sign (``_closes_range``).
 _RANGE_END = re.compile(rf"[{_MINUS_SIGNS}]?\d+(?:[.,]\d+)*")
 # What a number may write after its digits before a dash (``_ends_number``):
@@ -189,7 +198,25 @@ def _separates_words(text: str, index: int) -> bool:
     return mark not in _WORD_MARKS
 
 
-_WORD_CHAR = re.compile(r"\w")
+def _base_char(text: str, index: int) -> str:
+    """The character ``text[index]`` is, or for a combining mark
+    (``is_mark``) the one it is written on, "" outside the text; a mark
+    belongs to the character before it, as Unicode's word boundaries read it
+    (UAX #29, rule WB4). What touches a dash or a number is read by it, so a
+    word is one whatever it ends in: "राज्य" and "धारा" end in a letter, as
+    "state" does, and "❄️" in none."""
+    if not 0 <= index < len(text):
+        return ""
+    while index and is_mark(text[index]):
+        index -= 1
+    return text[index]
+
+
+def _in_word(text: str, index: int) -> bool:
+    """Whether ``text[index]`` is of a word or a number: a letter, a digit or
+    "_", or a mark on one (``_base_char``)."""
+    ch = _base_char(text, index)
+    return ch.isalnum() or ch == "_"
 
 
 def _is_lone_letter(text: str, index: int, step: int) -> bool:
@@ -197,12 +224,11 @@ def _is_lone_letter(text: str, index: int, step: int) -> bool:
 
     ``step`` is the direction away from the dash (-1 left, +1 right); the
     word is one character long when the next character in that direction is
-    not a word character (or the text ends).
+    of no word (or the text ends).
     """
     if not 0 <= index < len(text) or not text[index].isalpha():
         return False
-    beyond = index + step
-    return not (0 <= beyond < len(text) and _WORD_CHAR.match(text[beyond]))
+    return not _in_word(text, index + step)
 
 
 # The scripts whose text writes no space between words: the spaceless
@@ -237,10 +263,9 @@ def _is_minus_sign(text: str, index: int) -> bool:
     read it alike."""
     if text[index] not in _MINUS_SIGNS or not text[index + 1 : index + 2].isdecimal():
         return False
-    before = text[index - 1] if index else ""
-    if _no_space_letter(before):
+    if _no_space_letter(_base_char(text, index - 1)):
         return not _closes_range(text, index)
-    return not (before and (_WORD_CHAR.match(before) or _ends_number(text, index)))
+    return not (_in_word(text, index - 1) or _ends_number(text, index))
 
 
 def _ends_number(text: str, index: int) -> bool:
@@ -316,11 +341,12 @@ def _closes_range(text: str, dash: int) -> bool:
 
 def _in_unit(ch: str) -> bool:
     """Whether ``ch`` may be of the unit written after a number: a letter,
-    a degree sign, the slash or the dot of a compound unit ("km/h",
-    "N\u00b7m") or a space."""
+    a mark on one ("किमी"), a degree sign, the slash or the dot of a
+    compound unit ("km/h", "N\u00b7m") or a space."""
     return (
         ch.isalpha()
         or _unspaced_letter(ch)
+        or is_mark(ch)
         or ch in f"\u00b0/{_UNIT_DOTS}"
         or _line_space(ch)
     )
@@ -463,13 +489,18 @@ def _normalized(
     and a compound unit after a number stays one word, its slash kept
     ("10 m/s" is not "10 ms"; ``_compound_unit_marks``), one that starts the
     text too with ``after_number``: as if a number came before it."""
-    text = match_fold(_plain_signs(text), keep_case=as_written)
+    text = match_fold(_plain_text(text), keep_case=as_written)
     if (elided := _ELIDED_PREFIXES.get(language or "")) is not None:
         text = elided.sub(r"\1 ", text)
     text = _THOUSANDS_SEPARATOR.sub("", text)
     text = _DASH.sub(_read_dash, text)
     text = _SPACED_PERCENT.sub("%", text)
-    kept = {i for m in _KEPT_PUNCTUATION.finditer(text) for i in range(*m.span())}
+    kept = {
+        i
+        for m in _KEPT_PUNCTUATION.finditer(text)
+        if text[m.start()] not in "+#" or _in_word(text, m.start() - 1)
+        for i in range(*m.span())
+    }
     in_unit = dict(_compound_unit_marks(text, after_number)) if marks_break else {}
     if as_written:
         kept.update(
@@ -587,9 +618,7 @@ def _continues_word(a: str, b: str) -> bool:
         # a "-" only as the sign of a number ("-2년" is not "2년"). A letter
         # of a script written without spaces (Thai too) is no word of its
         # own to continue.
-        return (
-            ch.isnumeric() or ch in ".,-" or (ch.isalpha() and not is_unspaced_char(ch))
-        )
+        return ch.isnumeric() or ch in ".,-" or _spaced_letter(ch)
 
     return wordlike(a) and wordlike(b)
 
@@ -614,14 +643,14 @@ def _substring_at_boundary(
     def bounds(ch: str) -> bool:
         return hangul_bounds and is_hangul(ch)
 
+    last = _base_char(needle, len(needle) - 1)
     start = haystack.find(needle)
     while start != -1:
         end = start + len(needle)
-        before = haystack[start - 1] if start else ""
-        after = haystack[end] if end < len(haystack) else ""
+        before, after = _base_char(haystack, start - 1), _base_char(haystack, end)
         if not (
             (before and (bounds(before) or _continues_word(before, needle[0])))
-            or (after and (bounds(after) or _continues_word(needle[-1], after)))
+            or (after and (bounds(after) or _continues_word(last, after)))
         ):
             return True
         start = haystack.find(needle, start + 1)
@@ -1057,13 +1086,14 @@ def _glued_number_at(text: str, index: int) -> bool:
     a minus before the digit after a letter of those or Hangul
     (``_unspaced_letter``: "気温は-5°Cです"), and a currency sign after any
     letter ("費用は$5mです", "비용은$5m입니다", "US$5m")."""
-    ch, before = text[index], text[index - 1]
+    ch = text[index]
     if ch.isdigit():
-        return _no_space_letter(before)
+        return _no_space_letter(text[index - 1])
     if not text[index + 1 : index + 2].isdigit():
         return False
+    before = _base_char(text, index - 1)
     return (ch == "-" and _unspaced_letter(before)) or (
-        _is_currency_sign(ch) and (before.isalpha() or _unspaced_letter(before))
+        _is_currency_sign(ch) and before.isalpha()
     )
 
 
@@ -1913,11 +1943,8 @@ def _word_letter_before(text: str, start: int) -> bool:
     of a script written without them (``_unspaced_letter``) is none: those
     scripts write a number glued to the word before it ("共42人",
     "มีพนักงาน42คน")."""
-    before = text[start - 1] if start else ""
-    return (
-        before.isalpha()
-        and not _unspaced_letter(before)
-        and not _proclitics_end(text, start)
+    return _spaced_letter(_base_char(text, start - 1)) and not _proclitics_end(
+        text, start
     )
 
 

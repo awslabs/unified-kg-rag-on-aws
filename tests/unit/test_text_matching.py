@@ -410,6 +410,9 @@ class TestLoneLetters:
             ("Plan B", "switch to plan B.", True),
             ("vendor", "the contract a vendor signed", True),
             ("C++", "written in C++ and C#", True),
+            # "+" and "#" before a word are no part of it.
+            ("5%", "growth of +5% a year", True),
+            ("1", "the #1 song", True),
             # A space before a lone capital is not deleted: the letter is a
             # word (or an article) of its own, as in lowercase text.
             ("yes", "Yes I agree with that", True),
@@ -856,6 +859,125 @@ class TestMarksBetweenWords:
         assert normalize_answer("심의ㆍ의결") == normalize_answer("심의·의결")
         assert normalize_answer("10 m/s") == "10 ms"
         assert normalize_answer("5N·m") == "5nm"
+
+
+class TestWordsEndingInAMark:
+    """A combining mark (a vowel sign, an accent no composed letter has)
+    belongs to the letter before it, so a word that ends in one, as most
+    Hindi words do, reads as one that ends in a letter; and a zero-width
+    joiner writes nothing."""
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            ("राज्य", "संचालित"),
+            ("রাজ্য", "পরিচালিত"),
+            ("ਰਾਜ", "ਸੰਚਾਲਿਤ"),
+            ("રાજ્ય", "સંચાલિત"),
+            ("ରାଜ୍ୟ", "ପରିଚାଳିତ"),
+            ("மாநில", "நிர்வாக"),
+            ("రాష్ట్ర", "నిర్వహణ"),
+            ("ರಾಜ್ಯ", "ನಿರ್ವಹಿತ"),
+            ("സംസ്ഥാന", "നിയന്ത്രിത"),
+            ("රාජ්\u200dය", "පාලිත"),
+            ("ilé", "ẹ̀kọ́"),
+            ("state", "run"),
+        ],
+    )
+    def test_a_hyphen_joins_two_words_in_every_script(
+        self, first: str, second: str
+    ) -> None:
+        # Regression: the letter after a mark passed for a lone one, as the
+        # "A" of "Type-A", and the hyphen beside it was deleted.
+        compound = f"{first}-{second}"
+        assert normalize_answer(compound) == normalize_answer(f"{first} {second}")
+        for phrase in (first, second, f"{first} {second}", compound):
+            assert phrase_in_text(phrase, f"{compound}, 2024") is True
+
+    @pytest.mark.parametrize(
+        ("word", "number"),
+        [
+            ("कोविड", "19"),
+            ("धारा", "370"),
+            ("दिल्ली", "6"),
+            ("ধারা", "370"),
+            ("பகுதி", "5"),
+            ("Section", "370"),
+        ],
+    )
+    def test_a_hyphen_after_a_word_is_no_sign(self, word: str, number: str) -> None:
+        # Regression: a word that ends in a vowel sign was no word before a
+        # dash, so "धारा-370" (Section 370) stated -370.
+        compound = f"{word}-{number}"
+        assert normalize_answer(compound) == normalize_answer(f"{word} {number}")
+        assert stated_numbers(compound, "hi") == frozenset()
+        assert phrase_in_text(number, compound) is True
+        assert phrase_in_text(f"-{number}", compound) is False
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            # A sign after a space, and after a symbol: the mark on that is
+            # of no word.
+            ("तापमान -5 है", {-5}),
+            ("❄️-5°C", {-5}),
+            # A sign after a Han letter, a variation selector on it or not.
+            ("気温は葛\U000e0100-5°C", {-5}),
+            # A range whose unit ends in a mark.
+            ("5 किमी-10 किमी", {5, 10}),
+            ("5฿-10฿", {5, 10}),
+            # A number inside a word, as "Section370".
+            ("धारा370", set()),
+            ("Section370", set()),
+            # After a proclitic with a joiner or a direction mark on it.
+            ("و\u200c2007", {2007}),
+            ("ב\u200e1990", {1990}),
+            ("ב\u200e-1990", {1990}),
+        ],
+    )
+    def test_a_number_beside_a_mark(self, text: str, numbers: set[float]) -> None:
+        assert stated_numbers(text, "hi") == numbers
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            ("5°C", "❄️-5°C", False),
+            ("5 किमी", "5 किमी-10 किमी दूर", True),
+            ("10 किमी", "5 किमी-10 किमी दूर", True),
+            ("-10 किमी", "5 किमी-10 किमी दूर", False),
+            ("$5", "राशि$5 है", True),
+            ("सी++", "सी++ भाषा", True),
+            ("सी", "सी++ भाषा", False),
+            # Part of a word, in a text that also writes Japanese.
+            ("राजा", "राजा का शहर 東京 है", True),
+            ("राज", "राजा का शहर 東京 है", False),
+            ("राज", "महाराज का शहर 東京 है", False),
+            ("राजा", "राजाओं का शहर 東京 है", False),
+        ],
+    )
+    def test_a_phrase_beside_a_mark(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, "hi") is expected
+
+    @pytest.mark.parametrize(
+        ("gold", "text"),
+        [
+            # A joiner shapes the letters beside it: after the Arabic "and",
+            # inside a Persian or Sinhala word and at the end of one.
+            ("ممثل", "هو مغني و\u200cممثل كوري"),
+            ("و\u200cممثل", "هو مغني وممثل كوري"),
+            ("میخواهم", "من می\u200cخواهم بروم"),
+            ("රාජ්ය", "එය රාජ්\u200dය සමාගමකි"),
+            ("বৃহত্", "একটি বৃহত্\u200c শক্তি"),
+            ("বৃহত্", "東京 একটি বৃহত্\u200c শক্তি"),
+        ],
+    )
+    def test_a_joiner_writes_nothing(self, gold: str, text: str) -> None:
+        assert phrase_in_text(gold, text, "ar") is True
+        assert normalize_answer(text) == normalize_answer(
+            text.replace("\u200c", "").replace("\u200d", "")
+        )
 
 
 class TestPossessives:
