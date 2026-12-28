@@ -783,8 +783,10 @@ def _digest(payload: Any) -> str:
 # Moved with the symbol rate (0.5.0), which changes estimates only of text
 # with emoji or other symbols: re-keying every corpus's grounded
 # extractions, tree summaries and local vectors for it would re-run model
-# calls on text it leaves as it was (the tables before it: b15caea779d1).
-_TOKEN_RATES_BASELINE = "0fbdad946e48"  # pragma: allowlist secret
+# calls on text it leaves as it was (the tables before it: b15caea779d1). And
+# with the Han letters 々, 〆 and 〇 (0.5.0), priced at the Han rate before
+# too, so no estimate changed (the tables before them: 0fbdad946e48).
+_TOKEN_RATES_BASELINE = "a0f6f91c89eb"  # pragma: allowlist secret
 
 
 def token_rates_digest() -> str:

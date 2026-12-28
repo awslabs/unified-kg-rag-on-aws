@@ -288,19 +288,26 @@ def _ends_number(text: str, index: int) -> bool:
     return end > 0 and text[end - 1].isdecimal()
 
 
+def _is_digit(ch: str) -> bool:
+    """Whether ``ch`` is a number to Unicode (category N): a digit of any
+    script, the zero of the Han numerals too ("〇"), whose others are letters
+    ("三")."""
+    return unicodedata.category(ch).startswith("N")
+
+
 def _no_space_letter(ch: str) -> bool:
     """Whether ``ch`` is a letter or mark of a script that writes no space
-    between words (``_NO_SPACE_SCRIPTS``), not one of its digits: a number
-    glued to it is a word of its own, so a dash between them is its sign
-    (``_is_minus_sign``) and the phrase rule cuts the number off
+    between words (``_NO_SPACE_SCRIPTS``), not one of its digits ("๕", "〇"):
+    a number glued to it is a word of its own, so a dash between them is its
+    sign (``_is_minus_sign``) and the phrase rule cuts the number off
     (``_glued_number_at``)."""
-    return bool(ch) and _NO_SPACE_LETTER.match(ch) is not None and not ch.isdecimal()
+    return bool(ch) and _NO_SPACE_LETTER.match(ch) is not None and not _is_digit(ch)
 
 
 def _unspaced_letter(ch: str) -> bool:
     """Whether ``ch`` is a letter or mark of a script of the dense or the
     spaceless kind (``is_unspaced_char``: Han, Hangul, Kana, Thai, Lao,
-    Myanmar, Khmer, Tai), not one of its digits ("๕", "໕"), which its block
+    Myanmar, Khmer, Tai), not one of its digits ("๕", "〇"), which its block
     holds too. Such a letter may touch a number, which stays one: a word of
     the scripts that write no space between words is glued to it
     (``_no_space_letter``: "共42人", "มีพนักงาน42คน"), a Korean counter or
@@ -309,7 +316,7 @@ def _unspaced_letter(ch: str) -> bool:
     proclitics before a number (``_proclitics_end``); a number's unit in a
     range (``_closes_range``) and a sum of money glued to the word before it
     (``_glued_number_at``) are read in these letters too."""
-    return bool(ch) and is_unspaced_char(ch) and not ch.isdecimal()
+    return bool(ch) and is_unspaced_char(ch) and not _is_digit(ch)
 
 
 def _closes_range(text: str, dash: int) -> bool:

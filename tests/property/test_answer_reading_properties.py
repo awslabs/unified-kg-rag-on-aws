@@ -260,7 +260,7 @@ def test_a_dot_between_digits_reads_the_same_whatever_dot_it_is(
 @settings(max_examples=300, deadline=None)
 @given(
     number=st.integers(0, 10**6).map(str),
-    numeral=st.text("一二三四五六七八九", min_size=1, max_size=4),
+    numeral=st.text("〇一二三四五六七八九", min_size=1, max_size=4),
     space=st.sampled_from(["", " "]),
 )
 def test_only_a_multiplier_joins_the_digits_of_two_systems(

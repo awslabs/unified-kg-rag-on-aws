@@ -1111,6 +1111,15 @@ class TestLatinInsideChineseAndJapanese:
             ("四半期", "第1四半期の売上"),
             ("1", "第1四半期の売上"),
             ("1991年", "不足十分之一 1991年成立"),
+            # The iteration mark is a letter of the Han word it is in.
+            ("AWS", "各々AWSを使う。"),
+            ("42", "各々42名が参加した。"),
+            ("人々", "その人々42人が参加した。"),
+            # The zero is a digit: a letter after it is none of its own, and
+            # a dash after it is a range's.
+            ("3号室", "一〇A-3号室です。"),
+            ("30名", "定員は二〇-30名です。"),
+            ("二〇", "定員は二〇-30名です。"),
         ],
     )
     def test_match(self, phrase: str, text: str) -> None:
@@ -1821,6 +1830,9 @@ class TestNumbersGluedToUnspacedText:
             ("重さは42kgです", "ja", {42}),
             ("共42人", "zh", {42}),
             ("42명이다", "ko", {42}),
+            # The iteration mark is a letter, the zero a digit: a range.
+            ("各々42名", "ja", {42}),
+            ("二〇-30名", "ja", {30}),
         ],
     )
     def test_digits_glued_to_unspaced_text_are_a_number(

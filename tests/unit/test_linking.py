@@ -51,6 +51,8 @@ def _hit(name: str, score: float, source: str | None = None) -> RetrievalResult:
         ("가나다 상사", "가나다", True),
         ("东芝电子", "东芝", True),
         ("三菱商事株式会社", "三菱", True),
+        ("佐々木太郎", "佐々木", True),
+        ("佐々木太郎", "代々木", False),
         ("ACME supplies", "acme SUPPLIES", True),
         ("Acme", "", False),
     ],
