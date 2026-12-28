@@ -28,6 +28,7 @@ from unified_kg_rag.domain.models import Config, Document
 from unified_kg_rag.shared import DataProcessingError, get_logger
 from unified_kg_rag.shared.exceptions import causes, with_own_text
 from unified_kg_rag.shared.registry import Registry, module_installed
+from unified_kg_rag.shared.utils import strip_invisible
 
 logger = get_logger(__name__)
 
@@ -122,7 +123,7 @@ class FileParser:
                 langchain_docs, file_path, index_value=index_value
             )
 
-            if not document.page_content.strip():
+            if not strip_invisible(document.page_content):
                 # The refusal's reason is the package's own text (no document
                 # text), so the ERROR line says why, not only the class name.
                 hint = _EMPTY_TEXT_HINTS.get(self.loader_class)

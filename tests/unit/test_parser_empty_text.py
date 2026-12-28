@@ -50,7 +50,8 @@ def _logged(error: BaseException, caplog: pytest.LogCaptureFixture) -> str:
 
 
 @pytest.mark.parametrize(
-    ("name", "content"), [("empty.txt", ""), ("blank.md", "  \n\t\n")]
+    ("name", "content"),
+    [("empty.txt", ""), ("blank.md", "  \n\t\n"), ("invisible.txt", " \ufeff\u200b\n")],
 )
 def test_empty_text_file_reason_is_logged_at_error(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, content: str

@@ -312,6 +312,93 @@ def test_a_document_with_a_value_no_store_holds_is_refused(
     assert loader.recorded_paths == {str(bad): recorded}
 
 
+def _write_page(path: Path, source: str | None, **changes: object) -> Path:
+    """The ``Document`` JSON ``path`` of a page of ``source``: its text, or
+    without one (``page_content=None`` leaves the field out)."""
+    _write_json_doc(path, path.stem, f"The text of {path.stem}.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data |= {"file_path": source, **changes}
+    if data["page_content"] is None:
+        del data["page_content"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("text", ["", " \n\t\u3000", "\ufeff \u200b", None])
+def test_a_document_without_text_is_a_failed_file(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str | None
+) -> None:
+    # Regression: loaded, it replaced what its document had indexed by
+    # nothing. The parsing stage fails a file that parses to no text.
+    _write_page(tmp_path / "good.json", "/src/good.pdf")
+    blank = _write_page(tmp_path / "blank.json", "/src/x.pdf", page_content=text)
+    loader = DirectoryLoader(tmp_path)
+    with caplog.at_level("WARNING"):
+        assert [d.document_id for d in loader.load()] == ["good"]
+    assert loader.failed_files == [str(blank)]
+    assert loader.recorded_paths == {str(blank): "/src/x.pdf"}
+    assert (
+        f"Pre-parsed document '{blank}' gives no text: not loaded; fix the file, "
+        "or remove it when its document is gone"
+    ) in [record.getMessage() for record in caplog.records]
+    assert "Failed to load 1 files" in caplog.text
+
+
+@pytest.mark.parametrize("place", ["under the root", "elsewhere"])
+def test_a_blank_page_of_a_source_with_text_is_no_failed_file(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, place: str
+) -> None:
+    root = tmp_path if place == "under the root" else Path("/src")
+    _write_page(tmp_path / "p1.json", str(root / "book.pdf"))
+    _write_page(tmp_path / "p2.json", str(root / "book.pdf"), page_content="")
+    _write_page(tmp_path / "q1.json", str(root / "blank.pdf"), page_content="")
+    _write_page(tmp_path / "q2.json", str(root / "blank.pdf"), page_content=" ")
+    loader = DirectoryLoader(tmp_path)
+    with caplog.at_level("INFO"):
+        # Nor a document: it has nothing to index.
+        assert [d.document_id for d in loader.load()] == ["p1"]
+    assert "1 pre-parsed files without text are blank pages" in caplog.text
+    # Every page of the other source is blank: nothing gives its text.
+    failed = [str(tmp_path / "q1.json"), str(tmp_path / "q2.json")]
+    assert loader.failed_files == failed
+    assert loader.recorded_paths == dict.fromkeys(failed, str(root / "blank.pdf"))
+    assert "p2.json' gives no text" not in caplog.text
+
+
+@pytest.mark.parametrize("source", [None, "", " "])
+def test_a_document_without_text_or_a_source_is_a_page_of_nothing(
+    tmp_path: Path, source: str | None
+) -> None:
+    # Regression: two files that record no source are not two pages of one.
+    _write_page(tmp_path / "good.json", source)
+    blank = _write_page(tmp_path / "blank.json", source, page_content="")
+    loader = DirectoryLoader(tmp_path)
+    assert [d.document_id for d in loader.load()] == ["good"]
+    assert loader.recorded_paths == {str(blank): None}
+
+
+@pytest.mark.parametrize("text", ["", "The half it read."])
+def test_a_document_its_writer_failed_on_is_a_failed_file(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    # Regression: no text unit is made of one (chunk_documents), so it
+    # replaced what its document had indexed by nothing. A page of a source
+    # too: the pages that load are not the whole of it.
+    _write_page(tmp_path / "p1.json", "/src/book.pdf")
+    page = _write_page(
+        tmp_path / "p2.json", "/src/book.pdf", page_content=text, error_info="timeout"
+    )
+    loader = DirectoryLoader(tmp_path)
+    with caplog.at_level("WARNING"):
+        assert [d.document_id for d in loader.load()] == ["p1"]
+    assert loader.failed_files == [str(page)]
+    assert loader.recorded_paths == {str(page): "/src/book.pdf"}
+    assert (
+        f"Pre-parsed document '{page}' gives an error_info (what wrote it failed "
+        "to process the document): not loaded; fix the file"
+    ) in [record.getMessage() for record in caplog.records]
+
+
 @pytest.mark.parametrize(
     "changes",
     [

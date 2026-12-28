@@ -157,6 +157,10 @@ def _failing(corpus: _PreParsedCorpus, failure: str) -> str:
         "half a character in the text": {"page_content": f"{TEXTS['a']} {half}"},
         "half a character in the name": {"file_name": f"a{half}.pdf"},
         "half a character in the path": {"file_path": f"{corpus.origin}/a{half}.pdf"},
+        # And what gives no text unit: indexed, it left the document without
+        # one, or the run failed when no other document changed.
+        "no text": {"page_content": " "},
+        "a failed parse": {"page_content": "Acme", "error_info": "it timed out"},
     }
     if failure in values:
         good = json.loads(corpus.document("a", {KEY: "contract"}))
@@ -178,6 +182,8 @@ def _failing(corpus: _PreParsedCorpus, failure: str) -> str:
         "half a character in the text",
         "half a character in the name",
         "half a character in the path",
+        "no text",
+        "a failed parse",
     ],
 )
 def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
@@ -211,6 +217,31 @@ def test_a_pre_parsed_file_that_fails_to_load_keeps_its_document(
     assert (delta.new, delta.changed, delta.deleted) == ([], [], [])
     assert len(delta.unchanged) == 2
     assert corpus.recorded_paths() == indexed
+
+
+@pytest.mark.parametrize("failure", ["no text", "a failed parse"])
+def test_a_file_without_text_beside_a_changed_document_deletes_nothing(
+    tmp_path: Path, failure: str
+) -> None:
+    # Regression: the run completed with no failed file, had deleted what the
+    # document had indexed and recorded it PROCESSED (an OCR that failed one
+    # night removed its document from every answer).
+    corpus = _PreParsedCorpus(tmp_path, under_root=False)
+    good = _good(corpus)
+    corpus.run(good, "first")
+    changed = {
+        "a.json": _failing(corpus, failure),
+        "b.json": corpus.document("b", {KEY: "letter"}),
+    }
+    context = corpus.run(changed, "changed")
+    assert context.failed_source_files == [str((corpus.source / "a.json").resolve())]
+    delta = context.incremental_delta
+    assert (len(delta.changed), len(delta.failed), delta.deleted) == (1, 1, [])
+    assert e2e._entity_names(corpus.providers) == EVERY_ENTITY
+    # Taken out of the corpus, its document goes.
+    gone = corpus.run({"b.json": changed["b.json"]}, "gone")
+    assert len(gone.incremental_delta.deleted) == 1
+    assert e2e._entity_names(corpus.providers) == {"Carrier", "Buyer"}
 
 
 @pytest.mark.parametrize("refused", ["before a model call", "before a write"])
