@@ -863,7 +863,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   `5・18` matches `5·18`). A comma before exactly three digits
   groups them, a full-width or an Arabic one too (`35，120` is 35120 and
   `100，200` 100200); a full-width one before any other number separates two
-  (`42，2024年` states 42 and 2024). A currency sign after a letter starts a
+  (`42，2024年` states 42 and 2024). A space groups them too: a thin, a
+  no-break or a narrow no-break one always, and a plain one is read both ways,
+  so `12 500 €` matches `12,500 €` and `12500 €`, and `500` still matches
+  `12 500` typed with a plain space. A currency sign after a letter starts a
   number (`$500` matches `US$500`, and `US$500` does not match `$500`).
 - **Dashes and tildes.** A dash before a digit is a minus sign after a
   space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
@@ -963,7 +966,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
     them, are one number: with a thin, no-break or narrow no-break space
     only that (French typography's narrow no-break space reads as a
     comma does), with a plain space also each group (`3 500` states 3500,
-    3 and 500, since a plain space separates two numbers too). A Han
+    3 and 500, since a plain space separates two numbers too; the gold
+    `3 500` is 3500). A Han
     numeral without a counter after it is no number (`答案是二十一。` states none;
     `共有二十一家。` states 21). A dash glued after a letter of a script
     that writes no space between words is a minus sign in a name too
@@ -1036,7 +1040,8 @@ list, top level or under `metadata`, which wins), taking the maximum.
   (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
   a dash or a tilde that is no minus sign read as a space, other
   punctuation and English articles removed (the `A` of `A+` and `A$5` is
-  none), whitespace collapsed; for an
+  none), whitespace collapsed (a plain space that may group digits is read
+  both ways, and the higher score counts: `3 500` equals `3500`); for an
   answer in German, Spanish, French, Italian or Portuguese that
   language's articles too, every French and
   Italian elided word split off first (`d'Avignon` is `d avignon`), and in

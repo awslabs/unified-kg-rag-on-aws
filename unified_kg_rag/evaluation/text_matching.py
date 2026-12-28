@@ -82,6 +82,10 @@ _THOUSANDS_SEPARATOR = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 # exactly three digits inside a number. NFKC reads each as a plain space,
 # which also separates two numbers, so they are deleted before it.
 _GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")
+# Digits grouped in threes by a plain space, as French, Russian or Spanish
+# text is often typed ("3 500"): read both ways, as the whole number and as
+# each group, since a space also separates two numbers.
+_SPACE_GROUPED = re.compile(r"(?<!\d)\d{1,3}(?: \d{3})+(?!\d)")
 # The signs Arabic text writes a number with, which NFKC leaves: the percent
 # sign, and between two digits the decimal and the thousands separator and
 # the comma, which writes either as "," does ("1،200", "96،4").
@@ -1316,20 +1320,29 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
     Possessives are dropped from both texts first (``strip_possessives``),
     so "Depot" matches "Depot's" (exact match and token F1 do not drop them).
     A phrase that starts with a compound unit is looked for as a number
-    writes it too ("km/h" is in "120 km/h", "N\u00b7m" in "5 N\u00b7m"). The
-    dot of Japanese text between two digits is read both ways, alike in both
-    texts: "7階" is in "6・7階", and "5\u00b718" and "5・18" are one date
-    (``_one_value``).
+    writes it too ("km/h" is in "120 km/h", "N\u00b7m" in "5 N\u00b7m"). What
+    separates two numbers or writes one is read both ways, alike in both
+    texts (``number_readings``): "7階" is in "6・7階", and "5\u00b718" and
+    "5・18" are one date; "500" is in "12 500", and "12 500" is "12,500".
     """
-    phrase, text = strip_possessives(phrase), strip_possessives(text)
-    readings = ((phrase, text), (_one_value(phrase), _one_value(text)))
-    return any(_reading_in_text(p, t, language) for p, t in dict.fromkeys(readings))
+    readings = number_readings(strip_possessives(phrase), strip_possessives(text))
+    return any(_reading_in_text(p, t, language) for p, t in readings)
+
+
+def number_readings(phrase: str, text: str) -> list[tuple[str, str]]:
+    """The two texts as they are and, where a mark or a space between digits
+    separates two numbers or writes one, read as the second alike in both
+    (``_one_value``)."""
+    one_value = (_one_value(phrase), _one_value(text))
+    return list(dict.fromkeys([(phrase, text), one_value]))
 
 
 def _one_value(text: str) -> str:
-    """``text`` with a mark between two digits that separates two numbers or
-    writes one value read as the second (``_DIGIT_DOT``)."""
-    return _DIGIT_DOT.sub("\u00b7", text)
+    """``text`` with the dot of Japanese text between two digits as the
+    middle dot (``_DIGIT_DOT``) and the plain spaces that may group digits
+    deleted (``_SPACE_GROUPED``)."""
+    text = _DIGIT_DOT.sub("\u00b7", text)
+    return _SPACE_GROUPED.sub(lambda m: m.group().replace(" ", ""), text)
 
 
 def _reading_in_text(phrase: str, text: str, language: str | None) -> bool:
@@ -1651,11 +1664,6 @@ _LANGUAGE_NUMBERS: dict[str, _NumberGrammar] = {
 # Digits, with thousands separators and a decimal part.
 _DIGIT_FORM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
 _DIGITS = re.compile(rf"-?(?:{_DIGIT_FORM})")
-# Digits grouped in threes by a plain space ("3 500", the SI grouping typed
-# with an ordinary space, as French, Russian or Spanish text often is): read
-# as the whole number besides each group, since a space also separates two
-# numbers.
-_SPACE_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d|[.,]\d)")
 # A number word below a hundred ("twenty-one", "seven"), then any scale
 # words and the words after them ("three hundred and twelve").
 _ENGLISH_SMALL = (
@@ -2472,12 +2480,12 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
 
 
 def number_value(text: str, language: str | None = None) -> float | None:
-    """The number a gold answer is ("3", "4,486", "three", "none" 0): the
-    one number it states (``stated_numbers``), else ``None`` (no number,
-    or several: "1990-1995")."""
+    """The number a gold answer is ("3", "4,486", "4 486", "three", "none"
+    0): the one number it states (``stated_numbers``; ``_one_value``), else
+    ``None`` (no number, or several: "1990-1995")."""
     if not normalize_answer(text):
         return None
-    numbers = stated_numbers(text, language)
+    numbers = stated_numbers(_one_value(text), language)
     return next(iter(numbers)) if len(numbers) == 1 else None
 
 

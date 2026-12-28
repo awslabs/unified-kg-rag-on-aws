@@ -7,8 +7,8 @@ separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
 clause leaves an amount as it was, a phrase with a unit is found inside such a
 clause, a run of particles leaves the word before it, the next word adds
-nothing to a number written in digits, and a number is the same in Arabic and
-in ASCII signs."""
+nothing to a number written in digits, and a number is the same whatever groups
+its digits and in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from unified_kg_rag.domain.languages import profiles
 from unified_kg_rag.evaluation import text_matching as tm
 from unified_kg_rag.evaluation.text_matching import (
     normalize_answer,
+    number_value,
     phrase_in_text,
     script_tokens,
     stated_numbers,
@@ -396,6 +397,27 @@ def test_what_token_f1_reads_as_the_gold_is_found_too(
     )
     if predicted == reference:
         assert phrase_in_text(gold, answer)
+
+
+# What groups digits in threes: nothing, a comma, a plain, a no-break, a thin
+# and a narrow no-break space.
+_GROUPINGS = ["", ",", " ", "\u00a0", "\u2009", "\u202f"]
+
+
+@settings(max_examples=400, deadline=None)
+@given(
+    whole=st.integers(-(10**9), 10**9),
+    decimals=st.sampled_from(["", ".5", ".25"]),
+    groupings=st.tuples(st.sampled_from(_GROUPINGS), st.sampled_from(_GROUPINGS)),
+    after=st.sampled_from(["", " km", "km/h", "%", "円", " vendors"]),
+    frame=st.sampled_from(["{}", "The value is {}.", "値は{}です", "값은 {}이다"]),
+)
+def test_a_number_is_the_same_whatever_groups_its_digits(
+    whole: int, decimals: str, groupings: tuple[str, str], after: str, frame: str
+) -> None:
+    gold, written = (f"{whole:,}{decimals}".replace(",", by) for by in groupings)
+    assert phrase_in_text(gold + after, frame.format(written + after))
+    assert number_value(gold) == float(f"{whole}{decimals}")
 
 
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
