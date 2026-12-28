@@ -3,11 +3,14 @@
 """The console's own records: the questions asked through it and the jobs
 it ran, in one SQLite file under its cache directory (``console.sqlite3``).
 
-The dashboard reads it. It holds the question text (the Ask page lists
-recent questions), who asked it (the trusted identity header's, when the
-console takes one) and the names of the steps a partial answer was given
-without (``failed_steps``: no reason, index or error text), never an answer or
-a source; delete the file, or use the dashboard's Clear, to forget them.
+The dashboard reads it. It holds the question text, who asked it (the
+trusted identity header's, when the console takes one), a failed question's
+error text (the operator's: it can name a store's address or an index) and
+the names of the steps a partial answer was given without
+(``failed_steps``), never an answer or a source. The questions of everyone
+who uses the console are in it, and ``GET /api/history`` lists them to
+anyone signed in, without the error texts; delete the file, or use the
+dashboard's Clear, to forget them.
 """
 
 from __future__ import annotations
