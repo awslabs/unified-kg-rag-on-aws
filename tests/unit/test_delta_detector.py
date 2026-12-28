@@ -562,6 +562,7 @@ class TestSourceReadInPart:
         status: DocStatus = DocStatus.PROCESSED,
         committed: bool = True,
         content_hash: str | None = None,
+        removing: bool = False,
     ) -> FakeDocStatusStore:
         """The registry once the documents of ``texts`` were indexed, two
         text units each."""
@@ -573,6 +574,7 @@ class TestSourceReadInPart:
                 doc_id=doc_id,
                 content_hash=(content_hash or whole) if committed else "pending",
                 status=status,
+                removing=removing,
                 scope=self.SCOPE,
                 file_path=path,
                 extraction_fingerprint="settings" if committed else None,
@@ -706,6 +708,108 @@ class TestSourceReadInPart:
         )
         assert delta.settings_changed == delta.changed == [compute_doc_id("a.pdf")]
         assert delta.failed == []
+
+    # Failed: brought back after the interrupted removal, its extraction
+    # failed before anything of it was written again.
+    @pytest.mark.parametrize("status", [DocStatus.PENDING, DocStatus.FAILED], ids=str)
+    @pytest.mark.parametrize("unread", ["one of its files", "a file of no source"])
+    def test_a_source_a_run_began_to_remove_is_indexed_from_what_loaded(
+        self, status: DocStatus, unread: str
+    ) -> None:
+        # What is stored of it is not whole: no version to keep.
+        key = compute_doc_id("a.pdf")
+        store = self._stored("a.pdf", "one", "two", status=status, removing=True)
+        delta, fingerprints = self._delta(
+            store,
+            self._parts("a.pdf", "one"),
+            **(
+                {"failed_doc_ids": [key]}
+                if unread == "one of its files"
+                else {"unread_files": ["p2.json"]}
+            ),
+        )
+        assert delta.changed == [key] == list(fingerprints)
+        assert (delta.failed, delta.deleted) == ([], [])
+
+
+class TestBegunRemovals:
+    """An unread file or folder keeps a document whole or not at all: one an
+    earlier run began to remove may have lost a part, so its removal is
+    finished."""
+
+    SCOPE = "default|/corpus"
+
+    def _store(
+        self, removing: bool = True, status: DocStatus = DocStatus.PENDING
+    ) -> FakeDocStatusStore:
+        store = FakeDocStatusStore()
+        store.put_many(
+            DocStatusRecord(
+                doc_id=doc_id,
+                content_hash="h",
+                status=status if doc_id == "begun" else DocStatus.PROCESSED,
+                removing=removing and doc_id == "begun",
+                scope=self.SCOPE,
+                file_path=file_path,
+                extraction_fingerprint="settings",
+            )
+            for doc_id, file_path in (("begun", "team/a.pdf"), ("whole", "team/b.pdf"))
+        )
+        return store
+
+    UNREAD = pytest.mark.parametrize(
+        "unread",
+        [
+            {"failed_doc_ids": ["begun", "whole"]},
+            {"unread_files": ["x.json"]},
+            {"unread_folders": ["team"]},
+        ],
+        ids=["its-file", "any-file", "its-folder"],
+    )
+
+    @UNREAD
+    @pytest.mark.parametrize("status", [DocStatus.PENDING, DocStatus.FAILED], ids=str)
+    def test_it_is_deleted_whatever_cannot_be_read(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        unread: dict[str, list[str]],
+        status: DocStatus,
+    ) -> None:
+        delta, _ = detect_delta(
+            [], self._store(status=status), scope=self.SCOPE, **unread
+        )
+        assert (delta.deleted, delta.failed) == (["begun"], ["whole"])
+        assert delta.scope_documents == 2
+        (warning,) = [m for m in caplog.messages if "began to remove" in m]
+        assert warning.startswith("1 documents count as deleted")
+        assert warning.endswith(": team/a.pdf")
+
+    @UNREAD
+    def test_an_interrupted_update_is_kept(
+        self, caplog: pytest.LogCaptureFixture, unread: dict[str, list[str]]
+    ) -> None:
+        delta, _ = detect_delta(
+            [], self._store(removing=False), scope=self.SCOPE, **unread
+        )
+        assert (delta.deleted, delta.failed) == ([], ["begun", "whole"])
+        assert "began to remove" not in caplog.text
+
+    def test_every_file_read_says_nothing(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        delta, _ = detect_delta([], self._store(), scope=self.SCOPE)
+        assert sorted(delta.deleted) == ["begun", "whole"]
+        assert "began to remove" not in caplog.text
+
+    def test_a_run_of_changes_keeps_what_it_does_not_name(self) -> None:
+        delta, _ = detect_delta(
+            [],
+            self._store(),
+            scope=self.SCOPE,
+            changes=DocumentChanges(delete={"whole": "team/b.pdf"}),
+            unread_files=["x.json"],
+        )
+        assert (delta.deleted, delta.kept) == (["whole"], ["begun"])
 
 
 class TestUnreadPreParsedFiles:

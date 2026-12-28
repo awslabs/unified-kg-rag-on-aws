@@ -406,7 +406,7 @@ class DynamoDBDocStatusStore:
                 size += sum(len(value.encode()) for value in cell["SS"])
             elif "N" in cell:
                 size += len(cell["N"])
-            else:  # NULL
+            else:  # NULL, BOOL
                 size += 1
         return size
 
@@ -662,6 +662,7 @@ class DynamoDBDocStatusStore:
             if record.attempt_batch is not None
             else {"NULL": True}
         )
+        item["removing"] = {"BOOL": record.removing}
         return item
 
     @staticmethod
@@ -699,6 +700,8 @@ class DynamoDBDocStatusStore:
             crash_batch=_int("crash_batch"),
             written_by=_str("written_by"),
             attempt_batch=_int("attempt_batch") or None,
+            # Absent on a record of an earlier release.
+            removing=item.get("removing", {}).get("BOOL", False),
             created_at=_str("created_at"),
             updated_at=_str("updated_at"),
         )

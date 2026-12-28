@@ -668,6 +668,31 @@ def test_a_document_that_failed_to_load_is_no_move() -> None:
     )
 
 
+@pytest.mark.parametrize("removing", [False, True], ids=str)
+def test_a_document_kept_unread_stands_until_a_run_begins_to_remove_it(
+    removing: bool,
+) -> None:
+    # A finished pipeline id run again restores the delta that kept b.txt
+    # for its unread file. Another run read every file since and died
+    # removing b: a new diff finishes that (detect_delta), the restored one
+    # would keep what is left of it.
+    harness = IncrementalRun()
+    harness.run({**_A, **_B})
+    a, b = (document(path, content) for path, content in {**_A, **_B}.items())
+    b_id = document_doc_id(b)
+    delta, fingerprints = detect_delta(
+        [a], harness.store, failed_doc_ids=[b_id], max_attempts=3
+    )
+    assert (delta.failed, delta.deleted) == ([b_id], []), delta
+    record = harness.store.get(b_id)
+    assert record is not None
+    harness.store.put(
+        record.model_copy(update={"status": DocStatus.PENDING, "removing": removing})
+    )
+    applies = delta_still_applies(harness.store, delta, fingerprints, 3)
+    assert applies is not removing
+
+
 def _bisected_delta(runs: int) -> tuple[IncrementalRun, DocumentDelta, dict[str, str]]:
     """The delta of a.txt-d.txt after ``runs`` runs died on c.txt, its
     attempts opened."""
@@ -889,8 +914,45 @@ def test_a_quarantined_document_restored_after_an_interrupted_removal() -> None:
 
     record = _record_of(harness, "/c/c.txt", edited)
     assert (record.status, record.text_unit_ids) == (DocStatus.QUARANTINED, [])
+    # Its removal is done: an unread file later keeps the record, and with it
+    # the deaths the document is known for.
+    assert not record.removing
     assert harness.extracted == []
     assert harness.state() == expected_state(_A)
+
+
+@pytest.mark.parametrize(("removing", "kept"), [(False, ["t"]), (True, [])], ids=str)
+def test_a_quarantined_document_keeps_its_indexed_version_only_whole(
+    removing: bool, kept: list[str]
+) -> None:
+    # Brought back after an interrupted removal, its extraction failed (its
+    # record: FAILED, still citing the text units of what is left), then its
+    # processing killed the run until it was quarantined. What is left of the
+    # indexed version is no version to keep.
+    store = FakeDocStatusStore()
+    store.put(
+        DocStatusRecord(
+            doc_id="c",
+            content_hash="h",
+            attempted_hash="h",
+            status=DocStatus.FAILED,
+            removing=removing,
+            text_unit_ids=["t"],
+        )
+    )
+    removed: list[str] = []
+
+    class _Manager:
+        def remove_text_units(self, suffix, text_unit_ids):
+            removed.extend(text_unit_ids)
+            return {}
+
+    inc = IncrementalIndexer(store, indexing_manager=_Manager())  # type: ignore[arg-type]
+    assert inc.remove_changed_and_deleted(DocumentDelta(quarantined=["c"]))
+    record = store.get("c")
+    assert record is not None and record.status is DocStatus.QUARANTINED
+    assert (record.text_unit_ids, record.removing) == (kept, False)
+    assert removed == ([] if kept else ["t"])
 
 
 def _resumed_pipeline(store: FakeDocStatusStore) -> Any:

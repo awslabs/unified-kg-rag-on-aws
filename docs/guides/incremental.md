@@ -333,6 +333,12 @@ names them:
   `indexing.reset`) replaces the index with the files it reads, so it stops
   before it writes instead. Give the run's user the permission, fix the
   mount, or choose a source directory without the folder.
+- **A removal that was interrupted is finished, not kept.** When a run stops
+  while it removes a document (its file left the corpus, or a reset left it
+  out), a part of the document may be gone already. The next run removes the
+  rest even when it cannot read every file, and a WARNING names the document.
+  If its file is back but cannot be read, the document is indexed once a run
+  reads it.
 - **One namespace and config file per tenant or corpus version**
   ([Scopes and namespaces: Namespace](../concepts/scopes-and-namespaces.md#namespace)).
 
