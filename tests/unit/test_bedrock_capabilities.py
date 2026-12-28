@@ -42,6 +42,7 @@ from unified_kg_rag.shared import (
     LanguageModelError,
     ModelConfigurationError,
 )
+from unified_kg_rag.shared.exceptions import own_text
 
 pytestmark = pytest.mark.unit
 
@@ -265,8 +266,10 @@ def test_thinking_config_rejects_invalid_effort() -> None:
     factory = _lang_factory()
     info = factory.get_model_info(LanguageModelId.CLAUDE_V5_SONNET)
     assert info is not None
-    with pytest.raises(LanguageModelError, match="Invalid effort level"):
+    with pytest.raises(LanguageModelError, match="Invalid effort level") as raised:
         factory._build_thinking_config(info, effort="ludicrous")
+    # Shown to the operator in full, as every error of a model's settings.
+    assert own_text(raised.value) == str(raised.value)
 
 
 def test_base_config_omits_top_k_for_claude_v5() -> None:
@@ -369,8 +372,10 @@ def test_get_model_raises_when_profile_only_model_has_no_profile(mocker) -> None
         "get_cross_region_model_id",
         return_value=LanguageModelId.CLAUDE_V5_SONNET.value,
     )
-    with pytest.raises(LanguageModelError, match="cross-region inference profile"):
+    with pytest.raises(LanguageModelError, match="inference profile") as raised:
         factory.get_model(LanguageModelId.CLAUDE_V5_SONNET)
+    # An operator reads the remedy: a failure's text is masked otherwise.
+    assert own_text(raised.value) == str(raised.value)
 
 
 def test_get_model_allows_on_demand_model_without_profile(mocker) -> None:
@@ -679,9 +684,8 @@ def test_an_unreachable_control_plane_is_named_as_such(
     )
     assert isinstance(error, ModelUnreachableError)
     assert "region 'us-west-9' could not be reached" in str(error)
-    assert "aws.bedrock_region" in str(error) and "ListInferenceProfiles" not in str(
-        error
-    )
+    assert "aws.bedrock.region_name" in str(error)
+    assert "ListInferenceProfiles" not in str(error)
     # Another region, or one that answered: the remedy as before.
     other = BedrockCrossRegionModelHelper.unresolved_profile_error(
         out, "us-east-1", LanguageModelError, "grant bedrock:ListInferenceProfiles"

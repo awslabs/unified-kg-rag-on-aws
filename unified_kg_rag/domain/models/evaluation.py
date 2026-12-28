@@ -689,7 +689,7 @@ class EvaluationSummary(BaseModel):
             "EvaluationResult.strategy_records['iterative'] record): their count ('queries'), "
             "the follow-up rounds per answer ('rounds' histogram, "
             "'mean_rounds'), the stop reasons, the share stopped at "
-            "search.iterative.max_rounds ('max_rounds_rate') and the "
+            "search.iterative_search.max_rounds ('max_rounds_rate') and the "
             "degraded runs; empty when no answer had a record."
         ),
     )

@@ -14,16 +14,24 @@ kind and ``base_url``.
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import socket
 import sys
+from collections.abc import Callable
 from typing import Any
 
 import httpx
 import pytest
+from langchain_core.output_parsers import StrOutputParser
 from urllib3 import exceptions as urllib3_exc
 
 from tests.fixtures.url_credentials import userinfo_url
+from unified_kg_rag.adapters.llm.chain_factory import (
+    create_json_output_parser,
+    create_robust_xml_output_parser,
+    setup_chain,
+)
 from unified_kg_rag.adapters.llm.reachability import (
     is_unreachable_error,
     model_unreachable_error,
@@ -35,6 +43,7 @@ from unified_kg_rag.application.cli.mcp_tools import (
     describe_error,
 )
 from unified_kg_rag.domain.models import Config
+from unified_kg_rag.domain.prompts import GraphExtractionPrompt
 from unified_kg_rag.shared import exceptions as x
 from unified_kg_rag.shared.exceptions import INTERNAL_ERROR_MESSAGE
 
@@ -414,7 +423,9 @@ def test_the_message_names_each_server_and_how_to_start_it() -> None:
     assert f"providers.llm and providers.embedding (bedrock at {runtime})" in str(
         bedrock
     )
-    assert "ollama" not in str(bedrock) and "aws.bedrock_region" in str(bedrock)
+    assert "ollama" not in str(bedrock)
+    # The key a config file (or a UKR__ variable) sets it by.
+    assert "aws.bedrock.region_name" in str(bedrock)
 
 
 def test_the_message_names_a_server_without_the_credentials_of_its_url() -> None:
@@ -810,3 +821,61 @@ def test_a_pool_timeout_is_named_a_wait_for_a_connection_not_a_read() -> None:
         assert "free connection" in shown, shown
         assert "sent nothing" not in shown
         assert not is_unreachable_error(raw)
+
+
+class _NoModel:
+    """A model factory whose model cannot be built: ``error``."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def get_model(self, model_id: Any, **kwargs: Any) -> Any:
+        raise self.error
+
+
+# Each place that builds a chain's model: the chain, and the fixer of an XML
+# and of a JSON answer (built when its first answer does not parse).
+_MODEL_BUILDS: dict[str, Callable[[Any], Any]] = {
+    "chain": lambda factory: setup_chain(
+        factory, "m", GraphExtractionPrompt, StrOutputParser()
+    ),
+    "xml-fixer": lambda factory: create_robust_xml_output_parser(
+        factory, True, "m", output_tags=["entities"]
+    ),
+    "json-fixer": lambda factory: create_json_output_parser(factory, "m").parse("-"),
+    "json-fixer-async": lambda factory: asyncio.run(
+        create_json_output_parser(factory, "m").aparse("-")
+    ),
+}
+
+
+@pytest.mark.parametrize("build", _MODEL_BUILDS.values(), ids=_MODEL_BUILDS)
+@pytest.mark.parametrize(
+    "error",
+    [
+        x.ModelUnreachableError("Amazon Bedrock could not be reached"),
+        x.ModelCapacityError("throttled"),
+        x.ConfigurationError("no credentials"),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+def test_a_model_that_cannot_be_built_fails_as_its_own_error(
+    build: Callable[[Any], Any], error: Exception
+) -> None:
+    # Regression: wrapped as a GraphRAGException, a Bedrock that could not be
+    # reached failed run-ingestion as an unexpected failure not to retry.
+    with pytest.raises(x.GraphRAGException) as raised:
+        build(_NoModel(error))
+    assert raised.value is error
+
+
+@pytest.mark.parametrize("build", _MODEL_BUILDS.values(), ids=_MODEL_BUILDS)
+def test_another_error_says_what_could_not_be_built(
+    build: Callable[[Any], Any],
+) -> None:
+    bug = TypeError("quoted text")
+    with pytest.raises(x.GraphRAGException) as raised:
+        build(_NoModel(bug))
+    assert raised.value.__cause__ is bug
+    said = x.own_text(raised.value) or ""
+    assert said.startswith("Failed to") and said.endswith(": TypeError")

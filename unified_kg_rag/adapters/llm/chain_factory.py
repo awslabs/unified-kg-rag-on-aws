@@ -1183,7 +1183,8 @@ def create_robust_xml_output_parser(
             output_fixing_model_id,
             model_purpose,
         )
-    except ConfigurationError:
+    except GraphRAGException:
+        # Its class says what failed (setup_chain).
         raise
     except Exception as e:
         log_error(
@@ -1257,7 +1258,8 @@ class FixingJsonOutputParser(LLMJsonOutputParser):
                         str(self._fixing_model_id),
                         self._model_purpose,
                     )
-                except ConfigurationError:
+                except GraphRAGException:
+                    # Its class says what failed (setup_chain).
                     raise
                 except Exception as e:
                     raise GraphRAGException.caused_by(
@@ -1469,9 +1471,10 @@ def setup_chain(
             is_transient=_reachable_and(streamed_only or is_transient),
             retries_calls=streamed_only is None,
         )
-    except ConfigurationError:
-        # Already names the setting to change (no valid credentials met
-        # while the model's id was resolved, say).
+    except GraphRAGException:
+        # Its class says what failed, and so whether a retry can succeed: a
+        # setting to change (no valid credentials met while the model's id
+        # was resolved, say), a model server that could not be reached.
         raise
     except Exception as e:
         log_error(

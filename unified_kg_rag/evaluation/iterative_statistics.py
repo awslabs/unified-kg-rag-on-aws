@@ -12,8 +12,8 @@ from typing import Any
 from unified_kg_rag.domain.models import EvaluationResult
 
 # The stop reason of a run that used every follow-up round it was allowed
-# (search.iterative.max_rounds): a share of them says the cap, not the
-# controller, ended the loop.
+# (search.iterative_search.max_rounds): a share of them says the cap, not
+# the controller, ended the loop.
 _AT_MAX_ROUNDS = "max_rounds"
 
 

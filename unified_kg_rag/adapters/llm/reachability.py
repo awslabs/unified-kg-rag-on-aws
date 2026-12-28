@@ -188,7 +188,7 @@ def _hint(config: Config, servers: list[tuple[str, str, str | None]]) -> str:
         )
     if all(kind == BEDROCK for _, kind, _ in servers):
         return (
-            "Check aws.bedrock_region (a region Bedrock is offered in) and the "
+            "Check aws.bedrock.region_name (a region Bedrock is offered in) and the "
             "network path to Bedrock (a VPC endpoint, a proxy)."
         )
     return "Start the server, or set its base_url."
