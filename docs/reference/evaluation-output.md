@@ -875,7 +875,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   `15 °C` `10 °C–15 °C`, `103°48'` `105°45'-103°48'` and `29. Oktober`
   `27.–29. Oktober`. Next to a lone letter a dash is deleted instead
   (`Type-A` is `TypeA`, not `Type-B`), unless the letter is a unit that
-  both numbers write (`5 m-10 m`).
+  both numbers write (`5 m-10 m`). A letter is lone beside text of a
+  script that touches it too, so `B-29` matches `美国的B-29轰炸机` and `Type-A`
+  `Type-A입니다`, and `29`, a part of the name, neither that nor
+  `the B-29 bomber`.
 - **A number glued to text written without spaces.** Chinese, Japanese,
   Thai, Lao, Myanmar and Khmer write no space between words, so a number
   glued to the word before it is a word of its own, with its sign: a minus

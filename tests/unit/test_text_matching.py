@@ -63,6 +63,7 @@ class TestPhraseInText:
             ("가나다상사", "공급자는 가나다 상사이다"),
             ("3억 원", "계약 금액은 3억원이다"),
             ("3억원", "계약 금액은 3억 원이다"),
+            ("3억 원", "계약 금액은 3 억 원이다"),
             ("2년", "보증 기간은 2년이다"),
             ("二年", "保証期間は二年である"),
             # a bare number followed by a Korean unit (and a particle) keeps
@@ -287,6 +288,8 @@ class TestSpacelessScriptsAndUnitExponents:
             ("85 °C", "温度は85 °Cに保たれた。", "ja", True),
             # Japanese writes the number glued to the word before it.
             ("42 kg", "重さは42 kgです。", "ja", True),
+            ("42 kg", "重さは約42kgです。", "ja", True),
+            ("42 kg", "約42kgです。", "ja", True),
             ("42", "重さは42 kgです。", "ja", True),
             ("42", "重さは 42 kgです。", "ja", True),
             ("5 km", "ระยะทาง5kmครับ", "th", True),
@@ -423,6 +426,47 @@ class TestLoneLetters:
     )
     def test_matching(self, phrase: str, text: str, expected: bool) -> None:
         assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("compound", "text", "language"),
+        [
+            ("Type-A", "정답은 Type-A입니다.", "ko"),
+            ("Type-A", "答えはType-Aです。", "ja"),
+            ("K-POP", "日本のK-POPは人気だ。", "ja"),
+            ("AT-X", "在AT-X播出。", "zh"),
+            ("B-29", "美国的B-29轰炸机", "zh"),
+            ("X-ray", "ผลX-rayปกติ", "th"),
+            # After a letter with a mark on it: a variation selector.
+            ("B-29", "辻\U000e0100B-29を撮影", "ja"),
+        ],
+    )
+    def test_text_without_spaces_ends_a_lone_letter(
+        self, compound: str, text: str, language: str
+    ) -> None:
+        # Regression: the letter was part of the word of the other script it
+        # touches, so the dash was a space there and nothing in the gold.
+        first, second = compound.split("-")
+        assert phrase_in_text(compound, text, language) is True
+        assert phrase_in_text(first + second, text, language) is True
+        # As between spaces: a part of the compound is another word.
+        for part in (first, second, f"{first}-Z", f"Z-{second}"):
+            assert phrase_in_text(part, text, language) is False
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            # Of two letters or more, a word of its own, first in the text or
+            # after another word.
+            ("EU", "EU-27 members agreed.", True),
+            ("27", "EU-27 members agreed.", True),
+            ("AI", "Our AI-based tools", True),
+            # A lone letter after another word.
+            ("ray", "An X-ray is used.", False),
+            ("X-ray", "An X-ray is used.", True),
+        ],
+    )
+    def test_a_word_beside_a_dash(self, phrase: str, text: str, expected: bool) -> None:
+        assert phrase_in_text(phrase, text, "en") is expected
 
     @pytest.mark.parametrize("letter", ["ß", "ẞ"])
     def test_a_lone_letter_the_case_fold_doubles_stays_one_token(

@@ -290,6 +290,31 @@ def test_a_hyphen_is_a_space_in_every_script_written_with_them(
     assert all(value >= 0 for value in stated_numbers(f"{first}-{number}"))
 
 
+@settings(max_examples=600, deadline=None)
+@given(
+    parts=st.lists(
+        st.sampled_from(["A", "b", "X", "AT", "ray", "Type", "C3", "29", "2024"]),
+        min_size=2,
+        max_size=3,
+        unique=True,
+    ),
+    around=st.sampled_from(
+        [("在", "播出"), ("日本の", "です"), ("一", "型"), ("ผล", "ของ")]
+        # Korean writes a space before a word.
+        + [("", "입니다"), ("", "は"), ("由", "")]
+    ),
+)
+def test_a_compound_reads_the_same_in_text_without_spaces(
+    parts: list[str], around: tuple[str, str]
+) -> None:
+    assume(not parts[0].isdigit())
+    compound, (before, after) = "-".join(parts), around
+    for phrase in (compound, "".join(parts), " ".join(parts), *parts):
+        assert phrase_in_text(phrase, f"{before}{compound}{after}") is (
+            phrase_in_text(phrase, f"{before} {compound} {after}")
+        ), phrase
+
+
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 
 
