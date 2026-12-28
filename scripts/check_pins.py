@@ -113,14 +113,7 @@ class Held:
 # Releases past these series are reported as held, not behind (exit 0).
 # Lift a hold by deleting its entry (CONTRIBUTING.md, "Pins Dependabot does
 # not move").
-HELD: dict[str, Held] = {
-    "uv": Held(
-        series="0.12",
-        reason="0.13.0 has breaking changes (Python 3.15 as the default, the "
-        "tar codec, constraint-file parsing) to check against the locks, the "
-        "workflows and the image",
-    ),
-}
+HELD: dict[str, Held] = {}
 
 
 def _in_series(version: str, series: str) -> bool:

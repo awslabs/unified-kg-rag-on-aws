@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: ${{ matrix.python-version }}
       - name: Install patched optional parsers
         # eval brings langchain-community (ragas' copy), so the .md/.html
@@ -84,7 +84,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - name: Sync dependencies
@@ -180,7 +180,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - name: Sync dependencies
@@ -208,7 +208,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       # Without the dev group too: its langchain-openai is an eval module,
@@ -262,7 +262,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       # run-eval needs the eval extra; the LLM judges it brings are not run.
@@ -289,7 +289,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - name: Start Gremlin Server and OpenSearch
@@ -351,7 +351,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - name: Sync the dev tools
@@ -391,7 +391,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.11"
 
       - name: Sync dependencies
@@ -415,7 +415,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.13"
 
       - name: Sync dependencies
@@ -443,7 +443,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - name: Sync dependencies
@@ -574,7 +574,7 @@ jobs:
         if: steps.changes.outputs.console == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.console == 'true'
@@ -616,7 +616,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -647,7 +647,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           python-version: "3.12"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

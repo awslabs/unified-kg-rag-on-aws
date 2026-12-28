@@ -233,11 +233,11 @@ that one included.
 workflow actions and the local store images in `docker/compose.local.yaml`. These pins it cannot read; bump them by
 hand, together where they must match:
 
-- The uv version, `version: "0.12.24"` under every `astral-sh/setup-uv` step in `.github/workflows/` (Dependabot moves
+- The uv version, `version: "0.14.0"` under every `astral-sh/setup-uv` step in `.github/workflows/` (Dependabot moves
   the action's SHA, not this input), and the `ghcr.io/astral-sh/uv` image `docker/Dockerfile` copies uv from
-  (`COPY --from`, tag and digest). Held at 0.12 for now (`HELD` in `scripts/check_pins.py`: the weekly report lists
-  uv 0.13 as held, which opens no issue, and a newer 0.12 patch as behind; delete the entry to lift the hold): 0.13.0 has breaking changes (Python 3.15 as the default, the tar codec, constraint-file parsing) to check against
-  the locks, the workflows and the image, and its image digest needs a Docker build to verify.
+  (`COPY --from`, tag and digest). To stay on a release series on purpose, add an entry with the reason to `HELD` in
+  `scripts/check_pins.py`: the weekly report then lists later releases as held, which opens no issue, and a newer
+  patch of the series as behind.
 - The container base image, the `BASE_IMAGE` ARG default in `docker/Dockerfile` (tag and digest; Dependabot does not
   resolve an ARG in `FROM`).
 - The apt pins of the runtime stage's `apt-get install` lines in `docker/Dockerfile` (`libgomp1=…`, which only an
