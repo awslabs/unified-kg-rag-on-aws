@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Property-based tests for the numbers and phrases an answer states
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
-state, whatever mark joins them, a word later in a clause leaves an amount
-as it was, and a number is the same in Arabic and in ASCII signs."""
+state, whatever mark joins them, a list what its items do, whatever mark
+separates them, a product of units or a date is one, whatever dot writes it,
+a word later in a clause leaves an amount as it was, and a number is the same
+in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -145,6 +147,81 @@ def test_a_tilde_is_never_a_sign(before: str, tilde: str, number: int) -> None:
     text = f"{before}{tilde}{number}"
     assert all(value >= 0 for value in stated_numbers(text))
     assert "-" not in normalize_answer(text)
+
+
+# Items of a list in scripts of every spacing, none a part of another, and
+# the marks that separate them with no space after (not ":", ",", "·" and
+# "•", which may write one value of two numbers, nor '"', "?" and a dot, which
+# a number may end with before the dash of a range).
+_ITEMS = [
+    *("Acme", "Beta Works", "가나다", "东方公司", "ユニオン", "กรุงเทพ"),
+    *("42", "8848 m", "-5°C", "5%", "$10", "3명"),
+]
+_SEPARATORS = "、。，；！・;!|=()[]「」“"
+
+
+@settings(max_examples=600, deadline=None)
+@given(
+    items=st.lists(st.sampled_from(_ITEMS), min_size=1, unique=True),
+    mark=st.sampled_from(_SEPARATORS),
+)
+def test_a_mark_separates_the_items_of_a_list(items: list[str], mark: str) -> None:
+    text = mark.join(items)
+    for item in _ITEMS:
+        assert phrase_in_text(item, text) is (item in items), item
+    assert stated_numbers(text) == frozenset().union(*map(stated_numbers, items))
+
+
+# Products of units, their first part read alone after a number or not, and
+# how a text writes one: the dot, the space before it and the words around.
+_PRODUCTS = [
+    *(("N", "m"), ("kgf", "m"), ("mA", "h"), ("kV", "A"), ("nΩ", "m")),
+    *(("L", "mol−1"), ("J", "K−1"), ("mg", "kg−1"), ("T", "m3"), ("PW", "h")),
+]
+_PRODUCT_TEXTS = ["{}", "a value of {}.", "最大値は{}です", "값은 {}이다"]
+
+
+# The middle dot, the marks typed for it and the dot of Japanese text.
+_DOTS = "·•‧∙⋅․ㆍ・･"
+
+
+@settings(max_examples=600, deadline=None)
+@given(
+    number=st.integers(2, 9999),
+    product=st.sampled_from(_PRODUCTS),
+    dots=st.tuples(st.sampled_from(_DOTS), st.sampled_from(_DOTS)),
+    spaces=st.tuples(
+        st.sampled_from(["", " ", "  "]), st.sampled_from(["", " ", "  "])
+    ),
+    frame=st.sampled_from(_PRODUCT_TEXTS),
+)
+def test_a_product_of_units_is_one_unit(
+    number: int,
+    product: tuple[str, str],
+    dots: tuple[str, str],
+    spaces: tuple[str, str],
+    frame: str,
+) -> None:
+    first, second = product
+    text = frame.format(f"{number}{spaces[0]}{first}{dots[0]}{second}")
+    assert phrase_in_text(f"{number}{spaces[1]}{first}{dots[1]}{second}", text)
+    assert phrase_in_text(str(number), text)
+    assert phrase_in_text(f"{first}{dots[1]}{second}", text)
+    assert not phrase_in_text(f"{number}{spaces[1]}{first}", text)
+    assert number in stated_numbers(text)
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    parts=st.lists(st.integers(1, 99), min_size=2, max_size=3),
+    dots=st.tuples(st.sampled_from(_DOTS), st.sampled_from(_DOTS)),
+    word=st.sampled_from(["", " 사건", "事件", "階"]),
+)
+def test_a_dot_between_digits_reads_the_same_whatever_dot_it_is(
+    parts: list[int], dots: tuple[str, str], word: str
+) -> None:
+    phrase, text = (dot.join(map(str, parts)) + word for dot in dots)
+    assert phrase_in_text(phrase, f"1980, {text}.")
 
 
 _ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")

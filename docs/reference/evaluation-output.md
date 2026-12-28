@@ -808,8 +808,11 @@ list, top level or under `metadata`, which wins), taking the maximum.
   The symbols read are the SI
   ones (prefixed, with an exponent: `km2`) and their compounds with `/`
   (`120 km/h` matches `120km/h` and `120km/h로`; `10 m/s` does not match
-  `10 ms`, nor `5 m` `5 m/s`); the hour and
-  the second are read only after a slash (`4th`, `1990s`), and other units
+  `10 ms`, nor `5 m` `5 m/s`) or the dot of a product (`5 N·m` matches
+  `5N·m` and `5 Nm`; `5 N` does not match `5 N·m`, nor `450 L`
+  `450 L·mol−1`), each a gold of its own too (`km/h` matches `120 km/h`);
+  the hour and
+  the second are read only in a compound (`4th`, `1990s`), and other units
   (`ft`, `mph`) not at all. The support after that line is not read: it quotes the
   context, which names the gold beside a wrong answer (11 of 72 hits on a
   3B local model's answers came from it). A yes/no gold is read the same
@@ -835,6 +838,25 @@ list, top level or under `metadata`, which wins), taking the maximum.
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
   read).
+- **Marks between words.** A punctuation mark ends the word it touches,
+  with or without a space after it: a bracket or a quotation mark
+  (`AI(인공지능)` states `AI`), the marks Chinese and Japanese write no space
+  after (`CEO是Tim Cook，2011年上任` states `Tim Cook`, `iOS、Android` both
+  names), and any other (`|CEO|Tim Cook|`, `Answer:42`, `Acme;Beta`). The
+  marks written inside a word are deleted instead, as exact match deletes
+  every mark: apostrophes and the prime, `.` (two or more end a word), `/`,
+  `&`, `@`, `#`, `_`, `*`, `\` and `^`, so `TCP/IP`, `US/Canada` and `example.com` are one
+  word each, and neither `US` nor `Canada` matches the second. So are `:` and
+  `·` between two digits, which write one value (neither `12` nor `45`
+  matches `12:45`, nor `5` `5·18`), and the dot of a product of units after a
+  number (`5 N·m`, not `5G·AI`). The marks typed for the middle dot are read
+  as it (`•`, `∙`, `⋅`, `․`, the Korean `ㆍ`: `LGㆍSK` states `SK`), and the dot
+  of Japanese text between two digits both ways (`6・7階` states `7階`, and
+  `5・18` matches `5·18`). A comma before exactly three digits
+  groups them, a full-width or an Arabic one too (`35，120` is 35120 and
+  `100，200` 100200); a full-width one before any other number separates two
+  (`42，2024年` states 42 and 2024). A currency sign after a letter starts a
+  number (`$500` matches `US$500`, and `US$500` does not match `$500`).
 - **Dashes and tildes.** A dash before a digit is a minus sign after a
   space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
   text written without spaces by the rule below. Any other dash separates
