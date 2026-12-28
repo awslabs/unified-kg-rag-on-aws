@@ -5,8 +5,9 @@
 state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
-clause leaves an amount as it was, a run of particles leaves the word before
-it, and a number is the same in Arabic and in ASCII signs."""
+clause leaves an amount as it was, a phrase with a unit is found inside such a
+clause, a run of particles leaves the word before it, and a number is the
+same in Arabic and in ASCII signs."""
 
 from __future__ import annotations
 
@@ -91,6 +92,25 @@ def test_a_word_later_in_unspaced_text_leaves_an_amount_as_it_was(
         assert phrase_in_text(gold, clause + later + tail) is phrase_in_text(
             gold, clause
         ), gold
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    number=st.integers(min_value=1, max_value=9999),
+    unit=st.sampled_from(["m", "mm", "kg", "GB", "km/h", "°C", "N·m"]),
+    space=st.sampled_from(["", " "]),
+    before=st.sampled_from(["", "約", "×", "±", "+", "→", "≒"]),
+    after=st.sampled_from(["", "以上", "以内の板"]),
+    rest=st.sampled_from(["です", "の板", "から、AWS"]),
+)
+def test_a_phrase_with_a_unit_is_found_inside_unspaced_text(
+    number: int, unit: str, space: str, before: str, after: str, rest: str
+) -> None:
+    phrase = f"{number} {unit} {after}"
+    text = f"値は{before}{number}{unit}{space}{after}{rest}"
+    assert phrase_in_text(phrase, text)
+    # In its case only: "5 m" is not in "5Mです".
+    assert not phrase_in_text(phrase, text.replace(unit, unit.swapcase()))
 
 
 # How an amount may be written around its number: glued or spaced, with a

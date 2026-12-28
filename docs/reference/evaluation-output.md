@@ -827,9 +827,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   is matched as a substring, but not inside a longer number or Latin word
   (`2년` does not match `12년`). In Chinese and Japanese, which put no space
   around a Latin word or a number, any gold is also matched as such a
-  substring (`AWS` matches `AWSは`, `2024` matches `2024年`; `AI` does not
-  match `airport附近` nor `2` `12年`), except a number with a unit symbol,
-  which the unit rules above read (`5 m` does not match `長さは5Mです`); next
+  substring (`AWS` matches `AWSは`, `2024` matches `2024年`, `14 mm`
+  `14mm×12mmの板`; `AI` does not match `airport附近` nor `2` `12年`), a phrase
+  with a unit symbol in its case (`600 °C 以上` matches `600 °C 以上では`,
+  `5 m` not `長さは5Mです`); next
   to Hangul the Korean rules above decide. A Han multiplier (`万`, `億`, `十`)
   continues a number it touches (`3` does not match `3億円`, nor `5000円`
   `3万5000円`). A Han numeral continues neither a Latin word (`AWS` and `三年`

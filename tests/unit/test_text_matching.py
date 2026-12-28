@@ -368,6 +368,43 @@ class TestSpacelessScriptsAndUnitExponents:
     @pytest.mark.parametrize(
         ("phrase", "text", "expected"),
         [
+            # Regression: a phrase with a unit was not looked for inside a run
+            # of unspaced text, so other words around it hid it.
+            ("600 °C 以上", "耐熱温度は600 °C 以上です。", True),
+            ("200 km/h 以上", "最高速度は200 km/h 以上まで上がる。", True),
+            (
+                "超过73 °C (163 °F)",
+                "食物加热到超过73 °C (163 °F)，可以去除细菌。",
+                True,
+            ),
+            ("MX-60J", "新しいMX-60J型です。", True),
+            # Nor beside a symbol, which is no part of a word.
+            ("14 mm", "大きさは14mm×12mmです。", True),
+            ("12 mm", "大きさは14mm×12mmです。", True),
+            ("2 cm", "尺寸可调±2cm左右。", True),
+            ("10 mm", "目標値は+10mmから", True),
+            # The symbol is read in its case and to its end, as everywhere.
+            ("5 m 以上", "長さは5M以上です。", False),
+            ("5 m 以上", "速度は5m/s以上です。", False),
+            ("5 m 以上", "面積は5m2以上です。", False),
+            ("5 m 以上", "長さは15m以上です。", False),
+            ("5 °C 以上", "気温は-5°C以上です。", False),
+            # A phrase without a unit is found in either case.
+            ("mx series", "新しいMX Series型です。", True),
+            ("5 m", "大きさは5m/s×3sです。", False),
+            ("5 N", "大きさは5N·m×3です。", False),
+            # Nor is the second part of a compound unit a word.
+            ("s", "風速は5m/sです。", False),
+        ],
+    )
+    def test_a_phrase_with_a_unit_inside_unspaced_text(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
             # The SI writes the litre "l" or "L", prefixed too.
             ("5 L", "It holds 5 l.", True),
             ("5 l", "It holds 5L.", True),
