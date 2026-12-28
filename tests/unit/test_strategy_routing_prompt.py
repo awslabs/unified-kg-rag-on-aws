@@ -67,24 +67,25 @@ def test_the_iterative_entry_names_the_configured_base(base: SearchStrategy) -> 
     assert guide == f"1. {entry}"
 
 
-def test_the_global_entry_takes_thematic_questions_that_list_examples() -> None:
-    # A sensemaking question often names several of the items it surveys;
-    # under an entry naming themes alone the router sent most of them to mix,
-    # whose entry describes "a concept with a few named items". The entry
-    # routed on sensemaking, multi-hop and single-hop questions
-    # (docs/concepts/defaults-and-evidence.md, "The global entry and thematic
-    # questions that list examples") says what global reads and claims them.
-    entry = " ".join(STRATEGY_ROUTING_GUIDE[SearchStrategy.GLOBAL].split())
-    assert entry.startswith("GLOBAL SEARCH - Method: The community reports")
-    assert (
-        "themes, patterns, trends and comparisons that run through many documents"
-        in entry
-    )
-    assert (
-        "also when the question lists several of the items it surveys as examples"
-        in entry
-    )
-    assert "not for looking up specific facts" in entry
+def test_the_global_entry_claims_overviews_alone() -> None:
+    # A wider entry that also claimed thematic questions listing examples of
+    # what they survey moved them from mix to global, whose answers lose to
+    # mix's in the same style and cite no document
+    # (docs/concepts/defaults-and-evidence.md, "A wider global entry, tried and
+    # taken back"). The whole text is pinned because each word of it moves the
+    # default route: compare the answers of the questions a new text moves
+    # before you change it here.
+    assert STRATEGY_ROUTING_GUIDE[SearchStrategy.GLOBAL].splitlines() == [
+        "GLOBAL SEARCH",
+        "   - Method: Community detection and high-level pattern analysis across "
+        "knowledge graph",
+        "   - Purpose: Broad thematic exploration and domain-wide pattern "
+        "identification",
+        "   - Optimal for: Trend analysis, domain overviews, comprehensive theme "
+        "exploration",
+        '   - Examples: "AI research trends", "Cloud computing evolution", '
+        '"Sustainability practices across industries"',
+    ]
 
 
 def test_only_the_iterative_entry_depends_on_the_base() -> None:
