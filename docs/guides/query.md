@@ -478,7 +478,8 @@ and sets `metadata.abstained` and `metadata.abstention_reason: no_context`
 community report: a corpus too small for communities, or one ingested
 without them; a report read that failed fails the query instead;
 `query_limit` when the query's limits left out the steps that would have
-found a context).
+found a context; a query that found nothing after a store read failed fails
+under them too).
 When the model provider's content filter or guardrail stops the answer
 model's response (Bedrock `stopReason: content_filtered`), the answer is
 the same fixed sentence, `abstention_reason` is `content_filtered` and one

@@ -18,9 +18,11 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
+from unified_kg_rag.adapters.observability.usage_callback import UsageCallbackHandler
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.application.retrieval.rag_chain import (
     NO_CONTEXT_ANSWER,
+    ConversationTurn,
     GraphRAGChain,
     RAGInput,
 )
@@ -28,6 +30,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import answer_settings
 from unified_kg_rag.domain.models import (
     Config,
     LanguageCode,
+    QueryLimits,
     RetrievalResult,
     RetrieverRole,
     SearchQuery,
@@ -832,11 +835,20 @@ class _HalfFailingRetriever(_Retriever):
         return await super().aretrieve(query)
 
 
+class _MeteredFactory(ScriptedLLMFactory):
+    """Its calls count against the query's limits, as a real factory's do."""
+
+    def get_model(self, model_id: Any, **kwargs: Any) -> Any:
+        model = super().get_model(model_id, **kwargs)
+        model.callbacks = [UsageCallbackHandler("fake", role="query")]
+        return model
+
+
 def _failing_chain(config: Config, *, document_ok: bool = False) -> GraphRAGChain:
     config.providers.rerank.kind = "none"
     chain = GraphRAGChain(
         config=config,
-        model_factory=ScriptedLLMFactory(lambda system, human: _declining(system)),
+        model_factory=_MeteredFactory(lambda system, human: _declining(system)),
         retriever_builders={
             RetrieverRole.DOCUMENT: lambda: (
                 _HalfFailingRetriever("document")
@@ -974,6 +986,72 @@ async def test_a_search_that_found_nothing_after_a_failed_read_fails(
         await _failing_chain(config).asearch(_query())
     assert classify(raised.value) is ErrorClass.FAILURE
     assert "search on document-index: RuntimeError" in str(raised.value)
+
+
+def _limited(**limits: int) -> RAGInput:
+    """A follow-up whose optional rewrite these limits leave out."""
+    return _query().model_copy(
+        update={
+            "history": [
+                ConversationTurn(role="user", content="What does Vendor supply?"),
+                ConversationTurn(role="assistant", content="Parts."),
+            ],
+            "limits": QueryLimits(**limits),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("search", "limits"),
+    [
+        (False, {"max_model_calls": 1}),
+        (False, {"max_input_tokens": 10}),
+        (True, {"max_input_tokens": 10}),
+    ],
+)
+async def test_a_step_the_limits_left_out_does_not_hide_failed_reads(
+    config: Config, search: bool, limits: dict[str, int]
+) -> None:
+    # Regression: under a limit that leaves out any step, a store failing
+    # every search declined as query_limit (exit 0, "raise them to answer"),
+    # and a search returned 0 results.
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    config.processing.ignore_errors = False
+    failing = _failing_chain(config)
+    with pytest.raises(RetrievalFailedError, match="search on document-index"):
+        await (failing.asearch if search else failing.ainvoke)(_limited(**limits))
+    # Nothing found with every read answered stays the limits' decline.
+    metered = _MeteredFactory(lambda system, human: _declining(system))
+    empty, _ = _chain(config, _declining, empty=True, factory=metered)
+    if search:
+        found = await empty.asearch(_limited(**limits))
+        assert found.search_results.results == []
+    else:
+        out = await empty.ainvoke(_limited(**limits))
+        assert out.metadata["abstention_reason"] == "query_limit"
+
+
+async def test_a_context_the_limits_leave_no_room_for_is_not_a_failed_read_s(
+    config: Config,
+) -> None:
+    # The store answered one search of the two; the token limit leaves the
+    # answer no context whatever the other would have read.
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    config.processing.ignore_errors = False
+    _HalfFailingRetriever.calls = 0
+    out = await _failing_chain(config, document_ok=True).ainvoke(
+        _limited(max_input_tokens=10)
+    )
+    assert out.metadata["abstention_reason"] == "query_limit"
+    assert "retrieval" in [d["step"] for d in out.metadata["degraded"]]
+    # The query's own budget declines as no_context, which says that every
+    # read answered: it still fails.
+    _HalfFailingRetriever.calls = 0
+    budget = _query().model_copy(update={"max_tokens": 5})
+    with pytest.raises(RetrievalFailedError):
+        await _failing_chain(config, document_ok=True).ainvoke(budget)
 
 
 async def test_a_failed_search_is_the_error_result_under_ignore_errors(

@@ -2286,7 +2286,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             return state
         if self._context_is_empty(state):
             reason = self._no_context_reason(state)
-            _raise_if_reads_failed(reason)
+            results = getattr(state.get("search_results"), "results", None)
+            _raise_if_reads_failed(reason, found=bool(results))
             state["abstention_reason"] = reason
             return state
         marked = False
@@ -4552,12 +4553,17 @@ def new_query_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
-def _raise_if_reads_failed(reason: str) -> None:
-    """Fail a query (an answer or a search) that found nothing for
-    ``reason`` ``no_context`` while store reads it needed had failed
+def _raise_if_reads_failed(reason: str, *, found: bool = False) -> None:
+    """Fail a query (an answer or a search) left with no context for
+    ``reason`` while store reads it needed had failed
     (``failed_store_reads``): what they would have read is unknown, so it is
-    no corpus without an answer."""
-    if reason == REASON_NO_CONTEXT and (failed := failed_store_reads()):
+    neither a corpus without an answer (``no_context``) nor steps the
+    query's limits left out (``query_limit``). It is the limit's when there
+    are results (``found``) it left no room for: no read changes that."""
+    unknown = reason == REASON_NO_CONTEXT or (
+        reason == REASON_QUERY_LIMIT and not found
+    )
+    if unknown and (failed := failed_store_reads()):
         raise _retrieval_failed(failed)
 
 
