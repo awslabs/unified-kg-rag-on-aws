@@ -1358,6 +1358,48 @@ class TestLettersOfAnotherScript:
         assert tokenize("1964లో") == ["1964లో"]
 
 
+class TestAmharicPrepositions:
+    """Amharic writes its one-letter prepositions onto the next word."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "expected"),
+        [
+            ("1964", "የኮስታ ጉዳይ በ1964 ተካሂዷል።", True),
+            ("በ1964", "ጉዳዩ 1964 ዓ.ም. ነበር።", True),
+            ("565 °C", "ሙቀቱ ከ565 °C በላይ ነው።", True),
+            ("12%", "ኦክስጅን 18 ከኦክስጅን 16 በ12% ይከብዳል።", True),
+            ("9–18", "ዕድሜያቸው ከ9–18 ዓመት ነው።", True),
+            ("አሜሪካ", "የአሜሪካ ፕሬዚዳንት", True),
+            ("ENEL", "የENEL ጉዳይ", True),
+            # Another number, a unit in the other case and a name in a number.
+            ("964", "በ1964 ተካሂዷል።", False),
+            ("5 m", "በ5M ይበልጣል።", False),
+            ("19", "ኮቪድ19 ወረርሽኝ", False),
+            # Other letters before the word are another word.
+            ("አሜሪካ", "ላቲንአሜሪካ", False),
+        ],
+    )
+    def test_a_word_after_a_preposition(
+        self, phrase: str, text: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text) is expected
+
+    @pytest.mark.parametrize(
+        ("text", "numbers"),
+        [
+            ("በ1964", {1964}),
+            ("ከ9–18 ዓመት", {9, 18}),
+            ("የ2010ን", {2010}),
+            ("ለ25 ዓመታት", {25}),
+            ("ኮቪድ19", set()),
+        ],
+    )
+    def test_the_number_after_a_preposition(
+        self, text: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text) == numbers
+
+
 class TestLatinInsideChineseAndJapanese:
     """Chinese and Japanese put no space around a Latin word or a number."""
 

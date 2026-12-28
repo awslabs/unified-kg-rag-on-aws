@@ -429,8 +429,12 @@ def test_what_token_f1_reads_as_the_gold_is_found_too(
         assert phrase_in_text(gold, answer)
 
 
-# Every prefix Hebrew and Arabic write onto the next word, with its language.
-_PREFIXES = [(p, lang.code.value) for lang in profiles() for p in lang.proclitics]
+# Every prefix Hebrew, Arabic and Amharic write onto the next word, with the
+# language of its answers (English for Amharic, which has no profile).
+_PREFIXES = [
+    *((p, lang.code.value) for lang in profiles() for p in lang.proclitics),
+    *((p, "en") for p in tm._AMHARIC_PROCLITICS),
+]
 
 
 @settings(max_examples=400, deadline=None)
