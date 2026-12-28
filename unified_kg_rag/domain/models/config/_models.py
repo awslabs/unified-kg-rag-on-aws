@@ -70,8 +70,10 @@ class ModelPrice(ConfigSection):
         ge=0,
         description=(
             "USD per million input tokens read from the prompt cache "
-            "(usage cache_read_input_tokens; Claude on Bedrock: a tenth of "
-            "the input price). null = the input price, an upper bound."
+            "(usage cache_read_input_tokens; Claude on Bedrock: a twentieth "
+            "of the input price on Sonnet and Opus 5.5 and 5.6, a tenth on "
+            "Haiku 5.5 and the older models). null = the input price, an "
+            "upper bound."
         ),
     )
     cache_write_per_million_tokens: float | None = Field(
@@ -80,7 +82,9 @@ class ModelPrice(ConfigSection):
         description=(
             "USD per million input tokens written to the prompt cache "
             "(usage cache_write_input_tokens; Claude on Bedrock: 1.25 x the "
-            "input price for the 5-minute cache). null = the input price."
+            "input price for the 5-minute cache; GPT-5.6 and later: 1.25 x, "
+            "for every prompt of 1,024 tokens or more). null = the input "
+            "price, a lower bound."
         ),
     )
     cache_write_1h_per_million_tokens: float | None = Field(
@@ -147,6 +151,10 @@ class LanguageModelId(str, Enum):
     # Claude 4.7+ / 5.x ids carry no date suffix and no ':0' revision, unlike
     # earlier generations. Cross-region resolution still applies the same
     # 'us.'/'apac.'/'global.' inference-profile prefixes.
+    CLAUDE_V5_6_SONNET = "anthropic.claude-sonnet-5-6"
+    # Opus 5.6 needs an account in the aws_review data retention mode of
+    # Bedrock (docs/reference/models.md).
+    CLAUDE_V5_6_OPUS = "anthropic.claude-opus-5-6"
     CLAUDE_V5_5_SONNET = "anthropic.claude-sonnet-5-5"
     CLAUDE_V5_5_OPUS = "anthropic.claude-opus-5-5"
     CLAUDE_V5_5_HAIKU = "anthropic.claude-haiku-5-5"
@@ -163,7 +171,11 @@ class LanguageModelId(str, Enum):
     # OpenAI proprietary GPT models (open-weight gpt-oss is intentionally not
     # offered). Ids use dotted versions and are served through the Converse API
     # on cross-region inference profiles only.
+    GPT_V6_3_ASTRA = "openai.gpt-6.3-astra"
+    GPT_V6_2_ASTRA = "openai.gpt-6.2-astra"
+    GPT_V6_2_SOL = "openai.gpt-6.2-sol"
     GPT_V6_1_SOL = "openai.gpt-6.1-sol"
+    GPT_V6_1_TERRA = "openai.gpt-6.1-terra"
     GPT_V6_ASTRA = "openai.gpt-6-astra"
     GPT_V6_SOL = "openai.gpt-6-sol"
     GPT_V6_LUNA = "openai.gpt-6-luna"
@@ -205,7 +217,7 @@ JUDGE_MODEL_ID: str = LanguageModelId.CLAUDE_V5_5_OPUS.value
 
 
 # The cross-region inference-profile prefixes a configured model id may carry.
-_PROFILE_PREFIX = re.compile(r"^(?:global|us|us-gov|eu|apac|jp|au|ca)\.")
+_PROFILE_PREFIX = re.compile(r"^(?:global|us|us-gov|eu|apac|jp|au|ca|in)\.")
 
 
 def bare_model_id(model_id: str) -> str:

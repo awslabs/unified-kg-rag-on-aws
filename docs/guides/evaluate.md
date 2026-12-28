@@ -373,8 +373,10 @@ and dashboard, and an ingestion run's estimate and budget
 estimate, and the comparison warns. `input_tokens` includes the prompt-cache
 reads and writes; give their rates (`cache_read_per_million_tokens`,
 `cache_write_per_million_tokens`) and they are priced apart, otherwise at
-the input rate (an upper bound for reads, which cost a tenth of input on
-Claude). A write to the 1-hour cache (`aws.bedrock.query_prompt_cache_ttl:
+the input rate (an upper bound for reads, which cost a twentieth to a tenth
+of input on Claude, and a lower bound for writes, at 1.25 x input on Claude
+and on GPT-5.6 and later, which write every prompt of 1,024 tokens or more).
+A write to the 1-hour cache (`aws.bedrock.query_prompt_cache_ttl:
 1h`; usage `cache_write_1h_input_tokens`, part of the writes) is billed at
 its own rate, `cache_write_1h_per_million_tokens` (2 x the input price on
 Claude, against 1.25 x for a 5-minute write); without it, at the write

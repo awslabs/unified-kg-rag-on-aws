@@ -58,7 +58,8 @@ Exit code `2` covers:
   probe checks): no valid AWS credentials or an AWS profile that does not
   exist; a Bedrock model id it refuses (`ValidationException` of the id,
   `ResourceNotFoundException`) or one the account may not invoke
-  (`AccessDeniedException`); a local model the server does not hold (HTTP
+  (`AccessDeniedException`, or a `ValidationException` of its data
+  retention mode); a local model the server does not hold (HTTP
   404: `ollama pull <model>`) or a key it refuses (HTTP 401/403). The
   message is the package's own: the model, the region or server and the
   setting to change, the provider's error by its type and status only.

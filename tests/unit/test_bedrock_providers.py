@@ -41,6 +41,8 @@ pytestmark = pytest.mark.unit
 
 GPT_MODELS = [m for m in LanguageModelId if m.value.startswith("openai.")]
 NEW_CLAUDE_MODELS = [
+    LanguageModelId.CLAUDE_V5_6_SONNET,
+    LanguageModelId.CLAUDE_V5_6_OPUS,
     LanguageModelId.CLAUDE_V5_5_SONNET,
     LanguageModelId.CLAUDE_V5_5_OPUS,
     LanguageModelId.CLAUDE_V5_5_HAIKU,
@@ -77,6 +79,10 @@ def test_gpt_catalog_is_proprietary_only() -> None:
         "openai.gpt-6-luna",
         "openai.gpt-6-sol",
         "openai.gpt-6.1-sol",
+        "openai.gpt-6.1-terra",
+        "openai.gpt-6.2-astra",
+        "openai.gpt-6.2-sol",
+        "openai.gpt-6.3-astra",
     }
     assert {m.value for m in GPT_MODELS} == expected
     assert not any("gpt-oss" in m.value for m in LanguageModelId)
@@ -100,8 +106,9 @@ def test_gpt_capabilities(model_id: LanguageModelId) -> None:
     assert info.uses_adaptive_thinking is False
     assert info.context_window_size >= 1000000
     assert info.max_output_tokens >= 128000
-    # Live Converse accepts these levels; GPT-5.5 and GPT-5.4 refuse 'max'
-    # ("The provided request is not valid").
+    # Live Converse accepts these levels (GPT-6.3 Astra's are OpenAI's list:
+    # bedrock_models.py); GPT-5.5 and GPT-5.4 refuse 'max' ("The provided
+    # request is not valid").
     if model_id in (LanguageModelId.GPT_V5_5, LanguageModelId.GPT_V5_4):
         assert info.supported_efforts == {"low", "medium", "high", "xhigh"}
     else:
@@ -146,8 +153,23 @@ def test_claude_4_6_keeps_opt_in_thinking_and_sampling() -> None:
     assert _info(LanguageModelId.CLAUDE_V4_6_SONNET).max_output_tokens == 64000
 
 
+def test_the_gpt_6_1_terra_and_later_records_follow_their_model_cards() -> None:
+    # The output limits are the ones Converse names when a request is over
+    # them ("exceeds the model limit of 130000"). OpenAI's page gives GPT-6.3
+    # Astra 128,000.
+    for model_id, output_tokens in (
+        (LanguageModelId.GPT_V6_3_ASTRA, 130000),
+        (LanguageModelId.GPT_V6_2_ASTRA, 128000),
+        (LanguageModelId.GPT_V6_2_SOL, 128000),
+        (LanguageModelId.GPT_V6_1_TERRA, 128000),
+    ):
+        info = _info(model_id)
+        assert info.context_window_size == 1050000, model_id
+        assert info.max_output_tokens == output_tokens, model_id
+
+
 def test_fable_models_are_not_offered() -> None:
-    # Fable 5 / 5.1 reject accounts on the default data-retention mode.
+    # Fable 5 / 5.1 / 5.2 reject accounts on the default data-retention mode.
     assert not any("fable" in m.value for m in LanguageModelId)
 
 
@@ -285,9 +307,13 @@ def test_claude_request_sends_no_stop_sequence() -> None:
     assert "stop_sequences" not in invoke["model_kwargs"]
 
 
-def test_claude_5_5_gets_adaptive_thinking_by_default() -> None:
+def test_claude_5_5_and_5_6_get_adaptive_thinking_by_default() -> None:
+    # Neither can turn thinking off. 5.6 thinks at medium when a request names
+    # no effort (Sonnet 5.5: high), so the tier's effort has to be in it.
     factory = _factory()
     for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_SONNET,
         LanguageModelId.CLAUDE_V5_5_OPUS,
     ):
@@ -387,9 +413,14 @@ def _has_cache_marker(message: SystemMessage) -> bool:
 
 
 def test_prompt_cache_marker_only_for_caching_models() -> None:
-    cached = _system_message(LanguageModelId.CLAUDE_V5_5_SONNET)
-    assert isinstance(cached, SystemMessage)
-    assert _has_cache_marker(cached)
+    for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
+        LanguageModelId.CLAUDE_V5_5_SONNET,
+    ):
+        cached = _system_message(model_id)
+        assert isinstance(cached, SystemMessage), model_id
+        assert _has_cache_marker(cached), model_id
 
     for model_id in GPT_MODELS:
         plain = _system_message(model_id)

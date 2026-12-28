@@ -40,17 +40,17 @@ logger = get_logger(__name__)
 _ANTHROPIC_EFFORTS_ALL: frozenset[str] = EFFORT_LEVELS
 # Claude 4.6 rejects 'xhigh' ("Input should be 'low', 'medium', 'high' or 'max'").
 _ANTHROPIC_EFFORTS_NO_XHIGH: frozenset[str] = EFFORT_LEVELS - {"xhigh"}
-# Most GPT models also accept 'none' (reasoning off; GPT-6.1 Sol and GPT-6
-# Astra refuse it); it is not exposed because the BedrockConfig effort fields
-# (EffortLevel) only carry the shared levels.
+# Most GPT models also accept 'none' (reasoning off; GPT-6.1 Sol, GPT-6.2 Sol
+# and the Astra models do not); it is not exposed because the BedrockConfig
+# effort fields (EffortLevel) only carry the shared levels.
 _OPENAI_EFFORTS: frozenset[str] = EFFORT_LEVELS
 # GPT-5.5 and GPT-5.4 reject 'max' ("The provided request is not valid", live
 # Converse); low..xhigh pass. GPT-5.6 and 6.x accept 'max'.
 _OPENAI_EFFORTS_NO_MAX: frozenset[str] = EFFORT_LEVELS - {"max"}
 
-# Claude models with the tokenizer introduced in Opus 4.7 (Opus 4.7/4.8/5/5.5,
-# Sonnet 5/5.5, Haiku 5.5) count more tokens for the same text than older
-# Claude (CLAUDE_TOKENIZER_FACTOR). CountTokens rejects all of them on
+# Claude models with the tokenizer introduced in Opus 4.7 (Opus 4.7/4.8/5/5.5/
+# 5.6, Sonnet 5/5.5/5.6, Haiku 5.5) count more tokens for the same text than
+# older Claude (CLAUDE_TOKENIZER_FACTOR). CountTokens rejects all of them on
 # bedrock-runtime, so the local estimate is scaled by this.
 _CLAUDE_4_7_TOKENIZER_MULTIPLIER = CLAUDE_TOKENIZER_FACTOR
 
@@ -111,8 +111,49 @@ _EMBEDDING_ON_DEMAND_REGIONS: dict[EmbeddingModelId, frozenset[str]] = {
 # min_cache_tokens, the prompt-caching guide (prompt-caching.html).
 # Request-shape fields (effort levels, thinking/temperature acceptance,
 # CountTokens) for the Claude 4.6+ and GPT entries were checked against live
-# bedrock-runtime responses.
+# bedrock-runtime responses, but for GPT-6.3 Astra's effort levels, which
+# follow OpenAI's model page (an account without a quota for it is throttled
+# once the request is validated: its limit and its refusals are live).
 _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
+    # --- Claude 5.6 -----------------------------------------------------
+    # The limits and request shape of Sonnet and Opus 5.5: adaptive thinking
+    # that cannot be turned off, effort low..max (every request names one, so
+    # the provider's own default, now medium, never applies), sampling params
+    # accepted only at their default values, no CountTokens. Opus 5.6 needs an
+    # account in the aws_review data retention mode; the refusal of any other
+    # is a configuration error naming it (bedrock_configuration_error).
+    LanguageModelId.CLAUDE_V5_6_SONNET: LanguageModelInfo(
+        context_window_size=1000000,
+        max_output_tokens=128000,
+        supports_prompt_caching=True,
+        min_cache_tokens=512,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        adaptive_thinking_only=True,
+        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
+        tokenizer=CLAUDE_TOKENIZER,
+        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
+    LanguageModelId.CLAUDE_V5_6_OPUS: LanguageModelInfo(
+        context_window_size=1000000,
+        max_output_tokens=128000,
+        supports_prompt_caching=True,
+        min_cache_tokens=512,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        adaptive_thinking_only=True,
+        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
+        tokenizer=CLAUDE_TOKENIZER,
+        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
     # --- Claude 5.5 -----------------------------------------------------
     # 1M context / 128K output; adaptive thinking with effort low..max. All
     # reject temperature ("deprecated for this model") and budget_tokens
@@ -272,11 +313,12 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         supported_efforts=_ANTHROPIC_EFFORTS_NO_XHIGH,
         requires_inference_profile=True,
     ),
-    # Claude Fable 5 / 5.1 are deliberately NOT offered: they need a non-default
-    # account data-retention mode (Data Retention API only, no console UI), and
-    # an account on the default mode gets "data retention mode 'default' is not
-    # available for this model" on every call, so a selectable entry would fail
-    # for most deployments.
+    # Claude Fable 5 / 5.1 / 5.2 are deliberately NOT offered: they need a
+    # non-default account data-retention mode (Data Retention API only, no
+    # console UI), and an account on the default mode gets "data retention mode
+    # 'default' is not available for this model" on every call, so a selectable
+    # entry would fail for most deployments. Opus 5.6 needs the same mode and is
+    # offered all the same: it succeeds a model of the catalog.
     LanguageModelId.CLAUDE_V4_5_HAIKU: LanguageModelInfo(
         context_window_size=200000,
         max_output_tokens=64000,
@@ -313,16 +355,68 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # profiles only. Reasoning depth is the Responses-style
     # ``reasoning.effort`` (the flat ``reasoning_effort`` is rejected as an
     # unknown parameter); GPT-5.6 and later accept low..max, GPT-5.5 and 5.4
-    # low..xhigh. Converse gets implicit prompt caching only (the native
-    # cachePoint field is rejected), so no explicit cache markers are sent, and
-    # CountTokens rejects these models.
-    # Sampling params are omitted: these are reasoning models and the cards do
-    # not document temperature/top_p.
+    # low..xhigh. CountTokens rejects these models, and Converse refuses
+    # temperature and topP on GPT-5.6 and later ("This model doesn't support
+    # the temperature field").
+    # No cache marker is sent: the cards and the prompt-caching guide say
+    # Converse supports none for these models. On 2026-12-28 GPT-5.6 to 6.2
+    # took a cachePoint and read it back (on 2026-10-05 it was refused): until
+    # AWS documents it, a marker is a model_overrides choice. Without one, their
+    # implicit caching bills each prompt of 1,024 tokens or more as a write.
+    LanguageModelId.GPT_V6_3_ASTRA: LanguageModelInfo(
+        provider="openai",
+        supported_efforts=_OPENAI_EFFORTS,
+        context_window_size=1050000,
+        # The card's limit, which Converse enforces (OpenAI's page: 128,000).
+        max_output_tokens=130000,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
+    LanguageModelId.GPT_V6_2_ASTRA: LanguageModelInfo(
+        provider="openai",
+        supported_efforts=_OPENAI_EFFORTS,
+        context_window_size=1050000,
+        max_output_tokens=128000,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
+    LanguageModelId.GPT_V6_2_SOL: LanguageModelInfo(
+        provider="openai",
+        supported_efforts=_OPENAI_EFFORTS,
+        context_window_size=1050000,
+        max_output_tokens=128000,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
     LanguageModelId.GPT_V6_1_SOL: LanguageModelInfo(
         provider="openai",
         supported_efforts=_OPENAI_EFFORTS,
         context_window_size=1000000,
         max_output_tokens=131072,
+        supports_thinking=True,
+        supports_1m_context_window=True,
+        native_1m_context_window=True,
+        supports_sampling_params=False,
+        requires_inference_profile=True,
+        supports_count_tokens=False,
+    ),
+    LanguageModelId.GPT_V6_1_TERRA: LanguageModelInfo(
+        provider="openai",
+        supported_efforts=_OPENAI_EFFORTS,
+        context_window_size=1050000,
+        max_output_tokens=128000,
         supports_thinking=True,
         supports_1m_context_window=True,
         native_1m_context_window=True,
@@ -436,6 +530,8 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
 # table; every older curated Claude row lists 5 minutes only).
 _CLAUDE_4_5_AND_LATER: frozenset[str] = frozenset(
     {
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_SONNET,
         LanguageModelId.CLAUDE_V5_5_OPUS,
         LanguageModelId.CLAUDE_V5_5_HAIKU,
@@ -478,6 +574,7 @@ _PROFILE_PREFIXES: tuple[str, ...] = (
     "jp.",
     "au.",
     "ca.",
+    "in.",
 )
 
 # Claude generation from either id style: 'claude-3-5-haiku-…' / 'claude-3-haiku-…'
@@ -530,8 +627,8 @@ _CLAUDE_LEGACY_DEFAULT = LanguageModelInfo(
     supports_count_tokens=False,
 )
 _OPENAI_DEFAULT = LanguageModelInfo(
-    # GPT on Bedrock: Converse + reasoning.effort, no sampling params, implicit
-    # caching only (explicit cache markers are rejected on Converse).
+    # GPT on Bedrock: Converse + reasoning.effort, no sampling params, no cache
+    # marker (documented as unsupported on Converse).
     provider="openai",
     context_window_size=128000,
     max_output_tokens=32000,

@@ -196,6 +196,8 @@ def test_should_enable_thinking_for_adaptive_only_model() -> None:
 def test_claude_v5_models_declare_adaptive_only_and_no_sampling() -> None:
     factory = _lang_factory()
     for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_SONNET,
         LanguageModelId.CLAUDE_V5_OPUS,
     ):
@@ -206,6 +208,22 @@ def test_claude_v5_models_declare_adaptive_only_and_no_sampling() -> None:
         assert info.native_1m_context_window is True, model_id
         assert info.context_window_size == 1000000, model_id
         assert info.max_output_tokens == 128000, model_id
+
+
+def test_claude_5_6_records_follow_its_model_cards() -> None:
+    # The other fields of the 5.6 cards: every effort level, a 512-token cache
+    # minimum (the family default assumes 1,024), no CountTokens and no
+    # on-demand throughput.
+    for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
+    ):
+        info = _lang_factory().get_model_info(model_id)
+        assert info is not None, model_id
+        assert info.supported_efforts == {"low", "medium", "high", "xhigh", "max"}
+        assert info.min_cache_tokens == 512, model_id
+        assert info.supports_count_tokens is False, model_id
+        assert info.requires_inference_profile is True, model_id
 
 
 def test_thinking_config_adaptive_puts_effort_outside_thinking() -> None:
@@ -476,9 +494,15 @@ def test_a_failed_resolution_is_not_kept(
 @pytest.mark.parametrize(
     "model_id",
     [
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_HAIKU,
         LanguageModelId.CLAUDE_V5_5_SONNET,
         LanguageModelId.CLAUDE_V4_5_HAIKU,
+        LanguageModelId.GPT_V6_3_ASTRA,
+        LanguageModelId.GPT_V6_2_ASTRA,
+        LanguageModelId.GPT_V6_2_SOL,
+        LanguageModelId.GPT_V6_1_TERRA,
     ],
 )
 def test_converse_models_stream(mocker, caplog, model_id: LanguageModelId) -> None:
@@ -1009,6 +1033,8 @@ def test_one_hour_cache_ttl_capability_follows_the_caching_guide() -> None:
     # Claude 4.5+ list "5 minutes, 1 hour"; older Claude lists 5 minutes only.
     factory = _lang_factory()
     for model_id in (
+        LanguageModelId.CLAUDE_V5_6_SONNET,
+        LanguageModelId.CLAUDE_V5_6_OPUS,
         LanguageModelId.CLAUDE_V5_5_SONNET,
         LanguageModelId.CLAUDE_V5_5_HAIKU,
         LanguageModelId.CLAUDE_V4_5_HAIKU,

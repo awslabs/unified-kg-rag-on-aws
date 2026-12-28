@@ -1484,9 +1484,9 @@ overlap split.
 ## Token estimate
 
 Bedrock's CountTokens does not count Claude Opus 4.7 and later (Opus
-4.8/5/5.5, Sonnet 5/5.5, Haiku 5.5), so their context budgets use the local
-estimate: each character at its script's rate, calibrated to two BPE
-vocabularies (cl100k and o200k), times their `token_estimate_multiplier`
+4.8/5/5.5/5.6, Sonnet 5/5.5/5.6, Haiku 5.5), so their context budgets use
+the local estimate: each character at its script's rate, calibrated to two
+BPE vocabularies (cl100k and o200k), times their `token_estimate_multiplier`
 (1.3). On 2026-11-08 (v23) the input tokens Claude Sonnet and Haiku 5.5
 reported (alike) for each language-matrix text repeated twelve times (an
 English and a Spanish one of the same delivery beside them; a one-token
@@ -1497,6 +1497,10 @@ baseline taken off) were set against the estimate:
 | Characters per Claude token | 3.25 | 2.84 | 2.05 | 1.75 | 1.75 | 1.54 | 1.09 | 1.35 | 2.45 | 1.00 | 1.03 | 0.95 |
 | Script estimate / Claude tokens | 0.81 | 0.71 | 0.51 | 0.44 | 0.79 | 0.90 | 0.72 | 0.80 | 0.96 | 0.76 | 0.97 | 0.88 |
 | Times 1.3 | 1.05 | 0.92 | 0.67 | 0.57 | 1.03 | 1.17 | 0.93 | 1.04 | 1.25 | 0.99 | 1.26 | 1.15 |
+
+Sonnet and Opus 5.6 count as Sonnet 5.5 does: an English, a Korean and a
+Japanese text came to 749, 1,121 and 857 input tokens on each of the three
+(2026-12-28).
 
 Latin-script languages differ most: a BPE vocabulary counts German and
 Vietnamese text in about half the tokens Claude's tokenizer does, so a

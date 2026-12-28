@@ -68,7 +68,8 @@ def token_rates(price: ModelPrice | None) -> tuple[float, float] | None:
 
 def tokens_cost_usd(price: ModelPrice, input_tokens: int, output_tokens: int) -> float:
     """The USD of ``input_tokens`` and ``output_tokens`` at ``price``'s
-    token rates (no cache reads or writes: an estimate's upper bound)."""
+    token rates (an estimate knows no cache reads, which would lower it, or
+    writes, which would raise it)."""
     rate, output = token_rates(price) or (0.0, 0.0)
     return (max(0, input_tokens) * rate + max(0, output_tokens) * output) / 1e6
 
