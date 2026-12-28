@@ -352,14 +352,16 @@ the model calls it made count in the cost and the model and role rows, not
 in a strategy's tokens or cost per question (a row of cancelled questions
 only shows neither). A question answered or declined after a step failed
 (a store search, a model call of the strategy: the Ask page's
-partial-answer notice names it), so without its result, is counted apart as
-a partial answer, in a column of its strategy's row too, and not as an
-error, so a fault of one step (a k-NN circuit breaker failing every vector
-search) shows there; a step skipped to stay within the query's limits does
-not count. A question the guardrail blocked, or whose answer it did, is
-counted apart as blocked, in a column of its strategy's row too, and left
-out of the decline rate: it was neither answered nor declined. Clear
-question history deletes the recorded questions.
+partial-answer notice names it; the rerank call: the answer's Rerank field
+shows it), so without its result, is counted apart as a partial answer, in
+a column of its strategy's row too, and not as an error, so a fault of one
+step (a k-NN circuit breaker failing every vector search, a denied
+`bedrock:Rerank`) shows there; a step skipped to stay within the query's
+limits does not count, nor does a reranker that is off or unavailable. A
+question the guardrail blocked, or whose answer it did, is counted apart as
+blocked, in a column of its strategy's row too, and left out of the decline
+rate: it was neither answered nor declined. Clear question history deletes
+the recorded questions.
 
 **Settings.** The config file, as fields or as YAML. Above them, from the
 moment the page opens, a notice lists each deprecated or removed key the

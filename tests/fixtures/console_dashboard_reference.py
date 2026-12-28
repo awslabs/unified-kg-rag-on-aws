@@ -98,8 +98,10 @@ def _declined(query: Mapping[str, Any]) -> bool:
 
 def _partial(query: Mapping[str, Any]) -> bool:
     """Whether the question was answered (or declined) without a step that
-    failed: a partial answer, its ``failed_steps`` named."""
-    return bool(query.get("failed_steps")) and _could_decline(query)
+    failed: a partial answer, its ``failed_steps`` named, or the reranker's
+    own status."""
+    failed = bool(query.get("failed_steps")) or query.get("rerank_status") == "failed"
+    return failed and _could_decline(query)
 
 
 def _latency(query: Mapping[str, Any]) -> float | None:

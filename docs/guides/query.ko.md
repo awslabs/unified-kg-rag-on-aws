@@ -134,6 +134,11 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
 - Bedrock 권한이나 리전 문제는 `unavailable`이 아니라 첫 질의의 `failed`로 나타납니다.
   `search.reranking.required: true`이면 이런 질의를 융합 순서로 답하지 않고
   `RerankModelError`로 실패시킵니다.
+- `required`가 아니면 재순위화 호출이 `failed`인 질의는 실패한 단계의 결과를 빼고 답한 질의로 셉니다.
+  `query_degraded` 지표([운영 런북: 경보](../operations.md#alarms)(영문)), 스팬과 감사 레코드의
+  `degraded`, 콘솔 대시보드의 부분 답변에 들어가며, `metadata.degraded`에는 나오지 않습니다.
+  `unavailable`은 호출을 하지 않았으므로 세지 않습니다. `cross-encoder` extra 없이 설치한 로컬
+  프리셋의 재순위화가 이 상태입니다.
 
 ## 질의 제한 시간
 

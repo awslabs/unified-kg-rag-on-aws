@@ -155,7 +155,10 @@ class QueryAuditRecord(_Record):
     error_class: str | None = Field(
         default=None, description="A failure's ErrorClass value"
     )
-    degraded: bool = Field(default=False, description="Answered without a step")
+    degraded: bool = Field(
+        default=False,
+        description="Answered without a step (the reranker's failed call included)",
+    )
     query_limited: bool = Field(
         default=False, description="Its query limits cut it short"
     )

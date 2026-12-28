@@ -596,7 +596,7 @@
   "dashboard.cancelled": "Annullate",
   "dashboard.cancelledHint": "Annullate conta le domande abbandonate prima della risposta (pagina chiusa, o Interrompi): le loro chiamate al modello contano nel costo e nelle righe per modello e ruolo, non nei tempi né nei token e nel costo per domanda di una strategia.",
   "dashboard.partial": "Risposte parziali",
-  "dashboard.partialHint": "Risposte parziali conta le domande in cui un passaggio non è riuscito (una ricerca in un archivio, una chiamata al modello della strategia) e a cui si è risposto, o che sono state rifiutate, senza il suo risultato, come indicava l’avviso della risposta; non contano tra gli errori. Un passaggio saltato per restare nei limiti della query non conta.",
+  "dashboard.partialHint": "Risposte parziali conta le domande in cui un passaggio non è riuscito (una ricerca in un archivio, una chiamata al modello della strategia, il riordinamento) e a cui si è risposto, o che sono state rifiutate, senza il suo risultato, come indicava ogni risposta; non contano tra gli errori. Un passaggio saltato per restare nei limiti della query non conta.",
   "dashboard.cost": "Costo",
   "dashboard.noPricesTitle": "I costi richiedono i prezzi",
   "dashboard.noPrices": "Aggiungi i prezzi dei modelli in models.prices nelle Impostazioni per vedere i costi in USD; fino ad allora la dashboard conta solo i token.",

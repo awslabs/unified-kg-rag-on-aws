@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from unified_kg_rag.application.retrieval import query_audit
-from unified_kg_rag.domain.models import QueryLimits, SearchStrategy
+from unified_kg_rag.domain.models import QueryLimits, RerankStatus, SearchStrategy
 from unified_kg_rag.domain.models.audit import OUTCOME_KEY
 from unified_kg_rag.domain.pricing import snapshot_cost_usd
 from unified_kg_rag.domain.retrieval.abstention import (
@@ -115,6 +115,20 @@ def query_limited(metadata: Mapping[str, Any], error_class: object) -> bool:
     )
 
 
+def query_degraded(metadata: Mapping[str, Any]) -> bool:
+    """Whether the query was answered without a step, as its span's
+    ``kg_rag.degraded``, its audit record's ``degraded`` and its
+    ``query_degraded`` metric say: a step its degradation report names, or
+    the reranker, whose call failed (its own report, ``metadata["rerank"]``:
+    the answer read the fused order). A reranker that is off or could not be
+    built (the local preset's, on an install without its extra) made no call
+    and is no failed step."""
+    rerank = metadata.get("rerank")
+    return bool(DegradationReport.of(metadata).degraded) or (
+        isinstance(rerank, Mapping) and rerank.get("status") == RerankStatus.FAILED
+    )
+
+
 def outcome_attributes(output: RAGOutput | SearchOutput) -> dict[str, Any]:
     """The query span's attributes of how ``output`` ended."""
     # Lazy: rag_chain imports this module.
@@ -127,7 +141,7 @@ def outcome_attributes(output: RAGOutput | SearchOutput) -> dict[str, Any]:
         "kg_rag.blocked": bool(metadata.get("blocked")),
         # A partial answer and an absorbed error's class, for trace lists
         # to filter on (the strategy span names the step).
-        "kg_rag.degraded": bool(DegradationReport.of(metadata).degraded),
+        "kg_rag.degraded": query_degraded(metadata),
         "kg_rag.error_class": metadata.get(ERROR_CLASS_KEY),
         # Cut short by its limits (the query_limited metric).
         "kg_rag.query_limited": query_limited(metadata, metadata.get(ERROR_CLASS_KEY)),
@@ -268,7 +282,7 @@ class QueryRecorder:
                     strategy=facts.ran,
                     outcome=outcome,
                     error_class=facts.error_class,
-                    degraded=bool(DegradationReport.of(facts.metadata).degraded),
+                    degraded=query_degraded(facts.metadata),
                     query_limited=query_limited(facts.metadata, facts.error_class),
                     build=build,
                     output=result,
@@ -337,7 +351,8 @@ class QueryRecorder:
         the error answer of ``processing.ignore_errors``; not a caller's
         error, ``ErrorClass.is_caller_error``, whose class the
         ``error_class`` property names as any failure's), ``query_degraded``
-        (answered without a step) and ``query_abstained``, 0 or 1 each, and
+        (answered without a step: ``query_degraded()``) and
+        ``query_abstained``, 0 or 1 each, and
         ``query_throttled_requests`` (the requests Bedrock throttled, when
         the usage is known). Answers only, so a retrieval-only search does
         not lower the answer latency. The ``Strategy`` dimension is a
@@ -351,7 +366,7 @@ class QueryRecorder:
             QUERY_FAILED_METRIC: float(
                 error_class is not None and not error_class.is_caller_error
             ),
-            QUERY_DEGRADED_METRIC: float(bool(DegradationReport.of(metadata).degraded)),
+            QUERY_DEGRADED_METRIC: float(query_degraded(metadata)),
             QUERY_ABSTAINED_METRIC: float(bool(metadata.get("abstained"))),
             QUERY_LIMITED_METRIC: float(query_limited(metadata, error_class)),
         }

@@ -1396,6 +1396,31 @@ def test_the_dashboard_counts_blocked_questions_apart() -> None:
     assert (local["errors"], local["partial"]) == (0, 0)
 
 
+def test_the_dashboard_counts_an_answer_the_reranker_failed_as_partial() -> None:
+    # Every rerank call denied (no bedrock:Rerank) left each answer on the
+    # fused order, and the dashboard counted them all as whole answers.
+    rows = [
+        _asked("answered", rerank_status="failed"),
+        _asked("abstained", rerank_status="failed"),
+        # One answer without two steps is one partial answer.
+        _asked("answered", rerank_status="failed", failed_steps=["retrieval"]),
+        # It failed for another reason, or was left: no answer at all.
+        _asked("failed", rerank_status="failed"),
+        _asked("blocked", rerank_status="failed"),
+        _asked("stopped", rerank_status="failed"),
+        # No rerank call failed: the local preset's reranker is unavailable
+        # on an install without its extra, every question of it.
+        *(
+            _asked("answered", rerank_status=status)
+            for status in ("applied", "skipped", "disabled", "unavailable", None)
+        ),
+    ]
+    summary = summarize_rows(rows, [], Config())
+    assert summary["totals"]["partial"] == 3
+    (local,) = summary["strategies"]
+    assert (local["queries"], local["partial"]) == (11, 3)
+
+
 def test_the_dashboard_counts_each_way_a_question_ends_once() -> None:
     from unified_kg_rag.domain.models.audit import AuditOutcome
 

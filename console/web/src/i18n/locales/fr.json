@@ -596,7 +596,7 @@
   "dashboard.cancelled": "Annulées",
   "dashboard.cancelledHint": "Annulées compte les questions quittées avant leur réponse (page fermée, ou Arrêter) : leurs appels au modèle comptent dans le coût et les lignes par modèle et par rôle, pas dans les temps ni dans les tokens et le coût par question d'une stratégie.",
   "dashboard.partial": "Réponses partielles",
-  "dashboard.partialHint": "Réponses partielles compte les questions dont une étape a échoué (une recherche dans un magasin, un appel de modèle de la stratégie) et auxquelles il a été répondu, ou qui ont été refusées, sans son résultat, comme l’indiquait l’avis de la réponse ; elles ne comptent pas parmi les erreurs. Une étape sautée pour rester dans les limites de la requête ne compte pas.",
+  "dashboard.partialHint": "Réponses partielles compte les questions dont une étape a échoué (une recherche dans un magasin, un appel de modèle de la stratégie, le reclassement) et auxquelles il a été répondu, ou qui ont été refusées, sans son résultat, comme l’indiquait chaque réponse ; elles ne comptent pas parmi les erreurs. Une étape sautée pour rester dans les limites de la requête ne compte pas.",
   "dashboard.cost": "Coût",
   "dashboard.noPricesTitle": "Les coûts nécessitent des prix",
   "dashboard.noPrices": "Ajoutez les prix des modèles sous models.prices dans les paramètres pour voir les coûts en USD ; d’ici là, le tableau de bord ne compte que les jetons.",

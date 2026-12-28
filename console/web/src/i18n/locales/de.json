@@ -574,7 +574,7 @@
   "dashboard.cancelled": "Abgebrochen",
   "dashboard.cancelledHint": "Abgebrochen zählt die Fragen, die vor ihrer Antwort verlassen wurden (Seite geschlossen oder Stoppen): ihre Modellaufrufe zählen in den Kosten und den Zeilen je Modell und Rolle, nicht in den Zeiten oder den Tokens und Kosten je Frage einer Strategie.",
   "dashboard.partial": "Unvollständige Antworten",
-  "dashboard.partialHint": "Unvollständige Antworten zählt die Fragen, bei denen ein Schritt fehlschlug (eine Suche im Speicher, ein Modellaufruf der Strategie) und die ohne dessen Ergebnis beantwortet oder abgelehnt wurden, wie es der Hinweis der Antwort angab; sie zählen nicht zu den Fehlern. Ein Schritt, der übersprungen wurde, um in den Grenzen der Abfrage zu bleiben, zählt nicht.",
+  "dashboard.partialHint": "Unvollständige Antworten zählt die Fragen, bei denen ein Schritt fehlschlug (eine Suche im Speicher, ein Modellaufruf der Strategie, das Reranking) und die ohne dessen Ergebnis beantwortet oder abgelehnt wurden, wie es jede Antwort angab; sie zählen nicht zu den Fehlern. Ein Schritt, der übersprungen wurde, um in den Grenzen der Abfrage zu bleiben, zählt nicht.",
   "dashboard.cost": "Kosten",
   "dashboard.noPricesTitle": "Kosten brauchen Preise",
   "dashboard.noPrices": "Tragen Sie die Modellpreise in den Einstellungen unter models.prices ein, um Kosten in USD zu sehen; bis dahin zählt das Dashboard nur Token.",

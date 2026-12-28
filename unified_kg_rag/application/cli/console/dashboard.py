@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 from unified_kg_rag.application.cli.conventions import status_error_class
-from unified_kg_rag.domain.models import Config
+from unified_kg_rag.domain.models import Config, RerankStatus
 from unified_kg_rag.domain.models.audit import AuditOutcome
 from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
 from unified_kg_rag.domain.pricing import price_of, usage_cost_usd
@@ -92,8 +92,8 @@ def _counter(column: str, name: str) -> str:
 # Each question of the window with what the figures read of it: its
 # strategy, day (local time), whether it was served, stopped, failed,
 # blocked, declined (at a query limit) or answered after a step failed
-# (a partial answer, its ``failed_steps``), its latency (served only), cost
-# and tokens.
+# (a partial answer: its ``failed_steps``, or the reranker, whose own status
+# says so), its latency (served only), cost and tokens.
 # Written once per view into a temporary table (of the connection, rolled
 # back with the view's read snapshot) that every figure's statement reads:
 # a common table expression is evaluated again by each statement, its JSON
@@ -121,7 +121,7 @@ WITH recent AS (
         COALESCE(
             json_array_length(CASE WHEN json_valid(failed_steps) THEN failed_steps END),
             0
-        ) > 0 AS partial,
+        ) > 0 OR COALESCE(rerank_status = :rerank_failed, 0) AS partial,
         CASE WHEN outcome NOT IN {_UNSERVED_IN} THEN latency_seconds END AS latency,
         cost_usd,
         {_counter("usage", "input_tokens")} + {_counter("usage", "output_tokens")}
@@ -138,6 +138,7 @@ def _params(since: float) -> dict[str, Any]:
         "since": since,
         "limit": ROW_LIMIT,
         "limit_reason": REASON_QUERY_LIMIT,
+        "rerank_failed": RerankStatus.FAILED.value,
         **_STOPPED_PARAMS,
         **_UNSERVED_PARAMS,
         **_FAILED_PARAMS,
@@ -364,8 +365,9 @@ def summarize(
             "cancelled": int(cancelled),
             # Questions answered (or declined) after a step failed, each a
             # partial answer (a store search, a model call of the
-            # strategy): counted in answered (or abstained) too, so a
-            # persistent fault of one step shows here, not in errors.
+            # strategy, the reranker): counted in answered (or abstained)
+            # too, so a persistent fault of one step shows here, not in
+            # errors.
             "partial": int(partial),
             "latency_p50": overall.get(0.5),
             "latency_p95": overall.get(0.95),

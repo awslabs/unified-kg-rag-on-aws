@@ -1686,7 +1686,7 @@ These fire between runs too, so degradation shows before a run breaks on it:
 | Alarm | Fires when | What to do |
 |---|---|---|
 | `QueryLatencyHigh` | The p90 latency of the answers `GraphRAGChain` publishes (`run-rag --metrics-sink cloudwatch`) is above `query_latency_alarm_seconds` (default 60) in 2 of 3 5-minute periods | The dashboard's per-strategy widget shows which strategy is slow; check Bedrock latency and throttles and OpenSearch search latency. `global` and `drift` make many model calls per query by design. The metric's `Strategy` is the one that ran, so the queries `auto` routes to `iterative` show under it (a controller call and up to `max_rounds` more searches: [Follow-up rounds](./guides/query.md#follow-up-rounds-for-multi-hop-questions); leave it out of `search.auto_routable_strategies` to opt out). `local` ranks text units by PageRank by default, which adds a text-unit search, a relationship kNN search, a Neptune edge read and a query embedding to each query ([Local PPR ranking](./concepts/defaults-and-evidence.md#local-ppr-ranking); `search.local_search.text_unit_ranking: support` drops them); DRIFT's follow-ups add them only with `search.drift_search.text_unit_ranking: ppr` |
-| `QueryFailures` | At least 10% of queries failed (`query_failed` against the count of `query_latency_ms` values), in 5-minute periods of at least 10 queries, in 2 of 3 of them | A fast failure (store or rerank access denied, an empty context) lowers the p90 instead of raising it, so this alarm, not `QueryLatencyHigh`, shows it: read the failing queries' errors in the log |
+| `QueryFailures` | At least 10% of queries failed (`query_failed` against the count of `query_latency_ms` values), in 5-minute periods of at least 10 queries, in 2 of 3 of them | A fast failure (store access denied, a failed read that left no context, rerank access denied with `search.reranking.required`) lowers the p90 instead of raising it, so this alarm, not `QueryLatencyHigh`, shows it: read the failing queries' errors in the log. Without `required`, a query whose rerank call failed answers from the fused order and counts in `query_degraded`, not here |
 
 `GraphRAGChain` publishes each answer's `query_latency_ms` and its outcome
 (`query_failed`, `query_degraded`, `query_abstained`, `query_limited`: 0 or
@@ -1709,7 +1709,8 @@ record's `error_class` property. A server limit set too low
 error at all: a query its limits cut short answers without the steps that did
 not fit (a degraded reason that starts with `query_limit`) or declines
 (`abstention_reason` `query_limit`), counted in `query_degraded` with steps
-that failed. `query_limited` is 1 for each of those (an answer context the
+that failed (a store search, a strategy's model call, the rerank call).
+`query_limited` is 1 for each of those (an answer context the
 limit cut short included), for an `auto` query routed past the strategies
 that did not fit (`routing.over_limits`) and for a call the limits refused
 (`limit_exceeded`), and the query span carries it as
