@@ -1127,8 +1127,12 @@ class IngestionPipelineRunner:
             # own amount, which that model does not write.
             scaled: dict[tuple[str, str], list[str]] = {}
             unmeasured: dict[tuple[str, str], list[str]] = {}
+            assumed: list[str] = []
             for stage in estimate.stages:
-                if stage.output_rate_model is None or stage.output_ratio == 1.0:
+                if stage.output_rate_model is None:
+                    assumed.append(stage.stage)
+                    continue
+                if stage.output_ratio == 1.0:
                     continue
                 pair = (stage.output_rate_model, stage.model)
                 if stage.output_ratio is None:
@@ -1149,6 +1153,11 @@ class IngestionPipelineRunner:
                     f"({', '.join(names)}) are at the rates measured on "
                     f"{markup_safe(measured)}: no output ratio was measured for "
                     f"{markup_safe(model)}, which writes another amount.[/yellow]"
+                )
+            if assumed:
+                console.print(
+                    "[yellow]Output rates assumed, not measured on a build: "
+                    f"{', '.join(assumed)}.[/yellow]"
                 )
             if estimate.unpriced_models:
                 console.print(

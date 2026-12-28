@@ -156,14 +156,17 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   |---|---|---|---|
   | `graph_extraction` | 1,600 | 7.1 | -7% ~ +21% |
   | `gleaning`(`max_rounds` 전부) | 1,300 | 2.9 | -4% ~ +24% |
-  | `text_chunking` | 0 | 0.36 | -31% ~ +40% |
+  | `text_chunking` | 0 | 0.36 | -43% ~ +359% |
   | `claim_extraction` | 1,600 | 7.1 | 측정하지 않음(추출의 값을 씀) |
   | `translation` | 0 | 1.0 | 측정하지 않음(번역은 텍스트를 다시 씀) |
 
   값은 영어 빌드 두 개(단위당 텍스트 약 130토큰인 MuSiQue 문단 1,895개, 약 680토큰인 위키백과
   도입부 10개. 청킹은 문단이 경계 응답을 요청하지 않아 도입부와 KorQuAD/JSQuAD/CMRC 빌드)로
   맞추고, 따로 둔 빌드 10개(MuSiQue, 주입 오버레이, KorQuAD/JSQuAD/CMRC, 한국어·일본어·중국어
-  위키백과 도입부 각 2회, 영어 도입부 2회째 빌드)로 확인했습니다. 호출이 쓰는 양은 프롬프트가
+  위키백과 도입부 각 2회, 영어 도입부 2회째 빌드)로 확인했습니다. 청킹의 범위에는 그 뒤에 기록한
+  빌드(`tests/fixtures/estimate_builds.py`)도 들어 있습니다. KorQuAD 문맥 500개와 150개에서 -43%와 -39%,
+  여러 형식의 파일 24개에서 +51%, 청킹 호출이 한두 번뿐인 긴 문서 한두 개에서 +15% ~ +359%였습니다.
+  이 행은 그 추정들의 USD 중 0.1% ~ 2%였습니다. 호출이 쓰는 양은 프롬프트가
   아니라 읽는 텍스트에 따라 늘어납니다. 추출은 문단 하나에 약 2,500토큰, 도입부 하나에 약
   6,500토큰을 씁니다. 모델이 다르면 쓰는 양도 다릅니다(그 모델의 출력 배율, 아래 참고).
   USD로는(MuSiQue M과 S-smoke, KorQuAD/JSQuAD/CMRC, 한국어
@@ -192,7 +195,8 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   알립니다). 다른 모델의 행은 그 모델의 출력 배율(output ratio)을 측정했으면 그 배율로 계산합니다
   (`unified_kg_rag/domain/ingestion/estimate.py`의 `OUTPUT_RATIOS`. 추론 프로파일 접두사와 관계없이
   적용하며, 행마다 `output_ratio`로 보여 주고 표 아래 안내가 알림). 배율을 측정하지 않은 모델의 행은
-  비율이 주는 양 그대로 두고(그 모델이 실제로 쓰는 양과는 다름) 표 아래 경고가 그 행을 알립니다. 배율은 모든 역할을
+  비율이 주는 양 그대로 두고(그 모델이 실제로 쓰는 양과는 다름) 표 아래 경고가 그 행을 알립니다. 어떤
+  빌드로도 측정하지 않은 행(주장, 번역)도 다른 경고가 알립니다. 배율은 모든 역할을
   Haiku 5.5로 만든 MuSiQue L 일부 두 개(단위당 텍스트 약 120토큰)의 실제 출력을 비율로 추정한 출력으로
   나눈 값이고, 호출 수와 입력 토큰은 비율 그대로 셉니다. 아래 각 행은 배율을 적용한 추정을 빌드의 실제
   출력과 비교한 값입니다(`tests/fixtures/estimate_builds.py`).

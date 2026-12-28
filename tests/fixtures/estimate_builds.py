@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """The real builds the estimate's community-report rate and its models'
-output ratios come from.
+output ratios come from, and those its chunking rate is compared with.
 
 Each row: the corpus as ``run-ingestion --estimate`` cut it (model-free:
 its text units and their estimated tokens), the model the build wrote its
@@ -21,6 +21,9 @@ Haiku 5.5 for every role, which Haiku 5.5's output ratios are fitted on).
 ``HELD_OUT``: three 2026-12-19 builds on Haiku 5.5 for every role, held
 out: 500 Korean KorQuAD contexts, 150 other ones, and the first sentences
 of 561 MuSiQue L paragraphs not in M (about 40 tokens a unit).
+``CHUNKING``: the builds whose intelligent chunking asked for boundaries
+(Haiku 5.5, the model its rate was measured on), with the text their calls
+read and what they wrote.
 """
 
 from __future__ import annotations
@@ -78,4 +81,33 @@ HELD_OUT: tuple[_Build, ...] = (
         1093222,
         2101695,
     ),
+)
+
+
+class _ChunkedBuild(NamedTuple):
+    name: str
+    # The boundary calls and the estimated tokens of the pre-chunks they
+    # read, as the estimate counts them, and the output of the stage.
+    calls: int
+    text_tokens: int
+    output_tokens: int
+
+
+CHUNKING: tuple[_ChunkedBuild, ...] = (
+    _ChunkedBuild("korquad-500", 84, 61416, 38565),
+    _ChunkedBuild("korquad-150", 20, 16125, 9462),
+    # Four builds of the 10 English Wikipedia leads.
+    _ChunkedBuild("leads-en-a", 8, 5981, 1995),
+    _ChunkedBuild("leads-en-b", 8, 5981, 2151),
+    _ChunkedBuild("leads-en-c", 8, 5981, 2657),
+    _ChunkedBuild("leads-en-d", 8, 5981, 2050),
+    # 20 Korean and Japanese question-answering contexts and 4 English
+    # articles (Markdown, HTML, PDF, DOCX).
+    _ChunkedBuild("mixed-formats", 5, 11026, 2637),
+    # The two English Wikipedia articles of SMALL, and one of them.
+    _ChunkedBuild("articles-a", 2, 16812, 1319),
+    _ChunkedBuild("articles-b", 2, 16812, 1548),
+    _ChunkedBuild("articles-c", 2, 16812, 5246),
+    _ChunkedBuild("article-a", 1, 6670, 1104),
+    _ChunkedBuild("article-b", 1, 6670, 1547),
 )
