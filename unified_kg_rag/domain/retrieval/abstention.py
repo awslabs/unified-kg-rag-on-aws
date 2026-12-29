@@ -81,8 +81,9 @@ ABSTENTION_REASONS: dict[str, str] = {
     ),
     REASON_NO_REPORTS: (
         "the index holds no community reports, which global search answers "
-        "from: ingest with the graphrag methodology, or ask with another "
-        "strategy"
+        "from: ask with another strategy, or, if it was built without the "
+        "graphrag methodology, ingest with it (a corpus too small to form "
+        "communities has no reports either way)"
     ),
     REASON_NO_RELEVANT_REPORT: (
         "the model read the community reports selected for this question and "

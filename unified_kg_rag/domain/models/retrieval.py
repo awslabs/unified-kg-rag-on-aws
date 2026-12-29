@@ -148,7 +148,7 @@ STRATEGY_TRAITS: dict[SearchStrategy, StrategyTraits] = {
         "significant after a Holm correction) and it cited fewer reference "
         "files (citation recall Holm p 0.03); weaker on 4-hop chains than "
         "mix, and the router was not measured choosing it "
-        "(docs/concepts/defaults-and-evidence.md#the-ppr-strategy)"
+        "(docs/concepts/evidence-runs.md#the-ppr-strategy)"
     ),
     SearchStrategy.TREE: StrategyTraits(
         route_warning="on 100 MuSiQue questions it scored answer_contains "
