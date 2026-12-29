@@ -9,8 +9,8 @@ every response it opened afterwards as its headers arrived: the extraction
 failed with ``ReadError``, was retried and failed again, and the next query
 that reads it extracted it once more. Over each provider's wire (Ollama:
 the console demo's fake model server; an OpenAI-compatible server), the
-extraction's body arrives a while after its headers, past the end of the
-query that started it: the server must see one extraction request, and
+extraction's body arrives once the query that started it has ended (the
+test releases it): the server must see one extraction request, and
 the next ``mix`` query must take it from the cache.
 """
 
@@ -28,6 +28,7 @@ import pytest
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.console_demo import load
+from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.unit.test_speculative_usage import _Retriever
 from unified_kg_rag.adapters.local.models import (
     OllamaLanguageModelFactory,
@@ -40,21 +41,20 @@ from unified_kg_rag.domain.models import Config, RetrieverRole, SearchStrategy
 
 pytestmark = [pytest.mark.integration]
 
-# Seconds the extraction's body arrives after its headers: past the end of
-# the query that started it.
-BODY_DELAY = 1.0
 _KEYWORDS = "expert keyword extractor"
 
 
 class _Wire:
     """The loopback server's state: the route its router answers, and the
-    keyword-extraction requests it got and answered to their end."""
+    keyword-extraction requests it got and answered to their end. An
+    extraction's body waits for ``release``."""
 
     def __init__(self) -> None:
         self.route = "simple"
         self.extractions = 0
         self.answered = 0
         self.lock = threading.Lock()
+        self.release = threading.Event()
 
     def count(self, name: str) -> None:
         with self.lock:
@@ -77,7 +77,7 @@ def _system(body: dict[str, Any]) -> str:
 
 def _ollama(monkeypatch: pytest.MonkeyPatch, wire: _Wire) -> tuple[Any, str]:
     """The console demo's fake Ollama server; an extraction's body (its one
-    NDJSON line) comes ``BODY_DELAY`` s after its headers."""
+    NDJSON line) waits for ``wire.release``."""
     fake = _fake_models(monkeypatch, wire)
     server, models = fake.serve(chunk_delay=0.0)
     chat = models.chat
@@ -86,7 +86,7 @@ def _ollama(monkeypatch: pytest.MonkeyPatch, wire: _Wire) -> tuple[Any, str]:
         extraction = _KEYWORDS in _system(body)
         if extraction:
             wire.count("extractions")
-            time.sleep(BODY_DELAY)
+            wire.release.wait(HANG_GUARD)
         yield from chat(body)
         if extraction:
             wire.count("answered")
@@ -97,8 +97,7 @@ def _ollama(monkeypatch: pytest.MonkeyPatch, wire: _Wire) -> tuple[Any, str]:
 
 def _openai(monkeypatch: pytest.MonkeyPatch, wire: _Wire) -> tuple[Any, str]:
     """An OpenAI-compatible server answering as the fake models do,
-    unstreamed; an extraction's body comes ``BODY_DELAY`` s after its
-    headers."""
+    unstreamed; an extraction's body waits for ``wire.release``."""
     fake = _fake_models(monkeypatch, wire)
 
     class Handler(BaseHTTPRequestHandler):
@@ -148,7 +147,7 @@ def _openai(monkeypatch: pytest.MonkeyPatch, wire: _Wire) -> tuple[Any, str]:
             self.wfile.flush()
             if extraction:
                 wire.count("extractions")
-                time.sleep(BODY_DELAY)
+                wire.release.wait(HANG_GUARD)
             try:
                 self.wfile.write(data)
                 self.wfile.flush()
@@ -210,8 +209,8 @@ def _chain(provider: str, url: str) -> GraphRAGChain:
     return GraphRAGChain(config=config, providers=providers)
 
 
-async def _settled(chain: GraphRAGChain, within: float = 30.0) -> None:
-    deadline = time.monotonic() + within
+async def _settled(chain: GraphRAGChain) -> None:
+    deadline = time.monotonic() + HANG_GUARD
     while chain._background_extractions._snapshot():
         assert time.monotonic() < deadline, "the extraction never ended"
         await asyncio.sleep(0.05)
@@ -234,6 +233,7 @@ async def test_the_unread_extraction_fills_the_cache_over_http(
             assert out.metadata["search_strategy"] == "simple"
         # The query did not wait for the extraction's body.
         assert wire.answered == 0
+        wire.release.set()
         await _settled(chain)
         assert (wire.extractions, wire.answered) == (1, 1)
         wire.route = "mix"
@@ -242,5 +242,6 @@ async def test_the_unread_extraction_fills_the_cache_over_http(
         assert wire.extractions == 1
         assert out.metadata["usage"]["cache_hits"] == 1
     finally:
+        wire.release.set()
         await chain.aclose()
         server.shutdown()

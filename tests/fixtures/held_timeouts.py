@@ -14,6 +14,10 @@ from typing import Any
 
 import pytest
 
+# Seconds a wait that only a hang reaches may last. It bounds no speed: a
+# paused runner (over 2 s seen in CI) must not fail a test that would pass.
+HANG_GUARD = 30.0
+
 
 class HeldTimeouts:
     """Records the ``asyncio.timeout`` scopes the chain opens, so a test can
@@ -63,7 +67,7 @@ class HeldTimeouts:
     async def wait_open(self, count: int = 1, beyond: float = 10) -> None:
         """Wait (bounded) until exactly ``count`` scopes due more than
         ``beyond`` s from now are open."""
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + HANG_GUARD
         while len(self._held(beyond)) != count:
             assert time.monotonic() < deadline, "timed out waiting for a scope"
             await asyncio.sleep(0.01)
@@ -78,6 +82,12 @@ class HeldTimeouts:
                 scope._reschedule(now)
             else:
                 timeout.reschedule(now)
+
+    def expire_query(self) -> None:
+        """Expire the one open query deadline, not a caller's own scope
+        around it (the MCP server's backstop)."""
+        (scope,) = (s for s in self._scopes if s._timeout is not None)
+        scope._reschedule(asyncio.get_running_loop().time())
 
 
 class HeldCallTimeouts:

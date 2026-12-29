@@ -43,6 +43,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.fakes.chat_models import fake_model_info
+from tests.fixtures.held_timeouts import HANG_GUARD, HeldTimeouts
 from tests.fixtures.served import ServedPorts
 from unified_kg_rag.adapters.llm.langchain import BatchProcessor
 from unified_kg_rag.adapters.observability.langchain_callback import (
@@ -2395,41 +2396,40 @@ async def test_an_mcp_call_past_its_deadline_in_the_slot_queue_is_a_counted_quer
     # Regression (rv27): a kg_answer that timed out waiting for a call slot
     # recorded no query metric and carried no id, so the likeliest timeout of
     # an overloaded server never reached QueryFailures or the latency.
-    import asyncio
-
     from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
     from unified_kg_rag.domain.models.config import McpServerConfig
+    from unified_kg_rag.domain.models.retrieval import QueryLimits
     from unified_kg_rag.shared import metrics
     from unified_kg_rag.shared.exceptions import QueryTimeoutError, query_failure_ids
 
     tracing()
     chain = _simple_chain()
-    chain.config.search.query_timeout_seconds = 0.3
     sink = _RecordingSink()
     chain.providers.metrics_sink = sink
-    real_screen = GraphRAGChain._screen_input
+    in_its_step = asyncio.Event()
 
-    async def slow_screen(self: GraphRAGChain, *args: Any, **kwargs: Any) -> Any:
-        # The first call holds its slot past the others' deadline: it
-        # finishes a step that does not stop at the cancellation first.
-        until = asyncio.get_running_loop().time() + 0.6
-        try:
-            await asyncio.sleep(0.6)
-        except asyncio.CancelledError:
-            await asyncio.sleep(until - asyncio.get_running_loop().time())
-            raise
-        return await real_screen(self, *args, **kwargs)
+    async def held_screen(*_: Any, **__: Any) -> None:
+        in_its_step.set()
+        await asyncio.Event().wait()
 
-    monkeypatch.setattr(GraphRAGChain, "_screen_input", slow_screen)
+    monkeypatch.setattr(GraphRAGChain, "_screen_input", held_screen)
     tools = KnowledgeGraphTools(chain, settings=McpServerConfig(max_concurrent_calls=1))
-    try:
-        errors = await asyncio.gather(
-            *(
-                tools.answer("가젯을 보관하는 곳은?", strategy="simple")
-                for _ in range(3)
-            ),
-            return_exceptions=True,
+    timeouts = HeldTimeouts(monkeypatch)
+
+    def ask(limits: QueryLimits | None = None) -> asyncio.Future[Any]:
+        return asyncio.ensure_future(
+            tools.answer("가젯을 보관하는 곳은?", strategy="simple", limits=limits)
         )
+
+    try:
+        # The first call holds the slot, in the chain, past the others'
+        # deadline; then its own passes.
+        first = ask()
+        await asyncio.wait_for(in_its_step.wait(), HANG_GUARD)
+        queued = [ask(QueryLimits(deadline_seconds=0.05)) for _ in range(2)]
+        errors = await asyncio.gather(*queued, return_exceptions=True)
+        timeouts.expire_query()
+        errors += await asyncio.gather(first, return_exceptions=True)
     finally:
         await chain.aclose()
     assert all(isinstance(e, QueryTimeoutError) for e in errors), errors

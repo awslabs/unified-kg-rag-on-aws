@@ -13,14 +13,15 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.held_timeouts import HANG_GUARD
 from unified_kg_rag.shared.utils.concurrency import gather_bounded
 
 pytestmark = pytest.mark.unit
 
 
 class _Batches:
-    """Batches that take a moment (the ones numbered in ``slow``: long);
-    the one numbered ``fail`` raises."""
+    """Batches that take a moment (the ones numbered in ``slow``: until
+    they are cancelled); the one numbered ``fail`` raises."""
 
     def __init__(
         self, fail: int | None = None, slow: frozenset[int] = frozenset()
@@ -36,7 +37,7 @@ class _Batches:
         self.in_flight += 1
         self.peak = max(self.peak, self.in_flight)
         try:
-            await asyncio.sleep(5 if i in self.slow else 0.005)
+            await (asyncio.Event().wait() if i in self.slow else asyncio.sleep(0.005))
             if i == self.fail:
                 raise RuntimeError("fatal store error")
             return i
@@ -69,7 +70,7 @@ async def test_results_in_order_at_most_limit_at_once() -> None:
 async def test_a_limit_below_one_runs_one_at_a_time() -> None:
     batches = _Batches()
     result = await asyncio.wait_for(
-        gather_bounded(0, [batches.one(i) for i in range(3)]), 1
+        gather_bounded(0, [batches.one(i) for i in range(3)]), HANG_GUARD
     )
     assert result == [0, 1, 2] and batches.peak == 1
 
@@ -109,7 +110,7 @@ async def test_an_error_cancels_the_batches_in_flight_and_queued() -> None:
     batches = _Batches(fail=0, slow=frozenset({1}))
     with pytest.raises(RuntimeError, match="fatal"):
         await asyncio.wait_for(
-            gather_bounded(2, [_Deferred(batches, i) for i in range(20)]), 2
+            gather_bounded(2, [_Deferred(batches, i) for i in range(20)]), HANG_GUARD
         )
     assert 1 in batches.cancelled
     sent = len(batches.started)

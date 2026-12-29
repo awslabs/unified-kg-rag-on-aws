@@ -20,6 +20,7 @@ import pytest
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401
 from tests.fixtures.fakes.retrievers import FakeRetriever
+from tests.fixtures.held_timeouts import HANG_GUARD
 from unified_kg_rag.adapters.retrieval.strategy_registry import get_strategy_spec
 from unified_kg_rag.domain.models import (
     Config,
@@ -560,7 +561,7 @@ async def test_a_failed_section_cancels_the_entity_chain(config: Config) -> None
 
     async def slow_chain(*_args: object) -> object:
         try:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
             cancelled.append("chain")
             raise
@@ -569,7 +570,7 @@ async def test_a_failed_section_cancels_the_entity_chain(config: Config) -> None
     strategy._retrieve_claims = denied  # type: ignore[method-assign]
     strategy._retrieve_entity_chain = slow_chain  # type: ignore[method-assign]
     with pytest.raises(StoreAccessDeniedError):
-        await asyncio.wait_for(strategy.asearch(_query()), 2)
+        await asyncio.wait_for(strategy.asearch(_query()), HANG_GUARD)
     assert cancelled == ["chain"]
 
 

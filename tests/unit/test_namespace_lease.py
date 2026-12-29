@@ -8,12 +8,14 @@ heartbeat thread, and stops before writing once it lost it.
 
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
 
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
+from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.fixtures.incremental_runs import IncrementalRun
 from unified_kg_rag.application.ingestion.namespace_lease import (
     NamespaceLease,
@@ -51,11 +53,45 @@ def test_a_held_lease_stops_the_second_run_and_names_the_holder() -> None:
         pass
 
 
-def test_the_heartbeat_renews_the_lease() -> None:
-    store = FakeDocStatusStore()
-    with NamespaceLease(store, "ns", 0.3) as lease:
-        time.sleep(0.5)
-        # Renewed every 0.1 s: still held, so another run is refused.
+class _CountedRenewals(FakeDocStatusStore):
+    """Counts the acquires and renewals it answered, on a clock the test
+    moves."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.now = time.time()
+        self.clock = lambda: self.now
+        self.answered = 0
+        self.changed = threading.Condition()
+
+    def try_acquire_lease(self, namespace: str, owner: str, seconds: float) -> bool:
+        held = super().try_acquire_lease(namespace, owner, seconds)
+        with self.changed:
+            self.answered += 1
+            self.changed.notify_all()
+        return held
+
+    def wait_for_a_renewal(self) -> None:
+        """Until a renewal sent after this call was answered: the first one
+        answered may have read the clock before it."""
+        with self.changed:
+            seen = self.answered
+            assert self.changed.wait_for(
+                lambda: self.answered >= seen + 2, HANG_GUARD
+            ), "the heartbeat stopped renewing"
+
+
+def test_the_heartbeat_renews_the_lease(monkeypatch: pytest.MonkeyPatch) -> None:
+    import unified_kg_rag.application.ingestion.namespace_lease as lease_mod
+
+    # A renewal every 10 ms of a term no pause of the runner uses up.
+    monkeypatch.setattr(lease_mod, "_RENEWALS_PER_TERM", 6000)
+    store = _CountedRenewals()
+    with NamespaceLease(store, "ns", 60) as lease:
+        for _ in range(3):  # two terms pass on the registry's clock
+            store.now += 40
+            store.wait_for_a_renewal()
+        # Still held, so another run is refused.
         assert store.lease_holder("ns")[0] == lease.owner
         assert not store.try_acquire_lease("ns", "intruder", 60)
         check_write_fence()

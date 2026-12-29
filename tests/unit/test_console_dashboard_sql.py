@@ -373,7 +373,9 @@ def test_a_history_write_waits_for_another_writer_off_the_loop(
     tmp_path: Path,
 ) -> None:
     """Another console holding the file's write lock: the question's
-    history row waits for it in a worker thread, not on the event loop."""
+    history row waits for it in a worker thread, not on the event loop. The
+    loop itself frees the lock after 20 ticks: a write waiting on it would
+    keep it from ticking, and give up."""
     import sqlite3
 
     path = tmp_path / "console.sqlite3"
@@ -381,18 +383,13 @@ def test_a_history_write_waits_for_another_writer_off_the_loop(
     other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     other.execute("BEGIN IMMEDIATE")
 
-    async def main() -> float:
-        lags: list[float] = []
-        stop = asyncio.Event()
-
+    async def main() -> None:
         async def ticker() -> None:
-            while not stop.is_set():
-                started = time.perf_counter()
+            for _ in range(20):
                 await asyncio.sleep(0.01)
-                lags.append(time.perf_counter() - started - 0.01)
+            other.execute("COMMIT")
 
         ticking = asyncio.create_task(ticker())
-        asyncio.get_running_loop().call_later(0.4, lambda: other.execute("COMMIT"))
         await ask._record(
             store,
             {
@@ -402,13 +399,10 @@ def test_a_history_write_waits_for_another_writer_off_the_loop(
                 "outcome": "answered",
             },
         )
-        stop.set()
         await ticking
-        return max(lags)
 
     try:
-        lag = asyncio.run(main())
-        assert lag < 0.1, f"the loop was {lag * 1000:.0f} ms late"
+        asyncio.run(main())
         assert store.queries(limit=1)[0]["id"] == "new"
     finally:
         other.close()

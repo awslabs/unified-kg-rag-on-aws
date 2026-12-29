@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.held_timeouts import HANG_GUARD
 from unified_kg_rag.shared.query_stop import (
     QueryStop,
     abackoff_wait,
@@ -169,7 +170,7 @@ async def test_a_raising_keep_resolves_the_waiters_and_drops_the_key() -> None:
     with pytest.raises(RuntimeError, match="keep failed"):
         await owner
     # The waiter is not left hanging on the owner's unresolved future.
-    assert await asyncio.wait_for(waiter, 1) == "value"
+    assert await asyncio.wait_for(waiter, HANG_GUARD) == "value"
     assert memo == {}
 
 

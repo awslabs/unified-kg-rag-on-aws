@@ -17,6 +17,7 @@ import pytest
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401
 from tests.fixtures.fakes.retrievers import incident_ends
+from tests.fixtures.held_timeouts import HANG_GUARD
 from unified_kg_rag.adapters.retrieval.strategy_registry import get_strategy_spec
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.domain.models import (
@@ -244,7 +245,7 @@ async def test_a_failed_bridge_lookup_cancels_the_text_unit_lookup(
 
     async def slow(*_args: object) -> list[str]:
         try:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
             cancelled.append("text units")
             raise
@@ -257,7 +258,7 @@ async def test_a_failed_bridge_lookup_cancels_the_text_unit_lookup(
             strategy._retrieve_entity_chain(
                 SearchQuery(query="q", entity_focus=["Vendor"])
             ),
-            2,
+            HANG_GUARD,
         )
     assert cancelled == ["text units"]
 

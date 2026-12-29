@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.fixtures.saturated_executor import (
     CPU_THREAD_PREFIX,
     saturated_default_executor,
@@ -2228,7 +2229,7 @@ async def test_limits_dropped_during_their_read_leave_no_waiter_hanging(
     await asyncio.sleep(0.01)
     retriever._index_limits.pop("alias", None)  # dropped from outside
     found = await asyncio.wait_for(
-        asyncio.gather(owner, waiter, return_exceptions=True), 2
+        asyncio.gather(owner, waiter, return_exceptions=True), HANG_GUARD
     )
     if fails:
         assert all(isinstance(f, StoreTimeoutError) for f in found)

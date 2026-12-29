@@ -1289,26 +1289,22 @@ def test_consoles_opening_an_older_store_at_once_each_open_it(
 
 
 @pytest.mark.timeout(60)
-def test_a_console_opens_a_current_store_another_connection_is_reading(
+def test_a_console_opens_a_current_store_another_connection_is_writing(
     tmp_path: Path,
 ) -> None:
-    """The open took the write lock to check for missing columns even when
-    none was missing: while another connection held a read transaction its
-    commit waited and failed after 5 s, "database is locked" (rv44)."""
+    """Opening a file that has every column takes no write lock: it took it
+    to look for missing ones, and failed after 5 s, "database is locked",
+    while another connection held the file."""
     import sqlite3
 
     path = tmp_path / "console.sqlite3"
     ConsoleStore(path).close()
-    reader = sqlite3.connect(path)
-    reader.execute("BEGIN")
-    reader.execute("SELECT COUNT(*) FROM queries").fetchone()
+    writer = sqlite3.connect(path, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
     try:
-        started = time.monotonic()
         ConsoleStore(path).close()
-        assert time.monotonic() - started < 2
     finally:
-        reader.rollback()
-        reader.close()
+        writer.close()
 
 
 def test_a_decline_at_a_query_limit_is_counted_apart_from_the_decline_rate(
@@ -1775,4 +1771,4 @@ def test_an_open_sqlite_refuses_at_once_is_tried_again(
     started = time.monotonic()
     with pytest.raises(StoreTimeoutError):
         ConsoleStore(tmp_path / "other.sqlite3")
-    assert 0.2 <= time.monotonic() - started < 2
+    assert time.monotonic() - started >= 0.2
