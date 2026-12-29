@@ -258,7 +258,9 @@ Python에서 `DataIngestionPipeline.insert_documents`와 `delete_documents`는 �
   가져오지 않은 경우. `Skipping N file(s) ... of a type no loader reads ...`,
   `total_files_skipped`)입니다. 이런 파일은 `failed`로 보고되며, 다음 실행에서 다시 읽을 때까지
   인덱싱된 내용을 유지합니다. CDK 스택에서는 코퍼스를 만료되는 `pipeline-runs/` 접두사 밖에
-  두세요([캐시와 접두사](../operations.md#caches-and-prefixes)(영문)).
+  두세요([캐시와 접두사](../operations.md#caches-and-prefixes)(영문)). 이전 실행이 문서를 갱신하다가
+  멈췄다면 인덱스에는 그 문서의 일부만 있으며, WARNING이 그 문서를 알려 줍니다. 파일을 읽는
+  실행만이 문서를 완성합니다.
 - **미리 파싱된 `Document` JSON 파일을 읽지 못해도 그 문서는 유지됩니다.** 문서의 키는 JSON이
   기록한 원본 경로(`file_path`)가 코퍼스 루트 아래에 있으면 그 경로이고, 아니면 JSON 파일
   자신의 경로입니다. JSON이 아니거나 `file_path`를 기록하지 않은 파일은 기록된 원본 경로를 키로

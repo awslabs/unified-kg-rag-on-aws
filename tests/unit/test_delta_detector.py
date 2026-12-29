@@ -749,6 +749,7 @@ class TestBegunRemovals:
                 content_hash="h",
                 status=status if doc_id == "begun" else DocStatus.PROCESSED,
                 removing=removing and doc_id == "begun",
+                text_unit_ids=["t"],
                 scope=self.SCOPE,
                 file_path=file_path,
                 extraction_fingerprint="settings",
@@ -793,6 +794,10 @@ class TestBegunRemovals:
         )
         assert (delta.deleted, delta.failed) == ([], ["begun", "whole"])
         assert "began to remove" not in caplog.text
+        # Kept, but not said to be whole: the run that was updating it died.
+        (warning,) = [m for m in caplog.messages if "stored in part" in m]
+        assert warning.startswith("1 of the documents kept")
+        assert warning.endswith(": team/a.pdf")
 
     def test_every_file_read_says_nothing(
         self, caplog: pytest.LogCaptureFixture

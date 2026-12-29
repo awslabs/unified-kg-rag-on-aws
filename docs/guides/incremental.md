@@ -310,7 +310,9 @@ names them:
   `total_files_skipped`). Such a file is reported as `failed` and keeps its
   indexed content until a run reads it again. On the CDK stack, keep the
   corpus out of the expiring `pipeline-runs/` prefix
-  ([Caches and prefixes](../operations.md#caches-and-prefixes)).
+  ([Caches and prefixes](../operations.md#caches-and-prefixes)). When an
+  earlier run stopped while it was updating the document, the index holds it
+  in part, and a WARNING names it: only a run that reads the file completes it.
 - **An unread pre-parsed `Document` JSON file keeps its document too**: the one
   keyed by the source path its JSON records (`file_path`) when that lies under
   the corpus root, else by the JSON file's own path. One that is not JSON, or
