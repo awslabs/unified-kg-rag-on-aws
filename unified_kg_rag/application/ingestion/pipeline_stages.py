@@ -182,7 +182,7 @@ from unified_kg_rag.domain.retrieval.source_fields import (
     FILE_FILTER_KEY,
     PATH_FILTER_KEYS,
 )
-from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
+from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports.indexer import (
     GraphIndexer,
     IndexingStats,
@@ -1015,8 +1015,8 @@ class DocumentLoadingStage(_CorpusStage):
     def _place_in_namespace(self, documents: list[Document]) -> None:
         """Place pre-parsed ``documents`` in the run's namespace, the one it
         holds the write lease of: resolution and clustering read the run's
-        documents as one graph. One whose ``index`` metadata names none gets
-        the run's.
+        documents as one graph. Every name a document's ``index`` metadata
+        gives must be the run's; one that gives none gets the run's.
 
         Raises:
             ConfigurationError: A document names another namespace.
@@ -1025,15 +1025,17 @@ class DocumentLoadingStage(_CorpusStage):
         namespace = resolve_namespace(self.config, None)
         elsewhere = []
         for document in documents:
-            named = document.metadata.get(Constants.INDEX.value)
-            try:
-                suffix = index_suffix(named)
-            except ConfigurationError:  # no name a store takes, so another's
-                suffix = str(named)
-            if suffix is None and configured is not None:
+            named = document.metadata.pop(Constants.INDEX.value, None)
+            names = named if isinstance(named, list) else [named]
+            # As text: a number (a tenant's id) names a namespace too.
+            given = [str(name) for name in names if name not in (None, "")]
+            others = [name for name in given if name != namespace]
+            if others:
+                elsewhere.append(
+                    f"{document.metadata[RELATIVE_PATH_KEY]} ({others[0]!r})"
+                )
+            elif configured is not None:
                 document.metadata[Constants.INDEX.value] = configured
-            elif suffix not in (None, namespace):
-                elsewhere.append(f"{document.metadata[RELATIVE_PATH_KEY]} ({suffix!r})")
         if elsewhere:
             raise ConfigurationError(
                 f"This run writes the index namespace {namespace!r}, and "
