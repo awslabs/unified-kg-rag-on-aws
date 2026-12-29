@@ -1728,10 +1728,14 @@ async def test_a_search_whose_store_reads_all_failed_fails_on_every_surface(
                     await call(RAGInput(query=question, search_strategy=strategy))
         tools = KnowledgeGraphTools(chain)
         async with Client(build_mcp_server(tools), mode="legacy") as client:
-            for tool in ("kg_search", "kg_answer"):
-                out = await client.call_tool(
-                    tool, {"query": question, "strategy": "naive"}
-                )
+            for tool, arguments in (
+                ("kg_search", {"strategy": "naive"}),
+                ("kg_answer", {"strategy": "naive"}),
+                # One call leaves out mix's keyword extraction: the outage
+                # read as a decline at the limit.
+                ("kg_answer", {"strategy": "mix", "limits": {"max_model_calls": 1}}),
+            ):
+                out = await client.call_tool(tool, {"query": question, **arguments})
                 assert out.is_error, (tool, out.structured_content)
                 text = out.content[0].text  # type: ignore[union-attr]
                 assert f"Error executing tool {tool}: [failure]" in text, text

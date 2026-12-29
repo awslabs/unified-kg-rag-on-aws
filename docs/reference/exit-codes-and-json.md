@@ -199,8 +199,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   unless it declined: a declined
   answer is a success (exit `0`) with `metadata.abstained: true` and
   `metadata.abstention_reason`: `no_context` (every store read answered and
-  none found a context; one that failed fails the query instead:
-  `RetrievalFailedError`, `failure`, exit `1`), `no_reports`, `query_limit`,
+  none found a context; one that failed fails the query instead, under a
+  query limit too: `RetrievalFailedError`, `failure`, exit `1`),
+  `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
   ([Declined answers](../guides/query.md#declined-answers)) or
   `content_filtered`, when the model provider's content filter or

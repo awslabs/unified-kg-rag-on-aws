@@ -386,7 +386,8 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 이 질문에 답할 관련 정보를 찾지 못했습니다." 등 지원 언어마다 하나)으로 답하며
 `metadata.abstained`와 `metadata.abstention_reason: no_context`를 남깁니다(커뮤니티 리포트가 없다고
 저장소가 답한 네임스페이스에 대한 `global`은 `no_reports`. 커뮤니티가 생기기에는 너무 작은 코퍼스이거나 리포트 없이
-수집한 경우. 리포트 읽기가 실패했으면 질의가 대신 실패합니다. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`). 모델 제공자의 콘텐츠
+수집한 경우. 리포트 읽기가 실패했으면 질의가 대신 실패합니다. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`.
+저장소 읽기가 실패한 뒤 찾은 것이 없는 질의는 한도가 있어도 실패합니다). 모델 제공자의 콘텐츠
 필터나 가드레일이 답변 모델의 응답을 중단하면(Bedrock `stopReason: content_filtered`) 같은 정해진 문장으로
 답하고 `abstention_reason`은 `content_filtered`이며, 중단 사유를 밝히는 WARNING을 한 번 남깁니다. 이 호출은
 재시도하지 않습니다. `run-rag`의 텍스트 출력은 답변 아래에 콘텐츠 필터가 거절했다고 표시합니다(`Declined:` 줄).
