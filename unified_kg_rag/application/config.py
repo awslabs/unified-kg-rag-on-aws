@@ -4,7 +4,7 @@ import copy
 import json
 import logging
 import os
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, cast, get_args, get_origin
 
@@ -17,6 +17,7 @@ from unified_kg_rag.domain.models.config import (
     DEPRECATED_KEYS,
     MOVED_KEYS,
     REMOVED_KEYS,
+    _warn_deprecated,
     deprecated_targets,
     merge_over,
     migrate_deprecated_keys,
@@ -256,12 +257,12 @@ def warn_ineffective_settings(config: Config) -> None:
 class ConfigLoader:
     """Loads the config from its layers: defaults < ``backend`` preset < file
     < environment (``UKR__`` variables; ``AWS_PROFILE`` / ``AWS_REGION`` only
-    under a file that leaves those keys unset).
+    under a file that leaves those keys unset) < ``flags`` (the keys a
+    command line sets, dotted).
 
-    The environment is a layer of the input, merged over the file's data before
-    the one validation, not assigned to the validated model: an override is
-    then part of the input the config keeps (``Config.as_input``), so a config
-    rebuilt under other provider flags (``with_provider_overrides``) keeps it.
+    The layers are merged as input and validated once, together: a model the
+    file names is judged on the provider a variable or a flag selects, and
+    all of them are the input the config keeps (``Config.as_input``).
     Unknown keys, in the file or as ``UKR__`` variables, are an error unless
     ``allow_unknown_keys`` (then a WARNING each).
     """
@@ -272,12 +273,13 @@ class ConfigLoader:
         *,
         allow_unknown_keys: bool = False,
         warn_ineffective: bool = True,
+        flags: Mapping[str, Any] | None = None,
     ) -> None:
         self.config_path = Path(config_path) if config_path else None
         self.allow_unknown_keys = allow_unknown_keys
-        # Off for a caller that changes the config after the load (the CLIs'
-        # provider flags), which warns of the result instead.
+        # Off for the console's Settings, which lists them on its page.
         self.warn_ineffective = warn_ineffective
+        self.flags = flags or {}
         self._config: Config | None = None
         # The file's data as read (its unknown keys dropped), once loaded:
         # config_origins tells the file's keys from the others by it.
@@ -306,33 +308,13 @@ class ConfigLoader:
         self.file_data = config_data
         for path in removed_keys(config_data):
             _warn_removed(f"'{path}'{where}", path)
-        try:
-            file_config = Config(**config_data)
-        except ValidationError as e:
-            raise ConfigurationError(
-                f"Configuration validation error: {format_validation_errors('', e)}{where}"
-            ) from e
         env_data, unknown_env, env_paths = self._environment_layer(
-            file_config, config_data
+            _under_current_keys(config_data)[0]
         )
         try:
-            config = (
-                Config(
-                    **_merged(
-                        _file_under_variables(config_data, env_paths),
-                        env_data,
-                        env_paths.values(),
-                    )
-                )
-                if env_data
-                else file_config
-            )
+            config = _layered(config_data, env_data, env_paths, self.flags)
         except ValidationError as e:
-            # The file alone is valid: the environment layer made it invalid.
-            raise ConfigurationError(
-                f"Configuration validation error: {format_validation_errors('', e)} "
-                f"(set by environment variable {_variables_at(e, env_paths)})"
-            ) from e
+            raise self._refusal(e, config_data, env_data, env_paths) from e
         self._check_unknown(
             [f"'{path}'{where}{unknown_key_note(path, Config)}" for path in unknown]
             + [_unknown_variable(name) for name in unknown_env]
@@ -343,6 +325,32 @@ class ConfigLoader:
             resolve_relative_paths(config, self.config_path)
         self._config = config
         return config
+
+    def _refusal(
+        self,
+        error: ValidationError,
+        file_data: dict[str, Any],
+        env_data: dict[str, Any],
+        env_paths: dict[str, tuple[str, ...]],
+    ) -> ConfigurationError:
+        """``error``, which the layers have together, with the layer that
+        brings it: the first one under which it reads the same."""
+        message = format_validation_errors("", error)
+
+        def brought_by(load: Callable[[], Config]) -> bool:
+            try:
+                load()
+            except ValidationError as e:
+                return format_validation_errors("", e) == message
+            return False
+
+        if brought_by(lambda: Config(**file_data)):
+            where = f" (in '{self.config_path}')" if self.config_path else ""
+        elif brought_by(lambda: _layered(file_data, env_data, env_paths, {})):
+            where = f" (set by environment variable {_variables_at(error, env_paths)})"
+        else:
+            return ConfigurationError(f"Invalid provider settings: {message}")
+        return ConfigurationError(f"Configuration validation error: {message}{where}")
 
     def _check_unknown(self, unknown: list[str]) -> None:
         """Refuse unknown keys, or warn on them with ``allow_unknown_keys``.
@@ -399,27 +407,27 @@ class ConfigLoader:
 
     @staticmethod
     def _environment_layer(
-        config: Config, file_data: dict[str, Any]
+        file_data: dict[str, Any],
     ) -> tuple[dict[str, Any], list[str], dict[str, tuple[str, ...]]]:
         """The set environment overrides as raw config data, the ``UKR__``
         variables that name no config key, and the config path each applied
         variable sets (a deprecated key's variable is listed once per key it
         loads into, as ``NAME -> REPLACEMENT``).
 
-        Each value is converted and checked against its field in ``config``
-        (the config without them), so an invalid one is reported by variable.
-        ``AWS_PROFILE`` / ``AWS_REGION`` fill only
-        the keys ``file_data`` leaves unset.
+        Each value is converted and checked against its field, so an invalid
+        one is reported by variable. ``AWS_PROFILE`` / ``AWS_REGION`` fill
+        only the keys ``file_data`` leaves unset.
 
         Raises:
             ConfigurationError: An environment variable holds an invalid value.
         """
         overrides, variables, unknown = _variable_paths(file_data)
         layer: dict[str, Any] = {}
+        defaults = Config()
         for name, path in overrides.items():
             value = _variable_text(path, os.environ[variables.get(name, name)])
             try:
-                _set_env_value(layer, config, path, value)
+                _set_env_value(layer, defaults, path, value, file_data)
             except (ValueError, ValidationError) as e:
                 # The value is left out: it may be a secret.
                 reason = (
@@ -603,15 +611,45 @@ def config_origins(
     ]
 
 
+def _layered(
+    file_data: dict[str, Any],
+    env_data: dict[str, Any],
+    env_paths: dict[str, tuple[str, ...]],
+    flags: Mapping[str, Any],
+) -> Config:
+    """The config of the file, the environment over it and the flags over
+    both.
+
+    Raises:
+        pydantic.ValidationError: It is invalid.
+    """
+    data = _merged(
+        _file_under_variables(file_data, env_paths), env_data, env_paths.values()
+    )
+    return Config(**Config.with_keys(data, flags))
+
+
+def _under_current_keys(
+    file_data: dict[str, Any],
+) -> tuple[dict[str, Any], list[str]]:
+    """``migrate_deprecated_keys`` of ``file_data``; itself when an old and a
+    new key disagree, which the validation refuses."""
+    try:
+        return migrate_deprecated_keys(file_data)
+    except ValueError:
+        return file_data, []
+
+
 def _file_under_variables(
     file_data: dict[str, Any], paths: dict[str, tuple[str, ...]]
 ) -> dict[str, Any]:
     """``file_data`` with its deprecated keys moved into the keys that
-    replace them (the file alone loaded, so they agree), so a variable that
-    sets one of those keys wins over the file's deprecated key as over any
-    file key, with a WARNING naming both."""
-    migrated, deprecated = migrate_deprecated_keys(file_data)
+    replace them, so a variable or a flag that sets one of those keys wins
+    over the file's deprecated key as over any file key, with a WARNING
+    naming a variable and the key."""
+    migrated, deprecated = _under_current_keys(file_data)
     for old in deprecated:
+        _warn_deprecated(old)
         for target in deprecated_targets(old):
             for name, path in paths.items():
                 if ".".join(path) == target:
@@ -688,7 +726,11 @@ _ENV_FALSE = frozenset({"false", "0", "no", "off"})
 
 
 def _set_env_value(
-    layer: dict[str, Any], config: Config, path_tuple: tuple[str, ...], value: str
+    layer: dict[str, Any],
+    config: Config,
+    path_tuple: tuple[str, ...],
+    value: str,
+    file_data: Mapping[str, Any] | None = None,
 ) -> None:
     """Write the environment value ``value`` for ``path_tuple`` into ``layer``.
 
@@ -705,11 +747,14 @@ def _set_env_value(
         ValidationError: ``value`` breaks the field's constraints.
     """
     current: Any = config
+    given: Any = file_data
     target = layer
     for key in path_tuple[:-1]:
         current = getattr(current, key)
+        given = given.get(key) if isinstance(given, Mapping) else None
         if isinstance(current, dict):
             # The free-form mapping (the last step): written whole.
+            current = given if isinstance(given, dict) else current
             target = target.setdefault(key, dict(current))
             break
         target = target.setdefault(key, {})

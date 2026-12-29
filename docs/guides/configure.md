@@ -29,8 +29,7 @@ Each layer overrides the one before:
 3. **Your YAML file**. A dict-valued key (such as `logging.library_levels`)
    replaces the whole default dict, it does not merge.
 4. **Environment variables** ([below](#environment-variable-overrides)).
-5. **Provider flags** (`--backend`, `--llm-provider`, ...), applied last. The
-   config is rebuilt from what the file and the environment set, so switching
+5. **Provider flags** (`--backend`, `--llm-provider`, ...). Switching
    `--backend` drops only what the old preset filled in, never a value you set.
 
 To see what a command will run with, add `--show-config` to it (any CLI that
@@ -49,7 +48,9 @@ run-ingestion --config-path config.yaml --show-config --origin
 # search.reranking.top_k = 7  (env UKR__SEARCH__RERANKING__TOP_K)
 ```
 
-The file is validated when it loads. A wrong type or value
+The layers are validated together, so a file may name a local embedding model
+and leave `backend: local` to a flag or a variable. An error names the layer
+that brings it. A wrong type or value
 (`Configuration validation error: ...`; a number setting is finite, so
 `.inf` and `.nan`, or `inf` in a `UKR__` variable, are refused: an optional
 limit is lifted with `null`), invalid YAML, a missing

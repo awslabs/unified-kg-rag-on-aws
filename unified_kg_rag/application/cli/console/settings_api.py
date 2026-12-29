@@ -17,7 +17,7 @@ import functools
 import hashlib
 import importlib.util
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -357,20 +357,17 @@ def parse(text: str) -> dict[str, Any]:
     return data
 
 
-# What the console applies to a loaded config before it runs with it (its
-# provider flags and --namespace: ConsoleState._overridden).
-Overrides = Callable[[Config], Config]
-
-
 def _load(
-    data: dict[str, Any], config_path: Path | None, overrides: Overrides | None = None
+    data: dict[str, Any],
+    config_path: Path | None,
+    flags: Mapping[str, Any] | None = None,
 ) -> Config:
     """``data`` loaded as the file at ``config_path`` would be (relative
     paths resolve against its directory), with the same layers, checks and
-    errors as a run: a loader whose file read returns ``data``; then
-    ``overrides``. It logs no setting as ignored: the page lists its own
-    warnings (:func:`validate`), and the console logs those of the config
-    it runs with when it loads it."""
+    errors as a run: a loader whose file read returns ``data``, under
+    ``flags`` (the console's own flags). It logs no setting as ignored: the
+    page lists its own warnings (:func:`validate`), and the console logs
+    those of the config it runs with when it loads it."""
 
     class _DataLoader(ConfigLoader):
         @staticmethod
@@ -379,20 +376,22 @@ def _load(
 
     # Without a path the base loader reads no file: name one in the working
     # directory, as a run without --config-path resolves against it.
-    config = _DataLoader(
-        config_path or Path("console-config.yaml"), warn_ineffective=False
+    return _DataLoader(
+        config_path or Path("console-config.yaml"),
+        warn_ineffective=False,
+        flags=flags,
     ).load_config()
-    return overrides(config) if overrides is not None else config
 
 
 def validate(
-    data: dict[str, Any], config_path: Path | None, overrides: Overrides | None = None
+    data: dict[str, Any],
+    config_path: Path | None,
+    flags: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Whether ``data`` loads as a run would load it (unknown keys and the
     ``UKR__`` environment included), with the errors and warnings; the
-    settings nothing reads are judged with ``overrides`` applied (the
-    console's provider flags: a ``base_url`` under ``--backend local`` is
-    read), as the CLIs judge them.
+    settings nothing reads are judged under ``flags`` (the console's own: a
+    ``base_url`` under ``--backend local`` is read), as the CLIs judge them.
 
     The deprecated keys it sets (loaded into their replacements) and the
     removed ones (ignored) are listed apart, each with the warning the
@@ -402,7 +401,7 @@ def validate(
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)
     try:
-        config = _load(data, config_path, overrides)
+        config = _load(data, config_path, flags)
     except ConfigurationError as e:
         errors.append(str(e))
     else:
@@ -554,11 +553,13 @@ def dump(data: dict[str, Any]) -> str:
 
 class SettingsFile:
     """The config file the console was started with (or none); its
-    validation applies ``overrides`` (the console's flags)."""
+    validation applies ``flags`` (the console's own)."""
 
-    def __init__(self, path: Path | None, overrides: Overrides | None = None) -> None:
+    def __init__(
+        self, path: Path | None, flags: Mapping[str, Any] | None = None
+    ) -> None:
         self.path = path
-        self.overrides = overrides
+        self.flags = flags
 
     def read(self) -> str:
         if self.path is None or not self.path.exists():
@@ -652,7 +653,7 @@ class SettingsFile:
             "directory_changes": directory_changes(base, new_data),
             "changed": new_text != current,
             "comments_dropped": comments_dropped,
-            **validate(new_data, self.path, self.overrides),
+            **validate(new_data, self.path, self.flags),
         }
 
     def save(
@@ -686,7 +687,7 @@ class SettingsFile:
         data = parse(text)
         if secrets := set_secrets(data):
             raise _secret_error(secrets)
-        result = validate(data, self.path, self.overrides)
+        result = validate(data, self.path, self.flags)
         if not result["valid"]:
             raise InvalidArgumentError("; ".join(result["errors"]))
         changed = [c["path"] for c in endpoint_changes(parse(current), data)]

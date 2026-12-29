@@ -46,7 +46,6 @@ from unified_kg_rag.application.bootstrap import (
     build_checkpoint_sync,
     build_providers,
     check_providers,
-    with_provider_overrides,
 )
 from unified_kg_rag.domain.models import (
     Backend,
@@ -389,7 +388,7 @@ def test_standalone_components_follow_the_config(no_aws, tmp_path) -> None:
 
 
 def test_overrides_apply_the_local_preset() -> None:
-    config = with_provider_overrides(Config(), backend="local", llm_model_id="my-model")
+    config = Config().updated({"backend": "local", "models.default": "my-model"})
     assert config.backend is Backend.LOCAL
     assert config.providers.llm.kind == "ollama"
     assert config.model_id(ModelRole.ANSWER_GENERATION) == "my-model"
@@ -400,15 +399,18 @@ def test_overrides_keep_what_the_file_set() -> None:
     base = Config(
         logging={"level": "DEBUG"}, models={"roles": {"answer_generation": "x"}}
     )
-    config = with_provider_overrides(
-        base,
-        llm_kind="openai_compatible",
-        llm_model_id="served",
-        base_url="http://model-server.test/v1",
-        embedding_kind="openai_compatible",
-        embedding_model_id="embed",
-        embedding_dimension=16,
-        rerank_kind="none",
+    server = "http://model-server.test/v1"
+    config = base.updated(
+        {
+            "providers.llm.kind": "openai_compatible",
+            "providers.llm.base_url": server,
+            "models.default": "served",
+            "providers.embedding.kind": "openai_compatible",
+            "providers.embedding.base_url": server,
+            "models.embedding.model_id": "embed",
+            "models.embedding.dimension": 16,
+            "providers.rerank.kind": "none",
+        }
     )
     assert config.logging.level == "DEBUG"
     assert config.model_id(ModelRole.ANSWER_GENERATION) == "x"
@@ -426,7 +428,7 @@ def test_backend_aws_over_a_local_file_drops_the_local_preset() -> None:
         aws={"neptune": {"endpoint": "graph.example"}},
         models={"default": "served"},
     )
-    config = with_provider_overrides(local, backend="aws")
+    config = local.updated({"backend": "aws"})
     aws = Config(
         aws={"neptune": {"endpoint": "graph.example"}},
         models={"default": "served"},
@@ -436,16 +438,6 @@ def test_backend_aws_over_a_local_file_drops_the_local_preset() -> None:
     assert config.models == aws.models
     assert config.aws.neptune == aws.aws.neptune
     assert config.aws.opensearch == aws.aws.opensearch
-
-
-def test_no_overrides_returns_the_same_config() -> None:
-    config = Config()
-    assert with_provider_overrides(config) is config
-
-
-def test_invalid_overrides_are_configuration_errors() -> None:
-    with pytest.raises(ConfigurationError, match="models.embedding.model_id"):
-        with_provider_overrides(Config(), embedding_kind="ollama")
 
 
 def test_the_guard_catches_the_aws_defaults(no_aws) -> None:
@@ -572,20 +564,6 @@ def test_local_pipeline_ignores_a_missing_aws_profile(no_aws, tmp_path) -> None:
     assert result.status is PipelineStageStatus.COMPLETED
     assert len(context.documents) == 1
     pipeline.close()
-
-
-def test_invalid_provider_settings_read_like_a_config_error() -> None:
-    # The raw pydantic text (error counts, input dumps, documentation links)
-    # reached the user; it is now the loader's one-line summary.
-    from unified_kg_rag.application.bootstrap import with_provider_overrides
-    from unified_kg_rag.shared import ConfigurationError
-
-    with pytest.raises(ConfigurationError) as raised:
-        with_provider_overrides(Config(), embedding_dimension=-1)
-    message = str(raised.value)
-    assert message.startswith("Invalid provider settings: ")
-    assert "models.embedding.dimension" in message
-    assert "errors.pydantic.dev" not in message
 
 
 def test_the_composition_root_builds_the_checkpoint_sync_only_when_on() -> None:

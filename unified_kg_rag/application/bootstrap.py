@@ -20,14 +20,6 @@ inline keys of a copy of the config, so every stage, prompt and cache key
 reads the schema from the inline keys alone. ``load_seed_graphs`` then
 loads the seed graphs (``processing.seed_graphs``) through their registered
 sources and converts each against that schema into virtual documents.
-
-``with_provider_overrides`` applies the CLI provider flags (``--backend``,
-``--llm-provider`` ...) to a loaded config, re-running the ``backend`` preset
-and the model-id defaults as if the file had set them; switching the backend
-drops the values the old one's preset filled in. It rebuilds the config from
-its input (``Config.as_input``): the file and the environment overrides, which
-``ConfigLoader`` merges into the input before validating, plus any change
-made to the object since, so the flags are the last layer over all of them.
 """
 
 from __future__ import annotations
@@ -70,7 +62,7 @@ from unified_kg_rag.domain.models.config import (
 )
 from unified_kg_rag.domain.models.seed_graph import SeedGraph
 from unified_kg_rag.ports.guardrail import ContentGuardPort
-from unified_kg_rag.shared import ConfigurationError, get_logger
+from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import SchemaSourceError
 from unified_kg_rag.shared.utils.validation import format_validation_errors
 
@@ -412,49 +404,3 @@ def _warn_empty_seed(
 _SEED_SIZE_STATS = frozenset(
     {"nodes_read", "edges_read", "nodes", "edges", "units", "documents"}
 )
-
-
-def with_provider_overrides(
-    config: Config,
-    *,
-    backend: str | None = None,
-    llm_kind: str | None = None,
-    llm_model_id: str | None = None,
-    embedding_kind: str | None = None,
-    embedding_model_id: str | None = None,
-    embedding_dimension: int | None = None,
-    rerank_kind: str | None = None,
-    base_url: str | None = None,
-) -> Config:
-    """``config`` re-validated with the given provider settings.
-
-    ``None`` leaves a setting as configured. ``base_url`` applies to the LLM
-    and embedding servers alike. The config is rebuilt from its input
-    (``Config.as_input``: the file and environment it was loaded from, and
-    every change made to it since), so the preset and the model defaults are
-    applied again: ``backend="local"`` behaves as if the file had said
-    ``backend: local``, and ``backend="aws"`` over a ``backend: local`` file
-    drops what the local preset filled in, but never a value the file, the
-    environment or the caller set. Returns ``config`` itself when nothing is
-    given.
-    """
-    given = {
-        "backend": backend,
-        "providers.llm.kind": llm_kind,
-        "providers.llm.base_url": base_url,
-        "providers.embedding.kind": embedding_kind,
-        "providers.embedding.base_url": base_url,
-        "providers.rerank.kind": rerank_kind,
-        "models.default": llm_model_id,
-        "models.embedding.model_id": embedding_model_id,
-        "models.embedding.dimension": embedding_dimension,
-    }
-    changes = {key: value for key, value in given.items() if value is not None}
-    if not changes:
-        return config
-    try:
-        return config.updated(changes)
-    except ValidationError as e:
-        raise ConfigurationError(
-            f"Invalid provider settings: {format_validation_errors('', e)}"
-        ) from e
