@@ -81,6 +81,27 @@ def test_the_mde_is_the_power_analysis_formula() -> None:
     assert standard_error({"q0": 1.0}) is None
 
 
+@pytest.mark.parametrize("score", [0.0, 1.0])
+def test_a_run_whose_pairs_do_not_vary_says_so(score: float) -> None:
+    # Regression: two questions that both tied read "this run detects
+    # differences of about 0.000 or more (80% power)".
+    local, mix = (
+        _run(dict.fromkeys(("q0", "q1"), value), name)
+        for value, name in ((0.0, "local"), (score, "mix"))
+    )
+    comparison = adjust_for_multiplicity(
+        paired_comparison({"local": [local], "mix": [mix]}, resamples=200, seed=1)
+    )
+    delta = comparison["deltas_vs_baseline"]["mix"][PRIMARY]
+    assert (delta["mde"], delta["adjusted_mde"]) == (None, None)
+    line = (
+        f"`mix` vs `local` on `{PRIMARY}`: the deltas do not vary, so this run "
+        "cannot say what difference it would detect."
+    )
+    assert detection_lines(comparison) == [line]
+    assert line in comparison_markdown(comparison)
+
+
 def test_the_variance_split_reads_the_repeats() -> None:
     rng = np.random.default_rng(3)
     n, repeats = 400, 4

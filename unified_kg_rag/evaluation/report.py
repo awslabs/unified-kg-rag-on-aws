@@ -290,7 +290,8 @@ def detection_lines(comparison: Mapping[str, Any]) -> list[str]:
     difference the run could detect (``adjusted_mde``, else ``mde``) and,
     with repeats, what doubling the questions or the repeats would make of
     it (``variance``): doubling the questions halves the whole variance,
-    doubling the repeats only its share between repeats."""
+    doubling the repeats only its share between repeats. Deltas that do not
+    vary (every pair tied, say) have no such difference: the line says so."""
     primary = (comparison.get("multiplicity") or {}).get("primary_metric")
     if not primary:
         return []
@@ -299,12 +300,18 @@ def detection_lines(comparison: Mapping[str, Any]) -> list[str]:
     for strategy, baseline in pairs.items():
         delta = (comparison.get("deltas_vs_baseline") or {}).get(strategy, {})
         delta = delta.get(primary) or {}
+        compared = f"`{strategy}` vs `{baseline}` on `{primary}`: "
         mde = delta.get("adjusted_mde", delta.get("mde"))
         if mde is None:
+            if delta.get("standard_error") == 0:
+                lines.append(
+                    f"{compared}the deltas do not vary, so this run cannot say what "
+                    "difference it would detect."
+                )
             continue
         line = (
-            f"`{strategy}` vs `{baseline}` on `{primary}`: this run detects "
-            f"differences of about {mde:.3f} or more (80% power)"
+            f"{compared}this run detects differences of about {mde:.3f} or more "
+            "(80% power)"
         )
         if split := delta.get("variance"):
             repeats = float(split["repeats"])

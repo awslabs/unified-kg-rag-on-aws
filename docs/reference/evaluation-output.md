@@ -274,7 +274,8 @@ strategies, or `--repeats`) saves every run's files and adds
   10 non-zero deltas, else 2,000 random patterns, seed 0; zero deltas carry
   no sign), `standard_error` of the mean delta and `mde`, the smallest
   difference the run detects with 80% power at the interval's level
-  (`(z(0.975) + z(0.8)) x standard_error`), and with repeats `variance`:
+  (`(z(0.975) + z(0.8)) x standard_error`; null when that error is 0, as
+  when every pair tied, or there is one pair), and with repeats `variance`:
   the shares of the per-query mean delta's variance between `questions`
   and between `repeats` (doubling the questions halves the whole, doubling
   the repeats only its repeat share). When the results' rows carry `metadata.question_group` and a
