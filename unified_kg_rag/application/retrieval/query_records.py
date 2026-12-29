@@ -304,17 +304,13 @@ class QueryRecorder:
     ) -> _QueryFacts:
         """What a query's metrics and audit record say of it: its input's
         fields, its output's metadata, its failure's class, the strategy
-        that ran (none for a blocked query or a failure) and its namespace,
+        that ran (none for a blocked question or a failure) and its namespace,
         resolved as the admission resolves it (a refused input's too)."""
         metadata: Mapping[str, Any] = {}
         if result is not None:
             metadata = result.metadata
-            # A blocked query ran no strategy (its output's is "blocked").
-            ran = (
-                None
-                if metadata.get("blocked")
-                else result.search_results.search_strategy
-            )
+            # None on a question the guardrail refused: no strategy ran.
+            ran = metadata.get("search_strategy")
         error_class: ErrorClass | None = None
         if error is not None:
             error_class = classify(error)

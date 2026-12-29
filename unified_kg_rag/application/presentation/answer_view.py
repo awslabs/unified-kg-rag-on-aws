@@ -351,7 +351,9 @@ class AnswerView(QueryOutcome):
     )
     abstained: bool = False
     abstention_reason: str | None = None
-    blocked: bool = Field(default=False, description="The guardrail blocked the query")
+    blocked: bool = Field(
+        default=False, description="The guardrail blocked the query or the answer"
+    )
     guardrail: list[dict[str, Any]] = Field(default_factory=list)
     error: bool = Field(
         default=False, description="The chain's error answer (ignore_errors)"

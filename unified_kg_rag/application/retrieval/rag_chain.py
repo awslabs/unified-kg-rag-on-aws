@@ -752,7 +752,8 @@ class RAGOutput(BaseModel):
     configured, ``metadata["guardrail"]`` lists its interventions (source,
     action, policies), and ``metadata["blocked"]`` is ``True`` when it
     blocked the query (the answer is then its blocked message and nothing
-    was retrieved). A blocked answer is replaced by the blocked message and
+    was retrieved) or the answer (not when it only dropped a search result
+    or a query text). A blocked answer is replaced by the blocked message and
     returns no ``sources`` or ``search_results.results``; a masked answer
     keeps its sources as retrieved (masking covers the answer only).
     ``metadata["abstained"]`` is ``True`` on a declined answer, with
@@ -3197,6 +3198,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                         output.metadata["grounding"] = verdict.grounding.model_dump()
                     answer_blocked = verdict.action is GuardAction.BLOCKED
                     if answer_blocked:
+                        output.metadata["blocked"] = True
                         # A refused answer keeps none of the evidence behind it.
                         output.sources = []
                         output.citations = []
