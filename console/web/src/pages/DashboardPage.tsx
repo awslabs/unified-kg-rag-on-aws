@@ -42,9 +42,12 @@ interface Dashboard {
     limited?: number;
     errors: number;
     refused: number;
+    /** Stopped by the guardrail, the question or its answer: out of the
+     * decline rate. */
+    blocked?: number;
     /** Left before their answer: their spend counts, not their times. */
     cancelled?: number;
-    /** Answered (or declined) without a step that failed: partial answers,
+    /** Answered (or declined) after a step failed: partial answers,
      * counted as answered (or declined) too, not as errors. */
     partial?: number;
     latency_p50: number | null;
@@ -59,6 +62,7 @@ interface Dashboard {
     abstained: number;
     limited?: number;
     errors: number;
+    blocked?: number;
     cancelled?: number;
     partial?: number;
     latency_p50: number | null;
@@ -128,12 +132,14 @@ export function DashboardPage() {
             <Stat label={t("dashboard.errors")} value={number(d.totals.errors)} />
             {d.totals.partial ? <Stat label={t("dashboard.partial")} value={number(d.totals.partial)} /> : null}
             <Stat label={t("dashboard.refused")} value={number(d.totals.refused)} />
+            {d.totals.blocked ? <Stat label={t("dashboard.blocked")} value={number(d.totals.blocked)} /> : null}
             {d.totals.cancelled ? <Stat label={t("dashboard.cancelled")} value={number(d.totals.cancelled)} /> : null}
             <Stat label={t("dashboard.cost")} value={d.totals.cost_usd != null ? usd(d.totals.cost_usd) : "—"} />
           </div>
           {d.totals.refused ? <p className="field-help">{t("dashboard.questionsHint")}</p> : null}
           {d.totals.limited ? <p className="field-help">{t("dashboard.limitedHint")}</p> : null}
           {d.totals.partial ? <p className="field-help">{t("dashboard.partialHint")}</p> : null}
+          {d.totals.blocked ? <p className="field-help">{t("dashboard.blockedHint")}</p> : null}
           {d.totals.cancelled ? <p className="field-help">{t("dashboard.cancelledHint")}</p> : null}
           {!d.prices_configured ? (
             <Notice title={t("dashboard.noPricesTitle")}>{t("dashboard.noPrices")}</Notice>
@@ -165,6 +171,7 @@ export function DashboardPage() {
                     {d.totals.limited ? <th className="num">{t("dashboard.limited")}</th> : null}
                     <th className="num">{t("dashboard.errors")}</th>
                     {d.totals.partial ? <th className="num">{t("dashboard.partial")}</th> : null}
+                    {d.totals.blocked ? <th className="num">{t("dashboard.blocked")}</th> : null}
                     {d.totals.cancelled ? <th className="num">{t("dashboard.cancelled")}</th> : null}
                   </tr>
                 </thead>
@@ -181,6 +188,7 @@ export function DashboardPage() {
                       {d.totals.limited ? <td className="num">{number(s.limited ?? 0)}</td> : null}
                       <td className="num">{number(s.errors)}</td>
                       {d.totals.partial ? <td className="num">{number(s.partial ?? 0)}</td> : null}
+                      {d.totals.blocked ? <td className="num">{number(s.blocked ?? 0)}</td> : null}
                       {d.totals.cancelled ? <td className="num">{number(s.cancelled ?? 0)}</td> : null}
                     </tr>
                   ))}

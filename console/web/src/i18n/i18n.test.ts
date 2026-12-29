@@ -55,7 +55,7 @@ describe.each(Object.keys(LOCALES) as Locale[])("the %s catalog", (locale) => {
 
   it("gives each Dashboard tile of one row its own label", () => {
     // "Declined" and "Refused" both read 拒否 / Rechazadas / Refusées (rv48).
-    const tiles = ["questions", "latencyP50", "latencyP95", "declineRate", "limited", "errors", "partial", "refused", "cancelled", "cost"];
+    const tiles = ["questions", "latencyP50", "latencyP95", "declineRate", "limited", "errors", "partial", "refused", "blocked", "cancelled", "cost"];
     const labels = tiles.map((tile) => messages[`dashboard.${tile}`]);
     expect(new Set(labels).size, labels.join(" | ")).toBe(tiles.length);
   });
@@ -67,6 +67,20 @@ describe("the Korean catalog", () => {
   it("has no particle fallbacks", () => {
     const fallbacks = Object.entries(catalog("ko")).filter(([, text]) => /[을를이가은는과와으]\([을를이가은는과와으로]+\)/.test(text));
     expect(fallbacks).toEqual([]);
+  });
+});
+
+describe("the texts on partial answers", () => {
+  // "Without a failed step" reads as "with no failed step", the opposite, in
+  // these languages (the hint and the notice of an answer that lacks one).
+  it.each<[Locale, RegExp]>([
+    ["ko", /실패한[^.]*단계[^.]*없이/],
+    ["ja", /失敗した[^。]*ステップ[^。]*なしで/],
+    ["de", /ohne (?:einen |einige )?fehlgeschlagene/],
+    ["it", /senza (?:un |alcuni )?passaggi?o? non riuscit/],
+    ["zh", /缺少(?:一些)?失败/],
+  ])("say in %s that a step failed, not that none did", (locale, opposite) => {
+    for (const key of ["ask.partialHelp", "dashboard.partialHint"]) expect(catalog(locale)[key], key).not.toMatch(opposite);
   });
 });
 
