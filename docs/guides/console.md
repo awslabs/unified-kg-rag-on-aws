@@ -340,7 +340,8 @@ too: it could not decline; so is one declined at a query limit, counted
 apart as declined at a limit, since the limit, not the corpus, left it no
 room to answer);
 questions and median time per day; per
-strategy, model and role the calls, tokens and cost; and the jobs with
+strategy, model and role the calls, tokens and cost (these charts and
+tables once a question was asked in that time); and the jobs with
 their duration, calls, tokens and cost (an ingestion's priced from its
 calls, a run stopped at its budget included; the Ingest page's job card
 shows it too). Costs need `models.prices`

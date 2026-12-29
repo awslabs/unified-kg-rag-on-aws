@@ -148,58 +148,62 @@ export function DashboardPage() {
               {t("dashboard.unpriced", { models: joinList(d.unpriced_models, t) })}
             </Notice>
           ) : null}
-          <div className="grid-cols">
-            <Sheet title={t("dashboard.perDay")}>
-              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.queries }))} format={(v) => number(v)} label={t("dashboard.perDay")} openAtEnd />
-            </Sheet>
-            <Sheet title={t("dashboard.latencyPerDay")}>
-              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.latency_p50 ?? 0 }))} format={(v) => seconds(v)} label={t("dashboard.latencyPerDay")} openAtEnd />
-            </Sheet>
-          </div>
-          <Sheet title={t("dashboard.byStrategy")} pad={false}>
-            <div className="table-wrap" tabIndex={0}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{t("evaluate.strategy")}</th>
-                    <th className="num">{t("dashboard.questions")}</th>
-                    <th className="num">{t("dashboard.latencyP50")}</th>
-                    <th className="num">{t("dashboard.latencyP95")}</th>
-                    <th className="num">{t("dashboard.tokensPerQuestion")}</th>
-                    <th className="num">{t("dashboard.costPerQuestion")}</th>
-                    <th className="num">{t("dashboard.declined")}</th>
-                    {d.totals.limited ? <th className="num">{t("dashboard.limited")}</th> : null}
-                    <th className="num">{t("dashboard.errors")}</th>
-                    {d.totals.partial ? <th className="num">{t("dashboard.partial")}</th> : null}
-                    {d.totals.blocked ? <th className="num">{t("dashboard.blocked")}</th> : null}
-                    {d.totals.cancelled ? <th className="num">{t("dashboard.cancelled")}</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.strategies.map((s) => (
-                    <tr key={s.strategy}>
-                      <td className="mono">{s.strategy}</td>
-                      <td className="num">{number(s.queries)}</td>
-                      <td className="num">{seconds(s.latency_p50)}</td>
-                      <td className="num">{seconds(s.latency_p95)}</td>
-                      <td className="num">{number(s.tokens_per_query, { maximumFractionDigits: 0 })}</td>
-                      <td className="num">{s.cost_per_query != null ? usd(s.cost_per_query) : "—"}</td>
-                      <td className="num">{number(s.abstained)}</td>
-                      {d.totals.limited ? <td className="num">{number(s.limited ?? 0)}</td> : null}
-                      <td className="num">{number(s.errors)}</td>
-                      {d.totals.partial ? <td className="num">{number(s.partial ?? 0)}</td> : null}
-                      {d.totals.blocked ? <td className="num">{number(s.blocked ?? 0)}</td> : null}
-                      {d.totals.cancelled ? <td className="num">{number(s.cancelled ?? 0)}</td> : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Sheet>
-          <div className="grid-cols">
-            <UsageTable title={t("dashboard.byModel")} rows={d.models.map((m) => ({ name: m.model, ...m }))} showCost />
-            <UsageTable title={t("dashboard.byRole")} rows={d.roles.map((r) => ({ name: r.role, cost_usd: null, ...r }))} />
-          </div>
+          {d.totals.queries ? (
+            <>
+              <div className="grid-cols">
+                <Sheet title={t("dashboard.perDay")}>
+                  <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.queries }))} format={(v) => number(v)} label={t("dashboard.perDay")} openAtEnd />
+                </Sheet>
+                <Sheet title={t("dashboard.latencyPerDay")}>
+                  <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.latency_p50 ?? 0 }))} format={(v) => seconds(v)} label={t("dashboard.latencyPerDay")} openAtEnd />
+                </Sheet>
+              </div>
+              <Sheet title={t("dashboard.byStrategy")} pad={false}>
+                <div className="table-wrap" tabIndex={0}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>{t("evaluate.strategy")}</th>
+                        <th className="num">{t("dashboard.questions")}</th>
+                        <th className="num">{t("dashboard.latencyP50")}</th>
+                        <th className="num">{t("dashboard.latencyP95")}</th>
+                        <th className="num">{t("dashboard.tokensPerQuestion")}</th>
+                        <th className="num">{t("dashboard.costPerQuestion")}</th>
+                        <th className="num">{t("dashboard.declined")}</th>
+                        {d.totals.limited ? <th className="num">{t("dashboard.limited")}</th> : null}
+                        <th className="num">{t("dashboard.errors")}</th>
+                        {d.totals.partial ? <th className="num">{t("dashboard.partial")}</th> : null}
+                        {d.totals.blocked ? <th className="num">{t("dashboard.blocked")}</th> : null}
+                        {d.totals.cancelled ? <th className="num">{t("dashboard.cancelled")}</th> : null}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {d.strategies.map((s) => (
+                        <tr key={s.strategy}>
+                          <td className="mono">{s.strategy}</td>
+                          <td className="num">{number(s.queries)}</td>
+                          <td className="num">{seconds(s.latency_p50)}</td>
+                          <td className="num">{seconds(s.latency_p95)}</td>
+                          <td className="num">{number(s.tokens_per_query, { maximumFractionDigits: 0 })}</td>
+                          <td className="num">{s.cost_per_query != null ? usd(s.cost_per_query) : "—"}</td>
+                          <td className="num">{number(s.abstained)}</td>
+                          {d.totals.limited ? <td className="num">{number(s.limited ?? 0)}</td> : null}
+                          <td className="num">{number(s.errors)}</td>
+                          {d.totals.partial ? <td className="num">{number(s.partial ?? 0)}</td> : null}
+                          {d.totals.blocked ? <td className="num">{number(s.blocked ?? 0)}</td> : null}
+                          {d.totals.cancelled ? <td className="num">{number(s.cancelled ?? 0)}</td> : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Sheet>
+              <div className="grid-cols">
+                <UsageTable title={t("dashboard.byModel")} rows={d.models.map((m) => ({ name: m.model, ...m }))} showCost />
+                <UsageTable title={t("dashboard.byRole")} rows={d.roles.map((r) => ({ name: r.role, cost_usd: null, ...r }))} />
+              </div>
+            </>
+          ) : null}
           <Sheet title={t("dashboard.jobs")} pad={false}>
             {d.jobs.length ? (
               <div className="table-wrap" tabIndex={0}>
