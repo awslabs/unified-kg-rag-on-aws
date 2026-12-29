@@ -466,7 +466,7 @@ class ReportRefresh:
             claim_ids = manager._claims_about(suffix, member_ids)
             if claim_ids:
                 claims = manager.vector_indexer.read_claims(claim_ids, suffix)
-        nodes = [_in_suffix(e, suffix) for e in [*members, *others]]
+        nodes = [in_suffix(e, suffix) for e in [*members, *others]]
         graph = GraphBuilder(nodes, relationships, claims).build()
         return members, graph
 
@@ -778,9 +778,9 @@ def _level(community: Community) -> int:
         return 0
 
 
-def _in_suffix(entity: Entity, suffix: str) -> Entity:
+def in_suffix(entity: Entity, suffix: str) -> Entity:
     """A copy of ``entity`` tagged with the index ``suffix`` it was read
-    from (the reports' suffix)."""
+    from, as the indexing groups items."""
     return entity.model_copy(
         update={
             "attributes": {**(entity.attributes or {}), Constants.INDEX.value: suffix}

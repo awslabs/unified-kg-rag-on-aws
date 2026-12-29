@@ -70,7 +70,10 @@ from unified_kg_rag.application.ingestion.incremental import (
     unit_source_files,
     warn_about_unapplied_retired_scopes,
 )
-from unified_kg_rag.application.ingestion.report_refresh import ReportRefresh
+from unified_kg_rag.application.ingestion.report_refresh import (
+    ReportRefresh,
+    in_suffix,
+)
 from unified_kg_rag.application.ingestion.source_parsing import (
     SourceFileParser,
     reusable_records,
@@ -1442,16 +1445,12 @@ class DocumentParsingStage(_CorpusStage):
             return digests, {}
 
     def _discover_source_files(
-        self, listing: FileListing | None = None
+        self, listing: FileListing
     ) -> tuple[list[Path], list[str]]:
-        """The files of ``listing`` (of the source directory, listed here
-        when not given) to parse, and those skipped for a file type no
-        loader reads (one WARNING names them by extension)."""
+        """The files of ``listing`` (of the source directory) to parse, and
+        those skipped for a file type no loader reads (one WARNING names them
+        by extension)."""
         owned_dirs = self._owned_dirs
-        if listing is None:
-            listing = self._list_corpus(
-                self.source_directory, self.supported_extensions, owned_dirs
-            )
         files = []
         skipped_files: list[str] = []
         skipped: Counter[str] = Counter()
@@ -2577,13 +2576,6 @@ def _base_level_units(communities: Sequence[Community], ids: set[str]) -> list[s
     )
 
 
-def _in_suffix(entity: Entity, suffix: str) -> Entity:
-    """``entity`` (a copy) tagged with the index ``suffix`` it was read
-    from, as the indexing groups items."""
-    entity.attributes = {**(entity.attributes or {}), Constants.INDEX.value: suffix}
-    return entity
-
-
 def _document_backed(entity: Entity, removed: set[str]) -> bool:
     """Whether the stored ``entity`` is stated by a document a full build
     keeps: it cites a document unit not ``removed``, or, stored without
@@ -2859,7 +2851,7 @@ class CommunityDetectionStage(_RegistryStage):
                     else {}
                 )
                 for entity in stored:
-                    copy = _in_suffix(
+                    copy = in_suffix(
                         entity.model_copy(
                             update={
                                 "description": descriptions.get(
