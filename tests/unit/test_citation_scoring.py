@@ -297,6 +297,8 @@ def test_answer_match_scores_the_words_without_the_markers(
     config: Config, answer: str, enabled: bool, exact: float
 ) -> None:
     config.search.citations.enabled = enabled
+    # The default normalization drops "[1]" itself.
+    config.evaluation.answer_normalization = "official_squad"
     reference = "창고" if "창고" in answer else "Depot"
     result = EvaluationResult(
         query_id="q",
@@ -347,6 +349,7 @@ def test_citation_metrics_follow_the_answers_strategy(
 def test_answer_match_strips_markers_only_from_answers_asked_to_cite(
     config: Config, strategy: str, exact: float
 ) -> None:
+    config.evaluation.answer_normalization = "official_squad"
     result = EvaluationResult(
         query_id="q",
         question="?",

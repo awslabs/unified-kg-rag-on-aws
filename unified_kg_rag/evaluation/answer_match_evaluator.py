@@ -3,18 +3,16 @@
 """Answer-match evaluator: answer containment, SQuAD-style exact match and token F1.
 
 Deterministic and LLM-free by default, so scores are reproducible across runs
-and judge models. Both the generated answer and each reference are normalized
-SQuAD-style after Unicode NFKC (``text_matching.normalize_answer``: lowercase,
-delete punctuation except a number's sign, decimal point and percent sign and
-"C++"-style suffixes, split dashed ranges and compounds, drop the English
-articles ``a``/``an``/``the`` and, for an answer in German, Spanish,
-French, Italian or Portuguese, that language's, collapse whitespace; not
-identical to the official SQuAD v1.1 script). The answer's language is the
-question's (``domain.retrieval.no_context.answer_language``: its script and
-function words, else the index language), recorded as ``answer_language``. With ``evaluation.answer_normalization:
-official_squad`` exact match and token F1 use the official script's
-normalization instead (``text_matching.normalize_answer_squad``, MuSiQue's
-too); ``hotpotqa`` adds the HotpotQA script's yes/no rule to it.
+and judge models. One reader (``text_matching``) turns the generated answer and
+each reference into tokens, and every metric compares those: folded by Unicode,
+numbers written one way, a letter per token in a script written without spaces,
+the English articles and those of the answer's language dropped. The answer's
+language is the question's (``domain.retrieval.no_context.answer_language``: its
+script and function words, else the index language), recorded as
+``answer_language``. With ``evaluation.answer_normalization: official_squad``
+exact match and token F1 use the official SQuAD v1.1 script's normalization
+instead (``text_matching.normalize_answer_squad``, MuSiQue's too); ``hotpotqa``
+adds the HotpotQA script's yes/no rule to it.
 
 Exact match and token F1 read the part of the answer ``evaluation.answer_span``
 names. The benchmarks they come from score a short predicted span; a RAG
@@ -38,10 +36,8 @@ records the span mode (``answer_span``) and the text scored
 - ``answer_contains``: 1.0 if the gold answer appears in the answer's first
   line (``first_answer_line``: the one-sentence answer the answer prompt asks
   for, not the support after it, which quotes the context and so names the
-  gold beside a wrong answer) as a whole-word phrase
-  (``text_matching.phrase_in_text``: Korean particles
-  and Hebrew and Arabic proclitics tolerated, substring match for
-  single-word CJK and Thai phrases). Long-form RAG
+  gold beside a wrong answer) as a phrase (``text_matching.phrase_in_text``:
+  its tokens in a row, not cut out of a longer word or number). Long-form RAG
   answers rarely equal a short gold span, so this is the headline
   deterministic answer metric. A yes/no gold (a ``LanguageProfile.polarity_words``
   word: "yes"/"no", "sí", "oui"/"non", "ja"/"nein", "sim"/"não",
@@ -52,12 +48,10 @@ records the span mode (``answer_span``) and the text scored
   longer word such as "예외"). An item
   whose ``metadata.answer_type`` is ``number`` is instead read in the
   answer's first line (its extracted span, with ``extracted``): a gold
-  other than 0 matches when that line writes it anywhere, as digits, a
-  number word of the answer's language, a Korean native numeral before a
-  counter ("세 곳") or a Han numeral ("三社"); a gold of 0 when it states
-  there is none ("does not have any", "no hay", 없습니다, 没有) and writes no
-  number the question does not (``text_matching.states_number``). Which
-  number is the count, and what a condition or comparative bounds, is left
+  other than 0 matches when that line writes it anywhere, a gold of 0 when
+  it states there is none and writes no number the question does not
+  (``text_matching.states_number``). Which number is the count, and what a
+  condition or comparative bounds, is left
   to the LLM judges. One whose ``answer_type``
   is ``set`` scores 1.0 when every one of its ``metadata.answer_items``
   appears in the answer, in any order or layout; with
@@ -66,15 +60,12 @@ records the span mode (``answer_span``) and the text scored
   first line and the list right after it, ``first_answer_block``) must be
   exactly those items, so listing every candidate is no match and a later
   "Delta is fourth" no pick.
-- ``exact_match``: 1.0 if the normalized span equals the normalized reference
-  (under ``default`` a plain space that may group digits is read both ways
-  here and in ``token_f1``: ``text_matching.number_readings``).
+- ``exact_match``: 1.0 if the normalized span equals the normalized reference.
 - ``token_f1``: harmonic mean of token precision/recall (multiset overlap).
-  Under ``default`` the tokens are script-aware
-  (``text_matching.script_tokens``): whitespace words, but a Han, Hangul,
-  Kana or Thai (Lao, Myanmar, Khmer) letter is a token of its own (character F1, as the CMRC 2018 and
-  KorQuAD 1.0 scripts score Chinese and Korean), after a run of Korean
-  particles (their closed class) attached to a reference word is stripped. Under ``official_squad`` and ``hotpotqa`` they are
+  Under ``default`` a Han, Hangul, Kana or Thai (Lao, Myanmar, Khmer) letter
+  is a token of its own (character F1, as the CMRC 2018 and KorQuAD 1.0
+  scripts score Chinese and Korean). Under ``official_squad`` and
+  ``hotpotqa`` tokens are
   whitespace words, as in those scripts, so for Chinese and Japanese token
   F1 degrades to exact match there. Under ``hotpotqa`` a span or reference
   that is "yes", "no" or "noanswer" scores 0 unless the two are equal.
@@ -90,7 +81,7 @@ not hold) it is the right answer and scores 1. Exact match
 compares whole normalized strings, so it under-counts an answer that adds
 a Korean particle ("서울은" for "서울") or a Chinese or Japanese copula.
 Each report records the token-F1 tokenization (``token_f1_tokens``:
-``script_aware_v2`` or ``whitespace``), as does the run manifest's
+``script_aware_v3`` or ``whitespace``), as does the run manifest's
 ``answer_scoring``.
 """
 
@@ -145,10 +136,8 @@ from unified_kg_rag.shared.utils.sentences import CLOSERS, SPACED_STOPS, UNSPACE
 from .text_matching import (
     normalize_answer,
     normalize_answer_squad,
-    number_readings,
     number_value,
     phrase_in_text,
-    script_tokens,
     states_number,
 )
 
@@ -159,25 +148,18 @@ logger = get_logger(__name__)
 # answer was a decline (scored 0).
 ANSWER_SPAN_KEY = "answer_span"
 TOKENS_KEY = "token_f1_tokens"
-# The token-F1 tokenization of the default normalization: by script, a
-# closed class of Korean particles dropped (``text_matching.script_tokens``).
-# Renamed from ``script_aware``, which dropped any one to three Hangul
-# syllables after a reference word, so a run scored that way is refused
+# The token-F1 tokenization of the default normalization: the tokens of
+# ``text_matching.read_tokens``. A run that records another name is refused
 # against one of now (``saved_results.check_answer_scoring``).
-SCRIPT_AWARE_TOKENS = "script_aware_v2"
-# What ``answer_contains`` reads of an answer for a phrase or yes/no gold:
-# its first line (``first_answer_line``), the one-sentence answer the answer
-# prompt asks for, not the support after it, which quotes the context. A
-# run saved before it was recorded read the whole answer ("full"); one that
-# records "first_line" read the first line before a lead-in line ("**Title**",
-# "Answer:") was read with the line after it and a thematic break skipped,
-# and before a support line that opens with a citation marker kept its line
-# break ("first_line_v2" since); one that records "first_line_v2" read an
-# emphasized sentence ("**It was in 1997.**") as a lead-in, with the line
-# after it ("first_line_v3" since). The same line is the span ``first_line``
-# scores and an extracted span's fallback.
+SCRIPT_AWARE_TOKENS = "script_aware_v3"
+# What ``answer_contains`` reads of an answer for a phrase or yes/no gold, and
+# by which reader: its first line (``first_answer_line``), the one-sentence
+# answer the answer prompt asks for, not the support after it, which quotes the
+# context. The name changes with the reader or the rule for that line, so a run
+# saved under another one is refused against one of now. The same line is the
+# span ``first_line`` scores and an extracted span's fallback.
 CONTAINS_READS_KEY = "answer_contains_reads"
-CONTAINS_READS = "first_line_v3"
+CONTAINS_READS = "first_line_v4"
 SCORED_SPAN_KEY = "scored_span"
 SPAN_FALLBACK_KEY = "answer_span_fallback"
 # An extracted span the span model gave as none (``NO_ANSWER``): exact
@@ -269,6 +251,8 @@ _POLARITY = {
     for language in profiles()
     for word, polarity in language.polarity_words.items()
 }
+# The same words as a gold answer is normalized, a letter per token in Han.
+_POLARITY_GOLDS = {normalize_answer(word): kind for word, kind in _POLARITY.items()}
 # A hyphen (ASCII or U+2010, which NFKC makes of the non-breaking U+2011)
 # joins the word to the next one ("no-cap"), so it is not a whole word.
 _POLARITY_WORD = re.compile(
@@ -337,8 +321,8 @@ def answer_contains(
     # ...", "예" in "예외"), so it is scored by the answer's leading polarity
     # instead, as HotpotQA does for its comparison questions.
     gold = normalize_answer(reference)
-    if gold in _POLARITY:
-        return float(_leading_polarity(prediction) == _POLARITY[gold])
+    if gold in _POLARITY_GOLDS:
+        return float(_leading_polarity(prediction) == _POLARITY_GOLDS[gold])
     return float(phrase_in_text(reference, prediction, language))
 
 
@@ -494,17 +478,11 @@ def token_f1(
     normalize: Callable[[str], str] = normalize_answer,
     *,
     yes_no_exact: bool = False,
-    script_aware: bool | None = None,
 ) -> float:
-    """Token F1; with ``yes_no_exact`` (HotpotQA's rule) a prediction or
-    reference that normalizes to "yes", "no" or "noanswer" scores 0 unless
-    the two normalize equal. ``script_aware`` (default: with the default
-    ``normalize_answer``) tokenizes by script (``text_matching.script_tokens``:
-    a letter of a script written without spaces per token, Korean particles of their
-    closed class stripped);
-    otherwise tokens are whitespace words, as in the official scripts."""
-    if script_aware is None:
-        script_aware = normalize is normalize_answer
+    """Token F1 over the words of the two normalized texts; with
+    ``yes_no_exact`` (HotpotQA's rule) a prediction or reference that
+    normalizes to "yes", "no" or "noanswer" scores 0 unless the two normalize
+    equal."""
     normalized_prediction = normalize(prediction)
     normalized_reference = normalize(reference)
     if (
@@ -513,13 +491,8 @@ def token_f1(
         and {normalized_prediction, normalized_reference} & _HOTPOTQA_EXACT_ONLY
     ):
         return 0.0
-    if script_aware:
-        pred_tokens, ref_tokens = script_tokens(
-            normalized_prediction, normalized_reference
-        )
-    else:
-        pred_tokens = normalized_prediction.split()
-        ref_tokens = normalized_reference.split()
+    pred_tokens = normalized_prediction.split()
+    ref_tokens = normalized_reference.split()
     if not pred_tokens or not ref_tokens:
         return float(pred_tokens == ref_tokens)
     overlap = sum((Counter(pred_tokens) & Counter(ref_tokens)).values())
@@ -532,7 +505,7 @@ def token_f1(
 
 def token_f1_tokens(normalization: str) -> str:
     """The token-F1 tokenization of an ``evaluation.answer_normalization``:
-    ``script_aware_v2`` (``SCRIPT_AWARE_TOKENS``) under ``default``,
+    ``SCRIPT_AWARE_TOKENS`` under ``default``,
     ``whitespace`` under the official scripts' normalizations."""
     return SCRIPT_AWARE_TOKENS if normalization == "default" else "whitespace"
 
@@ -717,8 +690,8 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             )
         try:
             span = await self._extracted_span(result.question, answer)
-            if normalize_answer(span) in _POLARITY and not any(
-                normalize_answer(ref) in _POLARITY for ref in references
+            if normalize_answer(span) in _POLARITY_GOLDS and not any(
+                normalize_answer(ref) in _POLARITY_GOLDS for ref in references
             ):
                 # A yes/no span answers a yes/no question: for any other
                 # gold the span model read the question wrong.
@@ -840,7 +813,7 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
         span = lines[0].strip("\"'`“”‘’").strip()
         if span.upper() == NO_ANSWER_SPAN:
             span = ""
-        elif normalize_answer(span) not in _POLARITY and not phrase_in_text(
+        elif normalize_answer(span) not in _POLARITY_GOLDS and not phrase_in_text(
             span, answer
         ):
             raise EvaluationException(
@@ -960,28 +933,10 @@ class AnswerMatchEvaluator(BaseGraphRAGEvaluator):
             if normalization == "default"
             else normalize_answer_squad
         )
-        yes_no_exact = normalization == "hotpotqa"
-        script_aware = token_f1_tokens(normalization) == SCRIPT_AWARE_TOKENS
-        # The official scripts compare the texts as they are.
-        pairs = [
-            pair
-            for ref in references
-            for pair in (
-                number_readings(span, ref)
-                if normalization == "default"
-                else [(span, ref)]
-            )
-        ]
-        em = max(exact_match(text, ref, normalize) for text, ref in pairs)
+        em = max(exact_match(span, ref, normalize) for ref in references)
         f1 = max(
-            token_f1(
-                text,
-                ref,
-                normalize,
-                yes_no_exact=yes_no_exact,
-                script_aware=script_aware,
-            )
-            for text, ref in pairs
+            token_f1(span, ref, normalize, yes_no_exact=normalization == "hotpotqa")
+            for ref in references
         )
         return EvaluationReport(
             query_id=query.query_id,

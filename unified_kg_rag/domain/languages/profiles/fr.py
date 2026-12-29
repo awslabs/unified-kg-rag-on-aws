@@ -78,11 +78,6 @@ PROFILE = LanguageProfile(
         "n'ont pas de",
         "n'ont pas d'",
     ),
-    ordinal_words=frozenset(
-        "unième deuxième troisième quatrième cinquième sixième septième "
-        "huitième neuvième dixième onzième douzième treizième quatorzième "
-        "quinzième seizième".split()
-    ),
     month_words={
         "January": ("janvier", "janv"),
         "February": ("février", "févr", "fevrier"),

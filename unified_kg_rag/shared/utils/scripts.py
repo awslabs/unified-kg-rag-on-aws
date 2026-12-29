@@ -33,6 +33,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from functools import cache
+from itertools import groupby
 
 __all__ = [
     "APOSTROPHE_STAND_INS",
@@ -60,12 +61,11 @@ __all__ = [
     "has_dense_script",
     "has_unspaced_script",
     "is_dense_script_char",
-    "is_hangul",
-    "is_hangul_syllable",
     "is_mark",
     "is_unspaced_char",
     "join_dense_middle_dots",
     "letter_class",
+    "mark_class",
     "script_named",
     "script_of",
     "without_latin_accents",
@@ -677,17 +677,6 @@ def has_dense_script(text: str) -> bool:
     return _DENSE_SCRIPT_LETTER.search(text) is not None
 
 
-def is_hangul(ch: str) -> bool:
-    """True if ``ch`` is a Hangul letter: a syllable or a jamo, of any of
-    the script table's Hangul blocks."""
-    return (script := script_of(ch)) is not None and script.name == "hangul"
-
-
-def is_hangul_syllable(ch: str) -> bool:
-    """True if ``ch`` is a precomposed Hangul syllable (가-힣)."""
-    return "가" <= ch <= "힣"
-
-
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -731,6 +720,16 @@ def is_mark(ch: str) -> bool:
     Devanagari or Thai, an accent no composed letter has, an emoji's
     variation selector."""
     return unicodedata.category(ch)[0] == "M"
+
+
+@cache
+def mark_class() -> str:
+    """The combining marks of every script (:func:`is_mark`), which "\\w"
+    leaves out, as the body of a regex character class."""
+    marks = [code for code in range(0x300, 0x20000) if is_mark(chr(code))]
+    runs = groupby(enumerate(marks), lambda pair: pair[1] - pair[0])
+    spans = [[code for _, code in run] for _, run in runs]
+    return _class_body(tuple((span[0], span[-1]) for span in spans))
 
 
 # SARA AM (Thai U+0E33, Lao U+0EB3): a letter by its category, but a

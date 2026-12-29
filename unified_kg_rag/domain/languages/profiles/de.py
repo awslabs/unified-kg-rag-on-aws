@@ -44,8 +44,8 @@ PROFILE = LanguageProfile(
         "achtzehn": 18,
         "neunzehn": 19,
     },
-    # Written as one word, ones before tens ("vierundzwanzig",
-    # "zweitausenddreihundert").
+    # The round tens; a number glued into one word ("vierundzwanzig") is not
+    # read.
     number_tens={
         "zwanzig": 20,
         "dreißig": 30,
@@ -66,10 +66,8 @@ PROFILE = LanguageProfile(
         "milliarden": 10**9,
     },
     number_conjunctions=("und",),
-    # And the pronoun's other cases, a one where alone ("Nur einer.").
     compound_ones=("ein", "eine", "einer", "einen", "einem", "eines"),
     zero_words=("kein", "keine", "keinen", "keinem", "keiner", "keines"),
-    ones_before_tens=True,
     month_words={
         "January": ("januar", "jänner"),
         "February": ("februar", "feber"),

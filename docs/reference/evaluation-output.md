@@ -193,12 +193,11 @@ The console prints the same summary.
   (`evaluation.judge_effort`, else the judge model's tier effort);
 - `answer_scoring`: the `answer_span` and `answer_normalization` exact
   match and token F1 used and the token-F1 tokenization they imply
-  (`token_f1_tokens`: `script_aware_v2` or `whitespace`) (with
+  (`token_f1_tokens`: `script_aware_v3` or `whitespace`) (with
   `answer_match`), what `answer_contains` reads (`answer_contains_reads`:
-  `first_line_v3`, the [first line](#answer_match); `first_line_v2`, an
-  earlier first line that read an emphasized sentence as a lead-in joined
-  with the line after it; `first_line`, one that also stopped at a lead-in
-  line and ran on into a support line opening with a citation marker; a run saved before it was
+  `first_line_v4`, the [first line](#answer_match) by the reader of
+  [What counts as a match](#what-counts-as-a-match); `first_line_v2` and
+  `first_line_v3`, by the reader of 0.4.0 and earlier; a run saved before it was
   recorded read the whole answer, `full`), with an `extracted` span its `span_model`,
   `span_effort` and `span_prompt` (the digest of the span prompt asked,
   a `custom_prompts` override included), and `models.answer_span` the
@@ -561,14 +560,11 @@ The full rules of `--from-results`, `--baseline-results` and `--fail-if`
   match and token F1 read the answer differently (`answer_scoring` in the
   run manifest: `evaluation.answer_span`, `answer_normalization`,
   `token_f1_tokens`; a run saved before `token_f1_tokens` was recorded
-  tokenized by whitespace, and one that records `script_aware` dropped any
-  one to three Hangul syllables as a particle), or whose `answer_contains`
-  did (`answer_contains_reads`; a run saved before it was recorded read the
-  whole answer, support included), are
-  refused (exit 2), checked once the dataset is read and before any answer
-  is generated. The tokenizations differ only on Han, Hangul and Kana text,
-  so `token_f1_tokens` alone is not compared when the dataset holds none
-  (this run's dataset, or the manifests' `dataset.dense_script`); runs of
+  tokenized by whitespace), or whose `answer_contains` did
+  (`answer_contains_reads`; a run saved before it was recorded read the
+  whole answer, support included), are refused (exit 2), checked once the
+  dataset is read and before any answer is generated. So is every run of
+  0.4.0 and earlier beside one of now: another reader scored it. Runs of
   different datasets are warned about (only their shared query ids pair).
   The refusal names the metrics the settings that differ score; `run-eval
   --from-results <its results> --rescore`, under the other run's settings,
@@ -790,235 +786,37 @@ list, top level or under `metadata`, which wins), taking the maximum.
   it, and a first paragraph that names the gold beside a wrong answer
   still matches.
 - **`answer_contains`** is the headline: 1.0 when the gold answer or an alias
-  appears in the answer's first line (the one-sentence answer the answer
-  prompt asks for) as a whole-word phrase. Long RAG answers
+  is written in the answer's first line (the one-sentence answer the answer
+  prompt asks for), as [below](#what-counts-as-a-match). Long RAG answers
   rarely equal a short gold span, so it tracks correctness far better than
-  exact match. A bare gold number also matches when written with an
-  attached unit symbol (`5` matches `5km`, `130` matches `130TW`), but not
-  with a magnitude or an ordinal (`5k`, `5bn`, `3rd`). Unit symbols are
-  case-sensitive, as the SI writes them: `5m` is metres, `5M` five million,
-  `4G` no unit, and a sum of money's letters are its magnitude (`$5m`); the
-  litre, which the SI writes `l` or `L`, matches either (`5 L` matches `5 l`,
-  `250 mL` `250 ml`). A
-  unit symbol matches glued to its number or spaced from it, either way round
-  (`8,848.86m` matches `8,848.86 m`, `5 kg` matches `5kg`, also before a Korean
-  particle: `8,848.86 m이다`, or Japanese, Chinese or Thai text, which may
-  touch the number too: `重さは42 kgです` states `42 kg`, whatever word comes
-  later in that text: `重量为5kg的产品由AWS提供` states `5kg`), as `%` and the
-  Korean units do, and in its case on both sides (`5 m` and `5m` do not match
-  `5M`).
-  The symbols read are the SI
-  ones (prefixed, with an exponent: `km2`) and their compounds with `/`
-  (`120 km/h` matches `120km/h` and `120km/h로`; `10 m/s` does not match
-  `10 ms`, nor `5 m` `5 m/s`) or the dot of a product (`5 N·m` matches
-  `5N·m` and `5 Nm`; `5 N` does not match `5 N·m`, nor `450 L`
-  `450 L·mol−1`), each a gold of its own too (`km/h` matches `120 km/h`);
-  the hour and
-  the second are read only in a compound (`4th`, `1990s`), and other units
-  (`ft`, `mph`) not at all. The support after that line is not read: it quotes the
+  exact match. The support after that line is not read: it quotes the
   context, which names the gold beside a wrong answer (11 of 72 hits on a
-  3B local model's answers came from it). A yes/no gold is read the same
-  way. A possessive is read as its word (`Depot` matches `Depot's`;
-  `Depots` is another word); `graph_aware` matches the same way.
-- **Korean and CJK.** Korean particles are tolerated after a word (`AWS`
-  matches `AWS는`, `서울 시장` `서울 시장으로부터`); a bare number may carry a
-  Korean unit (`2024` matches `2024년에`) but not a magnitude numeral (`3`
-  does not match `3억`; after a percent sign `만` is the particle "only", so
-  `7%` matches `7%만이`); spacing
-  next to CJK letters is ignored (`3억 원` = `3억원`); a single-word CJK gold
-  is matched as a substring, but not inside a longer number or Latin word
-  (`2년` does not match `12년`). In Chinese and Japanese, which put no space
-  around a Latin word or a number, any gold is also matched as such a
-  substring (`AWS` matches `AWSは`, `2024` matches `2024年`, `14 mm`
-  `14mm×12mmの板`; `AI` does not match `airport附近` nor `2` `12年`), a phrase
-  with a unit symbol in its case (`600 °C 以上` matches `600 °C 以上では`,
-  `5 m` not `長さは5Mです`); next
-  to Hangul the Korean rules above decide. A Han multiplier (`万`, `億`, `十`)
-  continues a number it touches (`3` does not match `3億円`, nor `5000円`
-  `3万5000円`). A Han numeral continues neither a Latin word (`AWS` and `三年`
-  match `使用AWS三年`), nor, unless a multiplier, a number in decimal digits
-  (`2001年` matches `中國大陸2001年`), nor any number across a punctuation mark
-  (`1957年` matches `达到84万，1957年超过100万`).
-- **Thai, Lao, Myanmar and Khmer** write no spaces between words either, so
-  they take the CJK substring path (`กรุงเทพ` matches
-  `อยู่ที่กรุงเทพ`, `Acme` matches `บริษัทAcmeตั้งอยู่`). **Hebrew, Arabic
-  and Amharic** write their prefixed particles onto the next word: a run of
-  up to three of them (`LanguageProfile.proclitics`: Hebrew `ב ה ו כ ל מ ש`,
-  Arabic `و ف ب ل ك ال`; Amharic `በ ለ ከ የ`) is tolerated before a gold word, as Korean
-  particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
-  `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
-  read), and is no part of a number, in the gold either (`16 GB` matches
-  `כ-16 GB`, and `ב-1990` `בשנת 1990`). **Turkish** sets an ending off from a
-  name or a number with an apostrophe, and the word before it matches (`1817`
-  matches `1817'de`, `Henry Cole` `Henry Cole'dur`), whatever ending the gold
-  carries (`1992'deki` matches `1992'de`), except where the ending makes
-  another value (`1990` does not match `1990'lar`, nor `8` `8'inci`, as neither
-  matches `1990s` or `8th`). Exact match and token F1 keep the ending, as they
-  keep a possessive.
-- **A word glued to a number or a Latin word.** The languages of the Arabic,
-  Indic, Georgian and Ethiopic scripts write an ending, a counter or a unit
-  straight onto a number or a foreign name, so a letter of those scripts
-  starts a word there: `1964` matches `1964లో`, `25` `২৫টি`, `2011` `2011م`
-  and `UK` `UKలోని`. A letter of Latin, Greek, Cyrillic or Hebrew belongs to
-  the number it touches, as a label's or an ordinal's does (`3` does not
-  match `3D` or `3rd`, `34` `34Б`, nor `5` `5א`), unless it is a unit symbol,
-  and a number that ends a word to its name (`20` does not match `టి20`). The
-  Hindi ordinal is another value too, in either spelling (`12वां` matches
-  `12 वां`, and `12` neither).
-- **Marks between words.** A punctuation mark ends the word it touches,
-  with or without a space after it: a bracket or a quotation mark
-  (`AI(인공지능)` states `AI`), the marks Chinese and Japanese write no space
-  after (`CEO是Tim Cook，2011年上任` states `Tim Cook`, `iOS、Android` both
-  names), and any other (`|CEO|Tim Cook|`, `Answer:42`, `Acme;Beta`). The
-  marks written inside a word are deleted instead, as exact match deletes
-  every mark: apostrophes and the prime, `.` (two or more end a word), `/`,
-  `&`, `@`, `#`, `_`, `*`, `\` and `^`, so `TCP/IP`, `US/Canada` and `example.com` are one
-  word each, and neither `US` nor `Canada` matches the second. So are `:` and
-  `·` between two digits, which write one value (neither `12` nor `45`
-  matches `12:45`, nor `5` `5·18`), and the dot of a product of units after a
-  number (`5 N·m`, not `5G·AI`). The marks typed for the middle dot are read
-  as it (`•`, `∙`, `⋅`, `․`, the Korean `ㆍ`: `LGㆍSK` states `SK`), and the dot
-  of Japanese text between two digits both ways (`6・7階` states `7階`, and
-  `5・18` matches `5·18`). A comma before exactly three digits
-  groups them, a full-width or an Arabic one too (`35，120` is 35120 and
-  `100，200` 100200); a full-width one before any other number separates two
-  (`42，2024年` states 42 and 2024). A space groups them too: a thin, a
-  no-break or a narrow no-break one always, and a plain one is read both ways,
-  so `12 500 €` matches `12,500 €` and `12500 €`, and `500` still matches
-  `12 500` typed with a plain space. India's grouping, the last three digits
-  and then twos, is one number too (`5,00,000` matches `500,000`).
-- **Currency signs.** A sign belongs to the number it stands before or
-  after, a space between them or not, so `1,250`, `€1,250`, `1,250 €` and
-  `1,250,– €` match each other. A sum matches the bare number (`$5`
-  `5 dollars`), but not a sum in another currency (`£5`) nor a measure
-  (`5 km`). A sign after a letter starts a number (`$500` matches `US$500`,
-  and `US$500` does not match `$500`). The dollar signs around a LaTeX
-  formula are none (`$5$ km`). Exact match and token F1 delete `$` only, as
-  SQuAD's script does.
-- **Dashes and tildes.** A dash before a digit is a minus sign after a
-  space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
-  text written without spaces by the rule below. Any other dash separates
-  two words or numbers, and so does a tilde (`~`, `〜`, `～`), which is
-  never a sign: `3~5명` states 3 and 5 and equals `3-5명`. A combining
-  mark is part of the letter before it, so a word that ends in a vowel sign
-  is one too: `राज्य-संचालित` is two words, and `धारा-370` holds 370, no
-  sign, as `Section-370` does. A number ends
-  with the sign or mark written on it (`%`, `°`, `'`, `"`, a currency
-  sign, an ordinal's dot), so `10%` matches `5%-10%`, `$10` `$5-$10`,
-  `15 °C` `10 °C–15 °C`, `103°48'` `105°45'-103°48'` and `29. Oktober`
-  `27.–29. Oktober`. Next to a lone letter a dash is deleted instead
-  (`Type-A` is `TypeA`, not `Type-B`), unless the letter is a unit that
-  both numbers write (`5 m-10 m`). A letter is lone beside text of a
-  script that touches it too, so `B-29` matches `美国的B-29轰炸机` and `Type-A`
-  `Type-A입니다`, and `29`, a part of the name, neither that nor
-  `the B-29 bomber`.
-- **A number glued to text written without spaces.** Chinese, Japanese,
-  Thai, Lao, Myanmar and Khmer write no space between words, so a number
-  glued to the word before it is a word of its own, with its sign: a minus
-  glued to a letter of Han, Kana, Thai, Lao, Myanmar or Khmer is the
-  number's sign, as one after a space is (`-3.2%` matches `增长率为-3.2%`
-  and `3.2%` does not; `-5 °C` matches `気温は-5°Cです` and `5 °C` does
-  not). Korean writes a space between words and before a minus sign, so a
-  dash glued to a Hangul letter is a hyphen, as one after a Latin letter
-  is (`코로나-19` matches `코로나19` and `19`; `기온은-5°C이다` reads 5,
-  and `기온은 -5°C이다` -5). A sum of money glued to any of these is one
-  token, its letters its magnitude (`$5m` matches `費用は$5mです` and
-  `비용은$5m입니다`, not `費用は$5m/sです`). A dash between a number's unit
-  and a number that writes the same unit, past their magnitude numerals, is
-  a range's, as one between two digits is (`2021年` matches `2020年-2021年`,
-  `5억 원` matches `3억-5억 원`), and so is one before a larger unit of the
-  same measure (`LanguageProfile.measure_units`: time, angle, length, area,
-  mass, volume): `2022年12月31日` matches `2020年1月1日-2022年12月31日`,
-  `2公里` `500米-2公里` and `1 ปี` `6 เดือน-1 ปี`; a date's unit may carry a
-  word there (`1548年頃-1636年`). Before a smaller unit, or one of another
-  measure, it is the sign of a value (`-5分` matches `3月-5分`), so a range
-  whose unit shrinks (`3天-12小时`) reads its end as negative. A Chinese or
-  Japanese name that writes a sign's dash before its number writes that
-  number's sign too, so it matches only as written: neither `19` nor
-  `新冠19` matches `新冠-19`, nor `新冠-19` `新冠19`.
+  3B local model's answers came from it).
 - **Structured golds.** An item's `metadata.answer_type` changes how
-  `answer_contains` reads it: `number` reads the answer's first line
-  (its extracted span, with `extracted`) and scores 1.0 on
-  this rule only:
-  - A gold other than 0 matches when that line writes it as a number,
-    anywhere: digits (glued to text written without spaces too,
-    `มีพนักงาน42คน`, to a word of most other scripts after them, `1964లో`,
-    or after a Hebrew, Arabic or Amharic proclitic, glued or
-    hyphenated: `ב-1990`, `و5`; `−5`, a Unicode minus or en-dash, is -5,
-    and so is a minus glued to Chinese, Japanese or Thai text, `气温为-5°C`,
-    not one glued to Hangul, a hyphen, `코로나-19`; an
-    em-dash is no minus: `3 vendors —2` writes 2), number words of the
-    answer's language (English's for a language without them; a form of
-    one that is also the article counts alone, with no word after it:
-    `Hay uno.`, `Il y en a un.`, `Nur einer.`, `Há um.`, not `Hay un
-    proveedor`), a Korean native numeral before a counter (`세 곳`, `열두
-    개사`) or alone (`하나입니다`, `셋이에요`; not `하나은행`), or a Han or
-    Sino-Korean numeral with its
-    multipliers (`三社`, `十二台`, `一万二千台`, `만 이천 대`; digits a
-    multiplier scales: `1만 2천`, `3万`, with their sign: `-3억 원` is
-    -3×10⁸ and does not match the gold `3억 원`, and `3억-5억 원` is a
-    range; digits right after a multiplier are the number's last places:
-    `3万5000円` is 35,000 and does not match 5,000; `两`/`兩` is 2, and a space may
-    stand before a Han counter: `三 社`). `Three: Acme, Beta and Gamma`,
-    `Between 3 and 5`, `No, 3` and `Of the five vendors, 3 signed` all
-    match the gold 3.
-  - A gold of 0 matches when the line states there is none and writes no
-    number the question does not. The statements of none are `0`, a word
-    for none (`none`, `no`, `aucun`, `kein`, `ни одного`, `ni uno`, `nem
-    um`), `not one`, `not a single` (`not a single one`), a language's phrase of absence (`not ... any`, `no hay`, `il
-    n'y a pas de`, `Поставщиков нет`; Spanish and Portuguese `no` alone
-    states no 0), and `없습니다`, `한 곳도`, `一社も`, `一家也`, `没有` and
-    `いません`/`ありません` (not `問題ありません` or `ではありません`). So
-    `No hay proveedores en el lote 7` asked `¿Cuántos proveedores hay en el
-    lote 7?` is 0, but `No hay más de tres` and `Acme has 5 plants but no
-    suppliers` are no 0: a number of its own may be the count.
-  - Not a number: one inside a word (`Zortal13`, `3rd`, `COVID-19`,
-    `שנת-1990`), a list enumerator
-    (`1. Acme`), a citation marker (`[2]`) and an ordinal (`두 번째`,
-    `三つ目`, `第三`, `12वां`, `twenty-first`). A year is a number like any other.
-  - A gold that states no number or several (`1990-1995`, `2 or 3`, `3 (as
-    of 2024)`) is matched as a phrase: `Acme has 3 suppliers as of 2024`
-    does not match `3 (as of 2024)`.
-  - Known limits: which number is the count is not read, so a line that
-    also writes the gold as a condition, a comparison or another quantity
-    matches (`3 suppliers have more than 4 plants` matches 4; `It has 5
-    vendors, not 3` matches 3), and a gold of 0 is missed beside any number
-    of its own (`No supplier joined in 2023` asked about last year). An
-    answer that declines in its own words is read like any other (`There
-    is no information on lot 7` asked about lot 7 matches 0); one the
-    pipeline marks `abstained` scores 0. These nuances are the LLM judges'
-    (`ragas`) in the same run. A dot groups no thousands
-    (German `3.000` reads as 3), and a gold's digits before a scale word
-    are read without it (the gold `2 million` is 2, so `2 billion` matches
-    it). Digits grouped in threes by a space, as SI and ISO 80000-1 write
-    them, are one number: with a thin, no-break or narrow no-break space
-    only that (French typography's narrow no-break space reads as a
-    comma does), with a plain space also each group (`3 500` states 3500,
-    3 and 500, since a plain space separates two numbers too; the gold
-    `3 500` is 3500). So are digits in India's grouping (`5,00,000`). A Han
-    numeral without a counter after it is no number (`答案是二十一。` states none;
-    `共有二十一家。` states 21). A dash glued after a letter of a script
-    that writes no space between words is a minus sign in a name too
-    (`新冠-19` states -19, so the gold 19 does not match it), one glued
-    after a Hangul letter a hyphen even where a sign was meant
-    (`기온은-5°C이다` states 5), and a range that writes its unit on its
-    first number only reads the second as negative (`2020年-2021` states
-    2020 and -2021).
+  `answer_contains` reads it:
+  - `number` reads the answer's first line (its extracted span, with
+    `extracted`) for [the number](#what-counts-as-a-match) the gold is. A gold
+    other than 0 matches when the line writes it anywhere (`Three: Acme, Beta
+    and Gamma`, `Of the five vendors, 3 signed`). A gold of 0 matches when the
+    line states there is none (`no`, `aucun`, `does not have any`, `no hay`,
+    `없습니다`, `没有`, `ありません`) and writes no number the question does not:
+    `No hay más de tres` is no 0. A gold that states no number or several
+    (`1990-1995`) is matched as a phrase. Which number is the count is not
+    read, so `3 suppliers have more than 4 plants` matches 4 too; that is the
+    LLM judges' to read (`ragas`) in the same run.
+  - `set` scores 1.0 when every one of `metadata.answer_items` appears in the
+    answer, in any order or layout (a numbered list too); with
+    `metadata.answer_candidates` (the names the answer picks from,
+    `prepare-benchmark structural` writes every vendor) the candidates the
+    part that answers names must be exactly those items, so an answer
+    listing every vendor scores 0. That part is the extracted span (with
+    `extracted`, when it did not fall back), else the answer's first line
+    and the list items right after it (blank lines between them skipped,
+    bullets and enumerators such as `1.`, `1、` and `・` dropped): a later
+    `Delta is fourth` names no candidate.
 
-  `set` scores 1.0 when every one of `metadata.answer_items` appears in the
-  answer, in any order or layout (a numbered list too); with
-  `metadata.answer_candidates` (the names the answer picks from,
-  `prepare-benchmark structural` writes every vendor) the candidates the
-  part that answers names must be exactly those items, so an answer
-  listing every vendor scores 0. That part is the extracted span (with
-  `extracted`, when it did not fall back), else the answer's first line
-  and the list items right after it (blank lines
-  between them skipped, bullets and enumerators such as `1.`, `1、` and
-  `・` dropped): a later `Delta is fourth` names no candidate.
   With `metadata.decline_is_correct` (a question about something the data
-  does not hold) a decline scores 1 on every `answer_match` metric. A
-  Korean counter (`곳`, `군데`, `가지`, `개사`) keeps a number's value like a
-  unit (`3` matches `3곳입니다`).
+  does not hold) a decline scores 1 on every `answer_match` metric.
 - **Yes/no golds** (each language's `LanguageProfile.polarity_words`:
   `yes`/`no`/`nope`, Spanish `sí`/`no`, French `oui`/`non`, German
   `ja`/`nein`, Italian `sì`/`no`, Portuguese `sim`/`não`, Russian `да`/`нет`,
@@ -1059,44 +857,61 @@ list, top level or under `metadata`, which wins), taking the maximum.
     close to the papers'.
   - `full`: the whole answer.
 
-  Each report records `answer_span` and the `scored_span`. The normalization
-  is SQuAD v1.1's after the fold entity names key by (`match_fold`: the invisible format characters dropped,
-  `Micro\u00adsoft` is `Microsoft`, and with them the zero-width joiners, which only shape letters; NFKC; the
-  decimal digits of every script read as ASCII, `১৮১৫` and `۱۸۱۵` are `1815`, and so are the percent sign, the
-  separators and the comma of an Arabic number, `٩٦٫٤٪` is `96.4%` and `1،200` `1,200`, as the number rule reads
-  them; Arabic short vowels and Hebrew points dropped; casefold, `Straße` is `STRASSE` and `İZMİR` is `İzmir`
-  (the dotted capital `İ` reads as `i`, the dotless `ı` as itself)),
-  a dash or a tilde that is no minus sign read as a space, other
-  punctuation and English articles removed (the `A` of `A+` and `A$5` is
-  none), whitespace collapsed (a plain space that may group digits is read
-  both ways, and the higher score counts: `3 500` equals `3500`); for an
-  answer in German, Spanish, French, Italian or Portuguese that
-  language's articles too, every French and
-  Italian elided word split off first (`d'Avignon` is `d avignon`), and in
-  those languages and Russian its written numbers read as numbers
-  (`vingt-quatre`, `treinta y dos`, `vierundzwanzig`, `Zwei Millionen`,
-  `три тысячи`; two side by side, `deux trois`, are none) and its words
-  for none as 0 (`aucun`, `kein`, `ningún`, `ни одного`), in place of the
-  English ones, an ordinal's tens no number (`vingt-troisième`); the
-  answer's language is the question's, recorded as
-  `answer_language`), keeping punctuation that changes meaning
-  (`-5`, `1.5`, `C++`); `evaluation.answer_normalization: official_squad` is
-  the official script (MuSiQue's evaluation uses it too) and `hotpotqa` adds
-  HotpotQA's rule that a `yes`/`no`/`noanswer` span or gold earns token F1
-  only when the two are equal. Under `default` token F1 tokenizes by script
-  (`token_f1_tokens: script_aware_v2` in each report): a Han, Hangul or Kana
-  letter is a token of its own, as the CMRC 2018 and KorQuAD 1.0 scripts
-  score Chinese and Korean by character (they split Latin words and
-  numbers too; these stay whole), and so is a Thai, Lao, Myanmar or Khmer
-  letter or vowel sign; Hebrew, Arabic and Amharic proclitics on a gold word
-  (`בירושלים` for `ירושלים`) cost nothing; a run of Korean particles or copula
-  endings from their closed class attached to a gold word (`서울은`,
-  `서울에서는`, `서울입니다` for `서울`) is dropped first, which KorQuAD
-  does not do: so `東京都です` scores 0.75 against `東京都` and
-  `서울대학교` 0.57 against `서울` (other Hangul after a gold word is
-  another word). `answer_contains` keeps the wider rule (such a run, or any
-  one to three Hangul syllables, after a gold word). Under `official_squad` and `hotpotqa` tokens are
-  whitespace words, as in those scripts (`whitespace`), so for Chinese and
-  Japanese token F1 degrades to exact match there. Exact match compares
-  whole strings, so a Korean particle or a CJK copula still makes it
-  under-count.
+  Each report records `answer_span` and the `scored_span`. Under the default
+  `evaluation.answer_normalization` both compare the tokens below
+  (`token_f1_tokens: script_aware_v3` in each report). `official_squad` is
+  SQuAD v1.1's script (MuSiQue's evaluation uses it too), with whitespace
+  tokens, so token F1 degrades to exact match in Chinese and Japanese;
+  `hotpotqa` adds HotpotQA's rule that a `yes`/`no`/`noanswer` span or gold
+  earns token F1 only when the two are equal.
+
+#### What counts as a match
+
+One reader turns the gold and the answer into tokens, and every score of
+`answer_match`, and the phrases of `graph_aware`, compare those:
+
+- **A token** is a number, a word, or one letter of a script written without
+  spaces (Han, Hangul, Kana, Thai, Lao, Myanmar, Khmer). It ends at every
+  mark and where the script changes: `Smith's` is `smith` `s`, `5km` is `5`
+  `km`, `AWSは` is `aws` `は`. Case, width, accents typed apart, every
+  script's digits and optional vowel marks read the same (`match_fold`).
+  Citation marks (`[3]`) are dropped, and so are the English articles and
+  those of the answer's language (the question's, recorded as
+  `answer_language`).
+- **A number** is one token however it is typed: `1,234.5`, `1 234,5`,
+  `1'234.5`, `12,34,567` and the full-width and Arabic forms. A dot groups
+  thousands from two groups on (`1.234.567`); `1.234` is a decimal. A percent
+  sign and a minus sign belong to it (`5` is not `5%` or `-5`), and a dash
+  that touches a word or a number is no minus (`1990-1995`, `COVID-19`).
+- **`answer_contains`** needs the gold's tokens in a row, with neither end
+  cut out of a longer word or number: `AI` is not in `airport`, nor `3` in
+  `13`, `3억`, `3rd` or `5k`. A Hebrew or Arabic prefix before the
+  first word, and an ending the gold writes after an apostrophe
+  (`Ankara'da`), are allowed for.
+- **Exact match** needs the same tokens, and **token F1** counts the shared
+  ones, so Chinese and Korean score by letter, as the CMRC 2018 and KorQuAD
+  1.0 scripts do.
+- **The number of a `number` item** is read off the same tokens: digits with
+  their multiplier (`3조5000억`, `56百万`), and before a scale word with it and
+  without (`$3.8 million` is 3,800,000 and 3.8); the number words of the
+  answer's language, English's for a language without any (`three hundred and
+  twelve`, `treinta y dos`); Korean numerals before a counter (`세 곳`) and
+  Han ones (`三社`). A percentage is its number.
+
+What it does not read, by design; add an alias where a gold needs one:
+
+- A Korean particle or a CJK copula costs exact match and token F1 (`서울은`
+  against `서울`), and a short CJK or Thai gold is also found inside a longer
+  word (`서울` in `서울대학교`).
+- Units and currencies are words: `5 km` is not `5 kilometres`, a unit's case
+  is not told apart, and `$5` matches `5 €`.
+- A mark ends a token, so a part of a clock time, a score or a hyphenated
+  name is found (`44` in `2:44`, `19` in `COVID-19`), and `U.S.` is not `US`.
+- Number words glued into one (`vierundzwanzig`, `duecentotrentadue`), French
+  seventies and nineties in words, amounts wholly in Hangul with a space, the
+  formal Chinese numerals (`壹拾万元`), and fractions (`3½`).
+- `1.234` in German or Spanish text is not 1234.
+
+A form missing here is a miss, not a case to add a rule for: the reader is
+measured on public question sets
+([design](../design/evaluation.md)), and a rule has to show its effect there.

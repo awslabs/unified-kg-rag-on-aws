@@ -81,12 +81,12 @@ def test_an_ideographic_space_splits_cjk_tokens_as_a_space_does(text: str) -> No
 
 
 @settings(max_examples=2000, deadline=None)
-@given(_CASED, st.booleans())
-def test_the_match_fold_is_idempotent(text: str, keep_case: bool) -> None:
+@given(_CASED)
+def test_the_match_fold_is_idempotent(text: str) -> None:
     # A folded name is keyed again (an entity key of a key, the evaluation
     # of a normalized answer): it must not move, and must stay composed.
-    folded = match_fold(text, keep_case=keep_case)
-    assert match_fold(folded, keep_case=keep_case) == folded
+    folded = match_fold(text)
+    assert match_fold(folded) == folded
     assert unicodedata.is_normalized("NFC", folded)
 
 

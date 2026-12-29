@@ -73,7 +73,10 @@ measured most of the defaults below:
   defaults (`first_line`, `default`), so the numbers sit closer to the
   papers'. `answer_contains` read the whole answer then, support included
   (it reads the first line now; the `answer_contains` numbers on this page
-  are not comparable with a run of now).
+  are not comparable with a run of now). The
+  [answer reader](../reference/evaluation-output.md#what-counts-as-a-match)
+  of 0.5.0 moves none of them: it scores each of the 13,587 kept MuSiQue
+  answers as 0.4.0 did, read whole or by the first line.
 - **Latency.** The arms of a comparison ran one after the other, all the
   repeats of one arm before the next, so a latency difference between arms
   also measures what changed on the host and the endpoints in between.
@@ -1755,9 +1758,8 @@ constants, by where they act:
 - Evaluation only: an assertion's label needs over `PASS_THRESHOLD` (0.5)
   of its trials (`assertion_evaluator.py`), a closed-book score of
   `CLOSED_BOOK_KNOWN_SHARE` (0.5) marks a question the model knows
-  (`comparison.py`), AutoQ reduces claims in batches of `CLAIM_BATCH` (40)
-  (`autoq.py`), and a Korean answer word may carry a suffix of at most
-  `_MAX_KOREAN_SUFFIX` (3) syllables (`text_matching.py`).
+  (`comparison.py`), and AutoQ reduces claims in batches of `CLAIM_BATCH`
+  (40) (`autoq.py`).
 
 Class attributes:
 

@@ -12,7 +12,6 @@ import pytest
 from tests.fixtures.run_rag import patch_chain
 from unified_kg_rag.application.cli import run_rag_chain
 from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
-from unified_kg_rag.evaluation.text_matching import normalize_answer, phrase_in_text
 
 pytestmark = pytest.mark.unit
 
@@ -34,26 +33,6 @@ async def test_run_rag_passes_only_chain_keywords(mocker) -> None:
     # bind() of an empty dict passes, so first prove the chain was created.
     assert captured["config"] is cli.config
     inspect.signature(GraphRAGChain.__init__).bind(None, **captured)
-
-
-@pytest.mark.parametrize(
-    ("gold", "answer", "expected"),
-    [
-        ("Type-A", "Type-B is used", False),
-        ("A-1", "Plan B-1 applies", False),
-        ("Vitamin-A", "Vitamin B", False),
-        ("Type-A", "type-a applies", True),
-        ("5-year", "a 5 year term", True),
-        ("1995", "from 1990-1995", True),
-    ],
-)
-def test_dashes_split_words_but_not_lone_letters(gold, answer, expected) -> None:
-    assert phrase_in_text(gold, answer) is expected
-
-
-def test_lone_letter_dash_keeps_one_token() -> None:
-    assert normalize_answer("Type-A") == "typea"
-    assert normalize_answer("5-year") == "5 year"
 
 
 def test_chunkers_reject_unknown_keywords(config) -> None:

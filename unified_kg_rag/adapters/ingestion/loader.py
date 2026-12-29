@@ -87,12 +87,17 @@ _HAN = script_named("han")
 
 def _han_numerals() -> str:
     """The Han numerals of the language profiles (``counter_numerals``,
-    ``numeral_multipliers``; 〇, a numeral of no script's letters, too)."""
+    ``numeral_multipliers``, ``sum_numerals``; 〇, a numeral of no script's letters, too).
+    """
     return "".join(
         dict.fromkeys(
             ch
             for language in profiles()
-            for ch in (*language.counter_numerals, *language.numeral_multipliers)
+            for ch in (
+                *language.counter_numerals,
+                *language.numeral_multipliers,
+                *sorted(language.sum_numerals),
+            )
             if len(ch) == 1 and script_of(ch) in (_HAN, None)
         )
     )

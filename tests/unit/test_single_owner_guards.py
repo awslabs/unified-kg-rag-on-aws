@@ -970,13 +970,12 @@ GUARDS = [
             ),
             # Han and Hangul words, not a range's ends.
             "domain/languages/profiles/zh.py::PROFILE": (
-                5,
-                "the Chinese currency counters 元 and 圆, the date units 年 月 日, "
-                "units of measure in either form (时 時, 周 週, 吨 噸)",
+                1,
+                "the Chinese date units 年 月 日",
             ),
             "domain/languages/profiles/ja.py::PROFILE": (
-                2,
-                "the Japanese date units 年 月 日, the counters か カ ヶ of a month",
+                1,
+                "the Japanese date units 年 月 日",
             ),
             "domain/languages/profiles/ko.py::PROFILE": (
                 1,

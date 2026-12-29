@@ -295,22 +295,17 @@ start of a longer one. Each names the size setting that made the units.
 
 ## Evaluating Korean and CJK answers
 
-The `answer_match` evaluator tolerates Korean particles and units, ignores
-spacing next to CJK letters and reads the yes/no answers of every profiled
-language but Thai ("Não, ele não fez" answers no, "não há dúvida" does not); under the default normalization token F1 counts a Han, Hangul or
-Kana letter as a token (character F1), while exact match still under-counts
-an answer with a particle. Thai, Lao, Myanmar and Khmer, which write no
-spaces between words either, are matched and token-scored the same way, and
-a Hebrew or Arabic prefixed particle before a gold word ("בירושלים",
-"وبيروت") is tolerated as a Korean particle after one is. An answer in German, Spanish, French, Italian or
-Portuguese (the question's language) also drops that language's articles
-and reads its number words and its words and phrases for none ("aucun",
-"no hay", "il n'y a pas de") in place of the English ones (Spanish "no" is
-no zero). A `number` item asks one thing in every language: whether the
-answer's first line states the gold. A gold other than 0 matches when the
-line writes it anywhere (digits, number words, Korean and Han numerals); a
-gold of 0 matches a statement of none ("No hay proveedores", "仕入先はあり
-ません", "공급업체는 없습니다") with no number the question does not write
-("En el lote 7 no hay proveedores" asked about lot 7 is 0). Which number
-is the count is left to the LLM judges. The rule and its limits:
-[`answer_match`](../reference/evaluation-output.md#answer_match).
+The `answer_match` evaluator reads every script one way: a word is a token,
+and so is each letter of a script written without spaces (Han, Hangul, Kana,
+Thai, Lao, Myanmar, Khmer), so token F1 is by letter there. `answer_contains`
+finds a gold before a Korean particle (`서울` in `서울에서는`), in Chinese or
+Japanese text (`AWS` in `AWSは`) and after a Hebrew or Arabic prefix
+(`ירושלים` in `בירושלים`); exact match under-counts an answer with a particle.
+An answer in German, Spanish, French, Italian or Portuguese (the question's
+language) also drops that language's articles, and its number words and its
+words for none (`aucun`, `no hay`) are read in place of the English ones, as
+are Russian's. Yes/no answers are read in every profiled language but Thai
+("Não, ele não fez" answers no, "não há dúvida" does not). A `number` item
+asks one thing in every language: whether the answer's first line states the
+gold. The rules and what they leave out:
+[What counts as a match](../reference/evaluation-output.md#what-counts-as-a-match).

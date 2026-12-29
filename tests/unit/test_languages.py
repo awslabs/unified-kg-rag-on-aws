@@ -160,7 +160,6 @@ _FACETS = (
     "open_date_words",
     "month_words",
     "date_units",
-    "measure_units",
     "weekday_words",
     "quarter_words",
     "eras",
@@ -189,8 +188,6 @@ _GAPS: dict[str, set[str]] = {
     # characters, a weekday after it and a quarter word; Korean counts no
     # era.
     "date_units": _WORD_DATES,
-    # Read only in the scripts that write no space between words.
-    "measure_units": {code.value for code in PROFILES} - {"ja", "th", "zh"},
     "weekday_words": _WORD_DATES,
     "quarter_words": _WORD_DATES,
     "eras": _WORD_DATES | {"ko"},
@@ -249,59 +246,6 @@ def test_every_profile_covers_each_facet_or_lists_the_gap(facet: str) -> None:
         if not getattr(language, facet)
     }
     assert missing == _GAPS.get(facet, set())
-
-
-@pytest.mark.parametrize("code", list(PROFILES))
-def test_a_sum_in_words_is_of_the_profiles_numerals_and_counters(
-    code: LanguageCode,
-) -> None:
-    # The sum forms are numerals the profile reads (values and all), and a
-    # sum's counters are none of its other words; one without the other
-    # reads none.
-    language = PROFILES[code]
-    numerals = {*language.counter_numerals, *language.numeral_multipliers}
-    assert language.sum_numerals <= numerals
-    assert not numerals & {ch for c in language.currency_counters for ch in c}
-    assert bool(language.sum_numerals) == bool(language.currency_counters)
-
-
-@pytest.mark.parametrize("code", list(PROFILES))
-def test_a_prefix_multiplier_is_one_of_the_profiles_multipliers(
-    code: LanguageCode,
-) -> None:
-    # A multiplier that is also a unit's prefix ("5兆瓦") is one character
-    # the profile reads as a multiplier.
-    language = PROFILES[code]
-    assert language.prefix_multipliers <= set(language.numeral_multipliers)
-    assert all(len(ch) == 1 for ch in language.prefix_multipliers)
-
-
-@pytest.mark.parametrize("code", list(PROFILES))
-def test_a_decimal_point_of_numerals_is_none_of_them(code: LanguageCode) -> None:
-    # A profile's Han decimal point stands between its numerals, so it is
-    # one character, none of them, and only of a profile that has some.
-    language = PROFILES[code]
-    numerals = {*language.counter_numerals, *language.numeral_multipliers}
-    for point in language.numeral_decimal_points:
-        assert len(point) == 1
-        assert point not in numerals
-    assert not language.numeral_decimal_points or language.counter_numerals
-
-
-@pytest.mark.parametrize("code", list(PROFILES))
-def test_a_measure_lists_its_units_once_from_the_smallest(code: LanguageCode) -> None:
-    language = PROFILES[code]
-    for measure in language.measure_units:
-        words = [word for units in measure for word in units]
-        assert len(words) == len(set(words)), measure
-    if language.date_units and language.measure_units:
-        year, month, day = language.date_units
-        time = {
-            word: place
-            for place, units in enumerate(language.measure_units[0])
-            for word in units
-        }
-        assert time[day] < time[month] < time[year]
 
 
 def test_a_profile_is_frozen() -> None:
@@ -583,25 +527,6 @@ def test_count_questions_in_spanish_and_portuguese(
     question: str, language: LanguageCode, fallback: LanguageCode
 ) -> None:
     assert text_language(question, fallback) is language
-
-
-def test_the_count_numerals_are_the_profiles() -> None:
-    # The answer matcher reads the English, Korean and Han number words from
-    # the profiles (tables moved unchanged).
-    from unified_kg_rag.evaluation import text_matching
-
-    assert text_matching._ENGLISH_UNITS[19] == "nineteen"
-    assert text_matching._ENGLISH_TENS["ninety"] == 90
-    assert text_matching._KOREAN_NATIVE_TENS["스무"] == 20
-    assert text_matching._HAN_DIGITS["兩"] == 2
-    assert set(text_matching._HAN_COUNTERS) >= {"社", "家", "ヶ所"}
-    for answer, value in [
-        ("twenty-one vendors", 21),
-        ("열두 곳", 12),
-        ("十二社", 12),
-        ("两家", 2),
-    ]:
-        assert text_matching.stated_numbers(answer) == {value}
 
 
 def test_a_new_profile_module_needs_no_list_entry() -> None:

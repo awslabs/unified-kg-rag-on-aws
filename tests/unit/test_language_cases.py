@@ -1,9 +1,8 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """The regression corpus (``tests/fixtures/language_cases.py``) through the
-language-aware readers: a query's language, the gold number an answer
-matches, an answer's containment of its gold, the router's strategy name
-and a stored name's cover of a mention.
+language-aware readers: a query's language, the router's strategy name and a
+stored name's cover of a mention.
 
 Each case is pinned to its stated answer, or to a documented trade-off's;
 a rule added for one case that moves another fails here.
@@ -17,11 +16,9 @@ import pytest
 from pydantic import BaseModel
 
 from tests.fixtures.language_cases import (
-    CONTAINS,
     CORPORA,
     COVERS,
     DETECTION,
-    NUMBERS,
     ROUTER,
     Case,
     corpus_documents,
@@ -31,11 +28,6 @@ from unified_kg_rag.domain.languages import LanguageCode, text_language
 from unified_kg_rag.domain.languages.corpus import corpus_language, corpus_sample
 from unified_kg_rag.domain.models import SearchStrategy
 from unified_kg_rag.domain.retrieval.linking import covers
-from unified_kg_rag.evaluation.answer_match_evaluator import (
-    answer_contains,
-    number_matches,
-)
-from unified_kg_rag.evaluation.text_matching import stated_numbers
 from unified_kg_rag.shared import ModelOutputError
 from unified_kg_rag.shared.utils import named_choice, parse_model_object
 
@@ -58,25 +50,6 @@ def corpus_read(case: Case) -> object:
     fallback = LanguageCode(case.context) if case.context else None
     language = corpus_language(corpus_sample(corpus_documents(case)), fallback)
     return None if language is None else language.value
-
-
-def counted(case: Case) -> object:
-    """The gold the answer matches as ``answer_match`` scores a number item
-    (``number_matches``): the stated one when it does, else the numbers the
-    answer states, sorted (``None``: none)."""
-    gold = case.expected
-    if gold is not None and number_matches(
-        case.text, str(gold), case.context, case.question
-    ):
-        return gold
-    return tuple(sorted(stated_numbers(case.text, case.context))) or None
-
-
-def contained(case: Case) -> object:
-    """The score ``answer_match`` gives the answer against its gold
-    (``answer_contains``)."""
-    assert case.gold is not None
-    return answer_contains(case.text, case.gold, case.context)
 
 
 def routed(case: Case) -> object:
@@ -109,16 +82,6 @@ def test_corpora(case: Case) -> None:
     assert corpus_read(case) == case.answer, case.source
 
 
-@pytest.mark.parametrize("case", NUMBERS, ids=_ids(NUMBERS))
-def test_numbers(case: Case) -> None:
-    assert counted(case) == case.answer, case.text
-
-
-@pytest.mark.parametrize("case", CONTAINS, ids=_ids(CONTAINS))
-def test_contains(case: Case) -> None:
-    assert contained(case) == case.answer, (case.text, case.gold)
-
-
 @pytest.mark.parametrize("case", ROUTER, ids=_ids(ROUTER))
 def test_router(case: Case) -> None:
     assert routed(case) == case.answer, case.text
@@ -134,12 +97,10 @@ def test_covers(case: Case) -> None:
     [
         (DETECTION, detected),
         (CORPORA, corpus_read),
-        (NUMBERS, counted),
-        (CONTAINS, contained),
         (ROUTER, routed),
         (COVERS, covered),
     ],
-    ids=["detection", "corpora", "numbers", "contains", "router", "covers"],
+    ids=["detection", "corpora", "router", "covers"],
 )
 def test_every_miss_is_a_documented_tradeoff(
     cases: tuple[Case, ...], read: Callable[[Case], object]

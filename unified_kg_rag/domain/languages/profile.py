@@ -74,13 +74,6 @@ class LanguageProfile:
     # order ("2024年3月15日", "2024년 3월 15일"); a language that writes dates
     # otherwise has none.
     date_units: tuple[str, str, str] | None = None
-    # The words it writes after a number for the units of each measure (time,
-    # angle, length, area, mass, volume): a measure's units from the smallest
-    # to the largest, the words of one size together. A range may change its
-    # unit to a larger one ("6个月-1年", "500米-2公里";
-    # ``text_matching._closes_range``). Only a language that writes no space
-    # between words needs them: in another a dash after a letter is a hyphen.
-    measure_units: tuple[tuple[tuple[str, ...], ...], ...] = ()
     # The weekday words it writes in parentheses after a day ("(金)",
     # "(金曜日)", "(星期五)", "(금요일)").
     weekday_words: tuple[str, ...] = ()
@@ -107,7 +100,7 @@ class LanguageProfile:
     # follows a word: "Formula 1 GmbH").
     unit_like_legal_forms: tuple[str, ...] = ()
     # Its articles, which answer normalization drops ("der Rhein" is
-    # "Rhein").
+    # "Rhein"), and which state no one alone ("una mujer").
     articles: frozenset[str] = frozenset()
     # The words it writes elided before a vowel, apostrophe dropped
     # ("l'accord", "d'Avignon", "dell'accordo"): split from the next word
@@ -115,8 +108,8 @@ class LanguageProfile:
     elided_prefixes: frozenset[str] = frozenset()
     # The words it writes onto the front of the next word (Hebrew "ב"
     # "in", Arabic "و" "and", "ال" "the"): a match tolerates a run of up to
-    # three of them before a gold word ("בירושלים" holds "ירושלים",
-    # "وبيروت" "بيروت"), as it tolerates Korean particles after one.
+    # three of them before a gold's first word ("בירושלים" holds "ירושלים",
+    # "وبيروت" "بيروت").
     proclitics: tuple[str, ...] = ()
     # Its number words with their values, which an answer states a count by
     # ("drei"): the words below twenty a tens word composes with
@@ -137,20 +130,10 @@ class LanguageProfile:
     # stands for up to three words between, and a leading "-" for a clitic
     # written onto the word before ("-n't … any": "doesn't have any").
     absence_phrases: tuple[str, ...] = ()
-    # Whether it writes the ones before the tens ("vierundzwanzig"): in
-    # another language the words of a number go down by place ("deux vingt"
-    # is two numbers).
-    ones_before_tens: bool = False
-    # The ordinals of the ones a tens word writes them with, as words of
-    # their own ("twenty-first", "vingt-troisième", "двадцать первый"): the
-    # tens word before one writes an ordinal, no number.
-    ordinal_words: frozenset[str] = frozenset()
     # The words that join the parts of a written number ("and" in "three
-    # hundred and twelve", "y" in "treinta y dos", "und" in
-    # "vierundzwanzig"), and the forms of one left out of ``number_words``
-    # as articles, which count inside a written number ("vingt et un",
-    # "einhundert", "un millón") or alone, with no word after them ("Il y
-    # en a un.", "Nur einer.", "Há um."): an article goes before its noun.
+    # hundred and twelve", "y" in "treinta y dos"), and the forms of one left
+    # out of ``number_words`` as articles, which count inside a written number
+    # only ("vingt et un", "un millón").
     number_conjunctions: tuple[str, ...] = ()
     compound_ones: tuple[str, ...] = ()
     # Numerals that state a count only before one of its ``counters``
@@ -162,35 +145,11 @@ class LanguageProfile:
     # ``numeral_multipliers`` (Sino-Korean "이" in "십이", "삼만"): alone
     # they are other words ("이" is "this").
     multiplier_numerals: Mapping[str, int] = field(default_factory=dict)
-    # Those of ``numeral_multipliers`` that before a unit are its prefix of
-    # another value: Chinese 兆 is 10^12 in "新台币3兆元" and mega in "5兆瓦"
-    # (5 MW) and "2.4兆赫". One multiplies only where it can close an
-    # amount, so not before a Han or Latin letter that is neither a numeral
-    # nor a counter (a currency counter named after one letter, "3兆美元",
-    # still closes one); there the number is the digits before it.
-    prefix_multipliers: frozenset[str] = frozenset()
     counters: tuple[str, ...] = ()
-    # The forms of ``counter_numerals`` and ``numeral_multipliers`` that
-    # write a sum of money in words (Chinese 大写 "壹拾万元", Japanese 大字
-    # "金壱萬円"), and the counters a sum takes ("元", "円"; "圆" writes 元
-    # in a sum only, so it is none of ``counters``). Outside a sum these
-    # characters are letters of other words ("大陆人", "古参社員", "收拾家务"),
-    # so a number is read in them only when the run of numerals holding
-    # them stands before a currency counter; other readers (the
-    # deduplication digest) read them everywhere.
+    # Numerals that write a sum of money in words (Chinese 大写 "壹拾万元",
+    # Japanese 大字 "金壱萬円") and are letters of other words elsewhere: the
+    # deduplication digest reads them, an answer's number does not.
     sum_numerals: frozenset[str] = frozenset()
-    currency_counters: tuple[str, ...] = ()
-    # The decimal points of ``counter_numerals`` ("点" in "一点五万", 15,000),
-    # read between digits before a multiplier of ten thousand or more only:
-    # below it a number writes its places in full ("一千五百"), and the
-    # mark is also another word ("三点五十分" is a time, "一点" a little).
-    # Like the other Han numeral forms, they are read in every language.
-    numeral_decimal_points: frozenset[str] = frozenset()
-    # Numerals that state a count standing alone, with at most a particle
-    # or the copula after them ("하나입니다", "셋이에요"), by value; the forms
-    # before a counter that are other words alone ("한", "세", "네") are
-    # left out.
-    standalone_numerals: Mapping[str, int] = field(default_factory=dict)
     # Yes/no answer words, each with its polarity ("yes" or "no").
     polarity_words: Mapping[str, str] = field(default_factory=dict)
     # Those of them with a second meaning (English "no" a determiner,

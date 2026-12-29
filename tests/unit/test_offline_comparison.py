@@ -33,6 +33,10 @@ from unified_kg_rag.domain.models.config import (
 )
 from unified_kg_rag.domain.pricing import ModelPrice, usage_cost_usd
 from unified_kg_rag.evaluation import gates as gates_module
+from unified_kg_rag.evaluation.answer_match_evaluator import (
+    CONTAINS_READS,
+    answer_scoring,
+)
 from unified_kg_rag.evaluation.comparison import (
     adjust_for_multiplicity,
     cost_comparison,
@@ -825,17 +829,19 @@ def test_baseline_results_compare_and_refuse_other_answer_scoring(
 
 
 @pytest.mark.parametrize(
-    ("question", "refused"),
-    [("Who ships the widgets?", False), ("누가 위젯을 배송하나?", True)],
-    ids=["english", "korean"],
+    ("saved_scoring", "refused"),
+    [({}, False), ({"token_f1_tokens": "script_aware_v2"}, True)],
+    ids=["this reader", "0.4.0"],
 )
 async def test_a_baseline_is_checked_against_the_dataset_before_any_answer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, question: str, refused: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    saved_scoring: dict[str, str],
+    refused: bool,
 ) -> None:
-    """A baseline saved before token_f1_tokens was recorded (whitespace
-    tokens) is refused only where the dataset holds Han, Hangul or Kana
-    text, before any answer is generated. (It records answer_contains_reads,
-    whose absence is refused on any dataset: that rule is tested apart.)"""
+    """A baseline whose answers another reader scored is refused before any
+    answer is generated."""
+    question = "Who ships the widgets?"
     earlier = tmp_path / "earlier"
     _save(
         earlier,
@@ -844,7 +850,7 @@ async def test_a_baseline_is_checked_against_the_dataset_before_any_answer(
         stamp="20260101_090000_aaaaaaaa",
         order=["local"],
         started=_T0,
-        scoring={**_SCORING, "answer_contains_reads": "first_line_v3"},
+        scoring={**answer_scoring(Config()), **saved_scoring},
     )
     data = tmp_path / "eval.json"
     data.write_text(
@@ -877,7 +883,7 @@ async def test_a_baseline_is_checked_against_the_dataset_before_any_answer(
     runner = run_evaluation.EvaluationRunner(args, _Chain(), config)  # type: ignore[arg-type]
     if refused:
         with pytest.raises(
-            run_evaluation.InvalidDatasetError, match="token_f1_tokens 'whitespace'"
+            run_evaluation.InvalidDatasetError, match="'script_aware_v2' by the"
         ):
             await runner.run()
         assert answered == []
@@ -1639,7 +1645,7 @@ def test_a_run_of_the_earlier_first_line_rule_is_not_compared() -> None:
         "token_f1_tokens": "whitespace",
         "answer_contains_reads": "first_line",
     }
-    now = {**earlier, "answer_contains_reads": "first_line_v3"}
+    now = {**earlier, "answer_contains_reads": CONTAINS_READS}
     pair = [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})]
     with pytest.raises(EvaluationException) as refused:
         check_answer_scoring(pair, dense_script=False)
@@ -1665,27 +1671,41 @@ def test_a_run_of_the_earlier_first_line_rule_is_not_compared() -> None:
     assert str(refused.value).startswith("the runs scored exact_match, token_f1")
 
 
-def test_a_run_of_the_v2_first_line_rule_is_not_compared() -> None:
-    """A run that records 'first_line_v2' read an emphasized sentence as a
-    lead-in joined with the line after it: refused beside one of now."""
-    earlier = {
-        "answer_span": "first_line",
-        "answer_normalization": "default",
-        "token_f1_tokens": "script_aware_v2",
-        "answer_contains_reads": "first_line_v2",
-    }
-    now = {**earlier, "answer_contains_reads": "first_line_v3"}
+@pytest.mark.parametrize("dense_script", [True, False])
+@pytest.mark.parametrize(
+    ("tokens", "reads"),
+    [("script_aware_v2", "first_line_v2"), ("script_aware_v2", "first_line_v3")],
+    ids=["0.4.0", "development"],
+)
+def test_a_run_of_the_earlier_answer_reader_is_not_compared(
+    tokens: str, reads: str, dense_script: bool
+) -> None:
+    """0.4.0 read numbers, units and phrases by other rules in every score and
+    language: its runs are refused beside one of now, naming the three metrics
+    and the re-score that makes them comparable."""
+    now = answer_scoring(Config())
+    earlier = {**now, "token_f1_tokens": tokens, "answer_contains_reads": reads}
+    pair = [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})]
     with pytest.raises(EvaluationException) as refused:
+        check_answer_scoring(pair, dense_script=dense_script)
+    message = str(refused.value)
+    assert message.startswith(
+        "the runs scored exact_match, token_f1 and answer_contains with"
+    )
+    assert "by the answer reader of 0.4.0 and earlier" in message
+    assert "run-eval --from-results <its results> --rescore" in message
+    # The tokenization alone is another reading too, on English text as well.
+    tokens_only = {**now, "token_f1_tokens": tokens}
+    with pytest.raises(EvaluationException, match="exact_match and token_f1 with"):
         check_answer_scoring(
-            [("before", {"answer_scoring": earlier}), ("now", {"answer_scoring": now})],
-            dense_script=False,
+            [("before", {"answer_scoring": tokens_only}), pair[1]],
+            dense_script=dense_script,
         )
-    assert "one that records 'first_line_v2' before" in str(refused.value)
 
 
 def test_a_run_of_the_earlier_korean_particle_rule_is_not_compared() -> None:
     """``script_aware`` dropped any one to three Hangul syllables after a
-    gold word: its Korean token F1 differs from a run of now."""
+    gold word: its Korean token F1 differs from a later run's."""
     scoring = {"answer_span": "first_line", "answer_normalization": "default"}
     with pytest.raises(EvaluationException, match="'script_aware'"):
         check_answer_scoring(
@@ -1887,6 +1907,8 @@ def test_rescore_reads_each_strategys_answers_as_they_were_written(
     )
     config = Config()
     config.evaluation.enabled_evaluators = [EvaluatorType.ANSWER_MATCH]
+    # The default normalization drops "[1]" itself.
+    config.evaluation.answer_normalization = "official_squad"
     code, out = _cli(
         [
             "--from-results",
@@ -2076,8 +2098,6 @@ class _CountingSpanChain:
 def _span_scored(config: Config) -> tuple[Any, dict[str, Any]]:
     """A saved run scored with extracted spans: one span, one empty, one
     first-line fallback, as answer_match recorded them."""
-    from unified_kg_rag.evaluation.answer_match_evaluator import answer_scoring
-
     answers = {
         "s1": "Depot ships widgets.\nIt runs the hub.",
         "s2": "The context does not say.",
