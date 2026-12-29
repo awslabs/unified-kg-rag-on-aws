@@ -832,6 +832,91 @@ class TestDigitGroups:
         assert normalize_answer("5,00,000") == normalize_answer("500,000")
 
 
+class TestCurrencySigns:
+    """Every currency sign is read as the dollar sign is: a number is in a sum
+    whatever its sign, and a sum in the same one wherever its sign stands."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text", "language", "expected"),
+        [
+            # Regression: only "$" was no part of the number it touches.
+            ("1,250", "It cost €1,250.", "en", True),
+            ("€1,250", "It cost 1,250 €.", "en", True),
+            ("1,250€", "It cost € 1,250.", "en", True),
+            ("¥5", "価格は5¥です", "ja", True),
+            ("5", "가격은 5€이다.", "ko", True),
+            ("5", "המחיר ב₪5.", "he", True),
+            ("₹5,00,000", "The fee is 500000 rupees.", "en", True),
+            ("15", "価格は¥15です", "ja", True),
+            ("5", "価格は¥15です", "ja", False),
+            # The sign of a script that writes no space, or starts a word.
+            ("฿100", "ราคา100฿ครับ", "th", True),
+            ("€100", "ราคา฿100ครับ", "th", False),
+            ("៛100", "តម្លៃ100៛", "km", True),
+            ("৳500", "দাম ৫০০৳", "bn", True),
+            # Regression: a sum was in one of another currency.
+            ("$1,250", "It cost 1,250 €.", "en", False),
+            ("$5", "価格は¥5です", "ja", False),
+            ("$5", "It cost £5, or $6.", "en", False),
+            # After its number a sign ends the word.
+            ("5 €", "Es kostet 5€/kg.", "de", True),
+            ("5 kg", "Es kostet 5$/kg.", "de", False),
+            ("500 $", "Il coûte 500$US.", "fr", True),
+            ("510", "Pay 5$10 now.", "en", False),
+            # Between two numbers it is of the one it touches, or of the next.
+            ("5", "Pay 5$ 10 times.", "en", True),
+            ("€440", "In 2007 $ 440 was paid.", "en", False),
+            ("2007", "In 2007 $ 440 was paid.", "en", True),
+            ("10€", "5 € 10 €", "en", True),
+            # Around a formula it is no currency sign.
+            ("5 km", "The run is $5$ km long.", "en", True),
+            ("-5 °C", "It fell to $-5°C$.", "en", True),
+            ("10⁶", "about 10$^6$ cells", "en", True),
+            ("€5", "It costs $5-$10.", "en", False),
+            ("€5", "It costs $5 and $x$ more.", "en", False),
+            ("€5", "It costs $ 5, no 7$ more.", "en", False),
+            ("5 $", "Il coûte 5$/kg, puis 6$/kg.", "fr", True),
+            ("$5 million", "US$5 million (then US$ 6)", "en", True),
+            # A price without cents, and a sum with its plus sign.
+            ("5,- €", "Es kostet 5 €.", "de", True),
+            ("€5", "Es kostet 5,\u2013 € netto.", "de", True),
+            ("$5", "Es kostet 5,\u2013 € netto.", "de", False),
+            ("€5", "The change was €+5.", "en", True),
+            ("$5", "The change was €+5.", "en", False),
+            # On the multiplier that ends the number.
+            ("€5万", "价格是5万€。", "zh", True),
+            ("$5万", "价格是5万€。", "zh", False),
+            ("5만 €", "가격은 5만€이다.", "ko", True),
+            # After letters it starts the number, spaced from it or not.
+            ("US$500", "It costs US$ 500.", "en", True),
+            ("US", "It costs US$ 500.", "en", False),
+            ("A$5 million", "It cost A$ 5 million.", "en", True),
+            ("5M", "費用は5M€です", "ja", True),
+            # A sum is no measure, and its letters are its magnitude.
+            ("$5", "It is 5 km long.", "en", False),
+            ("5 €", "It is 5 km long.", "en", False),
+            ("5", "It cost €5m.", "en", False),
+            ("$5m", "It cost 5m dollars.", "en", True),
+            # With its minus sign.
+            ("€-5", "The change was -5 €.", "en", True),
+            ("5", "The change was €-5.", "en", False),
+            ("-5", "The change was €-5m.", "en", False),
+            ("$-5", "The change was € -5.", "en", False),
+            # On no number.
+            ("€", "The sign is €.", "en", True),
+        ],
+    )
+    def test_a_sum_in_an_answer(
+        self, phrase: str, text: str, language: str, expected: bool
+    ) -> None:
+        assert phrase_in_text(phrase, text, language) is expected
+
+    def test_exact_match_reads_a_sign_where_it_stands(self) -> None:
+        assert normalize_answer("$1,250") == "1250"
+        assert normalize_answer("€1,250") == "€1250"
+        assert normalize_answer("1,250 €") == "1250 €"
+
+
 class TestMarksBetweenWords:
     """What separates two words where no space does: every punctuation mark
     but those written inside a word or a value."""

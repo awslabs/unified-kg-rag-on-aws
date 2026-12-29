@@ -884,8 +884,15 @@ list, top level or under `metadata`, which wins), taking the maximum.
   no-break or a narrow no-break one always, and a plain one is read both ways,
   so `12 500 €` matches `12,500 €` and `12500 €`, and `500` still matches
   `12 500` typed with a plain space. India's grouping, the last three digits
-  and then twos, is one number too (`5,00,000` matches `500,000`). A currency sign after a letter starts a
-  number (`$500` matches `US$500`, and `US$500` does not match `$500`).
+  and then twos, is one number too (`5,00,000` matches `500,000`).
+- **Currency signs.** A sign belongs to the number it stands before or
+  after, a space between them or not, so `1,250`, `€1,250`, `1,250 €` and
+  `1,250,– €` match each other. A sum matches the bare number (`$5`
+  `5 dollars`), but not a sum in another currency (`£5`) nor a measure
+  (`5 km`). A sign after a letter starts a number (`$500` matches `US$500`,
+  and `US$500` does not match `$500`). The dollar signs around a LaTeX
+  formula are none (`$5$ km`). Exact match and token F1 delete `$` only, as
+  SQuAD's script does.
 - **Dashes and tildes.** A dash before a digit is a minus sign after a
   space, an opening bracket or a separator (`-5`, `(−5)`), and glued to
   text written without spaces by the rule below. Any other dash separates
