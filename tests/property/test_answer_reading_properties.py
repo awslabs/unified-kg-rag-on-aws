@@ -4,8 +4,9 @@
 (``stated_numbers``, ``phrase_in_text``): a range states what its two ends
 state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
-a hyphen between two words is a space in every script, a word later in a
-clause leaves an amount as it was, a phrase with a unit is found inside such a
+a hyphen between two words is a space in every script, a word of another script
+reads the same glued to the word before it, a word later in a clause leaves an
+amount as it was, a phrase with a unit is found inside such a
 clause, a run of particles or of Turkish endings leaves the word before it and a
 prefix the amount after it, the next word adds nothing to a number written in
 digits, and a number is the same whatever groups its digits and in Arabic and in
@@ -13,6 +14,7 @@ ASCII signs."""
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 import pytest
@@ -29,7 +31,7 @@ from unified_kg_rag.evaluation.text_matching import (
     stated_numbers,
 )
 from unified_kg_rag.shared.utils.common import match_fold
-from unified_kg_rag.shared.utils.scripts import SCRIPTS, Spacing
+from unified_kg_rag.shared.utils.scripts import SCRIPTS, Script, Spacing
 
 pytestmark = pytest.mark.property
 
@@ -185,24 +187,28 @@ def _spells(ch: str) -> bool:
     )
 
 
-# Words of each script written with spaces between them: a letter, then
-# letters and combining marks.
-_SPACED_WORDS = st.sampled_from(
-    [
+def _words(scripts: list[Script]) -> st.SearchStrategy[str]:
+    """Words of one of ``scripts``: a letter, then letters and combining marks."""
+    return st.sampled_from(
         [
-            ch
-            for low, high in script.ranges
-            for ch in map(chr, range(low, high + 1))
-            if _spells(ch)
+            [
+                ch
+                for low, high in script.ranges
+                for ch in map(chr, range(low, high + 1))
+                if _spells(ch)
+            ]
+            for script in scripts
         ]
-        for script in SCRIPTS
-        if script.spacing is Spacing.SPACED
-    ]
-).flatmap(
-    lambda chars: st.text(st.sampled_from(chars), min_size=1, max_size=6).filter(
-        lambda word: word[0].isalpha()
+    ).flatmap(
+        lambda chars: st.text(st.sampled_from(chars), min_size=1, max_size=6).filter(
+            lambda word: word[0].isalpha()
+        )
     )
-)
+
+
+# The scripts written with spaces between words.
+_SPACED = [script for script in SCRIPTS if script.spacing is Spacing.SPACED]
+_SPACED_WORDS = _words(_SPACED)
 
 
 # Items of a list in scripts of every spacing, none a part of another, and
@@ -355,6 +361,29 @@ def test_a_hyphen_is_a_space_in_every_script_written_with_them(
         assert normalize_answer(compound) == normalize_answer(spaced)
         assert phrase_in_text(spaced, compound) and phrase_in_text(compound, spaced)
     assert all(value >= 0 for value in stated_numbers(f"{first}-{number}"))
+
+
+# What a word of another script follows: a number, an amount, a name.
+_BEFORE_A_SCRIPT = [
+    *("2024", "25", "1,200", "-7", "3.5", "5 km", "30 °C", "7%", "$10", "$5m"),
+    *("UK", "Acme Corp", "C3", "GPT-4", "AWS", "Нева 5", "Άλφα", "שלום"),
+]
+
+
+@settings(max_examples=600, deadline=None)
+@given(
+    before=st.sampled_from(_BEFORE_A_SCRIPT),
+    word=_words([s for s in _SPACED if s.name not in tm._LABEL_SCRIPTS]),
+)
+def test_a_word_of_another_script_reads_the_same_glued_or_spaced(
+    before: str, word: str
+) -> None:
+    glued, spaced = f"{before}{word}", f"{before} {word}"
+    for gold in (*_BEFORE_A_SCRIPT, glued, spaced):
+        assert phrase_in_text(gold, glued) is phrase_in_text(gold, spaced), gold
+    ordinal = re.match(tm._HINDI_ORDINAL, word) and before[-1].isdigit()
+    assert phrase_in_text(before, glued) is not bool(ordinal)
+    assert stated_numbers(glued) == stated_numbers(spaced)
 
 
 @settings(max_examples=600, deadline=None)

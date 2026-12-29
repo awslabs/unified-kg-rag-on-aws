@@ -1265,6 +1265,99 @@ class TestTurkishEndings:
         assert tokenize("1817'de") == ["1817de"]
 
 
+class TestLettersOfAnotherScript:
+    """An Arabic, Indic, Georgian or Ethiopic letter starts a word after a number
+    or a Latin word: the ending or the unit those languages write onto it."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            ("1964", "ఈ చిత్రం 1964లో విడుదలైంది."),
+            ("1964లో", "ఈ చిత్రం 1964 లో విడుదలైంది."),
+            ("1964 లో", "ఈ చిత్రం 1964లో విడుదలైంది."),
+            ("২৫", "মোট ২৫টি প্রদেশ আছে।"),
+            ("25", "মোট ২৫টি প্রদেশ আছে।"),
+            ("1895", "இது 1895ஆம் ஆண்டு தொடங்கியது."),
+            ("2011", "تأسست الشركة عام 2011م في القاهرة."),
+            ("59 طن", "وزنها 59طن."),
+            # The ordinal in either spelling.
+            ("12 वां", "यह देश का 12वां राज्य है।"),
+            ("12वां", "यह देश का 12 वां राज्य है।"),
+            ("12", "यहाँ 12वाहन और 5 चालक हैं।"),
+            ("UK", "ఆమె UKలోని ఒక నగరంలో ఉంది."),
+            # After a unit, a percent or a degree sign, a mark that is deleted.
+            ("5 km", "అది 5 kmలో ఉంది."),
+            ("5 km", "అది 5kmలో ఉంది."),
+            ("30 °C", "ఉష్ణోగ్రత 30°Cలో ఉంది."),
+            ("30 °C", "ტემპერატურა 30 °C-ია."),
+            ("30%", "মোট 30%কে দেওয়া হয়।"),
+            ("30°", "కోణం 30°లో ఉంది."),
+            ("34,83,648", "జనాభా 34,83,648.అందులో పురుషులు ఎక్కువ."),
+        ],
+    )
+    def test_the_word_before_them_matches(self, phrase: str, text: str) -> None:
+        assert phrase_in_text(phrase, text)
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            ("196", "ఈ చిత్రం 1964లో విడుదలైంది."),
+            ("5 m", "అది 5Mలో ఉంది."),
+            # An ordinal is another value, as "12th" is.
+            ("12", "यह देश का 12वां राज्य है।"),
+            ("12", "यह देश का 12 वां राज्य है।"),
+            ("21", "२१व्या शतकात"),
+            # A number that ends such a word is a part of its name.
+            ("20", "టి20 ప్రపంచ కప్ మొదలైంది."),
+            # A letter of Latin, Greek, Cyrillic or Hebrew goes on the number.
+            ("3", "3D మోడల్"),
+            ("34", "Музей стоит на улице Мира, дом 34Б."),
+            ("5", "לפי סעיף 5א לחוק."),
+            ("5", "Βλέπε άρθρο 5α."),
+        ],
+    )
+    def test_a_part_of_a_number_or_of_a_name_does_not(
+        self, phrase: str, text: str
+    ) -> None:
+        assert not phrase_in_text(phrase, text)
+
+    @pytest.mark.parametrize(
+        ("text", "language", "numbers"),
+        [
+            ("1964లో", "en", {1964}),
+            ("২৫টি প্রদেশ", "en", {25}),
+            ("عام 2011م", "ar", {2011}),
+            ("1990م-1995م", "ar", {1990, 1995}),
+            ("1857ई", "hi", {1857}),
+            ("అది 5kmలో ఉంది.", "en", {5}),
+            ("30%কে", "en", {30}),
+            ("5و6", "ar", {5, 6}),
+            # An ordinal in either spelling, a name and a label are no count.
+            ("12वां राज्य", "hi", set()),
+            ("12 वीं कक्षा", "hi", set()),
+            ("इस सूची में भारत 12वां।", "hi", set()),
+            ("२१व्या शतकात", "hi", set()),
+            ("టి20", "en", set()),
+            ("3D మోడల్", "en", set()),
+            ("сторона 2А", "ru", set()),
+            ("סעיף 5א", "he", set()),
+            # A sum keeps its magnitude, whatever follows it.
+            ("$5mలో", "en", set()),
+        ],
+    )
+    def test_the_number_before_them(
+        self, text: str, language: str, numbers: set[float]
+    ) -> None:
+        assert stated_numbers(text, language) == numbers
+
+    def test_a_hindi_word_that_starts_as_the_ordinal_is_a_word(self) -> None:
+        assert stated_numbers("12 वाहन", "hi") == {12}
+        assert stated_numbers("12वाहन", "hi") == {12}
+
+    def test_only_the_matching_path_splits_them(self) -> None:
+        assert tokenize("1964లో") == ["1964లో"]
+
+
 class TestLatinInsideChineseAndJapanese:
     """Chinese and Japanese put no space around a Latin word or a number."""
 
