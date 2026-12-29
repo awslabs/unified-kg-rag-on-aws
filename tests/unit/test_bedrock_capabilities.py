@@ -354,12 +354,12 @@ def test_model_config_keeps_temperature_for_legacy_model() -> None:
     assert cfg["temperature"] == factory.DEFAULT_TEMPERATURE
 
 
-def test_build_cross_region_model_id_handles_suffixless_v5_id() -> None:
+def test_profile_candidates_handle_suffixless_v5_id() -> None:
     # Claude 5 ids carry no date/revision suffix; prefixing must still work.
-    out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V5_SONNET, "ap-northeast-2"
+    out = BedrockCrossRegionModelHelper._profile_candidates(
+        LanguageModelId.CLAUDE_V5_SONNET, "ap-northeast-2", False
     )
-    assert out == "apac.anthropic.claude-sonnet-5"
+    assert out == ["apac.anthropic.claude-sonnet-5"]
 
 
 def test_get_model_raises_when_profile_only_model_has_no_profile(mocker) -> None:
@@ -527,28 +527,36 @@ def test_converse_models_stream(mocker, caplog, model_id: LanguageModelId) -> No
     assert "Streaming disabled" not in caplog.text
 
 
-# --- cross-region model id construction -----------------------------------
+# --- the profiles a model may be invoked by --------------------------------
 
 
-def test_build_cross_region_model_id_global() -> None:
-    out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_5_SONNET, "us-east-1", is_global=True
-    )
-    assert out == f"global.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
-
-
-def test_build_cross_region_model_id_apac_prefix() -> None:
-    out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_5_SONNET, "ap-northeast-2"
-    )
-    assert out == f"apac.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
-
-
-def test_build_cross_region_model_id_us_prefix() -> None:
-    out = BedrockCrossRegionModelHelper._build_cross_region_model_id(
-        LanguageModelId.CLAUDE_V4_5_SONNET, "us-east-1"
-    )
-    assert out == f"us.{LanguageModelId.CLAUDE_V4_5_SONNET.value}"
+@pytest.mark.parametrize(
+    ("region", "geographies"),
+    [
+        ("us-east-1", ["us"]),
+        ("us-gov-west-1", ["us-gov", "us"]),
+        ("ca-central-1", ["ca"]),
+        ("eu-central-2", ["eu"]),
+        ("ap-northeast-1", ["jp", "apac"]),
+        ("ap-northeast-3", ["jp", "apac"]),
+        ("ap-northeast-2", ["apac"]),
+        ("ap-southeast-2", ["au", "apac"]),
+        ("ap-southeast-4", ["au", "apac"]),
+        ("ap-southeast-1", ["apac"]),
+        ("ap-south-1", ["in", "apac"]),
+        ("ap-south-2", ["in", "apac"]),
+        ("sa-east-1", []),
+    ],
+)
+def test_profile_candidates_are_the_region_s_own(
+    region: str, geographies: list[str]
+) -> None:
+    # A country's before the wider geography's; `global.` first when enabled.
+    model_id = LanguageModelId.CLAUDE_V4_5_SONNET
+    candidates = BedrockCrossRegionModelHelper._profile_candidates
+    own = [f"{geography}.{model_id.value}" for geography in geographies]
+    assert candidates(model_id, region, False) == own
+    assert candidates(model_id, region, True) == [f"global.{model_id.value}", *own]
 
 
 def test_is_cross_region_model_available_true() -> None:
