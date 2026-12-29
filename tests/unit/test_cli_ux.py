@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.run_rag import answer_document, search_document
 from unified_kg_rag.application.cli import run_ingestion_pipeline, run_rag_chain
 from unified_kg_rag.application.presentation.answer_view import SourceView
@@ -481,9 +482,7 @@ def _context():
 def _probe(returns: int, dimension: int, model_id: str = "embedder"):
     from unittest.mock import MagicMock
 
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
-
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config(
         backend="local",
         models={

@@ -33,7 +33,6 @@ from unified_kg_rag.adapters.storage.embedding_settings import (
     resolve_embedding_dimension,
 )
 from unified_kg_rag.application.bootstrap import (
-    CheckpointSync,
     build_checkpoint_sync,
     build_providers,
     load_seed_graphs,
@@ -127,7 +126,6 @@ from unified_kg_rag.domain.ingestion.methodologies import (
     stored_artifacts,
     switches_set_off,
 )
-from unified_kg_rag.domain.ingestion.seed_graph import SeedConversion
 from unified_kg_rag.domain.ingestion.visualization_data import (
     DEFAULT_OUTPUTS_DIRECTORY,
     VISUALIZATION_DATA_FILENAME,
@@ -387,9 +385,6 @@ class DataIngestionPipeline:
 
     # Names of the stages the current run executed (not skipped as completed).
     _executed_stages: frozenset[str] = frozenset()
-    # The doc-status registry handed to the stages (None when off); the run
-    # holds its namespace's write lease in it.
-    _doc_status: DocStatusPort | None = None
 
     # Fingerprint of the run's corpus contents, computed in run(); part of every
     # stage cache key so a changed corpus is a cache miss, not a stale resume.
@@ -397,24 +392,14 @@ class DataIngestionPipeline:
     # The listing of the source directory it was computed from, until a stage
     # reads the corpus (_take_corpus_listing); None for document changes.
     _corpus_listing: FileListing | None = None
-    # The seed graphs the run imports, converted
-    # (application.bootstrap.load_seed_graphs): part of its corpus, so their
-    # content is folded into the corpus fingerprint. None imported yet.
-    seed_conversions: tuple[SeedConversion, ...] = ()
-    # Asks the questions a run needs answered (see __init__'s confirm and
-    # confirm_deletions).
-    _confirm: Callable[[str], bool] | None = None
-    _confirm_deletions: Callable[[str], bool] | None = None
     # The id of the latest run, once resolved (the CLI reports it on a stop).
     pipeline_id: str | None = None
 
+    # Where the response cache keeps its segments, in the run's cache directory.
+    LLM_CACHE_DIRECTORY = "llm-cache"
     # Stop handling (see request_stop): the run's pipeline id once its S3
     # checkpoint is in place, whether a checkpoint is being written, and the
     # signal of a stop requested meanwhile.
-    s3_cache_manager: CheckpointSync | None = None
-    llm_response_cache: LLMResponseCache | None = None
-    # Where the response cache keeps its segments, in the run's cache directory.
-    LLM_CACHE_DIRECTORY = "llm-cache"
     _checkpoint_id: str | None = None
     # The run rebuilds the namespace to add an artifact it lacks
     # (_rebuild_for_added_artifacts): indexing.reset is set for it alone.
@@ -488,6 +473,7 @@ class DataIngestionPipeline:
         config = resolve_extraction_schema(config, providers=providers)
         # Against that schema, before any model is built or called: a seed
         # that cannot be imported fails here.
+        # Part of the run's corpus: folded into the corpus fingerprint.
         self.seed_conversions = tuple(load_seed_graphs(config, providers))
         self._confirm = confirm
         self._confirm_deletions = confirm_deletions
@@ -601,6 +587,7 @@ class DataIngestionPipeline:
             if self.providers.doc_status_enabled
             else None
         )
+        # Handed to the stages; the run holds its namespace's write lease in it.
         self._doc_status = doc_status
         if doc_status is not None:
             self._warn_unrefreshed_reads()

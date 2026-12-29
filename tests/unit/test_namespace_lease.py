@@ -13,6 +13,7 @@ import time
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.held_timeouts import HANG_GUARD
@@ -465,11 +466,10 @@ def test_the_pipeline_lease_ends_a_takeover_wait_on_a_stop() -> None:
     # also ends a worker thread's takeover wait.
     import signal
 
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import Config
     from unified_kg_rag.shared import PipelineInterrupted
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe._doc_status = FakeDocStatusStore()
     pipe._stop_signal = None

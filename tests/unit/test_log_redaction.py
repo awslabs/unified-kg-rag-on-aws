@@ -164,6 +164,7 @@ async def test_opensearch_retriever_logs_no_query_text(
     config: Config, caplog: pytest.LogCaptureFixture
 ) -> None:
     inst = OpenSearchRetriever.__new__(OpenSearchRetriever)
+    inst._opensearch_client = None
     object.__setattr__(inst, "_config", config)
     object.__setattr__(inst, "_opensearch_config", config.indexing.opensearch)
     object.__setattr__(inst, "_max_size", config.indexing.opensearch.max_query_size)
@@ -1498,6 +1499,7 @@ def test_a_failed_embedding_is_named_in_the_write_s_error(
     indexer._embedding_dimension = 4
     indexer._index_limits = {}
     indexer._replaced, indexer._replaced_lock = {}, threading.Lock()
+    indexer.embedding_factory = None
     indexer.embedding_model = MagicMock()
     indexer.embedding_model.embed_documents.side_effect = RuntimeError(
         "model refused: Quokkasecret payroll"

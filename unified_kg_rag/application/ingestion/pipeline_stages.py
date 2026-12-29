@@ -764,14 +764,6 @@ class DocumentLoadingStage(_CorpusStage):
     only ``.json`` files.
     """
 
-    # The run's seed graphs, and who answers a reset's question and a mass
-    # deletion's (__init__).
-    seed_conversions: tuple[SeedConversion, ...] = ()
-    confirm: Callable[[str], bool] | None = None
-    confirm_deletions: Callable[[str], bool] | None = None
-    rebuild_for_artifacts: Callable[[], bool] | None = None
-    deletions: Callable[[], Mapping[str, bool] | None] | None = None
-
     def __init__(
         self,
         config: Config,

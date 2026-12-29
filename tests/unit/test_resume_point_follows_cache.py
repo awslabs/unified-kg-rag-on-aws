@@ -25,6 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.application.ingestion.cache_manager import CacheManager
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.pipeline_manager import (
@@ -96,7 +97,7 @@ def _pipeline(config: Config, root: Path) -> DataIngestionPipeline:
     ``_execute_pipeline_stages`` read; no adapters or boto session are built.
     """
     cache_manager = CacheManager(config=config, cache_directory=root)
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = config
     pipeline.pipeline_config = SimpleNamespace(cache_enabled=True)
     pipeline.cache_manager = cache_manager

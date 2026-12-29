@@ -46,6 +46,7 @@ def _client(raises: BaseException) -> OpenSearchClient:
     async_client.indices.get_settings = fail
     async_client.search = fail
     client = OpenSearchClient.__new__(OpenSearchClient)
+    client._closed, client._bound_loop = False, None
     client.config = Config()
     client._client = None
     client._async_client = async_client

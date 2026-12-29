@@ -1414,7 +1414,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
     def _check_allowed(self, strategy: SearchStrategy) -> None:
         """Refuse ``strategy`` outside ``allowed_strategies``, before any
         model call of the query."""
-        allowed = getattr(self, "allowed_strategies", None)
+        allowed = self.allowed_strategies
         if allowed is not None and strategy not in allowed:
             raise InvalidArgumentError(
                 f"Search strategy '{strategy.value}' is not allowed here; "
@@ -1429,7 +1429,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         among them and the routing fallback takes the first, so auto never
         runs another. Raises ``MethodologyNotIndexedError``, before the
         router call, when none is left."""
-        allowed = getattr(self, "allowed_strategies", None)
+        allowed = self.allowed_strategies
         if allowed is None:
             return routable
         kept = tuple(s for s in routable if s in allowed)

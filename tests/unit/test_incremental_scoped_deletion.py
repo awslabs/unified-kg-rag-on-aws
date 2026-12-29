@@ -22,6 +22,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.adapters.doc_status.dynamodb import DynamoDBDocStatusStore
@@ -31,7 +32,6 @@ from unified_kg_rag.application.ingestion.incremental import (
     build_document_lineage,
     retired_scope_readings,
 )
-from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.pipeline_stages import (
     DocumentLoadingStage,
     DocumentParsingStage,
@@ -787,7 +787,7 @@ def test_is_local_path_scope_reads_only_the_string() -> None:
 
 
 def test_a_pipeline_retiring_without_the_registry_fails_fast(tmp_path) -> None:
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = _config()
     pipeline.config.providers.doc_status.enabled = False
     pipeline.config.indexing.retire_source_scopes = ["/corpora/old"]

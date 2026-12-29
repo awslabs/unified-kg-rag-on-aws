@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from pydantic import TypeAdapter
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.console_dashboard_reference import summarize_rows
 from unified_kg_rag.application.cli.console import dashboard, jobs, settings_api, stages
 from unified_kg_rag.application.cli.console.ask import (
@@ -705,7 +706,7 @@ def test_the_tracing_panel_reports_presence_not_values(
 
 def _pipeline_stages(config: Config, tmp_path: Path) -> list[str]:
     """The stages a pipeline built for ``config`` runs (its own rule)."""
-    pipeline = DataIngestionPipeline.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = config
     pipeline.pipeline_config = PipelineConfig(
         stages_enabled=dict.fromkeys(PipelineStageType, True), local_directory=tmp_path

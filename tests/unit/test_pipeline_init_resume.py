@@ -20,6 +20,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_metrics
@@ -81,7 +82,7 @@ def _stub_stage_classes() -> dict:
 def _pipeline_for_init(config: Config) -> DataIngestionPipeline:
     """A DataIngestionPipeline with __init__ bypassed and the bits
     ``_initialize_stages`` reads set up against stub stage classes."""
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = config
     pipe.pipeline_config = SimpleNamespace(
         stages_enabled=dict.fromkeys(PipelineStageType, True),
@@ -233,7 +234,7 @@ def test_pipeline_rejects_components_given_twice(tmp_path) -> None:
 
 
 def test_resolve_pipeline_id_prefers_explicit_argument() -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.pipeline_config = SimpleNamespace(pipeline_id="config-id")
     resolved = DataIngestionPipeline._resolve_pipeline_id(
         pipe, Path("/tmp/src"), "explicit-id"
@@ -242,14 +243,14 @@ def test_resolve_pipeline_id_prefers_explicit_argument() -> None:
 
 
 def test_resolve_pipeline_id_falls_back_to_config() -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.pipeline_config = SimpleNamespace(pipeline_id="config-id")
     resolved = DataIngestionPipeline._resolve_pipeline_id(pipe, Path("/tmp/src"), None)
     assert resolved == "config-id"
 
 
 def test_resolve_pipeline_id_generates_when_none(tmp_path) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.pipeline_config = SimpleNamespace(pipeline_id=None)
     resolved = DataIngestionPipeline._resolve_pipeline_id(pipe, tmp_path, None)
     assert resolved.startswith("pipeline-")
@@ -300,7 +301,7 @@ def test_generate_pipeline_id_distinct_for_different_dirs(tmp_path) -> None:
 
 
 def test_execute_pipeline_stages_skips_completed_and_runs_rest(mocker) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     stage_a = SimpleNamespace(name="a")
     stage_b = SimpleNamespace(name="b")
     stage_c = SimpleNamespace(name="c")
@@ -336,7 +337,7 @@ def test_execute_pipeline_stages_skips_completed_and_runs_rest(mocker) -> None:
 
 
 def test_execute_pipeline_stages_starts_from_named_stage(mocker) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.stages = [SimpleNamespace(name=n) for n in ("a", "b", "c")]
     executed: list[str] = []
     mocker.patch.object(
@@ -359,7 +360,7 @@ def test_execute_pipeline_stages_starts_from_named_stage(mocker) -> None:
 
 
 def test_execute_pipeline_stages_unknown_start_runs_all(mocker) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.stages = [SimpleNamespace(name=n) for n in ("a", "b")]
     executed: list[str] = []
     mocker.patch.object(
@@ -384,7 +385,7 @@ def test_execute_pipeline_stages_unknown_start_runs_all(mocker) -> None:
 
 
 def test_execute_pipeline_stages_stops_on_failure(mocker) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.stages = [SimpleNamespace(name=n) for n in ("a", "b", "c")]
     executed: list[str] = []
     mocker.patch.object(
@@ -467,7 +468,7 @@ def test_create_pipeline_metrics_populates_counts_and_stage_metrics(
         TextUnitExtraction,
     )
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     # A real cache manager: three hits and a miss in this run.
     pipe.cache_manager = CacheManager(Config(), tmp_path)
     pipe.cache_manager.save_stage_result(["x" * 1024 * 1024], "k", "s", "pid")
@@ -522,7 +523,7 @@ def test_create_pipeline_metrics_surfaces_extraction_failures() -> None:
     # counts must reach PipelineMetrics (-> EMF -> ExtractionFailures alarm).
     from unified_kg_rag.domain.models.cache import CacheStats
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.cache_manager = SimpleNamespace(get_cache_stats=lambda pid: CacheStats())
     ctx = _ctx_with_results(
         [
@@ -550,7 +551,7 @@ def test_create_pipeline_metrics_surfaces_unstored_records_and_underived_items()
     # Old behaviour: both were stage metrics only, absent from the EMF metrics.
     from unified_kg_rag.domain.models.cache import CacheStats
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.cache_manager = SimpleNamespace(get_cache_stats=lambda pid: CacheStats())
     ctx = _ctx_with_results(
         [
@@ -573,7 +574,7 @@ def test_a_partial_summary_tree_reaches_the_emf_metrics() -> None:
     # no dashboard.
     from unified_kg_rag.domain.models.cache import CacheStats
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe.cache_manager = SimpleNamespace(get_cache_stats=lambda pid: CacheStats())
     ctx = _ctx_with_results(
@@ -615,7 +616,7 @@ def test_create_pipeline_metrics_surfaces_corpus_coverage() -> None:
     from unified_kg_rag.domain.models import DocumentDelta
     from unified_kg_rag.domain.models.cache import CacheStats
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.cache_manager = SimpleNamespace(get_cache_stats=lambda pid: CacheStats())
     ctx = _ctx_with_results(
         [
@@ -657,7 +658,7 @@ def test_coverage_metrics_are_emitted_once_by_the_stage_that_completes_them() ->
         def emit(self, namespace, metrics, dimensions=None) -> None:
             self.records.append((self.stage, dict(metrics)))
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe.metrics_sink = sink = Sink()
     pipe.stages = [
@@ -815,7 +816,7 @@ def test_normalize_stage_name_rejects_an_unknown_stage() -> None:
     ],
 )
 def test_start_index_maps_a_disabled_start_stage(start, expected) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.stages = [
         SimpleNamespace(name=name)
         for name in ("graph_extraction", "graph_resolution", "graph_analysis")
@@ -826,7 +827,7 @@ def test_start_index_maps_a_disabled_start_stage(start, expected) -> None:
 def test_a_stage_failure_is_logged_at_error_once(caplog) -> None:
     # The stage logs its error; stopping the pipeline logged it again at
     # ERROR ("Stopping pipeline due to failure in stage ...: <message>").
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.pipeline_config = SimpleNamespace(continue_on_error=False)
     result = PipelineStageResult(
         stage_name="graph_extraction",

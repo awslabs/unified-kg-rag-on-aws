@@ -138,6 +138,7 @@ class _FakeBedrockFactory(BedrockLanguageModelFactory):
 
     def __init__(self, model: _ScriptedModel, config: Config) -> None:
         self.config = config
+        self.region_name = config.aws.bedrock_region
         self.model = model
 
     def get_model(self, model_id: Any, **kwargs: Any) -> Any:
