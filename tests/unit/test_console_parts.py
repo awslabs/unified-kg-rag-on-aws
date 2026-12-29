@@ -1365,6 +1365,57 @@ def test_a_decline_at_a_query_limit_is_counted_apart_from_the_decline_rate(
     store.close()
 
 
+def _asked(outcome: str, **fields: object) -> dict:
+    return {
+        "created": 1000.0,
+        "strategy": "local",
+        "outcome": outcome,
+        "abstained": outcome == "abstained",
+        "latency_seconds": 1.0,
+        **fields,
+    }
+
+
+def test_the_dashboard_counts_blocked_questions_apart() -> None:
+    # A question the guardrail blocked was in Questions and in no other
+    # figure, and lowered the decline rate, which it could not have raised.
+    rows = [
+        _asked("answered"),
+        _asked("abstained", abstention_reason="no_context"),
+        _asked("blocked"),
+        # Its answer was blocked, given without a step and marked a decline.
+        _asked("blocked", failed_steps=["retrieval"], abstained=True),
+    ]
+    summary = summarize_rows(rows, [], Config())
+    totals = summary["totals"]
+    assert (totals["queries"], totals["blocked"]) == (4, 2)
+    assert (totals["answered"], totals["abstained"], totals["partial"]) == (1, 1, 0)
+    assert totals["decline_rate"] == pytest.approx(1 / 2)
+    (local,) = summary["strategies"]
+    assert (local["queries"], local["blocked"], local["abstained"]) == (4, 2, 1)
+    assert (local["errors"], local["partial"]) == (0, 0)
+
+
+def test_the_dashboard_counts_each_way_a_question_ends_once() -> None:
+    from unified_kg_rag.domain.models.audit import AuditOutcome
+
+    figures = (
+        "answered",
+        "abstained",
+        "limited",
+        "errors",
+        "blocked",
+        "refused",
+        "cancelled",
+    )
+    rows = [_asked(outcome.value) for outcome in AuditOutcome]
+    rows.append(_asked("abstained", abstention_reason="query_limit"))
+    for row in rows:
+        totals = summarize_rows([row], [], Config())["totals"]
+        counted = [name for name in figures if totals[name]]
+        assert len(counted) == 1 and totals[counted[0]] == 1, (row, counted)
+
+
 def test_a_job_s_cost_is_the_one_its_run_recorded() -> None:
     """A stopped run's cost was priced again at today's prices: a price
     removed since turned its recorded $0.03 into none (rv43)."""

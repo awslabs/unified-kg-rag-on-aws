@@ -49,7 +49,7 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
   앞부분이며 `--verbose`가 없으면 처음 20개만 보여 줍니다.
 - **거절된 답변**(`metadata.abstained`)은 뒤에 이유를 알리는 줄이 붙습니다. 이유마다 한 줄이며
   [답변 거절](#답변-거절)의 이유와 같습니다(`Declined: retrieval found no context for this question, ...`).
-- **부분 답변**(global 검색의 맵 호출이 스로틀링된 경우처럼 실패한 단계 없이 만든 답변)은
+- **부분 답변**(global 검색의 맵 호출이 스로틀링된 경우처럼 일부 단계가 실패해 그 결과를 빼고 만든 답변)은
   답변 뒤 한 줄에 그렇다고 알립니다(`Partial answer: given without steps that failed:
   global_map (1/3 reports unrated)`). 질의 한도 때문에 건너뛴 단계는 따로 한 줄로
   알리고(`Skipped to stay within the query's limits: ...`), 한도 때문에 컨텍스트가 없어

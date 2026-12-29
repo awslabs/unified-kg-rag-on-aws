@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n/i18n";
 import { DashboardPage, rowRequests } from "./DashboardPage";
 
-function serve(refused: number, limited = 0, cancelled = 0, tokensPerQuery: number | null = 10, partial = 0) {
-  const totals = { queries: 4, answered: 3, abstained: 0, decline_rate: 0, limited, errors: 0, refused, cancelled, partial, latency_p50: 1, latency_p95: 2, cost_usd: null, priced_queries: 0 };
-  const strategy = { strategy: "local", queries: 4 - refused, abstained: 0, limited, errors: 0, cancelled, partial, latency_p50: 1, latency_p95: 2, tokens_per_query: tokensPerQuery, cost_usd: null, cost_per_query: null };
+function serve(refused: number, limited = 0, cancelled = 0, tokensPerQuery: number | null = 10, partial = 0, blocked = 0) {
+  const totals = { queries: 4, answered: 3, abstained: 0, decline_rate: 0, limited, errors: 0, refused, blocked, cancelled, partial, latency_p50: 1, latency_p95: 2, cost_usd: null, priced_queries: 0 };
+  const strategy = { strategy: "local", queries: 4 - refused, abstained: 0, limited, errors: 0, blocked, cancelled, partial, latency_p50: 1, latency_p95: 2, tokens_per_query: tokensPerQuery, cost_usd: null, cost_per_query: null };
   const body = { totals, strategies: [strategy], models: [], roles: [], timeline: [], jobs: [], unpriced_models: [], prices_configured: false };
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
 }
@@ -84,6 +84,32 @@ describe("DashboardPage", () => {
     expect(screen.queryByText("Declined at a limit")).not.toBeInTheDocument();
   });
 
+  it("counts blocked questions apart, in a strategy's row too, when there are any", async () => {
+    // A question the guardrail blocked was in Questions and in no other figure.
+    serve(0, 0, 0, 10, 0, 2);
+    const shown = render(
+      <I18nProvider initial="en">
+        <DashboardPage />
+      </I18nProvider>,
+    );
+    const header = await screen.findByRole("columnheader", { name: "Blocked" });
+    const table = header.closest("table") as HTMLTableElement;
+    const columns = within(table).getAllByRole("columnheader").map((c) => c.textContent);
+    expect(within(table).getAllByRole("cell")[columns.indexOf("Blocked")]).toHaveTextContent("2");
+    const tile = screen.getAllByText("Blocked").map((l) => l.closest(".stat")).find(Boolean) as HTMLElement;
+    expect(within(tile).getByText("2")).toBeInTheDocument();
+    expect(screen.getByText(/neither answered nor declined, so the decline rate leaves them out/)).toBeInTheDocument();
+    shown.unmount();
+    serve(0);
+    render(
+      <I18nProvider initial="en">
+        <DashboardPage />
+      </I18nProvider>,
+    );
+    await screen.findByText("Refused");
+    expect(screen.queryByText("Blocked")).not.toBeInTheDocument();
+  });
+
   it("counts cancelled questions apart, their spend in the totals only (rv53)", async () => {
     serve(0, 0, 2);
     render(
@@ -129,7 +155,7 @@ describe("DashboardPage", () => {
     expect([cells[columns.indexOf("Partial answers")], cells[columns.indexOf("Errors")]]).toEqual(["3", "0"]);
     const tile = screen.getAllByText("Partial answers").map((l) => l.closest(".stat")).find(Boolean) as HTMLElement;
     expect(within(tile).getByText("3")).toBeInTheDocument();
-    expect(screen.getByText(/Partial answers counts the questions answered or declined without a step that failed/)).toBeInTheDocument();
+    expect(screen.getByText(/Partial answers counts the questions answered or declined after a step failed .*, so without its result/)).toBeInTheDocument();
   });
 
   it("shows no partial-answer figure when every answer was whole", async () => {

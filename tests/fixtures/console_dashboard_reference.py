@@ -73,17 +73,26 @@ def _served(query: Mapping[str, Any]) -> bool:
 
 
 def _could_decline(query: Mapping[str, Any]) -> bool:
-    """Whether the question was served and ended in an answer or a decline:
-    the decline rate's denominator."""
-    return _served(query) and query.get("outcome") not in _FAILED
+    """Whether the question was served and ended in an answer or a decline
+    (not blocked by the guardrail): the decline rate's denominator."""
+    return _served(query) and query.get("outcome") not in (*_FAILED, "blocked")
 
 
 def _limited(query: Mapping[str, Any]) -> bool:
     """Whether the question declined at a query limit (``limits.*``): the
     caller's budget left no room to answer, which says nothing of the corpus
     the decline rate reads."""
-    return bool(query.get("abstained")) and (
-        query.get("abstention_reason") == REASON_QUERY_LIMIT
+    return (
+        bool(query.get("abstained"))
+        and _could_decline(query)
+        and query.get("abstention_reason") == REASON_QUERY_LIMIT
+    )
+
+
+def _declined(query: Mapping[str, Any]) -> bool:
+    """Whether the question declined for want of an answer in the corpus."""
+    return (
+        bool(query.get("abstained")) and _could_decline(query) and not _limited(query)
     )
 
 
@@ -124,6 +133,7 @@ def summarize(
             "abstained": 0,
             "limited": 0,
             "errors": 0,
+            "blocked": 0,
             "partial": 0,
             "latencies": [],
             "cost_usd": 0.0,
@@ -155,10 +165,9 @@ def summarize(
             row["queries"] += 1
             # A decline at a query limit apart, as in the totals.
             row["limited"] += int(_limited(query))
-            row["abstained"] += int(
-                bool(query.get("abstained")) and not _limited(query)
-            )
+            row["abstained"] += int(_declined(query))
             row["errors"] += int(query.get("outcome") in _FAILED)
+            row["blocked"] += int(query.get("outcome") == "blocked")
             row["partial"] += int(_partial(query))
             row["cancelled"] += int(query.get("outcome") in _STOPPED)
             if latency is not None:
@@ -201,6 +210,7 @@ def summarize(
             "abstained": row["abstained"],
             "limited": row["limited"],
             "errors": row["errors"],
+            "blocked": row["blocked"],
             "partial": row["partial"],
             "latency_p50": quantile(row["latencies"], 0.5),
             "latency_p95": quantile(row["latencies"], 0.95),
@@ -261,17 +271,19 @@ def summarize(
     decided = sum(map(_could_decline, queries)) - limited
     # The declines of the corpus, as each strategy's row counts them: those
     # at a query limit are counted apart (``limited``).
-    abstained = sum(bool(q.get("abstained")) and not _limited(q) for q in queries)
+    abstained = sum(map(_declined, queries))
     return {
         "totals": {
             "queries": len(queries),
             "answered": sum(q["outcome"] == "answered" for q in queries),
             "abstained": abstained,
-            # Of the questions served that answered or declined: neither
-            # refused, cancelled nor failed, nor declined at a query limit.
+            # Of the questions that answered or declined: neither refused,
+            # cancelled, blocked nor failed, nor declined at a query limit.
             "decline_rate": abstained / decided if decided else None,
             "limited": limited,
             "errors": sum(q["outcome"] in _FAILED for q in queries),
+            # Stopped by the guardrail, the question or its answer.
+            "blocked": sum(q["outcome"] == "blocked" for q in queries),
             # Questions refused as asked (a namespace without an index, a
             # filter to change): the caller's to fix, not errors, and left
             # out of the latencies and the decline rate.
@@ -280,7 +292,7 @@ def summarize(
             # closed or stopped it): their spend counts in the cost and the
             # model rows, not in the latencies or the per-question figures.
             "cancelled": sum(q["outcome"] in _STOPPED for q in queries),
-            # Answered (or declined) without a step that failed.
+            # Answered (or declined) after a step failed.
             "partial": sum(map(_partial, queries)),
             "latency_p50": quantile(latencies, 0.5),
             "latency_p95": quantile(latencies, 0.95),

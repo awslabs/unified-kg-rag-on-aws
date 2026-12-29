@@ -59,6 +59,10 @@ _UNSERVED = (*_STOPPED, AuditOutcome.REFUSED.value)
 # Questions served that ended in no answer: raised (``failed``) or returned
 # an error (``error``). Neither could decline.
 _FAILED = (AuditOutcome.FAILED.value, AuditOutcome.ERROR.value)
+# Questions that neither answered nor declined: not served, failed, or
+# stopped by the guardrail (the question's text or its answer's). The
+# decline rate and the partial answers are of the others.
+_UNDECIDED = (*_UNSERVED, *_FAILED, AuditOutcome.BLOCKED.value)
 
 # The newest questions a view reads (the window's, newest first): the bound
 # the dashboard read before it aggregated in SQL.
@@ -77,6 +81,7 @@ def _listed(name: str, values: Sequence[str]) -> tuple[str, dict[str, str]]:
 _STOPPED_IN, _STOPPED_PARAMS = _listed("stopped", _STOPPED)
 _UNSERVED_IN, _UNSERVED_PARAMS = _listed("unserved", _UNSERVED)
 _FAILED_IN, _FAILED_PARAMS = _listed("failed", _FAILED)
+_UNDECIDED_IN, _UNDECIDED_PARAMS = _listed("undecided", _UNDECIDED)
 
 
 def _counter(column: str, name: str) -> str:
@@ -86,9 +91,9 @@ def _counter(column: str, name: str) -> str:
 
 # Each question of the window with what the figures read of it: its
 # strategy, day (local time), whether it was served, stopped, failed,
-# declined at a query limit or given without a step that failed (a partial
-# answer, its ``failed_steps``), its latency (served only), cost and
-# tokens.
+# blocked, declined (at a query limit) or answered after a step failed
+# (a partial answer, its ``failed_steps``), its latency (served only), cost
+# and tokens.
 # Written once per view into a temporary table (of the connection, rolled
 # back with the view's read snapshot) that every figure's statement reads:
 # a common table expression is evaluated again by each statement, its JSON
@@ -106,9 +111,11 @@ WITH recent AS (
         date(created, 'unixepoch', 'localtime') AS day,
         outcome,
         outcome = 'refused' AS refused,
+        outcome = 'blocked' AS blocked,
         outcome IN {_STOPPED_IN} AS stopped,
         outcome IN {_FAILED_IN} AS failed,
         outcome NOT IN {_UNSERVED_IN} AS served,
+        outcome NOT IN {_UNDECIDED_IN} AS decided,
         abstained != 0 AS abstained,
         abstained != 0 AND COALESCE(abstention_reason = :limit_reason, 0) AS limited,
         COALESCE(
@@ -134,6 +141,7 @@ def _params(since: float) -> dict[str, Any]:
         **_STOPPED_PARAMS,
         **_UNSERVED_PARAMS,
         **_FAILED_PARAMS,
+        **_UNDECIDED_PARAMS,
     }
 
 
@@ -222,13 +230,14 @@ def summarize(
             SELECT
                 COUNT(*),
                 TOTAL(outcome = 'answered'),
-                TOTAL(abstained AND NOT limited),
-                TOTAL(limited),
-                TOTAL(served AND NOT failed) - TOTAL(limited),
+                TOTAL(abstained AND decided AND NOT limited),
+                TOTAL(limited AND decided),
+                TOTAL(decided AND NOT limited),
                 TOTAL(failed),
+                TOTAL(blocked),
                 TOTAL(refused),
                 TOTAL(stopped),
-                TOTAL(partial AND served AND NOT failed),
+                TOTAL(partial AND decided),
                 AVG(latency),
                 TOTAL(cost_usd),
                 COUNT(cost_usd)
@@ -243,10 +252,11 @@ def summarize(
                 strategy,
                 COUNT(*),
                 TOTAL(stopped),
-                TOTAL(abstained AND NOT limited),
-                TOTAL(limited),
+                TOTAL(abstained AND decided AND NOT limited),
+                TOTAL(limited AND decided),
                 TOTAL(failed),
-                TOTAL(partial AND served AND NOT failed),
+                TOTAL(blocked),
+                TOTAL(partial AND decided),
                 TOTAL(cost_usd),
                 COUNT(cost_usd),
                 TOTAL(served),
@@ -272,6 +282,7 @@ def summarize(
         limited,
         decided,
         errors,
+        blocked,
         refused,
         cancelled,
         partial,
@@ -287,6 +298,7 @@ def summarize(
             "abstained": int(declined),
             "limited": int(at_limit),
             "errors": int(failed),
+            "blocked": int(stopped_by_guard),
             "partial": int(given_partial),
             "latency_p50": by_strategy.get(name, {}).get(0.5),
             "latency_p95": by_strategy.get(name, {}).get(0.95),
@@ -303,6 +315,7 @@ def summarize(
             declined,
             at_limit,
             failed,
+            stopped_by_guard,
             given_partial,
             cost,
             priced,
@@ -334,11 +347,13 @@ def summarize(
             # The declines of the corpus, as each strategy's row counts them:
             # those at a query limit are counted apart (``limited``).
             "abstained": int(abstained),
-            # Of the questions served that answered or declined: neither
-            # refused, cancelled nor failed, nor declined at a query limit.
+            # Of the questions that answered or declined: neither refused,
+            # cancelled, blocked nor failed, nor declined at a query limit.
             "decline_rate": abstained / decided if decided else None,
             "limited": int(limited),
             "errors": int(errors),
+            # Questions the guardrail stopped, or whose answer it did.
+            "blocked": int(blocked),
             # Questions refused as asked (a namespace without an index, a
             # filter to change): the caller's to fix, not errors, and left
             # out of the latencies and the decline rate.
@@ -347,8 +362,8 @@ def summarize(
             # closed or stopped it): their spend counts in the cost and the
             # model rows, not in the latencies or the per-question figures.
             "cancelled": int(cancelled),
-            # Questions answered (or declined) without a step that failed, a
-            # partial answer each (a store search, a model call of the
+            # Questions answered (or declined) after a step failed, each a
+            # partial answer (a store search, a model call of the
             # strategy): counted in answered (or abstained) too, so a
             # persistent fault of one step shows here, not in errors.
             "partial": int(partial),

@@ -53,8 +53,9 @@ What the text output shows:
 - **A declined answer** (`metadata.abstained`) is followed by a line naming
   why, one per reason of [Declined answers](#declined-answers)
   (`Declined: retrieval found no context for this question, ...`).
-- **A partial answer** (one given without a step that failed, such as a
-  throttled map call of global search) says so on a line after it:
+- **A partial answer** (one given after a step failed, such as a throttled
+  map call of global search, so without its result) says so on a line after
+  it:
   `Partial answer: given without steps that failed: global_map (1/3 reports
   unrated)`; the steps the query's limits skipped are a line of their own
   (`Skipped to stay within the query's limits: ...`), and an answer they

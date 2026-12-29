@@ -489,7 +489,7 @@ test("the dashboard counts partial answers apart from the errors", async ({ page
   for (const row of served.strategies ?? []) expect(Object.keys(row)).toContain("partial");
   const tile = page.locator(".stat", { hasText: "Partial answers" });
   await expect(tile).toContainText("2");
-  await expect(page.getByText(/Partial answers counts the questions answered or declined without a step that failed/)).toBeVisible();
+  await expect(page.getByText(/Partial answers counts the questions answered or declined after a step failed .*, so without its result/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await settleNav(page);
   expect(await pageOverflow(page), "dashboard at 390px").toBeLessThanOrEqual(0);
