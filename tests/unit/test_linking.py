@@ -357,7 +357,7 @@ def test_the_rank_policy_leaves_latin_accents_out(mention: str, name: str) -> No
         (["东芝"], [[]], "东芝电子的总部在哪里", True),
         # A hit without a source links nothing.
         (["Vendor"], [[_hit("Vendor", 0.9, source="")]], "q", False),
-        # R2A-4: a name the model made explicit, neither stored nor written
+        # A name the model made explicit, neither stored nor written
         # so: it holds its own top hit's whole name.
         (
             ["New York City"],
@@ -379,7 +379,7 @@ def test_the_rank_policy_leaves_latin_accents_out(mention: str, name: str) -> No
         (["none"], [[_hit("Acme", 0.4)]], "Which label released it?", False),
         (["N/A"], [[_hit("Vendor", 0.3)]], "Summarize the key points.", False),
         (["なし"], [[_hit("東京都", 0.3)]], "要点は何ですか", False),
-        # R3A-2: nor does one a stored name only contains: a placeholder is
+        # Nor does one a stored name only contains: a placeholder is
         # a word of many names, a part of a name one of other entities'
         # (probes/probe_focus3.py). "Beatles" is searched as the query too.
         (["none"], [[_hit("None of the Above", 0.8)]], "Which album?", False),
@@ -405,7 +405,7 @@ def test_the_rank_policy_leaves_latin_accents_out(mention: str, name: str) -> No
         # A legal form is no word of a name, inside it too (link_key drops
         # only a trailing one): the hit holds the whole focus.
         (["Acme Asia"], [[_hit("Acme Corp Asia", 0.8)]], "Who leads it?", True),
-        # R4A-1: a one-letter name starts any name that begins with it (a
+        # A one-letter name starts any name that begins with it (a
         # surname, a dynasty, a one-letter country abbreviation, the first
         # letter of a placeholder), so it must be a whole word of the focus
         # (probes/probe_focus5.py).
@@ -419,14 +419,14 @@ def test_the_rank_policy_leaves_latin_accents_out(mention: str, name: str) -> No
         (["무엇"], [[_hit("무", 1.0)]], "q", False),
         (["なし"], [[_hit("な", 1.0)]], "q", False),
         (["없음"], [[_hit("없", 1.0)]], "q", False),
-        # A letter with its combining marks is one letter (R5A-3): Thai ก็
+        # A letter with its combining marks is one letter: Thai ก็
         # is two code points, one letter; ไม่ is two letters, a start.
         (["ก็อปปี้"], [[_hit("ก็", 1.0)]], "q", False),
         (["ไม่มี"], [[_hit("ไม่", 1.0)]], "q", True),
         # A spacing mark (category Mc) belongs to its letter too: Myanmar
-        # ကျ is a letter and its medial sign, one letter (R6A-2).
+        # ကျ is a letter and its medial sign, one letter.
         (["ကျောင်း"], [[_hit("ကျ", 1.0)]], "q", False),
-        # R6A-1: a syllable with SARA AM (Thai U+0E33, Lao U+0EB3) is one
+        # A syllable with SARA AM (Thai U+0E33, Lao U+0EB3) is one
         # letter (one grapheme), as written and as NFKC splits it into
         # NIKHAHIT and SARA AA: a one-syllable name starts no focus.
         (["ดำเนินการ"], [[_hit("ดำ", 1.0)]], "q", False),
@@ -441,8 +441,8 @@ def test_the_rank_policy_leaves_latin_accents_out(mention: str, name: str) -> No
         # (a run is read whole, so 金 正恩 is the one word 金正恩).
         (["王 / Electronics"], [[_hit("王", 1.0)]], "q", True),
         (["金 正恩"], [[_hit("金", 1.0)]], "q", False),
-        # Two or more letters keep the start rule (the kept direction R4A-2
-        # names on the design page).
+        # Two or more letters keep the start rule (the kept direction the
+        # design page names).
         (["北京大学"], [[_hit("北京", 1.0)]], "q", True),
         (["Bank of America"], [[_hit("America", 1.0)]], "q", True),
     ],

@@ -971,7 +971,7 @@ class TestExtractedSpan:
         assert _values(report)["token_f1"] == 0.0
         assert report.metadata["scored_span"] == ""
         assert "answer_span_fallback" not in report.metadata
-        # Marked, so the run's answer_span_statistics count it (E-6).
+        # Marked, so the run's answer_span_statistics count it.
         assert report.metadata["answer_span_empty"] is True
         found = await _ascore(
             _extracting(mocker, config, "Depot")[0], _DEPOT_ANSWER, "Depot"
@@ -1103,7 +1103,7 @@ class TestContainsReadsTheAnswerProper:
     def test_a_support_line_opening_with_a_marker_stays_apart(
         self, config: Config
     ) -> None:
-        # E-1: the markers' strip took the line break before "[11]" with
+        # The markers' strip took the line break before "[11]" with
         # it, so the first line ran on into the support, which names the
         # gold beside a wrong answer (1.0 before).
         config.search.citations.enabled = True

@@ -75,7 +75,7 @@ async def test_community_reports_section_queried(config: Config) -> None:
 
 
 async def test_a_focus_naming_nothing_searches_by_the_query(config: Config) -> None:
-    # ARCH E9: the entity prompt's placeholder for a query that names no
+    # The entity prompt's placeholder for a query that names no
     # entity ("none") seeded the graph walk and was the text of the report,
     # relationship and claim sections. It names no stored entity (the fake
     # entity hit is "entities-1", no name) and no word of the query.

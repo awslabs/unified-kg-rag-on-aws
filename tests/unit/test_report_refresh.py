@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """``ReportRefresh``: an outdated community report written again from what
-the stores hold of its community after a removal (B-2).
+the stores hold of its community after a removal.
 
 The stores hold the state a removal and its commit left: a level-1 community
 ``p`` over ``c1`` = {Acme, Buyer} and ``c2`` = {Carrier, Depot}, after a
@@ -358,7 +358,7 @@ def _parent(children: list[str]) -> Community:
 
 
 def test_a_child_stored_without_a_report_counts_through_its_members() -> None:
-    # B-1: c2 is stored without a report (a full build stores a seed-only
+    # c2 is stored without a report (a full build stores a seed-only
     # community, or one whose report failed, so); p lists it, as
     # attach_report_hierarchy lists every child. p was kept outdated for
     # good ("a community below them without a stored report"). A full
@@ -410,7 +410,7 @@ def test_a_child_the_graph_store_cannot_read_keeps_its_parent(
     done = _refresh(config, graph, vector, model)("default", _OUTDATED, {"acme"})
     assert done.written == {community_report_id("c1")}
     assert done.kept == {community_report_id("p")}
-    # Only a reset writes it (r8diff-2: the build record says so).
+    # Only a reset writes it (the build record says so).
     assert done.reset_only == {community_report_id("p")}
     assert len(model.inputs) == 1
     (warning,) = [
@@ -420,7 +420,7 @@ def test_a_child_the_graph_store_cannot_read_keeps_its_parent(
 
 
 def test_a_child_the_removal_deleted_leaves_its_parent_written() -> None:
-    # B-1 (arch/final-B b7_stuck): a removal deleted c2 (none of its text
+    # A removal deleted c2 (none of its text
     # units left: its report, its vertex, and its id from its members'
     # community_ids). p, outdated, still listed it and was kept for good.
     # c2 holds no member: p is written from c1's, and no longer lists it.
@@ -445,11 +445,11 @@ def test_a_child_the_removal_deleted_leaves_its_parent_written() -> None:
 
 
 def test_a_seed_only_child_is_emptied_and_its_parent_written_again() -> None:
-    # G-2: c2's members are stated by a seed graph only. A full build has
-    # no report for such a community: its report is deleted (M27, the
-    # seed_only check at the emptying, survived every test). Its community
+    # c2's members are stated by a seed graph only. A full build has
+    # no report for such a community: its report is deleted (the
+    # seed_only check at the emptying). Its community
     # stays, so a later refresh of p reads its members through its vertex,
-    # and writes p as a full build packs it (B-1's second producer).
+    # and writes p as a full build packs it.
     config = _config()
     graph, vector = _stores(config)
     seed = "sg-1"
@@ -591,7 +591,7 @@ def test_a_written_report_reads_the_stored_claims_about_its_members() -> None:
     assert "Acme hired Carrier for the harbour route" in text
 
 
-# --- Failure paths: every one keeps the reports flagged (RV6-10) -----------
+# --- Failure paths: every one keeps the reports flagged -----------
 #
 # A report the refresh could not write again must stay listed as kept: the
 # run's build record names it, so the next run tries again. Never written,
@@ -661,7 +661,7 @@ def test_a_store_that_cannot_read_reports_by_id_keeps_them(caplog) -> None:
     assert any(
         "cannot read community reports" in r.getMessage() for r in caplog.records
     )
-    # The backend cannot: no incremental run writes them (r8diff-2).
+    # The backend cannot: no incremental run writes them.
     assert done.reset_only == _OUTDATED
 
 
@@ -887,7 +887,7 @@ def test_a_removal_narrows_the_reports_lineage_to_the_units_left() -> None:
 def test_a_store_that_cannot_read_unit_attributes_keeps_the_reports_lineage(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R4A-5 / R4B-6: the default {} read as "no unit stored" narrowed every
+    # The default {} read as "no unit stored" narrowed every
     # kept report to no documents and no filters, so each attribute filter
     # excluded it (fail-closed) and its lineage was lost from the store.
     from unified_kg_rag.shared import logging as shared_logging
@@ -898,7 +898,7 @@ def test_a_store_that_cannot_read_unit_attributes_keeps_the_reports_lineage(
     manager.remove_text_units("default", ["t1"])
 
     assert _lineage(vector) == _STORED_LINEAGE
-    # R5A-1: the text units are narrowed all the same (that needs no unit
+    # The text units are narrowed all the same (that needs no unit
     # attributes), so a report the refresh does not write again cites no
     # removed one.
     assert {
@@ -935,7 +935,7 @@ def test_a_refresh_on_a_store_that_cannot_read_unit_attributes_keeps_the_lineage
 
 
 def test_a_community_without_a_report_has_its_vertex_written_from_its_members() -> None:
-    # r8diff-6: c2 is stored without a report (seed-only, or its report
+    # c2 is stored without a report (seed-only, or its report
     # failed) and its vertex cites t1, which a removal took: the refresh
     # writes its vertex from its members (no model call), and deletes the
     # vertex of one with no member left.
@@ -956,7 +956,7 @@ def test_a_community_without_a_report_has_its_vertex_written_from_its_members() 
 
 
 def test_a_parent_written_again_no_longer_lists_a_child_deleted_beside_it() -> None:
-    # r9diff-2: c8, stored without a report, keeps t9 but no member: the
+    # c8, stored without a report, keeps t9 but no member: the
     # refresh deletes its vertex. p, refreshed in the same run, read its
     # place before the deletion was known and still listed c8 in its
     # report's child_community_ids and its vertex's children.
@@ -1023,7 +1023,7 @@ def test_a_removal_lists_the_communities_it_leaves_without_an_outdated_report(
 
 
 def test_a_suffix_with_only_stale_communities_merges_its_note_and_refreshes() -> None:
-    # r9diff-3: a removal can leave communities without an outdated report
+    # A removal can leave communities without an outdated report
     # citing removed text and flag no report (a seed-only cluster with no
     # document entity): its suffix's note (here an earlier killed run's,
     # naming only communities) is merged, and the refresh runs for those
@@ -1059,7 +1059,7 @@ def test_a_suffix_with_only_stale_communities_merges_its_note_and_refreshes() ->
 def test_a_failed_delete_of_communities_left_empty_warns_and_keeps_them(
     caplog,
 ) -> None:
-    # r9base-1: deleting the vertices of communities with no member left
+    # Deleting the vertices of communities with no member left
     # is best-effort (only a removal's search reads them): a failed delete
     # warns, records no stats, and the rest of the refresh stands.
     config = _config()
@@ -1098,7 +1098,7 @@ def test_a_failed_delete_of_communities_left_empty_warns_and_keeps_them(
 def test_a_failed_removal_of_an_emptied_community_keeps_its_report_flagged(
     write: str, failure: str
 ) -> None:
-    # r15v-1: the refresh removes a community with no member left from its
+    # The refresh removes a community with no member left from its
     # text units, then deletes its vertex, then its report. When the first
     # or second write failed, the report was deleted anyway: nothing led a
     # later run back, and the units kept naming the community (its vertex
@@ -1163,7 +1163,7 @@ def test_a_failed_vertex_delete_keeps_only_the_reports_of_the_failed_ids() -> No
 
 
 def test_a_flagged_community_left_empty_without_a_vertex_leaves_its_units() -> None:
-    # r15v-2 (M10): a removal deletes the vertex of a community whose
+    # A removal deletes the vertex of a community whose
     # vertex cites removed text units only and keeps its report (it cites
     # a kept unit too) flagged, without removing it from its text units:
     # the refresh writes it again from its members. With none left, the

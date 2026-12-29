@@ -87,7 +87,7 @@ def test_the_description_is_built_by_the_pinned_readme_hook() -> None:
 def test_every_link_and_image_of_the_description_is_absolute_and_exists(
     version: str,
 ) -> None:
-    # r13e2e-5: the links followed main, so a file moved or changed later
+    # The links followed main, so a file moved or changed later
     # broke or changed a published (immutable) page. They name the release
     # tag's tree; a development version's tag does not exist yet, and its
     # targets are checked against the tracked files all the same.

@@ -84,7 +84,7 @@ def test_run_mcp_server_without_store_endpoints_exits_2(
 def test_a_port_in_use_exits_1_naming_it_before_anything_is_built(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # r12base-4: uvicorn bound the port itself and, finding it in use,
+    # Uvicorn bound the port itself and, finding it in use,
     # exited with its own code 3, which no CLI documents, its reason only
     # in a digested log line. The server binds first, as run-console does:
     # exit 1 with a plain message naming the address, no chain built.
@@ -119,7 +119,7 @@ def test_a_port_in_use_exits_1_naming_it_before_anything_is_built(
 def test_a_second_server_on_the_port_exits_1_while_the_first_builds(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # r13diff-3: the early check only bound the port. On Linux two sockets
+    # The early check only bound the port. On Linux two sockets
     # bound with SO_REUSEADDR but not yet listening share a port, so a
     # second server started while the first built its chain passed the
     # check, built everything and failed at uvicorn's listen with an
@@ -421,7 +421,7 @@ def test_the_tool_schemas_an_agent_reads_hold_no_docstring_markup() -> None:
 @requires_mcp
 def test_top_k_tells_an_agent_what_it_bounds_in_each_tool() -> None:
     """Both tools said "Results to return", while kg_answer's top_k bounds
-    nothing an agent gets back: the answer's context is wider (R2B-7)."""
+    nothing an agent gets back: the answer's context is wider."""
     import asyncio
 
     from mcp import Client
@@ -656,7 +656,7 @@ async def test_the_disconnect_watch_raises_the_app_s_own_failure(
 async def test_only_a_shutdown_cut_before_the_answer_started_is_answered_503(
     answer_started: bool, stopping: bool, shutdown_answer: bool
 ) -> None:
-    # r9diff-6: a request the shutdown cancels is answered 503 only when
+    # A request the shutdown cancels is answered 503 only when
     # the process is stopping (a cancel otherwise is the ASGI server's or a
     # host's, not a shutdown) and the app has not started its own answer
     # (a second response start would break the protocol).

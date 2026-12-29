@@ -1281,7 +1281,7 @@ def test_extracted_span_fallbacks_are_warned_per_strategy() -> None:
 
 
 def test_empty_extracted_spans_are_counted_and_warned_per_strategy() -> None:
-    """E-6: a span the span model gave as none (NO_ANSWER) scores exact
+    """A span the span model gave as none (NO_ANSWER) scores exact
     match and token F1 0 whatever the answer says; it is counted and warned
     about like a fallback."""
 
@@ -1605,7 +1605,7 @@ def test_a_run_whose_contains_read_the_whole_answer_is_not_compared() -> None:
             [("before", {"answer_scoring": old}), ("now", {"answer_scoring": now})],
             dense_script=False,
         )
-    # R2C-6: only answer_contains reads them differently, and a re-score
+    # Only answer_contains reads them differently, and a re-score
     # makes the saved run comparable without answering again.
     message = str(refused.value)
     assert message.startswith("the runs scored answer_contains with different")
@@ -1969,7 +1969,7 @@ def test_runs_are_compared_by_their_strategys_citations() -> None:
     # auto routes among strategies that differ: its whole map is compared.
     (routed,) = citation_warnings([("auto", new), ("baseline:auto", old)])
     assert "per strategy (local, mix on, else off): auto; on: baseline:auto" in routed
-    # r11diff-3: two auto runs whose maps both differ by strategy, but not
+    # Two auto runs whose maps both differ by strategy, but not
     # alike, are warned; equal maps are not.
     assert citation_warnings([("auto", new), ("baseline:auto", new)]) == []
     (maps,) = citation_warnings([("auto", new), ("baseline:auto", on)])
@@ -2006,7 +2006,7 @@ def test_runs_are_compared_by_their_strategys_answer_prompt_style() -> None:
         "per strategy (global comprehensive, else concise): auto; "
         "concise: baseline:auto" in routed
     )
-    # r11diff-3: two auto runs whose maps both differ by strategy, but not
+    # Two auto runs whose maps both differ by strategy, but not
     # alike (the default map is mixed already), are warned; equal maps are
     # not.
     assert answer_style_warnings([("auto", new), ("baseline:auto", new)]) == []

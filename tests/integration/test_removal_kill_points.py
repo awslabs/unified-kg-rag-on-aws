@@ -263,7 +263,7 @@ def _drift(config: Config, providers: Any) -> None:
     as earlier incremental runs can (a delta wrote the community again under
     its id without b.txt's unit), while b.txt's unit still names it: the
     removal deletes the community, and removes it from b.txt's unit before
-    its vertex goes (r14e2e-1)."""
+    its vertex goes."""
     (report,) = [
         r for r in reports._reports(config, providers).values() if _A[2] in r["summary"]
     ]
@@ -292,7 +292,7 @@ def test_a_removal_killed_before_any_store_write_converges(
     monkeypatch: pytest.MonkeyPatch,
     drifted: bool,
 ) -> None:
-    # r15v-3: on Gremlin, a run killed right before the strip's last
+    # On Gremlin, a run killed right before the strip's last
     # phase (the kept entities' graph copies) was reported to leave them
     # stale for good. That was the probe's doing: its base, restored from
     # a gryo dump into a graph whose default property cardinality is

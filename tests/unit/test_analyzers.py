@@ -76,7 +76,7 @@ def test_cjk_analyzer_names_share_the_bigram_analyzer(name: str) -> None:
 
 # OpenSearch 2.19.7's ``cjk`` analyzer (``_analyze``, the compose file's
 # image): the width fold and the English stop words its chain adds to the
-# bigrams (ARCH B-4).
+# bigrams.
 _OPENSEARCH_CJK = [
     ("ＡＢＣ ｄｅｆ １２３", ["abc", "def", "123"]),
     ("ｶﾀｶﾅ ｶﾞｷﾞ", ["カタ", "タカ", "カナ", "ガギ"]),

@@ -1355,15 +1355,15 @@ _G4 = next(g for g in GUARDS if g.name.startswith("G4 ")).find
         ),
         (_NAME_TRUNCATION, "m = f\"{' and others' if len(x) > 5 else ''}\"\n", 1),
         (_NAME_TRUNCATION, 'm = f"{n} more"\nk = len(x) - 1\n', []),
-        # The first N joined by hand, with or without a suffix (rv53 CD-10).
+        # The first N joined by hand, with or without a suffix.
         (_NAME_TRUNCATION, 'm = ", ".join(x[:10]) + ", ..."\n', 1),
         (_NAME_TRUNCATION, 'm = "; ".join(e[:3])\n', 1),
         (_NAME_TRUNCATION, 'm = ", ".join(f"{r}" for r in rs[:10])\n', 1),
-        # The first N written as the list itself (RV6-6).
+        # The first N written as the list itself.
         (_NAME_TRUNCATION, 'logger.warning("%s errors: %s", t, stats.errors[:2])\n', 1),
         (_NAME_TRUNCATION, 'raise E(f"failed: {stats.errors[:1]}")\n', 1),
         (_NAME_TRUNCATION, 'logger.info("%s of %s", ids[:5], n)\n', 1),
-        # A list by how it is built, whatever its name (R2D-6).
+        # A list by how it is built, whatever its name.
         (
             _NAME_TRUNCATION,
             "def f(c):\n    repeated = sorted(c)\n"

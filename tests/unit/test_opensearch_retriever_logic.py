@@ -303,7 +303,7 @@ def test_every_fuzziness_opensearch_takes_loads(value: str) -> None:
 @pytest.mark.parametrize("edits", [0, 1, 2])
 def test_a_yaml_number_of_edits_loads_as_its_text(edits: int) -> None:
     # `lexical_fuzziness: 0` in YAML is a number, which the field refused
-    # ("Input should be a valid string", R2B-8).
+    # ("Input should be a valid string").
     import yaml
 
     raw = yaml.safe_load(f"search:\n  hybrid:\n    lexical_fuzziness: {edits}\n")
@@ -639,7 +639,7 @@ def test_a_relevance_search_ranks_ties_by_id_without_tracking_scores(
 ) -> None:
     # track_scores made OpenSearch score every matching document (Lucene's
     # early termination off): a common-term search on a 1M-document index
-    # took 26-70 ms instead of 5 (R2B-2). Under a sort that starts with the
+    # took 26-70 ms instead of 5. Under a sort that starts with the
     # score the hits carry it anyway; the id still breaks a tie.
     q = SearchQuery(query="alice", search_type=search_type)
     for body in _bodies(retriever, q, [0.1]):
@@ -2319,7 +2319,7 @@ class _ReportsClient:
 async def test_reports_without_the_cut_bounds_are_read_without_the_mapping(
     retriever, caplog
 ) -> None:
-    # R3A-1(b): a principal without indices:admin/mappings/get reads no
+    # A principal without indices:admin/mappings/get reads no
     # build record, but searches: the reports tell what it would have.
     from opensearchpy.exceptions import NotFoundError
 

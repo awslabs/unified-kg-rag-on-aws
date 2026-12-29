@@ -257,7 +257,7 @@ class TestPreflight:
         self,
     ) -> None:
         # The missing-analyzer refusal ends with "." itself, and the message
-        # read "... Amazon OpenSearch Service domain).. Every ..." (R2E-3).
+        # read "... Amazon OpenSearch Service domain).. Every ...".
         error = opensearch_indexer._creation_refused(
             StoreRequestRejectedError(
                 "Map the language to another analyzer (for nori: analysis-nori).",

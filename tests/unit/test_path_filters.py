@@ -294,7 +294,7 @@ def test_a_seed_graph_refuses_a_filter_key_in_two_forms(
         ("C:/corpus/r.txt", None),
         ("C:", None),
         ("x:/y", None),
-        # A letter and a colon begin a name, not a drive (R2B-3).
+        # A letter and a colon begin a name, not a drive.
         ("a:b.txt", {"file": "a:b.txt"}),
         ("Q:1 report.txt", {"file": "Q:1 report.txt"}),
         ("B:side/x.txt", {"file": "B:side/x.txt", "folder": ["B:side"]}),
@@ -322,7 +322,7 @@ def test_only_a_drive_or_a_url_scheme_is_not_a_relative_path(
 def test_a_folder_the_walk_found_named_like_a_drive_is_a_folder(
     path: str, expected: dict
 ) -> None:
-    # R3B-6: a corpus folder named "x:" (legal on POSIX; an archive of a
+    # A corpus folder named "x:" (legal on POSIX; an archive of a
     # Windows drive unpacks so) was refused as a Windows path, so a filter
     # on it was silently empty. The walk found it under the root.
     document = _document(path)
@@ -331,8 +331,8 @@ def test_a_folder_the_walk_found_named_like_a_drive_is_a_folder(
     assert document.metadata.get("filters") == expected
     assert document.metadata[WALKED_DRIVE_FOLDER_KEY] is True
     # The same path a document records for itself (an InputDocument id, a
-    # pre-parsed document's) may name a drive: no stamp, and no walk's mark
-    # (R5A-4), one it gives itself included.
+    # pre-parsed document's) may name a drive: no stamp, and no walk's mark,
+    # one it gives itself included.
     recorded = _document(path)
     recorded.metadata[WALKED_DRIVE_FOLDER_KEY] = True
     assign_document_identity(recorded, "/corpus")
@@ -348,7 +348,7 @@ def test_a_folder_the_walk_found_named_like_a_drive_is_a_folder(
 @pytest.mark.parametrize(
     ("attributes", "expected"),
     [
-        # R4A-6 / R4B-5: the walk's path, stamped as its file filter, reads
+        # The walk's path, stamped as its file filter, reads
         # as the unit's relative path (its citations named none).
         (
             {
@@ -358,7 +358,7 @@ def test_a_folder_the_walk_found_named_like_a_drive_is_a_folder(
             },
             "x:/y.txt",
         ),
-        # R5A-4: a document's own drive path with its own file filter equal
+        # A document's own drive path with its own file filter equal
         # to it (a pre-parsed document's) names where it lived: none
         # without the walk's mark.
         (
@@ -420,7 +420,7 @@ def _unit(unit_id: str, filters: dict | None) -> TextUnit:
 def test_a_document_without_path_filters_is_named_not_the_namespace_refused() -> None:
     # One document whose path is not relative to the corpus root used to
     # record no keys, so every attr_file/attr_folder query on the namespace
-    # was refused, and a reset recorded none again (R2B-3). It now matches
+    # was refused, and a reset recorded none again. It now matches
     # no path filter itself, and ingestion names it.
     stamped = _unit("t1", {"file": "a/b.txt", "folder": ["a"]})
     at_root = _unit("t2", {"file": "b.txt"})
@@ -447,7 +447,7 @@ def test_a_document_without_path_filters_is_named_not_the_namespace_refused() ->
 
 def test_a_documents_own_path_filters_are_nfc_too() -> None:
     # A key the document's own filters give was stored as given, so an NFD
-    # folder never matched the NFC value a query types (R2B-5).
+    # folder never matched the NFC value a query types.
     given = _document(
         "b.txt",
         filters={

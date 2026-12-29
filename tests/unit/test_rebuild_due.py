@@ -226,7 +226,7 @@ def test_summaries_switched_on_since_the_build_say_so() -> None:
 def test_reports_kept_after_a_deletion_are_a_reason_whatever_the_drift_setting() -> (
     None
 ):
-    # B-2: the run that kept them recorded no reason (it was tied to
+    # The run that kept them recorded no reason (it was tied to
     # on_drift_recommendation, off by default, and no record kept it).
     config = Config()
     assert not config.indexing.community_compaction.on_drift_recommendation
@@ -239,7 +239,7 @@ def test_reports_kept_after_a_deletion_are_a_reason_whatever_the_drift_setting()
     assert reason.remedy is RebuildRemedy.NEXT_RUN
     assert reason.settings == [IndexArtifact.COMMUNITY_REPORTS.value]
     assert reason.detail.startswith("2 community reports were kept")
-    # RV4-10: one read "1 community reports were kept".
+    # One read "1 community reports were kept".
     (single,) = rebuild_reasons(_record(config, outdated_reports=["report-1"]), config)
     assert single.detail.startswith(
         "1 community report was kept after documents it was written from"
@@ -291,7 +291,7 @@ def test_the_record_keeps_the_outdated_reports_until_a_run_writes_them() -> None
 
 
 def test_reports_the_stores_cannot_write_again_need_a_reset() -> None:
-    # r8diff-2: a backend without a read the refresh needs keeps them for
+    # A backend without a read the refresh needs keeps them for
     # good; the record names them, and the reason says a reset writes them,
     # apart from those the next run tries again.
     config = Config()
@@ -413,8 +413,8 @@ def test_reports_written_before_the_first_pass_depths_need_a_reset() -> None:
     ).over(old)
     assert _depth_kinds(incremental.model_dump(mode="json"), config, True)
 
-    # R3A-1: read off the reports, not the record. A record a no-op run
-    # rewrote (s17 lostrec: this release's version, or none) or no record
+    # Read off the reports, not the record. A record a no-op run
+    # rewrote (this release's version, or none) or no record
     # at all (unreadable) still names them; a full build of this release
     # (a reset) wrote every report at its depth, whatever a record says.
     for record in (

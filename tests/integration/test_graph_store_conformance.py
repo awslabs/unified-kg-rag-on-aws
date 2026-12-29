@@ -413,7 +413,7 @@ def test_find_ids_citing_reads_entities_and_communities_of_a_suffix(
 def test_read_community_children_reads_the_hierarchy_of_a_suffix(
     harness: StoreHarness,
 ) -> None:
-    # B-1: the hierarchy of a community stored without a report, which an
+    # The hierarchy of a community stored without a report, which an
     # outdated parent's report written again reads its members through.
     graph = harness.graph_indexer
     tenant = harness.suffix("s1")
@@ -439,7 +439,7 @@ def test_read_community_children_reads_the_hierarchy_of_a_suffix(
 def test_read_communities_round_trips_a_community_vertex(
     harness: StoreHarness,
 ) -> None:
-    # r8diff-6: a community stored without a report is written again from
+    # A community stored without a report is written again from
     # its members: its place (level, parent, children) and the detector's
     # attributes are read back from its vertex, which holds no member ids.
     graph = harness.graph_indexer

@@ -117,7 +117,7 @@ def _dense(nodes: int) -> nx.Graph:
 
 
 def test_the_link_cap_keeps_each_node_s_strongest_and_every_node() -> None:
-    # RV4-3: the node cap bounded no link: a dense graph's 600 drawn nodes
+    # The node cap bounded no link: a dense graph's 600 drawn nodes
     # sent 27,712 links (10 MB) to the Graph page.
     graph = _dense(30)
     graph.edges["n3", "n7"]["weight"] = 5.0
@@ -133,7 +133,7 @@ def test_the_link_cap_keeps_each_node_s_strongest_and_every_node() -> None:
 
 
 def test_the_link_cap_counts_the_relationships_a_link_merges() -> None:
-    # r8diff-5: a link merging several relationships of its pair (the
+    # A link merging several relationships of its pair (the
     # export's ``relationships``) counts each against max_edges, on every
     # page that draws the graph.
     graph = _dense(6)
@@ -149,7 +149,7 @@ def test_the_link_cap_counts_the_relationships_a_link_merges() -> None:
     # Every link but one: the 4-relationship link, the strongest, is kept.
     assert drawn.has_edge("n0", "n1")
     assert drawn.number_of_edges() == graph.number_of_edges() - 1
-    # r9diff-8: a link that no longer fits whole is drawn with as many of
+    # A link that no longer fits whole is drawn with as many of
     # its relationships as fit, one held back for each node's own strongest
     # link still to come (five links are one's strongest here).
     kept = kept_edges(graph, 3)
@@ -173,7 +173,7 @@ def _heavy_pair(relationships: int) -> nx.Graph:
 def test_a_pair_merging_more_than_the_cap_is_drawn_and_takes_no_other_s_link(
     cap: int,
 ) -> None:
-    # r9diff-8: a pair whose relationships no longer fitted was passed over,
+    # A pair whose relationships no longer fitted was passed over,
     # though the heaviest link (max_edges 199: A-B never drawn), and one
     # exactly filling the cap took every other node's strongest link (200:
     # E-F, a component of its own, vanished), while the notice said the

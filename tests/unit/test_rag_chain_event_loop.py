@@ -651,8 +651,8 @@ def test_runner_rejects_reentrant_sync_call(
     # awaitable included: it is handed over as GraphRAGChain.invoke hands
     # over ainvoke() (a stream, agen.__anext__()), with nothing left to close
     # it. Regressions: its wrapper coroutine was created before the check
-    # (r14diff-1, "coroutine '_LoopCall._call' was never awaited"), and the
-    # refusal left the caller's coroutine unclosed (r18diff-3, "coroutine
+    # ("coroutine '_LoopCall._call' was never awaited"), and the
+    # refusal left the caller's coroutine unclosed ("coroutine
     # '_ainvoke' was never awaited"; Python 3.13 reports the stream step's
     # unawaited 'asend' too).
     runner = _LoopRunner()
@@ -1114,7 +1114,7 @@ def test_a_sync_call_interrupted_before_it_started_is_closed_unrun(
 
 
 async def test_an_interrupted_call_that_never_started_is_closed_unrun() -> None:
-    # r13base-1: the branch for a call whose task asyncio cancelled before
+    # The branch for a call whose task asyncio cancelled before
     # its first step (Python 3.13's order) is reached directly here, on
     # every interpreter: the call and its awaitable are closed unrun (no
     # "never awaited"), then the cleanup it was given runs.

@@ -358,7 +358,7 @@ def _ja_on_en() -> Config:
 
 
 async def test_a_repeated_question_reuses_its_translation() -> None:
-    # Regression (ARCH F2): the entities and keywords were cached, the
+    # Regression: the entities and keywords were cached, the
     # translation was not, so every arm and repeat of a non-English question
     # paid a translator call on its critical path, and paired arms could
     # search different translations.

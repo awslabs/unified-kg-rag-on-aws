@@ -254,7 +254,7 @@ describe("GraphPage under the header's namespace", () => {
     expect(urls.some((url) => url.includes("namespace/methodologies?namespace=v2"))).toBe(true);
   });
 
-  it("asks for no graph before the header knows its namespace (RV4-11)", async () => {
+  it("asks for no graph before the header knows its namespace", async () => {
     // A namespace picked on an earlier visit is null until the status
     // loads: the page fetched the config's graph first, then the picked one.
     const urls: string[] = [];
@@ -284,7 +284,7 @@ describe("GraphPage under the header's namespace", () => {
 describe("GraphPage over a graph whose relationships were capped", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("says how many are drawn and reads an entity's from the server (RV4-3)", async () => {
+  it("says how many are drawn and reads an entity's from the server", async () => {
     const file = { ref: "cache:a/visualization/visualization_data.json", label: "default", namespace: "default", run: "a", built_at: null, modified: 1, bytes: 10, outdated: false };
     // Every entity drawn, 9 of its 40 relationships (max_edges).
     const data = { ...graph(10, 10), linked: 40 };
@@ -316,7 +316,7 @@ describe("GraphPage over a graph whose relationships were capped", () => {
 describe("an entity's panel", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists all of a hub's relationships on request, as the cap notice says (R2C-3)", async () => {
+  it("lists all of a hub's relationships on request, as the cap notice says", async () => {
     const file = { ref: "cache:a/visualization/visualization_data.json", label: "default", namespace: "default", run: "a", built_at: null, modified: 1, bytes: 10, outdated: false };
     const total = NEIGHBOURS_SHOWN + 10;
     const data = { ...graph(total + 1, 5), linked: total + 5 };
@@ -345,7 +345,7 @@ describe("an entity's panel", () => {
     expect(list()).toHaveLength(total);
     expect(screen.queryByRole("button", { name: "Show all relationships" })).toBeNull();
     // The button went: focus is on the first relationship it added, not
-    // on the page (R3C-4).
+    // on the page.
     expect(document.activeElement).toBe(list()[NEIGHBOURS_SHOWN]?.querySelector("button"));
   });
 });

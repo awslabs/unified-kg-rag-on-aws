@@ -434,7 +434,7 @@ def test_a_saved_result_names_the_cause_an_own_message_leaves_out() -> None:
     ],
 )
 def test_the_run_state_errors_show_their_own_message(kind: str) -> None:
-    # Final review C-1: their messages are the package's (a namespace, a
+    # Their messages are the package's (a namespace, a
     # holder's host:pid, stages, flags, a metadata path, cache keys) and
     # say what to do; a CLI showed "an unexpected error" instead.
     from unified_kg_rag.shared import exceptions
@@ -446,7 +446,7 @@ def test_the_run_state_errors_show_their_own_message(kind: str) -> None:
 
 
 def test_a_wrapped_own_message_is_shown_not_its_type() -> None:
-    # Final review C-1: "Pipeline resume failed: PipelineResumeError" hid
+    # "Pipeline resume failed: PipelineResumeError" hid
     # the stage to run; a cause whose message is the package's own is shown
     # in full, a cause's foreign text still never is.
     from unified_kg_rag.shared import PipelineExecutionError, PipelineResumeError

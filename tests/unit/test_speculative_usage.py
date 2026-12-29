@@ -501,7 +501,7 @@ async def test_a_call_the_deadline_cancels_is_counted(
     # flight: under ignore_errors the query returns the error answer, whose
     # usage still holds the cut call. The speculative keyword call is held
     # or served before the deadline, not left to the host's timing: one
-    # still in flight is cut and estimated too (r11base-2).
+    # still in flight is cut and estimated too.
     gates = {"answer": release} | ({} if keywords_served else {"keywords": release})
     model = _ThreadedChat(gates=gates)
     chain = _chain(model, query_timeout_seconds=300)

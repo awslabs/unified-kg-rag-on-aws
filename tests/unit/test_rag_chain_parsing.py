@@ -268,9 +268,9 @@ def test_format_search_output_step_returns_a_search_output() -> None:
 
 
 def test_a_cut_search_output_carries_its_groups_counts_before_the_cut() -> None:
-    # R4B-4: a later cut of the returned results (the MCP response cap)
+    # A later cut of the returned results (the MCP response cap)
     # apportions on these, so it equals the search's own cut to its size.
-    # R5B-4: they rode in the output's metadata, so run-rag --mode search
+    # They rode in the output's metadata, so run-rag --mode search
     # printed them (its panel, and twice in its JSON) with no contract;
     # they are an internal carrier, never serialized.
     sr = _search_result()

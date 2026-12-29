@@ -521,7 +521,7 @@ def test_rag_cli_rejects_a_query_with_interactive(
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
 ) -> None:
-    # Final review D-2: the chat started and never answered the --query
+    # The chat started and never answered the --query
     # (exit 0 at stdin's end, or a wait on an open one).
     monkeypatch.setattr(sys, "argv", ["run-rag", *argv])
     with pytest.raises(SystemExit) as exc:
@@ -649,7 +649,7 @@ def test_rag_cli_sends_its_emf_to_stderr_with_json_output(
     text = run_rag_chain.RAGChainRunner(
         _rag_parser().parse_args(["-q", "hi", "--metrics-sink", "cloudwatch"])
     ).metrics_sink
-    # In text mode too (RV5-05): stdout holds the answer alone.
+    # In text mode too: stdout holds the answer alone.
     assert text._emf_logger.name == "unified_kg_rag.emf.stderr"
 
 
@@ -676,7 +676,7 @@ async def test_rag_runner_exits_non_zero_on_error_fallback(
 async def test_a_piped_run_rag_prints_the_answer_alone_unwrapped(
     store_config, mocker, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # RV4-5: `run-rag -q ... > answer.txt` held the banner, the settings
+    # `run-rag -q ... > answer.txt` held the banner, the settings
     # panel, the progress lines and a citations panel, and Rich hard-wrapped
     # the answer at 80 columns. On a stdout that is no terminal the answer
     # and its citations are plain, whole lines; the rest is on stderr.
@@ -719,7 +719,7 @@ async def test_a_piped_run_rag_prints_the_answer_alone_unwrapped(
 def test_a_piped_console_does_not_wrap_a_printed_command(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # RV4-5: prepare-benchmark's printed commands broke mid-path at 80
+    # prepare-benchmark's printed commands broke mid-path at 80
     # columns when piped, so they could not be copied.
     from unified_kg_rag.application.cli import prepare_benchmark
 
@@ -736,7 +736,7 @@ def test_a_piped_console_does_not_wrap_a_printed_command(
 def test_a_piped_console_crops_no_panel_or_table(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """R2C-5: soft wrap kept plain lines whole on a pipe, but a panel or a
+    """Soft wrap kept plain lines whole on a pipe, but a panel or a
     table was still drawn at 80 columns and cropped what did not fit
     (run-ingestion's source and cache directories lost their ends)."""
     from rich.panel import Panel

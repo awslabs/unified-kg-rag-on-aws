@@ -425,7 +425,7 @@ def test_a_noted_item_of_a_raised_kind_stays_as_read() -> None:
 
 
 def test_a_removal_holds_the_noted_communities_the_next_commit_writes() -> None:
-    # R16V-1: a removal before the commit keeps the communities the note
+    # A removal before the commit keeps the communities the note
     # holds, as a vertex or as a report's, on the entities it strips: the
     # commit writes them. Not one citing only the removed units (the commit
     # drops it), nor any once the commit read the note (stored by then).

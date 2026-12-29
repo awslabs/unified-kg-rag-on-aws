@@ -1656,7 +1656,7 @@ def test_a_stripped_member_the_derivation_lacks_keeps_its_description(
 def test_a_store_that_cannot_read_unit_attributes_keeps_the_description(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # R4A-5 / R4B-6: read_text_unit_attributes left at the port's default
+    # read_text_unit_attributes left at the port's default
     # reads no record of the units left, so the description is kept as
     # stored, the replaced seed line included; the store is named once, not
     # passed over as one whose units name no record.

@@ -209,7 +209,7 @@ def test_a_variable_wins_over_the_files_deprecated_key_with_a_warning(
 def test_a_deprecated_variable_beside_its_replacement_must_agree(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # RV4-7: the replacement won with a WARNING; an old and a new name given
+    # The replacement won with a WARNING; an old and a new name given
     # different values are refused, as a file's pair is.
     from unified_kg_rag.shared.exceptions import ConfigurationError
 
@@ -252,7 +252,7 @@ def test_a_deprecated_variable_and_its_replacement_agree_by_value(
     current: str,
     other: str,
 ) -> None:
-    # R2D-9: compared as text, 3 and 03 were refused as "different values",
+    # Compared as text, 3 and 03 were refused as "different values",
     # though both load as 3; a file's pair and a flag's compare loaded values.
     from unified_kg_rag.shared.exceptions import ConfigurationError
 

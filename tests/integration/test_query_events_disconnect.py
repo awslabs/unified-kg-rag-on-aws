@@ -184,7 +184,7 @@ async def _answers(chain: GraphRAGChain) -> None:
 
 
 def test_held_connections_counts_past_a_dead_weak_proxy() -> None:
-    # r8base-2: a weak proxy whose object is gone, left alive by an earlier
+    # A weak proxy whose object is gone, left alive by an earlier
     # test (botocore, opensearch-py and tqdm make them), made isinstance in
     # the scan raise ReferenceError, failing every later test that counts
     # connections, in whichever order the suite ran.

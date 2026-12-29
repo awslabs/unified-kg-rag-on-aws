@@ -67,7 +67,7 @@ def test_the_page_gets_the_drawn_entities_in_full_and_the_rest_by_name(
 
 
 def test_each_relationship_of_a_pair_is_an_edge_of_the_page(tmp_path: Path) -> None:
-    """E-3: an exported edge that merges several relationships lists them;
+    """An exported edge that merges several relationships lists them;
     the page and the Entity panel get one edge each (its own type,
     description and direction) and the counts see every one, while the
     pair is drawn once at the edge's weight."""
@@ -98,7 +98,7 @@ def test_each_relationship_of_a_pair_is_an_edge_of_the_page(tmp_path: Path) -> N
 
 
 def test_the_link_cap_counts_each_relationship_of_a_pair(tmp_path: Path) -> None:
-    """r8diff-5: since E-3 the page sends one edge per relationship, but
+    """The page is sent one edge per relationship, but
     max_edges capped the pairs: one pair of 200 relationships at
     max_edges 1 sent 200 edges (135 KB), past the documented bound."""
     path = write_export(tmp_path / "v.json", 4)
@@ -118,7 +118,7 @@ def test_the_link_cap_counts_each_relationship_of_a_pair(tmp_path: Path) -> None
         assert len(page["edges"]) <= cap, cap
         # The relationships between the drawn entities, drawn or not.
         assert page["linked"] == 200 + pairs - 1
-    # A pair that fits keeps every relationship (E-3). r9diff-8: one that
+    # A pair that fits keeps every relationship. One that
     # no longer fits whole was passed over, though the heaviest; it is
     # drawn with its heaviest relationships that fit (in their order on
     # ties), one held back for each other node's strongest link.
@@ -136,7 +136,7 @@ def test_the_link_cap_counts_each_relationship_of_a_pair(tmp_path: Path) -> None
 
 
 def test_a_pair_s_heavier_second_link_sets_its_weight(tmp_path: Path) -> None:
-    """r9base-1: two exported links of one pair (n0-n1 at weight 1, then
+    """Two exported links of one pair (n0-n1 at weight 1, then
     5) draw the pair at the heavier one's weight, which the link cap ranks
     by: n0-n1 is then n0's and n1's strongest link and is drawn at
     max_edges 2; at the first link's weight n0-n2 and n1-n3 are."""

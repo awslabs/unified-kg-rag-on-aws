@@ -197,7 +197,7 @@ def test_the_config_refuses_the_old_and_new_key_at_different_values() -> None:
 def test_the_old_and_new_variable_at_different_values_are_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # RV4-7: the new variable won with a WARNING, where every other surface
+    # The new variable won with a WARNING, where every other surface
     # (a flag pair, a file pair, RAGInput, the console) refuses a conflict.
     from unified_kg_rag.shared.exceptions import ConfigurationError
 

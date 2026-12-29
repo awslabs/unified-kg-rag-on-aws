@@ -50,7 +50,7 @@ def _note(harness: IncrementalRun) -> Any:
 
 
 def test_a_commit_reads_and_clears_the_strip_note_of_each_namespace_it_writes() -> None:
-    # R4A-4: reading only the run's own namespace's note left this one,
+    # Reading only the run's own namespace's note left this one,
     # and the next commit there extended the stripped items.
     harness = IncrementalRun()
     inc = _noted(harness)

@@ -538,7 +538,7 @@ def tree_indices(providers: Providers) -> set[str]:
 def test_a_run_killed_after_the_tree_swap_leaves_no_old_index(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_aws  # noqa: F811
 ) -> None:
-    # r13e2e-2: killed between the summary tree's alias swap and the old
+    # Killed between the summary tree's alias swap and the old
     # index's deletion, the run's resume found the tree current and wrote
     # none: the old index stayed, through later runs, until the tree was
     # written again. The resume deletes it before its writes.
@@ -1061,7 +1061,7 @@ def test_a_tree_search_is_cut_in_the_rerankers_order(
     stores: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # R3B-1: tree reranks its summaries and passages in one pool (RAPTOR's
+    # Tree reranks its summaries and passages in one pool (RAPTOR's
     # collapsed tree), yet a search's cut gave each kind its share: the
     # passages, many more, took the seats of summaries the reranker scored
     # 1.0, and top_k 8 kept passages it scored 0. Reranked together, they

@@ -69,7 +69,7 @@ def test_items_are_stripped_non_empty_and_unique(text: str) -> None:
 def test_the_entity_prompt_asks_for_an_empty_answer_naming_no_placeholder() -> None:
     """The prompt never said what to answer for a query that names no
     entity, and a model answered "none", which was then searched for as a
-    focus entity (ARCH E9). It asks for an empty answer, which splits into
+    focus entity. It asks for an empty answer, which splits into
     no entity, so the strategies search by the query itself. It names no
     placeholder word: told not to write "none", a 3B model wrote "none" for
     8 of 30 questions that name entities. (A placeholder the model writes

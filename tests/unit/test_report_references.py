@@ -159,7 +159,7 @@ def test_findings_keep_the_records_they_cite() -> None:
 
 def test_a_data_number_0_is_dropped() -> None:
     """The records are numbered from 1: a model that cites 0 names none of
-    them (G-8; ``0 <= n`` resolved it to the last record, ``items[-1]``)."""
+    them (``0 <= n`` resolved it to the last record, ``items[-1]``)."""
     detector = _detector()
     community = _community()
     report_input = detector._prepare_report_input(community)

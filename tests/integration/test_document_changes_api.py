@@ -187,7 +187,7 @@ def test_a_document_without_path_filters_leaves_the_namespace_its_filters(
     # corpus root and gets no path filters. The record named none from then
     # on, so every path filter on the namespace was refused, a reset
     # recorded none again, and a POSIX name such as a:b.txt took them away
-    # too (R2B-3). That document now matches no path filter, ingestion names
+    # too. That document now matches no path filter, ingestion names
     # it, and the namespace keeps the filters.
     config, providers, pipeline = setup
 
@@ -231,8 +231,7 @@ def test_a_document_without_path_filters_leaves_the_namespace_its_filters(
 
 def test_a_documents_own_folder_is_stored_nfc(setup) -> None:
     # Only the stamped path filters were NFC: a folder the document gave
-    # itself in NFD stayed NFD, so the NFC value a query types missed it
-    # (R2B-5).
+    # itself in NFD stayed NFD, so the NFC value a query types missed it.
     config, providers, pipeline = setup
     nfd = unicodedata.normalize("NFD", "서류")
     _ok(

@@ -73,7 +73,7 @@ export function GraphPage({ params, namespace, ready = true }: { params: URLSear
   // The namespace the header picked (undefined: the config's): its graph is
   // brought up to date and opened. Not before the header knows it
   // (`ready`): a namespace picked earlier is null until the status loads,
-  // and the config's graph would be built and sent first (RV4-11).
+  // and the config's graph would be built and sent first.
   const picked = namespace ?? undefined;
   const files = useApi(() => (ready ? get<{ graphs: GraphFile[]; current: CurrentGraph }>("graphs", { namespace: picked }) : Promise.resolve(null)), [picked, ready]);
   const [chosen, setChosen] = useState<string | null>(params.get("graph"));

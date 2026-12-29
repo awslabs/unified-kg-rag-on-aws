@@ -119,7 +119,7 @@ def test_markers_are_stripped_from_the_words_of_an_answer() -> None:
 
 
 def test_stripped_markers_keep_the_line_breaks() -> None:
-    # E-1: a support line that opens with a marker stays a line of its own
+    # A support line that opens with a marker stays a line of its own
     # (it was joined to the answer line before), while the spaces before a
     # marker on its line, full-width ones too, still go.
     assert strip_markers("Acme buys [1].\n[2] Acme is the buyer.") == (

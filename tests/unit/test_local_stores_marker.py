@@ -5,7 +5,7 @@ marker, the one way such a test is skipped, so the CI local-stores job
 (``-m local_stores``) runs all of them.
 
 It listed its files, and the container cases of two files that skipped on
-``LOCAL_STORES`` themselves ran nowhere (R2E-1).
+``LOCAL_STORES`` themselves ran nowhere.
 """
 
 from __future__ import annotations

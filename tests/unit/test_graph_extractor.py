@@ -870,7 +870,7 @@ class TestExtractFromTextUnits:
         assert stats.item_failed_text_unit_ids == ["t1"]
 
     def test_a_record_is_built_as_its_call_completes(self, extractor, mocker) -> None:
-        # Perf (ARCH F4): the records were built after the last call, one
+        # Perf: the records were built after the last call, one
         # unit after the other; each is now built as its own call completes,
         # while the others are in flight. The second call answers only once
         # the first unit's record is built, so it would wait out its timeout.

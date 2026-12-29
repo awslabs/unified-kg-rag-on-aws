@@ -77,7 +77,7 @@ _COMPLETED = {"status": "completed", "exit_code": 0}
 
 def test_every_final_json_document_has_its_status_and_exit_code(capsys) -> None:
     """run-rag said ``success``, run-ingestion ``status`` and a successful
-    run-eval neither; only failure documents had ``exit_code`` (ARCH E13)."""
+    run-eval neither; only failure documents had ``exit_code``."""
     json_output(argparse.Namespace(output_format="json"))
     try:
         print_json({"runs": []})
@@ -195,7 +195,7 @@ def test_every_cli_offers_json_output(cli: str) -> None:
 
 @pytest.mark.parametrize("cli", ALL_PARSERS)
 def test_a_flag_s_help_names_only_flags_its_cli_has(cli: str) -> None:
-    # R4C-6: run-mcp-server's --log-level help said "With --output-format
+    # run-mcp-server's --log-level help said "With --output-format
     # text ...", a flag that command does not have.
     for command in _commands(ALL_PARSERS[cli]()):
         own = {option for a in command._actions for option in a.option_strings}
@@ -1602,7 +1602,7 @@ def test_visualization_json_output_names_the_written_files(
 def test_visualization_text_output_names_the_written_files_on_stdout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # RV4-6: text mode printed nothing on stdout; the result was an INFO log
+    # Text mode printed nothing on stdout; the result was an INFO log
     # line on stderr alone, gone at --log-level WARNING.
     data = tmp_path / "graph.json"
     data.write_text(json.dumps({"nodes": [], "edges": []}), encoding="utf-8")
@@ -3419,7 +3419,7 @@ def test_every_query_surface_s_metrics_help_names_every_query_metric() -> None:
 
 
 def test_a_run_starts_with_the_process_stop_mark_cleared() -> None:
-    # R6D-2: a run starts unmarked even when a mark was left set before it
+    # A run starts unmarked even when a mark was left set before it
     # (a server's signal stop outside any CLI run, an earlier run's mark not
     # cleared): a reader that stops inside it is then a reader's stop (the
     # query ends UNSET and stopped), not the process stopping (ERROR).
@@ -3450,7 +3450,7 @@ def test_a_run_starts_with_the_process_stop_mark_cleared() -> None:
 async def test_stoppable_makes_a_signal_wake_its_loop_and_restores_the_wakeup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # r8base-1: while stoppable runs, the signal's wakeup descriptor is one
+    # While stoppable runs, the signal's wakeup descriptor is one
     # the loop reads (so an idle loop wakes, whichever thread took the
     # signal); before and after, the process's own is left as it was.
     import socket
@@ -3539,7 +3539,7 @@ def _wakeup_fd() -> int:
 def test_a_stop_landing_in_the_chain_s_close_still_abandons_the_executor(
     monkeypatch: pytest.MonkeyPatch, cli: str
 ) -> None:
-    # r9diff-1: the CLIs close the chain, then abandon the loop's default
+    # The CLIs close the chain, then abandon the loop's default
     # executor so asyncio.run does not join a model call still running in
     # one of its threads. A stop's cancel landing in that close (the HTTP
     # MCP server's second signal does) skipped the abandon, and the

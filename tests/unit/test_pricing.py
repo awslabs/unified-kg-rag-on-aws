@@ -222,7 +222,7 @@ def test_an_embedding_price_adds_the_embedding_tokens() -> None:
 
 
 def test_a_query_s_cost_names_the_embedding_model_it_leaves_out() -> None:
-    # RV4-9: a query's metadata and audit record (snapshot_cost_usd) priced
+    # A query's metadata and audit record (snapshot_cost_usd) priced
     # the rest and named no embedding model left out, as the dashboard does.
     from unified_kg_rag.domain.pricing import snapshot_cost_usd
 

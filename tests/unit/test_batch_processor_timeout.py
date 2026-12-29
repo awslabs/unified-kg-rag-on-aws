@@ -566,7 +566,7 @@ def test_cancelling_an_async_batch_cancels_its_items() -> None:
 
 
 def test_an_item_ending_the_async_batch_cancels_the_others() -> None:
-    # r11diff-2: an item ending on a non-Exception (a simulated death) ends
+    # An item ending on a non-Exception (a simulated death) ends
     # the batch; the items still running are cancelled and waited for before
     # it propagates, not left running as a plain gather leaves them.
     class _Stop(BaseException):

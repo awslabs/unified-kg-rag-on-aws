@@ -187,7 +187,7 @@ def test_a_report_written_from_a_deleted_document_is_written_again(
     with caplog.at_level(logging.INFO):
         second = e2e._ingest(config, providers, source, tmp_path / "run2")
     assert second.status is PipelineStageStatus.COMPLETED, e2e._errors(second)
-    # RV7-4: the removal said the reports stay flagged until a reset, then
+    # The removal said the reports stay flagged until a reset, then
     # the run wrote them again. It says what happens, and nothing is left
     # to warn of.
     assert _logged(caplog, logging.INFO, "flagged outdated until the run writes")
@@ -305,8 +305,8 @@ def test_a_report_that_cannot_be_written_again_stays_recorded_and_flagged(
 # --- A hierarchy whose children a removal deletes or stores without a report
 #
 # Four triangles of entities, each a level-0 community, grouped in pairs at
-# level 1 by the edges between them (arch/final-B b7_stuck, B-1): the full
-# build's hierarchy over P(A, B) and P(C, D).
+# level 1 by the edges between them: the full build's hierarchy over P(A, B)
+# and P(C, D).
 _GROUPS = {
     "A": ("Alder", "Aspen", "Acacia"),
     "B": ("Birch", "Beech", "Baobab"),
@@ -430,7 +430,7 @@ def _assert_current(
 def test_a_parent_whose_child_the_removal_deleted_is_written_again(
     tmp_path: Path, store_harness: StoreHarness, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # B-1: deleting a.txt deletes community A (its every text unit), its
+    # Deleting a.txt deletes community A (its every text unit), its
     # report and vertex. P(A, B) cites a.txt's unit too: outdated, it
     # listed A, and every run kept it ("a community below them without a
     # stored report"), stating the deleted Alder, until a reset.
@@ -516,7 +516,7 @@ def _seeded_forest(
 def test_a_parent_over_a_seed_only_child_is_written_again(
     tmp_path: Path, store_harness: StoreHarness, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # B-1, from a fresh full build: deleting a2.txt outdates P; it was kept
+    # From a fresh full build, deleting a2.txt outdates P; it was kept
     # for good. A full build writes P from A's members and S's: so does the
     # refresh.
     config, providers, source, parent, reportless = _seeded_forest(
@@ -546,10 +546,10 @@ def test_a_parent_a_backend_cannot_read_below_says_only_a_reset_writes_it(
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # r8diff-2: a custom graph backend that cannot read community vertices
+    # A custom graph backend that cannot read community vertices
     # (GraphIndexer.read_communities and read_community_children at the
     # port's defaults; the latter reads through the former) keeps P
-    # outdated until a reset (the maintainer's B-1 decision). Every surface
+    # outdated until a reset. Every surface
     # names that remedy: one WARNING (not also "the next run writes them
     # again"), the build record's reset_only_reports, and the rebuild
     # reason run-describe shows (remedy reset, not next_run), run after run.
@@ -606,12 +606,12 @@ def test_a_seed_only_community_edited_in_one_shard_keeps_no_removed_unit(
     caplog: pytest.LogCaptureFixture,
     linked: bool,
 ) -> None:
-    # r8diff-6: the seed graph's triangle S is a community of its own,
+    # The seed graph's triangle S is a community of its own,
     # stored without a report. Editing Sequoia's description re-keys the
     # units of its shard only (Spruce and Sumac are in another): S keeps
     # the units of the shard left, and its vertex kept the re-keyed ones
     # too, which nothing stores any more. Its vertex is written again
-    # from its members, as a refreshed report's is. r9diff-3: with no link
+    # from its members, as a refreshed report's is. With no link
     # to a document entity (``linked`` False) the removal flags no report
     # at all, only S: the commit refreshes S alone.
     a = _GROUPS["A"]
@@ -786,7 +786,7 @@ def test_a_run_killed_between_the_refresh_writes_converges(
     monkeypatch: pytest.MonkeyPatch,
     killed_after: int | None,
 ) -> None:
-    # r13e2e-1: the refresh deleted a report its community no longer has
+    # The refresh deleted a report its community no longer has
     # (seed-only) before it wrote the community's vertex again. A run killed
     # between the two resumed with the report gone, which it read as
     # deleted, and the vertex kept the deleted members and text unit for
@@ -821,7 +821,7 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     monkeypatch: pytest.MonkeyPatch,
     killed_after: int | None,
 ) -> None:
-    # r14diff-4: the refresh of a community the removal kept (it cites a
+    # The refresh of a community the removal kept (it cites a
     # text unit left) but with no member left deletes its vertex, then its
     # report, in the order #956 set: killed between the two, the stored
     # report still leads the resume to the community (its vertex delete is
@@ -829,7 +829,7 @@ def test_a_run_killed_deleting_a_community_with_no_member_left_converges(
     # deleted, and the vertex stayed for good. No corpus here leaves such a
     # community: the members its seed units would keep are deleted from both
     # stores first (from the graph alone, the next run's probe reads a lost
-    # graph), so deleting a.txt leaves it none. r14e2e-1: the
+    # graph), so deleting a.txt leaves it none. The
     # refresh removes it from the text units naming it (the seed's) first,
     # as a removal does for the communities it deletes: they named it for
     # good. Its three writes: those units, the vertex, the report.
@@ -885,7 +885,7 @@ def test_a_run_killed_around_a_community_s_vertex_delete_converges(
     report_cites_kept: bool,
     killed: str | None,
 ) -> None:
-    # r14e2e-1: community A's vertex cites a.txt's text unit only, while
+    # Community A's vertex cites a.txt's text unit only, while
     # b.txt's unit names A too (A cites it in a full build; earlier
     # incremental runs leave a vertex citing fewer units). Deleting a.txt,
     # the removal deleted A's vertex, and only then removed A from the text
@@ -978,7 +978,7 @@ def test_a_run_killed_around_a_community_s_vertex_delete_converges(
         assert not vertices
         assert not names_a
     if killed is None:
-        # r15v-2 (M8): the commit counts the communities the removal
+        # The commit counts the communities the removal
         # deleted (CommunityChange.deleted, which the build record's
         # counters subtract), not one it flagged with its report for the
         # refresh to write again. The run clusters nothing new.
@@ -1007,7 +1007,7 @@ def test_a_removal_keeps_a_community_a_rejected_write_left_for_the_next_commit(
     monkeypatch: pytest.MonkeyPatch,
     reports: str,
 ) -> None:
-    # R16V-1: a commit's store rejects the vertex write of Birch's
+    # A commit's store rejects the vertex write of Birch's
     # community (and its report, or reports are off), under the tolerated
     # failure rate: the run completes, and the community is in the
     # pending-writes note, live, for the next commit to write. Alder, a.txt's

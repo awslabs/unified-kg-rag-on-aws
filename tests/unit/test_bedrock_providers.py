@@ -507,7 +507,7 @@ def test_token_counter_skips_api_when_unsupported() -> None:
 
 def test_token_counter_truncation_never_exceeds_the_limit() -> None:
     """The ratio search returned text over the limit for 16 of 300
-    mixed-script texts, by up to 202 tokens (ARCH CD-4); the cut is the
+    mixed-script texts, by up to 202 tokens; the cut is the
     longest prefix that fits."""
     import random
 

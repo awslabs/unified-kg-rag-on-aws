@@ -334,7 +334,7 @@ describe("a query's limits, a run's budget and deprecated keys", () => {
     );
     expect(screen.getByText("지원 중단되었거나 제거된 키")).toBeInTheDocument();
     expect(container.textContent).toContain("retry.model.max_attempts, retry.ingestion_item.max_attempts");
-    // The release that removes it, as the server names it (R3D-5).
+    // The release that removes it, as the server names it.
     expect(container.textContent).toContain("릴리스 0.5.0에서");
     // English agrees with the number of replacements (rv35).
     const one = { ...preview, deprecated_keys: preview.deprecated_keys.map((d) => ({ ...d, replacements: ["retry.model.max_attempts"] })) };

@@ -184,7 +184,7 @@ class TestRunVisualization:
         # Regression: every edge carried a copy of each relationship it merges
         # under attributes.relationships, about half of the edge bytes. An
         # edge of one relationship carries none; an edge of several lists
-        # them (E-3: the renderers show each), with only the fields a
+        # them (the renderers show each), with only the fields a
         # renderer reads.
         from unified_kg_rag.domain.ingestion.graph_builder import GraphBuilder
         from unified_kg_rag.domain.ingestion.visualization_data import graph_data
@@ -524,7 +524,7 @@ class TestRenderDirectory:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        # Final review D-6: two namespaces rendered without
+        # Two namespaces rendered without
         # --output-directory wrote the same pages into visualization_outputs/,
         # the second replacing the first's with no warning.
         monkeypatch.chdir(tmp_path)
@@ -579,7 +579,7 @@ class TestRenderDirectory:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        # Final review D-6: a page the new data draws none of (no communities)
+        # A page the new data draws none of (no communities)
         # was left from the earlier render, beside the new pages.
         monkeypatch.chdir(tmp_path)
         flags = ("--output-directory", str(tmp_path / "out"))
