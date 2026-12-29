@@ -184,7 +184,6 @@ from unified_kg_rag.domain.retrieval.source_fields import (
 )
 from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
 from unified_kg_rag.ports.indexer import (
-    BaseIndexer,
     GraphIndexer,
     IndexingStats,
     keeps_build_records,
@@ -2113,48 +2112,41 @@ class GraphResolutionStage(PipelineStage):
         An incremental run's items hold its delta's descriptions only (the
         indexing derives the stored ones and reuses their summaries), unless
         no document is left unchanged (``_graph_is_corpus``). One
-        read of the graph per suffix; a stored description the graph capped
+        read of the graph; a stored description the graph capped
         (``indexing.neptune.property_max_length``) is not reused, and a
         read that fails reuses nothing (the stores are a cache here).
         """
         if not self.reuse_stored or not _graph_is_corpus(self.config, context):
             return set(), set()
-        wanted: dict[str, tuple[list[Entity], list[Relationship]]] = defaultdict(
-            lambda: ([], [])
-        )
-        for entity in entities:
-            if needs_summary(self.config, entity.description):
-                wanted[BaseIndexer.get_suffix(entity)][0].append(entity)
-        for rel in relationships:
-            if needs_summary(self.config, rel.description):
-                wanted[BaseIndexer.get_suffix(rel)][1].append(rel)
-        if not wanted:
+        over_entities = [
+            e for e in entities if needs_summary(self.config, e.description)
+        ]
+        over_rels = [
+            r for r in relationships if needs_summary(self.config, r.description)
+        ]
+        if not over_entities and not over_rels:
             return set(), set()
+        suffix = resolve_namespace(self.config, None)
         limit = self.config.indexing.neptune.property_max_length
         reused_entities: set[str] = set()
         reused_relationships: set[str] = set()
         try:
             graph = self.providers.build_graph_indexer()
             try:
-                for suffix, (over_entities, over_rels) in sorted(wanted.items()):
-                    stored_entities = graph.read_entities(
-                        [e.id for e in over_entities], suffix=suffix
-                    )
-                    stored_rels = graph.read_relationships(
-                        [r.id for r in over_rels], suffix=suffix
-                    )
-                    reused_entities |= self.description_summarizer.reuse_stored(
-                        over_entities,
-                        [
-                            e
-                            for e in stored_entities
-                            if len(e.description or "") < limit
-                        ],
-                    )
-                    reused_relationships |= self.description_summarizer.reuse_stored(
-                        over_rels,
-                        [r for r in stored_rels if len(r.description or "") < limit],
-                    )
+                stored_entities = graph.read_entities(
+                    [e.id for e in over_entities], suffix=suffix
+                )
+                stored_rels = graph.read_relationships(
+                    [r.id for r in over_rels], suffix=suffix
+                )
+                reused_entities = self.description_summarizer.reuse_stored(
+                    over_entities,
+                    [e for e in stored_entities if len(e.description or "") < limit],
+                )
+                reused_relationships = self.description_summarizer.reuse_stored(
+                    over_rels,
+                    [r for r in stored_rels if len(r.description or "") < limit],
+                )
             finally:
                 graph.close()
         except Exception as e:  # noqa: BLE001 - the stored summaries are a cache
@@ -2397,7 +2389,7 @@ _COMPONENT_EDGE_BATCH = 64
 def _components_reaching(
     graph: GraphIndexer,
     components: list[set[Any]],
-    suffixes: dict[str, str],
+    suffix: str,
     removed: set[str],
     min_size: int,
     delta_neighbors: Mapping[str, Iterable[str]] | None = None,
@@ -2424,16 +2416,10 @@ def _components_reaching(
         return bool(set(item.text_unit_ids or []) - removed)
 
     delta_neighbors = delta_neighbors or {}
-    suffix_of = {
-        str(n): suffixes.get(str(n), Constants.DEFAULT_SUFFIX.value)
-        for c in components
-        for n in c
-    }
-    canon = _stored_spellings(graph, components, suffix_of, delta_entities)
+    canon = _stored_spellings(graph, components, suffix, delta_entities)
     aliases: dict[str, set[str]] = defaultdict(set)
     for stored_id, delta_id in canon.items():
         aliases[delta_id].add(stored_id)
-        suffix_of.setdefault(stored_id, suffix_of[delta_id])
 
     def same(node: str) -> str:
         return canon.get(node, node)
@@ -2447,16 +2433,10 @@ def _components_reaching(
     open_ = set(range(len(components)))
     reached: set[int] = set()
 
-    def by_suffix(ids: Iterable[str]) -> dict[str, list[str]]:
-        groups: dict[str, list[str]] = {}
-        for node in sorted(ids):
-            groups.setdefault(suffix_of[node], []).append(node)
-        return groups
-
     def grown(k: int) -> set[str]:
         return members[k] | {same(b) for n in frontier[k] for b in neighbors.get(n, ())}
 
-    def add(edges: Iterable[Relationship], suffix: str) -> list[tuple[str, str]]:
+    def add(edges: Iterable[Relationship]) -> list[tuple[str, str]]:
         """Record the kept ``edges``; returns their (node, neighbour) pairs."""
         added = []
         for edge in edges:
@@ -2468,7 +2448,6 @@ def _components_reaching(
             ):
                 if a in neighbors:
                     neighbors[a].add(b)
-                    suffix_of.setdefault(b, suffix)
                     added.append((a, b))
         return added
 
@@ -2484,37 +2463,33 @@ def _components_reaching(
         hop = set().union(*(frontier[k] for k in open_)) - neighbors.keys()
         for node in hop:
             neighbors[node] = {str(b) for b in delta_neighbors.get(node, ())}
-            for b in neighbors[node]:
-                suffix_of.setdefault(b, suffix_of[node])
-        for suffix, group in by_suffix(hop).items():
-            degree = graph.count_neighbors(group, suffix=suffix, at_most=step + 1)
-            hubs = sorted(n for n in group if degree.get(n, 0) > step)
-            hub_set = set(hubs)
-            small = [n for n in group if n not in hub_set]
-            ids = (
-                graph.find_incident_relationship_ids(small, suffix=suffix)
-                if small
-                else []
-            )
+        group = sorted(hop)
+        degree = (
+            graph.count_neighbors(group, suffix=suffix, at_most=step + 1)
+            if group
+            else {}
+        )
+        hubs = [n for n in group if degree.get(n, 0) > step]
+        small = [n for n in group if degree.get(n, 0) <= step]
+        ids = (
+            graph.find_incident_relationship_ids(small, suffix=suffix) if small else []
+        )
+        for start in range(0, len(ids), step):
+            add(graph.read_relationships(ids[start : start + step], suffix=suffix))
+        for hub in hubs:
+            owners = [k for k in sorted(open_) if hub in frontier[k]]
+            seen = {k: grown(k) for k in owners}
+            ids = graph.find_incident_relationship_ids([hub], suffix=suffix)
             for start in range(0, len(ids), step):
-                add(
-                    graph.read_relationships(ids[start : start + step], suffix=suffix),
-                    suffix,
+                if all(len(seen[k]) >= min_size for k in owners):
+                    break
+                edges = graph.read_relationships(
+                    ids[start : start + step], suffix=suffix
                 )
-            for hub in hubs:
-                owners = [k for k in sorted(open_) if hub in frontier[k]]
-                seen = {k: grown(k) for k in owners}
-                ids = graph.find_incident_relationship_ids([hub], suffix=suffix)
-                for start in range(0, len(ids), step):
-                    if all(len(seen[k]) >= min_size for k in owners):
-                        break
-                    edges = graph.read_relationships(
-                        ids[start : start + step], suffix=suffix
-                    )
-                    for a, b in add(edges, suffix):
-                        for k in owners:
-                            if a in frontier[k]:
-                                seen[k].add(same(b))
+                for a, b in add(edges):
+                    for k in owners:
+                        if a in frontier[k]:
+                            seen[k].add(same(b))
         for k in sorted(open_):
             new = grown(k) - members[k]
             members[k] |= new
@@ -2527,8 +2502,7 @@ def _components_reaching(
     linked = {n for k in reached for n in members[k]} - {str(n) for n in found}
     unclustered = sum(
         1
-        for suffix, group in by_suffix(linked).items()
-        for entity in graph.read_entities(group, suffix=suffix)
+        for entity in graph.read_entities(sorted(linked), suffix=suffix)
         if not entity.community_ids
     )
     return found, unclustered
@@ -2583,30 +2557,26 @@ def _document_backed(entity: Entity, removed: set[str]) -> bool:
 def _stored_spellings(
     graph: GraphIndexer,
     components: list[set[Any]],
-    suffix_of: Mapping[str, str],
+    suffix: str,
     delta_entities: Sequence[Entity],
 ) -> dict[str, str]:
     """``{stored id: delta id}`` of the stored entities of another id whose
     name has a component entity's ``compact_name_key`` and whose type is
     its (a full build merges the two)."""
     in_components = {str(n) for c in components for n in c}
-    keyed: dict[tuple[str, str], list[Entity]] = defaultdict(list)
+    keyed: dict[str, list[Entity]] = defaultdict(list)
     for entity in delta_entities:
         if entity.id in in_components:
-            keyed[(suffix_of[entity.id], compact_name_key(entity.name))].append(entity)
+            keyed[compact_name_key(entity.name)].append(entity)
+    if not keyed:
+        return {}
+    ids = graph.find_entity_ids_by_name_key(sorted(keyed), suffix) or []
+    ids = [i for i in ids if i not in in_components]
     found: dict[str, str] = {}
-    by_suffix: dict[str, set[str]] = defaultdict(set)
-    for suffix, key in keyed:
-        by_suffix[suffix].add(key)
-    for suffix, keys in sorted(by_suffix.items()):
-        ids = graph.find_entity_ids_by_name_key(sorted(keys), suffix) or []
-        ids = [i for i in ids if i not in in_components]
-        for stored in graph.read_entities(ids, suffix=suffix) if ids else []:
-            for entity in keyed.get((suffix, compact_name_key(stored.name)), ()):
-                if normalize_entity_type(entity.type) == normalize_entity_type(
-                    stored.type
-                ):
-                    found.setdefault(stored.id, entity.id)
+    for stored in graph.read_entities(ids, suffix=suffix) if ids else []:
+        for entity in keyed.get(compact_name_key(stored.name), ()):
+            if normalize_entity_type(entity.type) == normalize_entity_type(stored.type):
+                found.setdefault(stored.id, entity.id)
     return found
 
 
@@ -2726,7 +2696,6 @@ class CommunityDetectionStage(_RegistryStage):
         delta = context.incremental_delta
         if delta is None or not delta.unchanged:
             return None
-        suffixes = {e.id: BaseIndexer.get_suffix(e) for e in context.resolved_entities}
         min_size = self.config.graph.community_detection.min_community_size
 
         def large(components: list[set[Any]]) -> set[Any]:
@@ -2737,7 +2706,7 @@ class CommunityDetectionStage(_RegistryStage):
                     found, unclustered = _components_reaching(
                         graph,
                         components,
-                        suffixes,
+                        resolve_namespace(self.config, None),
                         removed,
                         min_size,
                         delta_neighbors=_neighbor_ids(context.knowledge_graph),
@@ -2807,7 +2776,7 @@ class CommunityDetectionStage(_RegistryStage):
         does not replace (``_replaced_unit_ids``), or, stored without
         lineage, when its ``source_kinds`` is absent (written before seed
         graphs, or document-only) or names documents. One batched read of
-        the members per suffix (and of the records of the stripped ones'
+        the members (and of the records of the stripped ones'
         units); a failure leaves ``evidenced`` ``None``: the communities
         are stored without a report and count as failed ones.
 
@@ -2821,68 +2790,51 @@ class CommunityDetectionStage(_RegistryStage):
         if not communities or delta is None or self.config.indexing.reset:
             return _StoredMembers(set(), {}, {})
         members = {str(e) for c in communities for e in c.entity_ids or []}
-        groups: dict[str, list[str]] = defaultdict(list)
-        for entity in context.resolved_entities:
-            if entity.id in members:
-                groups[BaseIndexer.get_suffix(entity)].append(entity.id)
+        ids = sorted(e.id for e in context.resolved_entities if e.id in members)
         bare = {
             e.id for e in context.resolved_entities if not (e.type or e.description)
         }
         backed: dict[str, Entity] = {}
         unattributed: dict[str, Entity] = {}
         stripped: list[Entity] = []
+        suffix = resolve_namespace(self.config, None)
         try:
             removed = self._replaced_unit_ids(context, delta)
             graph = self.providers.build_graph_indexer()
             try:
-                read = {
-                    suffix: graph.read_entities(sorted(ids), suffix=suffix)
-                    for suffix, ids in sorted(groups.items())
-                }
+                read = graph.read_entities(ids, suffix=suffix) if ids else []
             finally:
                 graph.close()
-            stored = {
-                suffix: [
-                    e for e in entities if _document_backed(e, removed) or e.id in bare
-                ]
-                for suffix, entities in read.items()
-            }
+            stored = [e for e in read if _document_backed(e, removed) or e.id in bare]
             # The lines of the units this run replaces (a seed's earlier
             # version) are not the corpus's: their descriptions are derived
             # again without them, as the indexing's strip does before it
             # merges this run's lines in.
-            stale = any(
-                removed.intersection(entity.text_unit_ids or [])
-                for entities in stored.values()
-                for entity in entities
-            )
+            stale = any(removed.intersection(e.text_unit_ids or []) for e in stored)
             vector = self.providers.build_vector_indexer() if stale else None
             try:
-                for suffix, entities in stored.items():
-                    descriptions = (
-                        stripped_descriptions(
-                            self.config, vector, suffix, entities, removed
-                        )
-                        if vector is not None
-                        else {}
+                descriptions = (
+                    stripped_descriptions(self.config, vector, suffix, stored, removed)
+                    if vector is not None
+                    else {}
+                )
+                for entity in stored:
+                    copy = _in_suffix(
+                        entity.model_copy(
+                            update={
+                                "description": descriptions.get(
+                                    entity.id, entity.description
+                                )
+                            }
+                        ),
+                        suffix,
                     )
-                    for entity in entities:
-                        copy = _in_suffix(
-                            entity.model_copy(
-                                update={
-                                    "description": descriptions.get(
-                                        entity.id, entity.description
-                                    )
-                                }
-                            ),
-                            suffix,
-                        )
-                        if _document_backed(entity, removed):
-                            backed[entity.id] = copy
-                        if entity.id in bare:
-                            unattributed[entity.id] = copy
-                        if removed.intersection(entity.text_unit_ids or []):
-                            stripped.append(copy)
+                    if _document_backed(entity, removed):
+                        backed[entity.id] = copy
+                    if entity.id in bare:
+                        unattributed[entity.id] = copy
+                    if removed.intersection(entity.text_unit_ids or []):
+                        stripped.append(copy)
             finally:
                 if vector is not None:
                     vector.close()
@@ -2977,7 +2929,7 @@ class CommunityDetectionStage(_RegistryStage):
         """On an incremental run, ``communities`` with a new id for each
         that would overwrite a stored community at another place in the
         hierarchy (``placed_apart_from_stored``): one read of the stored
-        communities of their ids per suffix, and of the new ids, until none
+        communities of their ids, and of the new ids, until none
         is stored elsewhere (a few rounds at most). A store that cannot read
         communities keeps the ids; a failed read keeps them with a WARNING
         (the hierarchy may then hold a community two parents name, as
@@ -2990,24 +2942,20 @@ class CommunityDetectionStage(_RegistryStage):
             return communities
         stored: dict[str, Community] = {}
         renamed: dict[str, str] = {}
-        wanted = {c.id: BaseIndexer.get_suffix(c) for c in communities}
+        suffix = resolve_namespace(self.config, None)
+        wanted = {c.id for c in communities}
         try:
             graph = self.providers.build_graph_indexer()
             try:
                 for _ in range(_PLACEMENT_ROUNDS):
-                    by_suffix: dict[str, list[str]] = defaultdict(list)
-                    for community_id, suffix in sorted(wanted.items()):
-                        by_suffix[suffix].append(community_id)
-                    for suffix, ids in sorted(by_suffix.items()):
-                        found = graph.read_communities(ids, suffix)
-                        if found is None:
-                            return communities
-                        stored.update((c.id, c) for c in found)
+                    found = graph.read_communities(sorted(wanted), suffix)
+                    if found is None:
+                        return communities
+                    stored.update((c.id, c) for c in found)
                     renamed = placed_apart_from_stored(communities, stored)
-                    suffixes = {c.id: BaseIndexer.get_suffix(c) for c in communities}
                     wanted = {
-                        new: suffixes[old]
-                        for old, new in renamed.items()
+                        new
+                        for new in renamed.values()
                         if new not in stored and new not in wanted
                     }
                     if not wanted:
@@ -3325,7 +3273,6 @@ class IndexingStage(_RegistryStage):
                     self._build_doc_status_store(),
                     self.indexing_manager,
                     context,
-                    text_units,
                 )
                 lineages = context_lineages(context, incremental.suffix, text_units)
                 namespace = config_registry_namespace(
@@ -3433,7 +3380,6 @@ class IndexingStage(_RegistryStage):
 
         # Validate that no backend has completely failed
         self._validate_backend_success(indexing_results)
-        delta = context.incremental_delta
         if records is None:
             write = self._build_record_write(context, indexing_results)
             if write is not None:
@@ -3456,7 +3402,7 @@ class IndexingStage(_RegistryStage):
                         "failing). The next run writes it again."
                     )
             else:
-                self._record_removed_artifacts(text_units, delta)
+                self._record_removed_artifacts()
                 record_state = self._held_record_state()
 
         metrics = {
@@ -3691,7 +3637,7 @@ class IndexingStage(_RegistryStage):
         rewrite: bool = False,
         takes_over: bool = False,
     ) -> dict[str, IndexBuildRecord] | None:
-        """Record on each written suffix's vector indices what built them.
+        """Record on the written suffix's vector indices what built them.
 
         The summary tree is built after this record, by the summary_tree
         stage. A suffix holding a live tree keeps naming it when ``raptor``
@@ -3703,13 +3649,12 @@ class IndexingStage(_RegistryStage):
         ``run-eval`` copies the record into its run manifest, so a score can be
         traced to the ingestion run, its extraction settings and its corpus
         size. Written after the backends succeeded; best-effort. A full
-        build starts each suffix's community counters with the
+        build starts the community counters with the
         ``communities`` it wrote; an incremental record recounts the stored
         ones (``_stored_communities``), once per commit
         (``IndexBuildRecord.over``). Returns the records written (an
         incremental one merged over the stored one), by suffix, or ``None``
-        when a suffix's record was written on no index (the store rejected
-        it).
+        when it was written on no index (the store rejected it).
 
         A run that ``rewrite``s a missing record indexed nothing: the record
         stands for the build the stores hold, a full one (later incremental
@@ -3728,17 +3673,14 @@ class IndexingStage(_RegistryStage):
         """
         delta = context.incremental_delta
         incremental = is_incremental_build(context, self.config)
-        suffixes = {BaseIndexer.get_suffix(unit) for unit in text_units} or {
-            resolve_namespace(self.config, None)
-        }
+        suffix = resolve_namespace(self.config, None)
         documents = {
             doc_id for unit in text_units for doc_id in unit.document_ids or []
         }
         artifacts = built_artifacts(self.config, _completed_stages(context))
-        added = Counter(BaseIndexer.get_suffix(c) for c in communities)
+        added = len(communities)
         rewritten = rewrite and delta is not None
         if rewritten and delta is not None:
-            suffix = resolve_namespace(self.config, None)
             try:
                 held = self._artifacts_held(suffix)
             except Exception as e:  # noqa: BLE001 - best-effort, as the write
@@ -3757,7 +3699,7 @@ class IndexingStage(_RegistryStage):
                 artifacts, stored = held
                 reports = stored.get("community_reports")
                 if IndexArtifact.COMMUNITIES in artifacts and reports:
-                    added = Counter({suffix: reports})
+                    added = reports
         settings = context.incremental_extraction_settings or extraction_settings(
             self.config
         )
@@ -3810,9 +3752,7 @@ class IndexingStage(_RegistryStage):
         ).with_artifacts(artifacts)
         deleted = self.indexing_manager.deleted_communities
         manager = self.indexing_manager
-        written_reports: dict[str, set[str]] = defaultdict(set)
-        for report in community_reports:
-            written_reports[BaseIndexer.get_suffix(report)].add(report.id)
+        written_reports = {report.id for report in community_reports}
         # Written by a delta (an incremental run, or one whose scope the
         # registry knew no document of): counted once per commit.
         by_delta = (
@@ -3830,132 +3770,97 @@ class IndexingStage(_RegistryStage):
         # IncrementalIndexer.write_ahead) is that run's, if its record
         # counted it (IndexBuildRecord.over).
         taken_over = key if takes_over else None
-        records: dict[str, IndexBuildRecord] | None = {}
         keeps_tree = tree_pruned and IndexArtifact.SUMMARY_TREE in (
             artifacts_to_build(self.config)
         )
         vector_indexer = self.indexing_manager.vector_indexer
-        for suffix in sorted(suffixes):
-            update: dict[str, Any] = {}
-            if keeps_tree and vector_indexer.read_summary_tree_record(suffix):
-                update = record.with_artifacts(
-                    [*(record.artifacts or []), IndexArtifact.SUMMARY_TREE]
-                ).model_dump(include={"artifacts", "methodologies"})
-            if commit is not None:
-                update["community_change"] = CommunityChange(
-                    commit=commit,
-                    taken_over=taken_over,
-                    added=added[suffix],
-                    deleted=len(deleted.get(suffix, ())),
-                    stored=self._stored_communities(suffix),
-                )
-            if by_delta:
-                update["outdated_reports"] = sorted(
-                    manager.outdated_reports.get(suffix, ())
-                )
-                if suffix in manager.reset_only_reports:
-                    update["reset_only_reports"] = sorted(
-                        manager.reset_only_reports[suffix]
-                    )
-                update["reports_written"] = sorted(
-                    written_reports[suffix]
-                    | manager.deleted_reports.get(suffix, set())
-                    | manager.refreshed_reports.get(suffix, set())
-                )
-            elif not rewritten:
-                # A full build writes every report.
-                update["outdated_reports"] = []
-                update["reset_only_reports"] = []
-            if IndexArtifact.COMMUNITY_REPORTS in artifacts:
-                update["report_coverage"] = self._report_coverage(
-                    suffix, len(written_reports[suffix])
-                )
-            if not incremental and (not rewritten or added[suffix]):
-                update["communities"] = CommunityCounters(
-                    clustered_at=record.built_at,
-                    communities_at_clustering=added[suffix],
-                    communities_now=added[suffix],
-                    runs_since=0,
-                    last_commit=commit,
-                )
-            written = vector_indexer.record_build(
-                record.model_copy(update=update), suffix
+        update: dict[str, Any] = {}
+        if keeps_tree and vector_indexer.read_summary_tree_record(suffix):
+            update = record.with_artifacts(
+                [*(record.artifacts or []), IndexArtifact.SUMMARY_TREE]
+            ).model_dump(include={"artifacts", "methodologies"})
+        if commit is not None:
+            update["community_change"] = CommunityChange(
+                commit=commit,
+                taken_over=taken_over,
+                added=added,
+                deleted=len(deleted.get(suffix, ())),
+                stored=self._stored_communities(suffix),
             )
-            if written is not None and "outdated_reports" in update:
-                # The record lists what stays flagged: the removal's note of
-                # its reports has served (note_outdated_reports).
-                manager.clear_outdated_note(suffix)
-            if written is None:
-                if keeps_build_records(vector_indexer):
-                    records = None
-            elif records is not None:
-                records[suffix] = written
-        return records
+        if by_delta:
+            update["outdated_reports"] = sorted(
+                manager.outdated_reports.get(suffix, ())
+            )
+            if suffix in manager.reset_only_reports:
+                update["reset_only_reports"] = sorted(
+                    manager.reset_only_reports[suffix]
+                )
+            update["reports_written"] = sorted(
+                written_reports
+                | manager.deleted_reports.get(suffix, set())
+                | manager.refreshed_reports.get(suffix, set())
+            )
+        elif not rewritten:
+            # A full build writes every report.
+            update["outdated_reports"] = []
+            update["reset_only_reports"] = []
+        if IndexArtifact.COMMUNITY_REPORTS in artifacts:
+            update["report_coverage"] = self._report_coverage(
+                suffix, len(written_reports)
+            )
+        if not incremental and (not rewritten or added):
+            update["communities"] = CommunityCounters(
+                clustered_at=record.built_at,
+                communities_at_clustering=added,
+                communities_now=added,
+                runs_since=0,
+                last_commit=commit,
+            )
+        written = vector_indexer.record_build(record.model_copy(update=update), suffix)
+        if written is not None and "outdated_reports" in update:
+            # The record lists what stays flagged: the removal's note of
+            # its reports has served (note_outdated_reports).
+            manager.clear_outdated_note(suffix)
+        if written is None:
+            return None if keeps_build_records(vector_indexer) else {}
+        return {suffix: written}
 
-    def _record_removed_artifacts(
-        self, text_units: list[TextUnit], delta: DocumentDelta | None = None
-    ) -> None:
-        """Drop from each suffix's stored build record the artifacts this
-        run's methodologies no longer build (``artifacts_to_build``).
+    def _record_removed_artifacts(self) -> None:
+        """Drop from the stored build record the artifacts this run's
+        methodologies no longer build (``artifacts_to_build``).
 
         An incremental run with nothing to index writes no record (the
         indices keep the one of the run that did), but a run under a
         narrower profile stops maintaining the removed methodologies'
         artifacts all the same: unrecorded, their strategies would still be
-        served until a run with a delta. The suffixes are the configured
-        one and those the registry records of the ``delta``'s unchanged
-        documents name (a document with an index value of its own), as the
-        diff read them (``DocumentDelta.unchanged_suffixes``) or, from a
-        registry whose diff does not, read again. Best-effort, as
-        ``record_build``.
+        served until a run with a delta. Best-effort, as ``record_build``.
         """
         building = artifacts_to_build(self.config)
         vector_indexer = self.indexing_manager.vector_indexer
-        suffixes = {BaseIndexer.get_suffix(unit) for unit in text_units} or {
-            resolve_namespace(self.config, None)
-        }
-        if delta is not None and delta.unchanged_suffixes is not None:
-            suffixes |= set(delta.unchanged_suffixes)
-        elif delta is not None and delta.unchanged:
-            try:
-                records = self._build_doc_status_store().get_many(delta.unchanged)
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - best-effort, as the record
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Could not read the unchanged documents' index suffixes; "
-                    "only '%s' records the methodologies no longer built: %s",
-                    ", ".join(sorted(suffixes)),
-                    error=e,
-                )
-            else:
-                suffixes |= {r.suffix for r in records.values() if r.suffix}
-        for suffix in sorted(suffixes):
-            stored = vector_indexer.read_build_record(suffix)
-            held = stored_artifacts(stored)
-            if stored is None or held is None or held <= building:
-                continue
-            try:
-                record = IndexBuildRecord.model_validate(stored)
-            except ValidationError:
-                continue
-            kept = record.with_artifacts(
-                recorded_artifacts(building, held, incremental=True)
+        suffix = resolve_namespace(self.config, None)
+        stored = vector_indexer.read_build_record(suffix)
+        held = stored_artifacts(stored)
+        if stored is None or held is None or held <= building:
+            return
+        try:
+            record = IndexBuildRecord.model_validate(stored)
+        except ValidationError:
+            return
+        kept = record.with_artifacts(
+            recorded_artifacts(building, held, incremental=True)
+        )
+        logger.info(
+            "Methodologies of '%s' no longer built: %s; recorded as gone "
+            "(their stored items stay until a reset)",
+            suffix,
+            ", ".join(
+                m
+                for m in record.methodologies or []
+                if m not in (kept.methodologies or [])
             )
-            logger.info(
-                "Methodologies of '%s' no longer built: %s; recorded as gone "
-                "(their stored items stay until a reset)",
-                suffix,
-                ", ".join(
-                    m
-                    for m in record.methodologies or []
-                    if m not in (kept.methodologies or [])
-                )
-                or "none",
-            )
-            vector_indexer.record_build(kept, suffix)
+            or "none",
+        )
+        vector_indexer.record_build(kept, suffix)
 
     def _index_incremental(
         self,

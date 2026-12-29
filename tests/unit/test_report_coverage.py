@@ -157,19 +157,17 @@ def test_a_namespace_whose_runs_keep_no_reports_says_nothing_of_them() -> None:
 # --- what the indexing stage counts -------------------------------------------
 
 
-def _unit(
-    name: str, document: str, *communities: str, suffix: str = "default"
-) -> TextUnit:
+def _unit(name: str, document: str, *communities: str) -> TextUnit:
     return TextUnit(
         id=name,
         text=name,
         document_ids=[document],
         community_ids=list(communities) or None,
-        attributes={"index": suffix, "filters": {"file": document}},
+        attributes={"filters": {"file": document}},
     )
 
 
-def _report(community: str, *units: str, suffix: str = "default") -> CommunityReport:
+def _report(community: str, *units: str) -> CommunityReport:
     return CommunityReport(
         id=f"r-{community}",
         name=community,
@@ -177,7 +175,6 @@ def _report(community: str, *units: str, suffix: str = "default") -> CommunityRe
         summary="s",
         full_content="c",
         text_unit_ids=list(units),
-        attributes={"index": suffix},
     )
 
 
@@ -200,15 +197,15 @@ def _ran(*stages: PipelineStageType) -> PipelineContext:
     )
 
 
-def _recorded_by_suffix(
+def _recorded(
     vectors: Any,
     units: list[TextUnit],
     reports: list[CommunityReport],
     *,
     delta: DocumentDelta | None = None,
     communities: bool = True,
-) -> dict[str, ReportCoverage | None]:
-    """What the records of a run that wrote ``units`` and ``reports`` say."""
+) -> ReportCoverage | None:
+    """What the record of a run that wrote ``units`` and ``reports`` says."""
     stage = ps.IndexingStage.__new__(ps.IndexingStage)
     stage.config = Config()
     stage.indexing_manager = IndexingManager(
@@ -221,13 +218,7 @@ def _recorded_by_suffix(
     context.incremental_delta = delta
     records = stage._record_build(context, units, community_reports=reports)
     assert records is not None
-    return {suffix: record.report_coverage for suffix, record in records.items()}
-
-
-def _recorded(*args: Any, **kwargs: Any) -> ReportCoverage | None:
-    """The same of a run that writes the default suffix alone."""
-    (coverage,) = _recorded_by_suffix(*args, **kwargs).values()
-    return coverage
+    return records["default"].report_coverage
 
 
 @pytest.mark.parametrize("delta", [None, DocumentDelta(changed=["d3"])])
@@ -243,22 +234,6 @@ def test_the_record_counts_the_whole_suffix(delta: DocumentDelta | None) -> None
     assert _recorded(vectors, [run], reports, delta=delta) == _coverage(2, 2, 1)
     # Not where the runs keep no reports.
     assert _recorded(vectors, [run], [], delta=delta, communities=False) is None
-
-
-def test_each_suffix_of_a_run_is_counted_by_itself() -> None:
-    vectors = FakeVectorStore()
-    units = [
-        _unit("u1", "d1", "c1"),
-        _unit("u2", "d2", "c2", suffix="tenant"),
-        _unit("u3", "d3", suffix="tenant"),
-    ]
-    reports = [_report("c1", "u1"), _report("c2", "u2", suffix="tenant")]
-    vectors.index_text_units(units)
-    vectors.index_community_reports(reports)
-    assert _recorded_by_suffix(vectors, units, reports) == {
-        "default": _coverage(1),
-        "tenant": _coverage(1, 1, 1),
-    }
 
 
 def test_a_search_that_does_not_show_the_runs_reports_cannot_tell() -> None:

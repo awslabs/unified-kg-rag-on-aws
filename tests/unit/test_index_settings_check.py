@@ -540,13 +540,12 @@ def test_the_settings_check_names_the_filters_a_live_index_types(
         assert "indexing.reset: true" in as_object and "site" not in as_object
 
 
-def test_the_filters_of_a_run_are_checked_in_the_namespace_of_each_document() -> None:
-    asked: dict[str | None, set[str]] = {}
+def test_the_filters_of_a_run_are_checked_in_its_namespace() -> None:
+    asked: list[tuple[set[str], str | None]] = []
 
     class _Indexer:
         def check_document_filters(self, keys: set[str], suffix: str | None) -> None:
-            assert suffix not in asked
-            asked[suffix] = keys
+            asked.append((keys, suffix))
 
     def document(name: str, metadata: dict[str, Any]) -> Document:
         return Document(
@@ -564,11 +563,11 @@ def test_the_filters_of_a_run_are_checked_in_the_namespace_of_each_document() ->
             document("b", {"filters": {"flag": False, "tags": [None, "x"]}}),
             # An object field takes these: they name no type.
             document("c", {"filters": {"none": None, "empty": [], "nulls": [[None]]}}),
-            document("d", {"filters": {"site": "Depot"}, "index": "other"}),
-            document("e", {}),
+            document("d", {}),
         ],
+        "tenant",
     )
-    assert asked == {None: {"team", "year", "flag", "tags"}, "other": {"site"}}
+    assert asked == [({"team", "year", "flag", "tags"}, "tenant")]
 
 
 def _stage_context(documents: list[Document], **fields: Any) -> PipelineContext:

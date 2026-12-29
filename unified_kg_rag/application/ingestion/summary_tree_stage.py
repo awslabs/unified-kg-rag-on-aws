@@ -56,7 +56,6 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.domain.retrieval.filters import translated_text_field
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports.indexer import (
-    BaseIndexer,
     BuildRecordStore,
     SummaryTreeStore,
 )
@@ -115,13 +114,6 @@ class SummaryTreeStage(_RegistryStage):
         # to build, and a tree already current builds none.
         return True
 
-    def _suffixes(self, context: PipelineContext) -> list[str]:
-        """The suffixes the run writes: its text units', and the configured
-        one (a run with nothing to index still checks its tree)."""
-        units = context.translated_units or context.text_units or []
-        configured = resolve_namespace(self.config, None)
-        return sorted({*(BaseIndexer.get_suffix(unit) for unit in units), configured})
-
     def _execute_core(
         self, context: PipelineContext
     ) -> tuple[int, int, dict[str, Any] | None]:
@@ -139,28 +131,31 @@ class SummaryTreeStage(_RegistryStage):
                 "the stores may not hold the run's text units"
             )
             return 0, 0, {"tree_skipped": "indexing_failed"}
+        suffix = resolve_namespace(self.config, None)
         indexer = self.providers.build_vector_indexer()
         try:
-            totals: dict[str, Any] = defaultdict(int)
-            notes: dict[str, dict[str, str]] = {}
-            for suffix in self._suffixes(context):
-                try:
-                    metrics = self._build_suffix(indexer, suffix, context)
-                except _IntactTreeError:
-                    # Failed before writing: the stored tree stays named.
-                    raise
-                except Exception:
-                    self._drop_artifact(indexer, suffix)
-                    raise
-                for key, value in metrics.items():
-                    if isinstance(value, int | float) and not isinstance(value, bool):
-                        totals[key] += value
-                    else:
-                        notes.setdefault(suffix, {})[key] = str(value)
-            result: dict[str, Any] = dict(totals)
+            try:
+                metrics = self._build_suffix(indexer, suffix, context)
+            except _IntactTreeError:
+                # Failed before writing: the stored tree stays named.
+                raise
+            except Exception:
+                self._drop_artifact(indexer, suffix)
+                raise
+            result: dict[str, Any] = {}
+            notes: dict[str, str] = {}
+            for key, value in metrics.items():
+                if isinstance(value, int | float) and not isinstance(value, bool):
+                    result[key] = value
+                else:
+                    notes[key] = str(value)
             if notes:
-                result["tree_status"] = notes
-            return int(totals["tree_leaves"]), int(totals["summary_nodes"]), result
+                result["tree_status"] = {suffix: notes}
+            return (
+                int(result.get("tree_leaves", 0)),
+                int(result.get("summary_nodes", 0)),
+                result,
+            )
         finally:
             indexer.close()
 

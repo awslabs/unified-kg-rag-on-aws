@@ -31,7 +31,6 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports.indexer import (
-    BaseIndexer,
     keeps_build_records,
     keeps_extraction_records,
 )
@@ -339,24 +338,22 @@ def rewind_on_missing_records(
     units = _with_record_keys(
         pipeline.config, context, context.translated_units or context.text_units
     )
-    named: dict[str, dict[str, str]] = {}
+    named: dict[str, str] = {}
     for unit in units:
         for kind, key in record_keys(unit).items():
             if kind in checked:
-                named.setdefault(BaseIndexer.get_suffix(unit), {})[key] = kind
+                named[key] = kind
     if not named:
         return None
-    missing: set[str] = set()
     try:
         indexer = pipeline.providers.build_vector_indexer()
         try:
             if not keeps_extraction_records(indexer):
                 return None  # the backend keeps no records
-            for suffix, kinds in named.items():
-                stored = indexer.stored_extraction_record_keys(
-                    sorted(kinds), suffix=suffix
-                )
-                missing |= {kinds[key] for key in kinds.keys() - stored}
+            stored = indexer.stored_extraction_record_keys(
+                sorted(named), suffix=resolve_namespace(pipeline.config, None)
+            )
+            missing = {named[key] for key in named.keys() - stored}
         finally:
             indexer.close()
     except NamespaceLeaseError:
@@ -609,16 +606,15 @@ def _must_index_again(
                 "The doc-status registry changed since this pipeline indexed its delta"
             )
         return None
-    units = context.translated_units or context.text_units or []
-    suffixes = {BaseIndexer.get_suffix(unit) for unit in units} or {
-        resolve_namespace(pipeline.config, None)
-    }
     indexer = pipeline.providers.build_vector_indexer()
     try:
-        if keeps_build_records(indexer) and any(
-            (indexer.read_build_record(suffix) or {}).get("pipeline_id")
+        if (
+            keeps_build_records(indexer)
+            and (
+                indexer.read_build_record(resolve_namespace(pipeline.config, None))
+                or {}
+            ).get("pipeline_id")
             != context.pipeline_id
-            for suffix in sorted(suffixes)
         ):
             return "Another run replaced the index namespace since this pipeline did"
     finally:

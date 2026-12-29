@@ -119,7 +119,7 @@ from unified_kg_rag.domain.models import (
     settings_changed,
 )
 from unified_kg_rag.domain.retrieval.source_fields import plain_filter_keys
-from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
+from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports import DocStatusPort
 from unified_kg_rag.ports.indexer import BaseIndexer, VectorIndexer
 from unified_kg_rag.shared import (
@@ -3932,22 +3932,12 @@ def run_incremental_indexer(
     doc_status: DocStatusPort,
     indexing_manager: IndexingManager,
     context: PipelineContext,
-    text_units: list[TextUnit],
 ) -> IncrementalIndexer:
     """The incremental indexer of a run, on the run's suffix and scope."""
-    # Artifacts carry their own index suffix (multi-tenant/version aware);
-    # derive the run's suffix from the text units the same way the indexers
-    # do. A run that only deletes extracts none: its suffix is the one its
-    # documents would carry (document_parsing.namespace).
-    suffix = (
-        BaseIndexer.get_suffix(text_units[0])
-        if text_units
-        else resolve_namespace(indexing_manager.config, None)
-    )
     return IncrementalIndexer(
         doc_status,
         indexing_manager,
-        suffix=suffix,
+        suffix=resolve_namespace(indexing_manager.config, None),
         scope=context.incremental_scope,
         extraction_fingerprint=context.incremental_extraction_fingerprint,
         extraction_settings=context.incremental_extraction_settings,
@@ -4108,9 +4098,7 @@ def record_rebuilt_annotations(
         )
 
 
-def reannotate_on_schema_change(
-    incremental: IncrementalIndexer, text_units: Sequence[TextUnit]
-) -> None:
+def reannotate_on_schema_change(incremental: IncrementalIndexer) -> None:
     """Rewrite the stored schema annotations of the run's namespace, every
     scope's, to what the run's schema gives (``IndexingManager.reannotate``),
     with no model call, when :func:`annotations_due` found them due.
@@ -4127,8 +4115,7 @@ def reannotate_on_schema_change(
     if namespace is None:
         return
     manager = incremental.indexing_manager
-    suffixes = {BaseIndexer.get_suffix(unit) for unit in text_units}
-    result = manager.reannotate(suffixes | {incremental.suffix})
+    result = manager.reannotate({incremental.suffix})
     if result.complete:
         check_write_fence()
         incremental.doc_status.put_annotation_digest(
@@ -4159,22 +4146,21 @@ def context_lineages(
 
 
 def check_document_filters(
-    vector_indexer: VectorIndexer, documents: Iterable[Document]
+    vector_indexer: VectorIndexer, documents: Iterable[Document], suffix: str
 ) -> None:
     """Refuse an incremental run whose ``documents`` give a document filter a
-    value the live indices cannot hold (``VectorIndexer.check_document_filters``),
-    in the namespace each document's ``index`` metadata names.
+    value the live indices of ``suffix`` cannot hold
+    (``VectorIndexer.check_document_filters``).
 
     Raises:
         ConfigurationError: One does.
     """
-    given: dict[str | None, set[str]] = defaultdict(set)
+    keys: set[str] = set()
     for document in documents:
         filters = document.metadata.get(Constants.FILTERS.value)
-        if isinstance(filters, dict) and (keys := plain_filter_keys(filters)):
-            suffix = index_suffix(document.metadata.get(Constants.INDEX.value))
-            given[suffix] |= keys
-    for suffix, keys in given.items():
+        if isinstance(filters, dict):
+            keys |= plain_filter_keys(filters)
+    if keys:
         vector_indexer.check_document_filters(keys, suffix)
 
 
@@ -4207,9 +4193,7 @@ def index_delta(
         raise PipelineStageError(
             "Incremental indexing needs the run's delta", own_text=True
         )
-    incremental = run_incremental_indexer(
-        doc_status(), indexing_manager, context, text_units
-    )
+    incremental = run_incremental_indexer(doc_status(), indexing_manager, context)
     lineages = context_lineages(context, incremental.suffix, text_units)
     # Checked before any write: the live indices must have been built for
     # this run's embedding model and languages by a run that kept the
@@ -4217,7 +4201,9 @@ def index_delta(
     # documents' filters, and the graph must still hold the registry's
     # documents.
     indexing_manager.vector_indexer.check_index_settings(incremental.suffix)
-    check_document_filters(indexing_manager.vector_indexer, context.documents)
+    check_document_filters(
+        indexing_manager.vector_indexer, context.documents, incremental.suffix
+    )
     incremental.check_graph_holds_registry(delta)
     reannotate = annotations_due(incremental, delta)
     # Write ahead before any store write: the new and changed docs are
@@ -4259,7 +4245,7 @@ def index_delta(
         )
 
     if reannotate:
-        reannotate_on_schema_change(incremental, text_units)
+        reannotate_on_schema_change(incremental)
 
     # Whatever stops the commit after its registry write (a failed or stopped
     # cleanup) leaves the documents it recorded FAILED in the result.

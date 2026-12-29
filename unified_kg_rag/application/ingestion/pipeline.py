@@ -2538,12 +2538,12 @@ class DataIngestionPipeline:
             incremental = (
                 context.incremental_delta is not None and not self.config.indexing.reset
             )
-            suffix = self.config.processing.document_parsing.namespace
+            suffix = resolve_namespace(self.config, None)
             indexer = self.providers.build_vector_indexer()
             try:
                 if incremental:
                     indexer.check_index_settings(suffix)
-                    check_document_filters(indexer, context.documents)
+                    check_document_filters(indexer, context.documents, suffix)
                 if not incremental or context.documents:
                     indexer.check_index_creation(
                         suffix, rebuild=rebuilds and not incremental
