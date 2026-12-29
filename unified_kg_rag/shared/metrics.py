@@ -28,10 +28,6 @@ import sys
 import time
 from typing import Any, Protocol, runtime_checkable
 
-from unified_kg_rag.shared.logging import get_logger
-
-logger = get_logger(__name__)
-
 # The query metrics GraphRAGChain emits per answer through
 # Providers.metrics_sink (dimension keys Strategy and Environment; the CDK
 # stack's QueryLatencyHigh and QueryFailures alarms read them).

@@ -21,7 +21,6 @@ from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.observability.usage_callback import UsageCallbackHandler
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.application.retrieval.rag_chain import (
-    NO_CONTEXT_ANSWER,
     ConversationTurn,
     GraphRAGChain,
     RAGInput,
@@ -49,7 +48,10 @@ from unified_kg_rag.domain.retrieval.abstention import (
     MarkerStreamFilter,
     split_marker,
 )
-from unified_kg_rag.domain.retrieval.no_context import NO_CONTEXT_ANSWERS
+from unified_kg_rag.domain.retrieval.no_context import (
+    NO_CONTEXT_ANSWER,
+    NO_CONTEXT_ANSWERS,
+)
 from unified_kg_rag.ports.guardrail import GuardAction, GuardSource, GuardVerdict
 
 pytestmark = pytest.mark.unit

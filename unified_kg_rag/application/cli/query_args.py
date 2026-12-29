@@ -21,9 +21,6 @@ from unified_kg_rag.domain.models.namespace import (
     deprecated_namespace_warning,
 )
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
-from unified_kg_rag.shared import get_logger
-
-logger = get_logger(__name__)
 
 
 def positive_int(value: str) -> int:

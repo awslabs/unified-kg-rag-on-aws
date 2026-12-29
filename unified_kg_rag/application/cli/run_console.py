@@ -55,11 +55,9 @@ from unified_kg_rag.application.cli.query_args import add_namespace_argument
 from unified_kg_rag.application.cli.trusted_identity import header_name_argument
 from unified_kg_rag.application.config import load_cli_dotenv
 from unified_kg_rag.domain.models import Config
-from unified_kg_rag.shared import ConfigurationError, get_logger
+from unified_kg_rag.shared import ConfigurationError
 from unified_kg_rag.shared.extras import extra_hint
 from unified_kg_rag.shared.metrics import QUERY_METRICS_NAMESPACE
-
-logger = get_logger(__name__)
 
 DEFAULT_PORT = 8501
 # The packages of the console extra (pyproject [project.optional-dependencies]).
