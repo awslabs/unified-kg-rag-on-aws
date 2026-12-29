@@ -225,7 +225,8 @@ def _outcome_lines(
     it: why it declined (``abstention_text``, every reason: the reply is
     the fixed "no information" decline in the question's language), the
     steps that failed (a partial answer) apart from those its limits
-    skipped, and the citation reads that failed."""
+    skipped, the citation reads that failed, and how much of the namespace
+    global search did not see."""
     lines = []
     if abstention_reason:
         # The settings a CLI user sets: --config-path's file or the
@@ -252,6 +253,12 @@ def _outcome_lines(
     if outcome.citations_unresolved:
         steps = ", ".join(dict.fromkeys(d.step for d in outcome.citations_unresolved))
         lines.append(f"Some citations name no document: {steps} failed")
+    if outcome.uncovered_text_units:
+        lines.append(
+            "Global search answers from the community reports, which do not "
+            f"cover {outcome.uncovered_text_units} text unit(s) of the "
+            "namespace; the mix and local strategies search those too"
+        )
     return [terminal_safe(line) for line in lines]
 
 

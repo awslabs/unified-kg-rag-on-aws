@@ -79,7 +79,7 @@ differs.
 |---|---|---|---|---|
 | Strategies | `local`, `global`, `drift`, `simple` | `mix`, `hybrid`, `naive` | `ppr` | `tree` |
 | Reads | Entities and their graph neighbourhood, community reports, text units, claims | Entities (low-level keywords), relationships (high-level keywords), their source chunks | Relationship hits, passage hits and the graph between their entities and passages: what LightRAG builds | Text units and every level of summaries over them |
-| Strong at | Thematic and sensemaking questions over the whole corpus (`global`, `drift`), and entity questions (`local`) | Keyword-driven lookups and a fast, low-cost baseline | Multi-hop questions at the lowest cost: one LLM call a query | A cheap index without graph extraction; on multi-hop questions it answered better than `naive`, below the graph strategies ([evidence](./defaults-and-evidence.md#raptor-summary-tree)) |
+| Strong at | Thematic and sensemaking questions over all that the community reports cover (`global`, `drift`), and entity questions (`local`) | Keyword-driven lookups and a fast, low-cost baseline | Multi-hop questions at the lowest cost: one LLM call a query | A cheap index without graph extraction; on multi-hop questions it answered better than `naive`, below the graph strategies ([evidence](./defaults-and-evidence.md#raptor-summary-tree)) |
 
 `iterative` wraps `ppr` (the default), `mix` or `local` with bounded follow-up rounds on the
 bridge entities a multi-hop question depends on, and reads what its base
@@ -89,7 +89,8 @@ Every strategy but `global` fuses its candidates through the same hybrid
 scorer: BM25, vector search and graph signals (`simple` and `naive` read
 no graph), fused by Reciprocal Rank Fusion, reranked and diversified.
 `global` maps community reports into key points instead (it fuses text
-units only with `search.global_search.text_unit_slots`).
+units only with `search.global_search.text_unit_slots`), so it does not see
+[the text no report covers](./retrieval.md#what-global-does-not-see).
 `auto`, the default, lets an LLM router pick `local`, `mix`, `global` or
 `iterative` (for multi-hop questions) per query. When to use which:
 [Retrieval](./retrieval.md#search-strategies--when-to-use-which); how

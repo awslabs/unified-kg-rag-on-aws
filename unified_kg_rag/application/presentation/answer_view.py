@@ -40,6 +40,7 @@ from unified_kg_rag.domain.retrieval.degradation import (
     Degradation,
     DegradationReport,
 )
+from unified_kg_rag.domain.retrieval.index_prefixes import UNCOVERED_TEXT_UNITS_KEY
 from unified_kg_rag.domain.retrieval.source_fields import EntityRef
 from unified_kg_rag.domain.retrieval.source_fields import text_value as _text
 from unified_kg_rag.shared.exceptions import ERROR_CLASS_KEY, error_class_of
@@ -64,6 +65,11 @@ class QueryOutcome(BaseModel):
         description="The lineage reads that failed: its sources name fewer "
         "documents; the answer is not degraded",
     )
+    uncovered_text_units: int = Field(
+        default=0,
+        description="Global search: the namespace's text units no community "
+        "report covers, which it answered without",
+    )
     error_class: str | None = Field(
         default=None,
         description="The class of the error answer's failure (ErrorClass: "
@@ -82,8 +88,9 @@ class QueryOutcome(BaseModel):
         metadata: dict[str, Any] | None,
         search_metadata: dict[str, Any] | None = None,
     ) -> QueryOutcome:
-        """The outcome a result's ``metadata`` reports (and, for the error
-        answer's message, its ``search_results.metadata``)."""
+        """The outcome a result's ``metadata`` reports, and its
+        ``search_results.metadata`` (what the search left out, and the error
+        answer's message)."""
         metadata = metadata or {}
         report = DegradationReport.of(metadata)
         error = bool(metadata.get("error"))
@@ -92,6 +99,8 @@ class QueryOutcome(BaseModel):
             degraded=report.degraded,
             degraded_error=report.degraded_error,
             citations_unresolved=report.citations_unresolved,
+            uncovered_text_units=(search_metadata or {}).get(UNCOVERED_TEXT_UNITS_KEY)
+            or 0,
             error_class=(
                 error_class_of(metadata.get(ERROR_CLASS_KEY)).value if error else None
             ),

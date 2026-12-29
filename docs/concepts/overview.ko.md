@@ -65,7 +65,7 @@ HippoRAG 2(엔티티와 패시지에 대한 개인화 PageRank), 그리고 선�
 |---|---|---|---|---|
 | 전략 | `local`, `global`, `drift`, `simple` | `mix`, `hybrid`, `naive` | `ppr` | `tree` |
 | 읽는 것 | 엔티티와 그 그래프 이웃, 커뮤니티 리포트, 텍스트 단위, 주장 | 엔티티(저수준 키워드), 관계(고수준 키워드), 그 원문 청크 | 관계 검색 결과, 패시지 검색 결과, 그 엔티티와 패시지 사이의 그래프. LightRAG가 만드는 것 | 텍스트 단위와 그 위의 모든 레벨 요약 |
-| 잘하는 질문 | 코퍼스 전체에 걸친 주제·의미 파악 질문(`global`, `drift`), 특정 엔티티 질문(`local`) | 키워드 중심 조회, 빠르고 저렴한 기준선 | 가장 적은 비용의 멀티홉 질문. 질의마다 LLM 호출 한 번 | 그래프 추출 없는 저렴한 인덱스. 멀티홉 질문에서는 `naive`보다 낫고 그래프 전략보다 낮은 답을 냄([근거](./defaults-and-evidence.md#raptor-summary-tree), 영문) |
+| 잘하는 질문 | 커뮤니티 리포트가 다루는 내용 전체에 걸친 주제·의미 파악 질문(`global`, `drift`), 특정 엔티티 질문(`local`) | 키워드 중심 조회, 빠르고 저렴한 기준선 | 가장 적은 비용의 멀티홉 질문. 질의마다 LLM 호출 한 번 | 그래프 추출 없는 저렴한 인덱스. 멀티홉 질문에서는 `naive`보다 낫고 그래프 전략보다 낮은 답을 냄([근거](./defaults-and-evidence.md#raptor-summary-tree), 영문) |
 
 `iterative`는 `ppr`(기본값), `mix`, `local` 중 하나를 감싸 멀티홉 질문이 기대는 연결(bridge) 엔티티로 정해진 횟수만큼
 후속 라운드를 실행하며, 기반 전략이 읽는 것을 읽습니다. `local`은 기본으로 HippoRAG 2의
@@ -74,7 +74,8 @@ PageRank로 텍스트 단위의 순서를 정합니다.
 `global`을 뺀 모든 전략은 같은 하이브리드 점수 계산기를 거칩니다. BM25, 벡터 검색, 그래프
 신호(`simple`과 `naive`는 그래프를 읽지 않음)를 RRF(Reciprocal Rank Fusion)로 합치고,
 재순위화하고, 다양성을 맞춥니다. `global`은 대신 커뮤니티 리포트를 핵심 요점으로 map합니다
-(텍스트 단위는 `search.global_search.text_unit_slots`를 설정할 때만 합침).
+(텍스트 단위는 `search.global_search.text_unit_slots`를 설정할 때만 합침). 그래서
+[어느 리포트도 다루지 않는 텍스트](./retrieval.ko.md#global이-보지-못하는-것)는 보지 못합니다.
 기본값인 `auto`는 LLM 라우터가 질의마다 `local`, `mix`, `global`, `iterative`(다중 홉 질문) 중 하나를 고릅니다. 언제 어떤
 전략을 쓸지는 [검색](./retrieval.ko.md#검색-전략-선택), 전략별 검색 방식은
 [설계 문서 §6](../design/retrieval-graphrag-lightrag.md#6-retrieval-methodologies)(영문)에 있습니다.

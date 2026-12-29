@@ -228,6 +228,9 @@ def test_a_rewritten_record_is_the_full_build_later_records_carry(
     assert reports
     assert rewritten["communities"]["communities_now"] == reports
     assert rewritten["communities"]["runs_since"] == 0
+    # Read from the stores: this run wrote no report, and counted as none
+    # they would take global search out of auto's routes.
+    assert rewritten["report_coverage"]["reports"] == reports
     (source / "carrier.txt").write_text("Carrier ships widgets for Depot.")
 
     e2e._ingest(config, providers, source, tmp_path / "run-3")

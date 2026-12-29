@@ -172,6 +172,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageStatus,
     PipelineStageType,
     Relationship,
+    ReportCoverage,
     TextUnit,
     TextUnitExtraction,
 )
@@ -3463,6 +3464,13 @@ class IndexingStage(_RegistryStage):
             metrics["community_rebuild_recommended"] = int(drift.rebuild_recommended)
         if records:
             metrics.update(self._check_rebuild_due(records, drift))
+            # What the written records say of the text no community report
+            # covers, by suffix (ReportCoverage).
+            metrics["report_coverage"] = {
+                suffix: written.report_coverage.model_dump()
+                for suffix, written in sorted(records.items())
+                if written.report_coverage is not None
+            }
 
         return input_count, total_indexed, metrics
 
@@ -3618,6 +3626,26 @@ class IndexingStage(_RegistryStage):
                 error=e,
             )
             return None
+
+    def _report_coverage(self, suffix: str, written: int) -> ReportCoverage | None:
+        """What of ``suffix``'s stored text its community reports cover, for
+        the build record of a run that ``written`` as many. ``None`` when the
+        store cannot tell, the read fails (best-effort, as the record), or it
+        shows fewer reports than that: a search does not see the run's writes
+        yet (``refresh_after_batch: false``)."""
+        try:
+            coverage = self.indexing_manager.vector_indexer.read_report_coverage(suffix)
+        except Exception as e:  # noqa: BLE001 - best-effort, as the record
+            log_error(
+                logger,
+                logging.WARNING,
+                "Could not count the text units of '%s' no community report "
+                "covers for its build record: %s",
+                suffix,
+                error=e,
+            )
+            return None
+        return None if coverage is None or coverage.reports < written else coverage
 
     def _record_build(
         self,
@@ -3804,6 +3832,10 @@ class IndexingStage(_RegistryStage):
                 # A full build writes every report.
                 update["outdated_reports"] = []
                 update["reset_only_reports"] = []
+            if IndexArtifact.COMMUNITY_REPORTS in artifacts:
+                update["report_coverage"] = self._report_coverage(
+                    suffix, len(written_reports[suffix])
+                )
             if not incremental and (not rewritten or added[suffix]):
                 update["communities"] = CommunityCounters(
                     clustered_at=record.built_at,

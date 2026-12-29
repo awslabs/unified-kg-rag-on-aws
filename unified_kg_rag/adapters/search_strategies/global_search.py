@@ -63,6 +63,7 @@ from unified_kg_rag.domain.retrieval.abstention import (
 )
 from unified_kg_rag.domain.retrieval.degradation import DegradationStep
 from unified_kg_rag.domain.retrieval.filters import document_filters
+from unified_kg_rag.domain.retrieval.index_prefixes import UNCOVERED_TEXT_UNITS_KEY
 from unified_kg_rag.shared import (
     ConfigurationError,
     LanguageModelError,
@@ -275,6 +276,9 @@ class GlobalSearchStrategy(BaseSearchStrategy):
             ),
             "global_level_capped": False,
         }
+        if uncovered := query.metadata.get(UNCOVERED_TEXT_UNITS_KEY):
+            # What the reports leave out of the namespace, so out of the answer.
+            stats[UNCOVERED_TEXT_UNITS_KEY] = uncovered
         if self.global_search_config.use_dynamic_selection:
             reports = await self._select_dynamically(query, stats, config=config)
         else:

@@ -372,7 +372,8 @@ gets its models and stores from the run's `Providers` bundle.
   of documents the run neither processes nor removes, at most
   `min_community_size` batched reads. Stored entities without a community it
   links to stay without one until a rebuild (`community_drift`
-  `unclustered_entities`). A
+  `unclustered_entities`). What is left out is in no report, so global search
+  does not see it: the build record counts it (`report_coverage`, §4.6). A
   parent identical to its only child is never created, so each distinct
   community is reported once. A Leiden failure fails the stage instead of
   truncating the hierarchy.
@@ -812,6 +813,15 @@ LightRAG-only corpus never pays for GraphRAG's communities and reports.
   (`IndexBuildRecord.over`), so an artifact a run stopped maintaining leaves
   the record. An incremental run that writes nothing writes no record:
   what it left out is still current.
+- **Report coverage.** Where the namespace keeps community reports, the
+  record also counts what they leave out (`report_coverage`): the reports,
+  the text units none of them covers (a seed graph's aside) and the documents
+  of those. Every run reads the count from the store
+  (`StoreInspection.read_report_coverage`: the text units none of whose
+  `community_ids` has a report), since a delta says nothing of the rest. It
+  is best-effort like the record: absent when the store cannot tell or the
+  read fails, and when it finds fewer reports than the run wrote (a search
+  that does not see the run's writes yet, `refresh_after_batch: false`).
 - **Adding a methodology** that needs an artifact the namespace does not
   hold (communities and reports for `graphrag`, relationship vectors for
   `lightrag`), and claim extraction turned on for a namespace without
@@ -905,7 +915,15 @@ LightRAG-only corpus never pays for GraphRAG's communities and reports.
   methodology. `auto` routes only among the strategies
   of `search.auto_routable_strategies` the held artifacts serve, falling back to `local`, else `mix`,
   else the first registered strategy of a held methodology (`tree` on a
-  `raptor`-only namespace).
+  `raptor`-only namespace). Where the record counts no report, `auto` also
+  leaves out the strategies that read them
+  (`NamespaceHoldings.routable_artifacts`), which would find nothing: every
+  group of entities was too small, or every report failed. The record's
+  `artifacts` name the reports all the same. Without them every later run
+  would rebuild the namespace for the missing artifact and write none again,
+  and `global` asked for by name would be refused instead of declining. No
+  share of left-out text changes a route: with a threshold, one more note
+  would ([evidence](../concepts/defaults-and-evidence.md#text-no-community-report-covers)).
   `local` counts as GraphRAG's: it reserves part of its
   context for the community-report section, so on a LightRAG-only index it
   would answer with that share unused; `mix`/`hybrid` serve the same entity

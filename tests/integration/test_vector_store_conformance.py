@@ -2108,6 +2108,61 @@ def test_deleted_communities_leave_the_text_units_naming_them(
     }
 
 
+def test_the_report_coverage_counts_the_text_units_no_report_covers(
+    harness: StoreHarness,
+) -> None:
+    # Covered: a unit one of whose communities has a report. A unit is in no
+    # community (never, or since a removal deleted it), or its community's
+    # report failed. Read in pages of two, two ids a clause.
+    harness.needs("read_report_coverage")
+    if INDEX_ADMIN in harness.capabilities:
+        harness = _with_settings(harness, max_result_window=2, max_terms_count=2)
+    indexer = harness.vector_indexer
+    tenant, other = harness.suffix("covered"), harness.suffix("none")
+
+    def unit(name: str, document: str | None, *communities: str) -> TextUnit:
+        return TextUnit(
+            id=name,
+            text=f"Note {name}.",
+            document_ids=[document] if document else None,
+            community_ids=list(communities) or None,
+            attributes={"document_id": document} if document else {},
+        )
+
+    def coverage(suffix: str) -> tuple[int, int, int]:
+        counts = indexer.read_report_coverage(suffix)
+        assert counts is not None
+        return tuple(counts.model_dump().values())  # type: ignore[return-value]
+
+    units = [
+        unit("u1", "d1"),
+        unit("u2", "d1", "c1"),
+        unit("u3", "d2", "c4", "c2"),
+        unit("u4", "d2", "c3"),
+        unit("u5", "d3"),
+        unit("u6", "d3", "c-failed"),
+        # A seed graph's: no document's text.
+        unit("sg-00000000-0000-0000-0000-000000000001", None),
+    ]
+    _write(harness, "text_units", "index", _tagged(units, tenant))
+    assert coverage(tenant) == (0, 6, 3)
+    report = _reports(tenant)[0]
+    _write(
+        harness,
+        "community_reports",
+        "index",
+        [
+            report.model_copy(update={"id": f"cr-{c}", "community_id": c})
+            for c in ("c1", "c2", "c3")
+        ],
+    )
+    assert coverage(tenant) == (3, 3, 2)  # u1, u5 and u6, of d1 and d3
+    assert coverage(other) == (0, 0, 0)
+    if harness.implements("prune_text_unit_communities"):
+        indexer.prune_text_unit_communities(["c1"], tenant)
+        assert coverage(tenant) == (3, 4, 2)
+
+
 @pytest.mark.parametrize("kind", ["entities", "relationships"])
 def test_holds_any_item_tells_a_suffix_with_items(
     harness: StoreHarness, kind: str

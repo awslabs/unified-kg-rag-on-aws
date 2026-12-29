@@ -170,6 +170,7 @@ PUBLIC_API = sorted(
         "LanguageModelInfo",
         "Relationship",
         "RenderContext",
+        "ReportCoverage",
         "RetrievalResult",
         "RetryPolicy",
         "SearchQuery",

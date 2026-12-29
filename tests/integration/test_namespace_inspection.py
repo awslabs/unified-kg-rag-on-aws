@@ -74,6 +74,12 @@ def test_describe_names_what_the_namespace_holds(ingested) -> None:
     assert description.build["documents"] == 3
     assert description.registry == {"processed": 3}
     assert description.rebuild == []
+    coverage = description.report_coverage
+    assert coverage is not None and coverage.model_dump() == {
+        "reports": indices["community_reports"].documents,
+        "uncovered_text_units": 0,
+        "uncovered_documents": 0,
+    }
 
 
 def test_describe_says_when_the_namespace_is_due_for_a_rebuild(
@@ -96,6 +102,7 @@ def test_describe_says_when_the_namespace_is_due_for_a_rebuild(
     assert "Rebuild due (answer_settings, rebuild with indexing.reset: true)" in out
     assert "Rebuild due (extraction_settings, applied by the next run)" in out
     assert "processing.chunking.max_chunk_size" in out
+    assert "Community reports: 1, covering every text unit" in out
 
 
 def test_describe_a_namespace_that_holds_nothing(ingested) -> None:
@@ -106,6 +113,7 @@ def test_describe_a_namespace_that_holds_nothing(ingested) -> None:
     # It holds nothing: not the methodologies the config builds.
     assert (description.methodologies, description.strategies) == ([], [])
     assert (description.artifacts, description.auto_routes) == ([], [])
+    assert description.report_coverage is None
     with pytest.raises(ConfigurationError, match="suffix"):
         describe_namespace(config, "../x", providers=providers)
 

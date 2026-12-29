@@ -324,6 +324,12 @@ class _Outcome(BaseModel):
         description="The lineage reads that failed: its records name fewer "
         "documents; the answer is not degraded",
     )
+    uncovered_text_units: int = Field(
+        default=0,
+        description="The global strategy only: the namespace's text units no "
+        "community report covers, so it did not see them (mix and local "
+        "search those too)",
+    )
 
     @staticmethod
     def fields_of(outcome: QueryOutcome) -> dict[str, Any]:

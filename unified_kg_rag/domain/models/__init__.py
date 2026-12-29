@@ -62,6 +62,7 @@ from .pipeline import (
     PipelineMetrics,
     PipelineStageResult,
     PipelineStageStatus,
+    ReportCoverage,
 )
 from .provider_config import Backend, ProvidersConfig
 from .relationship import Relationship
@@ -158,6 +159,7 @@ __all__ = [
     "Methodology",
     "CommunityChange",
     "CommunityCounters",
+    "ReportCoverage",
     "PipelineContext",
     "PipelineMetrics",
     "PipelineStageResult",

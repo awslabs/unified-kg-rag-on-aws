@@ -169,6 +169,8 @@ def workspace(tmp_path_factory: pytest.TempPathFactory, models: str) -> Path:
     )
     # The run names the graph it exported for run-visualization.
     assert "Graph for run-visualization:" in ingested.stdout
+    # And how much of the corpus global search sees.
+    assert "Community reports of default: " in ingested.stdout
     _INGESTED["run-ingestion"] = ingested
     return root
 

@@ -74,12 +74,17 @@ What the text output shows:
   (`RetrievalFailedError`, exit 1, naming the failed read) rather than
   declining as if the corpus held no answer, and so does a `--mode search`
   that then found no results, rather than returning none.
+- **A `global` answer** in a namespace where some text is in no community
+  report is followed by a line with the count: `Global search answers from
+  the community reports, which do not cover 3 text unit(s) of the namespace;
+  the mix and local strategies search those too`
+  ([What global does not see](../concepts/retrieval.md#what-global-does-not-see)).
 - **`--output-format json`** prints the result as one document; an answer's
   `search_results` there leaves out `results`, which repeat its `sources`,
   unless `--verbose` (they also hold what the context budget cut). It also
   holds what the console and the MCP server report: `degraded`,
-  `degraded_error`, `citations_unresolved`, `error_class` and, for an
-  answer, `written` (the model-written sections).
+  `degraded_error`, `citations_unresolved`, `uncovered_text_units`,
+  `error_class` and, for an answer, `written` (the model-written sections).
 
 ## Filters
 
