@@ -82,6 +82,9 @@ _THOUSANDS_SEPARATOR = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 # exactly three digits inside a number. NFKC reads each as a plain space,
 # which also separates two numbers, so they are deleted before it.
 _GROUP_SPACE = re.compile(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}(?!\d))")
+# A number in India's grouping, the last three digits and then twos, whatever
+# its digits ("5,00,000" is 500,000, "४,१५,०००" 415,000).
+_INDIAN_GROUPED = re.compile(r"(?<!\d)(?<!\d[.,])\d{1,2}(?:,\d{2})+,\d{3}(?!,?\d)")
 # Digits grouped in threes by a plain space, as French, Russian or Spanish
 # text is often typed ("3 500"): read both ways, as the whole number and as
 # each group, since a space also separates two numbers.
@@ -107,11 +110,13 @@ _PLAIN_CHARACTERS = _MIDDLE_DOT | _WRITES_NOTHING
 def _plain_text(text: str) -> str:
     """``text`` as the rules below read it where NFKC, applied next, would
     not write it so: what writes nothing (``_WRITES_NOTHING``) dropped, every
-    middle dot (``_MIDDLE_DOT``) as "\u00b7", the spaces that group digits
-    (``_GROUP_SPACE``) deleted, and the Arabic signs of a number
-    (``_ARABIC_SIGN``) as ASCII ones ("٩٦٫٤٪" as "٩٦.٤%")."""
+    middle dot (``_MIDDLE_DOT``) as "\u00b7", the Arabic signs of a number
+    (``_ARABIC_SIGN``) as ASCII ones ("٩٦٫٤٪" as "٩٦.٤%"), and the spaces and
+    commas that only group digits (``_GROUP_SPACE``, ``_INDIAN_GROUPED``)
+    deleted."""
     text = _GROUP_SPACE.sub("", text.translate(_PLAIN_CHARACTERS))
-    return _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
+    text = _ARABIC_SIGN.sub(lambda m: _ARABIC_SIGNS[m.group()], text)
+    return _INDIAN_GROUPED.sub(lambda m: m.group().replace(",", ""), text)
 
 
 # A full-width comma between two digits that groups no three ("1，200" does)
@@ -501,7 +506,8 @@ def normalize_answer(text: str, language: str | None = None) -> str:
     match "Type-B". A space is never deleted: a lone letter after one ("a
     vendor", "Vitamin A", "Yes I agree") is read as an article or a word,
     so "Type A" loses its "A" like any article. Thousands separators are
-    deleted, so "1,000" equals "1000". Scores are therefore not comparable with leaderboard numbers
+    deleted, so "1,000" equals "1000", and "5,00,000", India's grouping,
+    "500,000". Scores are therefore not comparable with leaderboard numbers
     computed by the official script.
 
     A text consisting only of articles ("A", "The") keeps them rather than
