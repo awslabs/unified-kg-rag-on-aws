@@ -191,7 +191,8 @@ not show is struck through. An answer of a strategy that does not cite
 shown as written, without markers. Follow-ups continue the conversation unless
 unticked: the page sends the earlier questions and answers with the
 question (`RAGInput.history`), so the conversation survives a settings
-save or an ingestion. Search options set the results per search, the
+save or an ingestion. It stays on the page while you visit another, and an
+answer on its way goes on; reloading the browser page clears it. Search options set the results per search, the
 search type and the filters, one `key: value` per line (`attr_<key>: value`
 for a document's filter key), read as `run-rag --filters` reads its pairs:
 a value stays a string the query types by its field (`attr_code: 007`

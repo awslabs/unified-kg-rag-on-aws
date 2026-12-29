@@ -81,3 +81,48 @@ describe("the header's namespace picker", () => {
     expect(window.localStorage.getItem("console.namespace")).toBeNull();
   });
 });
+
+describe("the conversation", () => {
+  it("is kept while another page shows, with the answer that came meanwhile", async () => {
+    let answer!: ReadableStreamDefaultController<Uint8Array>;
+    const histories: unknown[] = [];
+    const send = (event: object) => answer.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/api/ask")) {
+          histories.push(JSON.parse(String(init?.body)).history);
+          return new Response(new ReadableStream({ start: (controller) => void (answer = controller) }), { status: 200 });
+        }
+        if (String(url).includes("/api/config")) return new Response("{}", { status: 503 });
+        const body = { config_path: "c.yaml", namespace: "default", jobs: [], sample_questions: ["Who ships parts?"], strategies: [], namespaces: ["default"], indexed: true };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    step = 0;
+    render(
+      <I18nProvider initial="en">
+        <TrailProvider>
+          <App />
+        </TrailProvider>
+      </I18nProvider>,
+    );
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    await waitFor(() => expect(histories).toEqual([null]));
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.queryByRole("heading", { level: 1, name: "Ask" })).not.toBeInTheDocument();
+    send({ kind: "start", query_id: "q1", trace_id: null, trace_url: null });
+    send({ kind: "result", answer: "Umbra Freight.", citations: [], unknown_citation_markers: [], sources: [], unpriced_models: [], processed_query: { entities: [] }, strategy: "local", namespace: "default", latency_seconds: 1 });
+    answer.close();
+    fireEvent.click(screen.getByRole("link", { name: "Ask" }));
+    expect(await screen.findByText("Umbra Freight.")).toBeVisible();
+    // A follow-up carries it.
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "And how fast?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() => expect(histories).toHaveLength(2));
+    expect(histories[1]).toEqual([
+      { role: "user", content: "Who ships parts?" },
+      { role: "assistant", content: "Umbra Freight." },
+    ]);
+  });
+});

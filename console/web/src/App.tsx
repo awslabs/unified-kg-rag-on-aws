@@ -1,6 +1,6 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { Activity, useEffect, useRef, useState, type ReactElement } from "react";
 import { LocalePicker } from "./components/LocalePicker";
 import { NamespacePicker } from "./components/NamespacePicker";
 import { ThemePicker } from "./components/ThemePicker";
@@ -150,7 +150,9 @@ export function App() {
             </div>
           </div>
         ) : null}
-        {page[route.page]}
+        {/* Kept while another page shows: the conversation, and an answer on its way. */}
+        <Activity mode={route.page === "ask" ? "visible" : "hidden"}>{page.ask}</Activity>
+        {route.page === "ask" ? null : page[route.page]}
       </main>
       {status.data ? (
         <footer className="shell-foot">
