@@ -244,7 +244,8 @@ the methodology: GraphRAG's (§6.1) and LightRAG's (§6.2), the wrapper
   `search.auto_routable_strategies` minus those the pipeline cannot serve
   (`global` and `drift` need community reports) and, with filters, those
   that do not apply every filter key (none left: `InvalidFilterError`,
-  before any LLM call, so a filter never fails by route); the prompt
+  before the router call, so a filter never fails by route; in a
+  conversation the follow-up's rewrite has been made by then); the prompt
   describes exactly these candidates. The router answers
   `{"strategy": "<name>"}` (a bare name, as an older custom prompt asks
   for, is read too), with one repair when it does not parse; a name that is

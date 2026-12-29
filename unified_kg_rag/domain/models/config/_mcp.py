@@ -72,7 +72,7 @@ class McpServerConfig(ConfigSection):
             "every strategy; one the namespace does not hold is refused "
             "either way). The default strategy is auto when listed, else the "
             "first one; auto then routes (and falls back) only among them, "
-            "and is refused before any model call when the namespace serves "
+            "and is refused before the router call when the namespace serves "
             "none of them"
         ),
     )

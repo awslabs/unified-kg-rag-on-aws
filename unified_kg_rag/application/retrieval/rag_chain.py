@@ -1692,8 +1692,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # The instance itself is cached per loop and holds no per-query state.
         strategy_instance = self._get_strategy_instance(state["resolved_strategy"])
         # A backstop: every entry point (ainvoke/asearch/astream, auto's
-        # routing) has checked these keys before any model call already; this
-        # catches a caller driving the composed runnable directly.
+        # routing) has checked these keys already; this catches a caller
+        # driving the composed runnable directly.
         if state.get("filters"):
             filter_validation.check_strategy_filter_keys(
                 self, state["filters"], state["resolved_strategy"]

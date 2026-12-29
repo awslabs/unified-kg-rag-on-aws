@@ -215,7 +215,7 @@ class SearchConfig(ConfigSection):
             "metadata.degraded (reason query_limit); auto routes only to "
             "the strategies whose fewest calls fit and starts no speculative "
             "extraction, and fails with UsageLimitExceededError (error class "
-            "limit_exceeded) before any call when none fits; a query naming "
+            "limit_exceeded) before the router call when none fits; a query naming "
             "a strategy whose answer call does not fit abstains (reason "
             "query_limit). A retry of a call that failed transiently (a "
             "stream cut before its answer text) is that one call here, so it "
