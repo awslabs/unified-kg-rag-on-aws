@@ -70,6 +70,14 @@ def test_each_accepted_advisory_names_its_package_and_reason() -> None:
     assert len(ids) == len(set(ids))
 
 
+def test_each_accepted_advisory_is_in_the_security_policy() -> None:
+    # Whoever installs the package reads SECURITY.md, not the job's list.
+    policy = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    for line in _entries():
+        advisory, _, package, _, _ = line.split(" ", 4)
+        assert advisory in policy, f"SECURITY.md does not name {advisory} ({package})"
+
+
 def _locked(lock: Path) -> dict[str, tuple[str, set[str]]]:
     """Each package of a uv lock: its version and the packages depending on it."""
     packages = tomllib.loads(lock.read_text(encoding="utf-8"))["package"]
