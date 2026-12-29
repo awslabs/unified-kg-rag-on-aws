@@ -209,7 +209,8 @@ def test_info_leaves_the_request_loggers_quiet(stream: io.StringIO) -> None:
     # server call: a line per search, embedding and LLM call.
     setup_logging(_config(), stream=stream)
     logging.getLogger("opensearch").info("POST http://localhost:9200/_bulk")
-    logging.getLogger("httpx").info("HTTP Request: POST http://localhost/api")
+    for client in ("httpx", "httpx2"):  # the OpenAI client 3's is httpx2
+        logging.getLogger(client).info("HTTP Request: POST http://localhost/api")
     logging.getLogger("unified_kg_rag.test_info").info("kept")
     assert [r["event"] for r in _records(stream)] == ["kept"]
 
@@ -233,7 +234,8 @@ def test_debug_leaves_numba_and_httpcore_quiet(stream: io.StringIO) -> None:
     # httpcore every connection step.
     setup_logging(_config(level="DEBUG"), stream=stream)
     logging.getLogger("numba.core.ssa").debug("on_assign %s", "x")
-    logging.getLogger("httpcore.connection").debug("connect_tcp.started")
+    for client in ("httpcore", "httpcore2"):
+        logging.getLogger(f"{client}.connection").debug("connect_tcp.started")
     logging.getLogger("unified_kg_rag.test_debug").debug("kept")
     assert [r["event"] for r in _records(stream)] == ["kept"]
 

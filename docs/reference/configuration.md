@@ -1243,8 +1243,10 @@ library_levels:
   urllib3: WARNING
   numba: WARNING
   httpcore: WARNING
+  httpcore2: WARNING
   opensearch: ERROR
   httpx: WARNING
+  httpx2: WARNING
   opentelemetry: ERROR
   ragas: WARNING
 ```

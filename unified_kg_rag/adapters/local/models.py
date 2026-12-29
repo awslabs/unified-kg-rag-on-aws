@@ -41,7 +41,7 @@ from unified_kg_rag.ports.model_factory import (
     effective_max_output_tokens,
 )
 from unified_kg_rag.shared import ConfigurationError, get_logger, observability, usage
-from unified_kg_rag.shared.exceptions import ModelConfigurationError, class_names
+from unified_kg_rag.shared.exceptions import ModelConfigurationError
 from unified_kg_rag.shared.extras import extra_hint
 from unified_kg_rag.shared.model_responses import (
     raise_if_scope_ended,
@@ -49,7 +49,7 @@ from unified_kg_rag.shared.model_responses import (
 )
 from unified_kg_rag.shared.query_stop import raise_if_stopped
 from unified_kg_rag.shared.utils import error_name, safe_url
-from unified_kg_rag.shared.utils.common import http_status
+from unified_kg_rag.shared.utils.common import error_request, http_status
 
 logger = get_logger(__name__)
 
@@ -146,14 +146,21 @@ async def _track_response(response: Any) -> None:
     track_response(response)
 
 
+# Set on a request, in its httpx ``extensions``, once its answer starts.
+_ANSWER_STARTED = "kg_rag.answer_started"
+
+
 def _count_response(role: str, model: str) -> Callable[[Any], None]:
     """``response`` hook: one request sent to the model server under
     ``role`` and ``model`` (``shared.usage`` ``sent_requests``), throttled
     when the server answered HTTP 429 (``throttled_requests``), each resend
     the client makes itself included, as Bedrock's are counted
-    (``adapters.aws.bedrock_throttles``)."""
+    (``adapters.aws.bedrock_throttles``). A 2xx marks its request
+    (``_ANSWER_STARTED``): an error that carries it was met reading the
+    answer (``is_stream_transient_error``)."""
 
     def count(response: Any) -> None:
+        response.request.extensions[_ANSWER_STARTED] = response.is_success
         usage.record_request(
             role, model, throttled=getattr(response, "status_code", None) == 429
         )
@@ -687,10 +694,14 @@ class OpenAICompatibleLanguageModelFactory(_LocalLanguageModelFactory):
     def is_stream_transient_error(exc: BaseException) -> bool:
         """Whether a query chain's stream retries ``exc``: a transient error
         (:func:`looks_transient`) the OpenAI client did not retry already.
-        Its retries end in its own ``APIError`` (``APIConnectionError``,
-        ``APITimeoutError``, ``APIStatusError``); a stream's events are read
-        past them, where httpx's errors are raised as they are."""
-        return looks_transient(exc) and "APIError" not in class_names(exc)
+        It retries until the answer starts, so the request the error carries
+        tells (``_ANSWER_STARTED``); its class does not: a stream's read
+        error is httpx's own in openai 2, and from openai 3.14 the
+        ``APIConnectionError`` its retries end in too."""
+        request = error_request(exc)
+        return looks_transient(exc) and bool(
+            request is not None and request.extensions.get(_ANSWER_STARTED)
+        )
 
     def _build(
         self,

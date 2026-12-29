@@ -214,12 +214,11 @@ def test_the_docs_class_table_matches_the_one_class_table() -> None:
     }
 
 
-def _openai_errors() -> tuple[BaseException, BaseException]:
+def _openai_timeout() -> BaseException:
     openai = pytest.importorskip("openai")
     request = httpx.Request("POST", "http://localhost:8000/v1/chat/completions")
-    return openai.APIConnectionError(request=request), openai.APITimeoutError(
-        request=request
-    )
+    timeout: BaseException = openai.APITimeoutError(request=request)
+    return timeout
 
 
 def _raised_from(error: BaseException, cause: BaseException) -> BaseException:
@@ -352,7 +351,7 @@ def test_a_model_read_timeout_is_named_as_one_to_the_operator() -> None:
 
     config = Config()
     config.search.model_timeout_seconds = 12.5
-    _, openai_timeout = _openai_errors()
+    openai_timeout = _openai_timeout()
     for raw in (
         httpx.ReadTimeout("timed out"),
         openai_timeout,
@@ -390,10 +389,21 @@ def test_the_pull_hint_names_a_catalog_embedding_model_by_its_id() -> None:
     assert "EmbeddingModelId" not in message
 
 
-def test_the_openai_clients_connection_error_is_unreachable_not_its_timeout() -> None:
-    connection, timeout = _openai_errors()
-    assert is_unreachable_error(connection)
-    assert not is_unreachable_error(timeout)
+@pytest.mark.parametrize(
+    ("transport_error", "unreachable"),
+    [
+        (httpx.ConnectError, True),
+        (httpx.ConnectTimeout, True),
+        (httpx.ReadTimeout, False),
+        (httpx.ReadError, False),
+        (httpx.RemoteProtocolError, False),
+    ],
+)
+def test_the_openai_clients_error_is_unreachable_when_no_connection_was_made(
+    transport_error: type[httpx.TransportError], unreachable: bool
+) -> None:
+    # The client raises one connection error for all of them.
+    assert is_unreachable_error(_openai_client_error(transport_error)) is unreachable
 
 
 def test_the_message_names_each_server_and_how_to_start_it() -> None:
@@ -663,10 +673,10 @@ async def test_a_waiters_own_cancellation_is_not_copied() -> None:
 
 
 def _openai_client_error(
-    transport_error: type[httpx.TimeoutException],
+    transport_error: type[httpx.TransportError],
 ) -> BaseException:
-    # The real client's chain: it raises APITimeoutError from the transport's
-    # timeout, a connect one as much as a read one.
+    # The real client's chain: it raises APIConnectionError from the
+    # transport's error, APITimeoutError (its subclass) from a timeout.
     openai = pytest.importorskip("openai")
 
     def fail(request: httpx.Request) -> httpx.Response:
@@ -678,7 +688,7 @@ def _openai_client_error(
         max_retries=0,
         http_client=httpx.Client(transport=httpx.MockTransport(fail)),
     )
-    with pytest.raises(openai.APITimeoutError) as raised:
+    with pytest.raises(openai.APIConnectionError) as raised:
         client.chat.completions.create(
             model="synthetic-chat", messages=[{"role": "user", "content": "x"}]
         )
@@ -810,10 +820,9 @@ def test_a_pool_timeout_is_named_a_wait_for_a_connection_not_a_read() -> None:
     from unified_kg_rag.adapters.llm.reachability import named_model_error
 
     config = Config()
-    _, openai_timeout = _openai_errors()
     for raw in (
         httpx.PoolTimeout("timed out"),
-        _raised_from(openai_timeout, httpx.PoolTimeout("timed out")),
+        _raised_from(_openai_timeout(), httpx.PoolTimeout("timed out")),
     ):
         named = named_model_error(raw, config)
         assert isinstance(named, x.LanguageModelError), raw

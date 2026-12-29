@@ -3,8 +3,9 @@
 """A model server that cannot be reached: told apart, named and found early.
 
 A model client that cannot connect raises its transport's error (httpx's
-``ConnectError``, the OpenAI client's ``APIConnectionError``, the Ollama
-client's ``ConnectionError``, botocore's ``EndpointConnectionError``). Read
+``ConnectError``, which the OpenAI client's ``APIConnectionError`` is raised
+from, the Ollama client's ``ConnectionError``, botocore's
+``EndpointConnectionError``). Read
 as any other failure it was retried for minutes and reported as "produced 0
 outputs" or a traceback. :func:`model_unreachable_error` turns it into a
 :class:`ModelUnreachableError` naming the provider kind and ``base_url`` of
@@ -42,16 +43,18 @@ from unified_kg_rag.shared.utils import safe_url
 from unified_kg_rag.shared.utils.common import (
     error_code,
     error_name,
+    error_request,
     http_status,
     reported_status,
 )
 
 # Errors of a connection that was never made, by class name so this module
-# imports no client: httpx's ConnectError and ConnectTimeout, the OpenAI
-# client's APIConnectionError (not its APITimeoutError subclass: a server
-# that accepted the request and did not answer is reachable, unless the
-# timeout it was raised from is httpx's ConnectTimeout), urllib3's
-# NewConnectionError and botocore's EndpointConnectionError. A bare
+# imports no client: httpx's (and httpx2's) ConnectError and ConnectTimeout,
+# urllib3's NewConnectionError and botocore's EndpointConnectionError. The
+# OpenAI client's APIConnectionError and APITimeoutError are not: it raises
+# them from the transport's error whatever that is (a connection never made,
+# one dropped before or during the response, no answer in time), so only
+# their cause (which :func:`causes` reaches) tells. A bare
 # ConnectionError is not one of them: the Ollama client's "Failed to
 # connect" is raised during httpx's ConnectError (its context, which
 # :func:`causes` reaches), while langchain-aws raises one for a stream that
@@ -60,12 +63,10 @@ _CONNECT_ERROR_NAMES = frozenset(
     {
         "ConnectError",
         "ConnectTimeout",
-        "APIConnectionError",
         "NewConnectionError",
         "EndpointConnectionError",
     }
 )
-_REACHED_NAMES = frozenset({"APITimeoutError"})
 # A request whose server sent nothing in time, by class name: httpx's
 # ReadTimeout, the OpenAI client's APITimeoutError, botocore's and urllib3's
 # ReadTimeoutError (a Bedrock call's, or its stream's).
@@ -89,20 +90,12 @@ def is_unreachable_error(exc: BaseException) -> bool:
     ``StoreConnectionError``, which the store clients raise for theirs), nor
     a query limit's that passed meanwhile (``QueryTimeoutError``: a first
     chunk's window is the client's connect timeout too)."""
-    chain = list(causes(exc))
-    for at, error in enumerate(chain):
+    for error in causes(exc):
         if isinstance(error, ModelUnreachableError):
             return True
         if isinstance(error, AWSServiceError | QueryTimeoutError):
             return False
-        names = class_names(error)
-        if names & _REACHED_NAMES:
-            # The OpenAI client raises one timeout class for both: its
-            # connect timeout is a server that could not be reached.
-            return any(
-                "ConnectTimeout" in class_names(cause) for cause in chain[at + 1 :]
-            )
-        if names & _CONNECT_ERROR_NAMES or isinstance(
+        if class_names(error) & _CONNECT_ERROR_NAMES or isinstance(
             error, ConnectionRefusedError | socket.gaierror
         ):
             return True
@@ -140,12 +133,9 @@ def _failed_endpoint(exc: BaseException) -> tuple[str, int | None] | None:
     its transport says (httpx's and the OpenAI client's request, botocore's
     ``endpoint_url``); ``None`` when none does (the Ollama client's own)."""
     for error in causes(exc):
-        url: object = None
-        try:
-            url = getattr(getattr(error, "request", None), "url", None)
-        except RuntimeError:  # httpx: a request error raised without one
-            url = None
-        url = url or (getattr(error, "kwargs", None) or {}).get("endpoint_url")
+        url = getattr(error_request(error), "url", None) or (
+            getattr(error, "kwargs", None) or {}
+        ).get("endpoint_url")
         if url:
             return _endpoint(str(url))
     return None
