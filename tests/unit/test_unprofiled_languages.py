@@ -22,6 +22,7 @@ from unified_kg_rag.domain.languages import (
 )
 from unified_kg_rag.domain.languages.corpus import (
     corpus_sample,
+    corpus_source_language,
     source_language_mismatch,
 )
 from unified_kg_rag.domain.retrieval.no_context import (
@@ -39,6 +40,8 @@ _CORPORA = {
     "uk": "Місяць є єдиним природним супутником Землі. Він обертається навколо Землі приблизно за двадцять сім днів.",
     "kn": "ಚಂದ್ರನು ಭೂಮಿಯ ಏಕೈಕ ನೈಸರ್ಗಿಕ ಉಪಗ್ರಹ. ಅದು ಸುಮಾರು ಇಪ್ಪತ್ತೇಳು ದಿನಗಳಲ್ಲಿ ಭೂಮಿಯನ್ನು ಸುತ್ತುತ್ತದೆ.",
     "yue": "月亮係地球唯一嘅天然衛星，大約二十七日圍住地球轉一個圈。",
+    # Its few words that a profiled language has read as Portuguese.
+    "pl": "Księżyc jest jedynym naturalnym satelitą Ziemi. Do jej obiegu potrzebuje około dwudziestu siedmiu dni, a obraca się przy tym raz.",
 }
 # "Where is the capital?"
 _QUESTIONS = {
@@ -62,6 +65,12 @@ def test_a_language_without_a_profile_has_no_script() -> None:
 def test_a_corpus_in_its_own_unprofiled_language_is_not_warned_of(code: str) -> None:
     sample = corpus_sample([_CORPORA[code] * 4] * 3)
     assert source_language_mismatch(sample, LanguageCode(code)) is None
+
+
+def test_an_unprofiled_language_is_not_read_as_a_profiled_one() -> None:
+    sample = corpus_sample([_CORPORA["pl"] * 4] * 3)
+    assert source_language_mismatch(sample, LanguageCode.EN) is None
+    assert corpus_source_language([_CORPORA["pl"]] * 3, "French") is LanguageCode.FR
 
 
 def test_words_still_show_an_unprofiled_source_language_wrong() -> None:

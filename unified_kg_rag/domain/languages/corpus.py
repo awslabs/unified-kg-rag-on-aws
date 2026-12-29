@@ -67,6 +67,13 @@ _MIN_TOKENS = 10
 # corpus may quote names in Han or Hangul.
 _MINORITY = 0.2
 _MAJORITY = 0.5
+# The least share of a text's words that are function words of its language.
+# A text in a language without a profile holds a few of a profiled one's
+# (Polish reads as Portuguese). Of samples of public passages, those of some
+# sixty such languages hold up to 0.11, but for Catalan (it reads as Spanish),
+# and those of the profiled ones 0.15 and more. Tables of names hold less in
+# any language, and are then read as none.
+_FUNCTION_WORDS = 0.1
 
 _T = TypeVar("_T")
 
@@ -189,6 +196,22 @@ def corpus_language(
     return language_in_script(sample.pooled, group, fallback)
 
 
+def _profiled_language(
+    sample: CorpusSample, fallback: LanguageCode | None = None
+) -> LanguageCode | None:
+    """:func:`corpus_language`, or ``None`` when too few of the sample's words
+    are function words of it (:data:`_FUNCTION_WORDS`): the text may be in a
+    language without a profile."""
+    language = corpus_language(sample, fallback)
+    if language is None:
+        return None
+    own = profile(language).function_words
+    words = sample.pooled.words
+    if own and sum(word in own for word in words) < _FUNCTION_WORDS * len(words):
+        return None
+    return language
+
+
 def source_language_mismatch(
     sample: CorpusSample, source_language: LanguageCode
 ) -> str | None:
@@ -202,7 +225,7 @@ def source_language_mismatch(
     if counts.carried < _MIN_TOKENS:
         return None
     group = _group(profile(source_language).script)
-    detected = corpus_language(sample, source_language)
+    detected = _profiled_language(sample, source_language)
     if detected is source_language:
         return None
     setting = (
@@ -253,9 +276,9 @@ def corpus_source_language(
     texts: Iterable[str], named: str | None = None
 ) -> LanguageCode | None:
     """The ``source_language`` a corpus sample reads as
-    (:func:`corpus_language`), else the supported language ``named`` (a
+    (:func:`_profiled_language`), else the supported language ``named`` (a
     profile's "Korean" or "ko"), else ``None``."""
-    if (detected := corpus_language(corpus_sample(texts))) is not None:
+    if (detected := _profiled_language(corpus_sample(texts))) is not None:
         return detected
     wanted = (named or "").strip().lower()
     for code in LanguageCode:
