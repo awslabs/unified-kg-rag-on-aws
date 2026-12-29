@@ -80,8 +80,9 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 - **리전.** 모든 Bedrock 호출은 `aws.bedrock.region_name`(기본값은
   `aws.region_name`인 `us-west-2`이며 다섯 모델이 모두 있음)으로 갑니다. 재순위화 모델이
   없는 리전(예: `ap-northeast-2`)에서는 이 값을 모델이 있는 리전으로 지정하거나
-  `providers.rerank.kind: none`으로 설정하세요. Bedrock으로 가는 경로가 VPC
-  엔드포인트뿐인 프라이빗 VPC는 자기 리전을 유지해야 합니다.
+  `providers.rerank.kind: none`으로 설정하세요(영어가 아닌 언어로 색인한 코퍼스라면
+  [임베딩 모델](../guides/multilingual.ko.md#임베딩-모델)도 함께 고르세요). Bedrock으로 가는
+  경로가 VPC 엔드포인트뿐인 프라이빗 VPC는 자기 리전을 유지해야 합니다.
 - **추론 프로파일.** Claude Sonnet 5.5와 Haiku 5.5는 교차 리전 추론 프로파일로만
   호출할 수 있습니다. `aws.bedrock.enable_global_profile: true`를 유지하고
   `bedrock:ListInferenceProfiles` 권한을 부여하세요(프로파일을 찾지 못하면 모델 생성이

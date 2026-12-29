@@ -149,6 +149,7 @@ ships no price table, because one would go stale.
 | `search.token_manager.max_context_tokens` | 30000 | 12000 against 30000: `mix` -40% cost a query, `answer_contains` -2.25 [-5.75, +0.75] adjusted, n.s., citation precision -3.4 [-6.0, -1.1] adjusted; `local` -13% cost, n.s. ([Iterative settings](#iterative-settings)) |
 | `aws.bedrock.default_effort` | `high` | `medium` against `high`: about 2 s faster and -4% cost a query, `answer_contains` n.s., token F1 -3.6 and -4.4 (their 95% intervals exclude zero; Holm p 0.50 and 0.41, n.s.) ([Iterative settings](#iterative-settings)) |
 | `search.hybrid.lexical_weight`, `vector_weight` | 0.5, 0.5 | With the default reranker 0.3 and 0.7 moved no strategy's recall@5 by more than 2.7 points; without one, a lexical weight of 0.1-0.3 raised `naive` +4 to +5 and `ppr` +7 to +8 recall@5 and lowered `local` -3.1 ([Hybrid weights](#hybrid-weights)) |
+| `models.embedding.model_id` | `amazon.titan-embed-text-v2:0` | Retrieval only, no reranker, text units indexed in their own language: hybrid search put the right one first for 0.954 of the questions in English and 0.859 (Thai) to 0.949 (Korean) in ten other languages, against 0.962 and 0.924 to 0.967 with Cohere Embed v4. In Thai it ranked worse than keywords alone, -4.0 points [-6.4, -1.7]. Behind the default reranker the two models came out level (Thai) ([Embedding model by language](#embedding-model-by-language)) |
 | `providers.rerank.kind` | `bedrock` | Off against on: recall@5 -7.9 (`local`), -25.4 (`mix`), -9.7 (`ppr`), all significant; answers n.s. (`mix` `answer_contains` -2.75 [-6.5, +0.5] adjusted); saves about $0.002 and 0.5 s a query ([Reranking](#reranking)) |
 | `evaluation.judge_effort` | `low` | `high` against `low` on the same answers: spans identical in 84-86% (93-95% between two `low` runs), EM -1.0 to -1.75 n.s.; pairwise position consistency 0.82 to 0.86, but 10 of 100 overlap splits failed at their output limit ([Judge effort](#judge-effort)) |
 
@@ -1416,7 +1417,11 @@ and -2.4). That fused order is the ranking with
 and the order of every intermediate search that is never reranked (`ppr`'s
 seeds, `local`'s entity lookups, `iterative`'s follow-up text searches). So
 the defaults stay 0.5 each; a per-index weight (text units leaning to the
-vector side) is the measured option, not built.
+vector side) is the measured option, not built. It was measured on these
+English questions only: on single-passage questions in seven languages the
+same step, 0.3, put the right text unit first less often, by 1.5 points in
+English to 9.1 in Thai
+([Embedding model by language](#embedding-model-by-language)).
 
 What these numbers measure: `chain.asearch` returns the search output cut
 to `top_k` (10), each score group keeping its share, not the context the
@@ -1431,6 +1436,67 @@ sources, gives -25.4 points. The `mix` row says nothing about what `mix`
 answers from, nor the conclusion "the weights do not matter with a
 reranker" for it; measuring it needs the answer's sources (`run-eval
 --evaluators retrieval`) or `top_k` at the context's size.
+
+## Embedding model by language
+
+The default embedding model, Titan Text Embeddings V2, is
+[optimized for English](https://docs.aws.amazon.com/bedrock/latest/userguide/titan-embedding-models.html).
+What that means for a corpus indexed in its own language
+(`processing.translation.enabled: false`, the language declared) was
+measured retrieval only, without a reranker, with the package's indexer and
+retriever at their defaults on OpenSearch 2.19.7 (package at commit
+`421684c7`): the 240 passages of XQuAD, one text unit each, and its 1,190
+questions a language; for Korean and Japanese, 240 passages of KorQuAD 1.0
+and of JSQuAD with their 1,437 and 955 questions. Each model ran at its
+default dimension (1,024 and 1,536). The share of questions whose passage
+came first:
+
+| Language | Keywords alone | Titan V2, vectors alone | Titan V2, hybrid (default) | Cohere Embed v4, vectors alone | Cohere Embed v4, hybrid |
+|---|---|---|---|---|---|
+| English | 0.903 | 0.902 | 0.954 | 0.967 | 0.962 |
+| Thai | 0.899 | 0.669 | 0.859 | 0.900 | 0.950 |
+| Greek | 0.880 | 0.677 | 0.866 | 0.898 | 0.937 |
+| Vietnamese | 0.897 | 0.775 | 0.908 | 0.925 | 0.953 |
+| Hindi | 0.896 | 0.787 | 0.901 | 0.914 | 0.945 |
+| Arabic | 0.869 | 0.803 | 0.901 | 0.926 | 0.938 |
+| Turkish | 0.879 | 0.824 | 0.911 | 0.908 | 0.924 |
+| Korean | 0.950 | 0.827 | 0.949 | 0.903 | 0.967 |
+| Chinese | 0.928 | 0.831 | 0.944 | 0.944 | 0.965 |
+| Russian | 0.908 | 0.836 | 0.937 | 0.934 | 0.954 |
+| Japanese | 0.934 | 0.866 | 0.942 | 0.938 | 0.953 |
+| Romanian | 0.918 | 0.837 | 0.934 | — | — |
+| German | 0.876 | 0.857 | 0.931 | — | — |
+| Spanish | 0.894 | 0.876 | 0.931 | — | — |
+
+- **Against keywords alone**, Titan's hybrid search gains 5.1 points in
+  English [+3.4, +6.8], 5.5 in German and 1.6 to 3.7 in Spanish, Arabic,
+  Turkish, Russian and Romanian. In Greek, Hindi and Vietnamese the
+  difference is n.s., and in Thai it loses 4.0 [-6.4, -1.7] (95% intervals
+  over passages; none was computed for Korean, Chinese and Japanese). What
+  it loses is the order: the passage is among the first five as often as
+  with keywords alone (Thai 0.982 against 0.976, Greek 0.979 against 0.982).
+- **In a larger index**, 3,240 passages of the language (3,000 more from
+  MIRACL), first place for keywords, Titan's hybrid and Cohere's: Thai
+  0.845, 0.786 and 0.903; Hindi 0.851, 0.864 and 0.917; Arabic 0.794, 0.848
+  and 0.894. Cohere's hybrid had the passage among the first five for 1.8 to
+  3.1 points more of the questions than Titan's (each 95% interval excludes
+  zero).
+- **Behind the default reranker** the two models came out level: on 200 of
+  the Thai questions on that index both put the passage first for 0.960. It
+  was missing from the 20 candidates for 2 questions with Titan, for none
+  with Cohere.
+- **The weights.** On the 240 passages with Titan,
+  `search.hybrid.lexical_weight: 0.7` with `vector_weight: 0.3`, against 0.5
+  each, changed first place by +5.0 points in Thai, +3.1 in Greek, +1.6 in
+  Hindi and Vietnamese, +0.8 in Arabic, -0.3 in Russian and -1.1 in English.
+  The weight was chosen on the questions it is reported on, so expect less
+  on others.
+
+XQuAD's questions were written with the passage in view and share its words,
+which favours the keyword side: questions in other words lean on the
+vectors more. Only text units were measured; the entity, relationship and
+report searches use the same model. A corpus translated into English is
+searched in English.
 
 ## Dynamic community selection
 

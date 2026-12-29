@@ -228,6 +228,29 @@ unit holds any more are deleted by the next full build
   `-c opensearch_nori_package=true` associates the package and maps `ko`
   to `nori` ([Korean with Nori](../operations.md#korean-with-nori)).
 
+## Embedding model
+
+The default embedding model (`amazon.titan-embed-text-v2:0`) is optimized for
+English. On a corpus indexed in another language its vectors put the right
+text unit first less often, slightly in Spanish and German and far less often
+in Thai and Greek; in Thai, Greek and Korean, hybrid search gained nothing
+over keywords alone. `cohere.embed-v4:0` scored higher in every language both
+were measured in
+([Embedding model by language](../concepts/defaults-and-evidence.md#embedding-model-by-language)).
+The default reranker evened the two out (measured in Thai), so the choice
+matters most without one (`providers.rerank.kind: none`), and a corpus
+translated into English does not need it. Choose before the first build:
+
+```yaml
+models:
+  embedding:
+    model_id: "cohere.embed-v4:0"
+```
+
+A later change needs one run with `indexing.reset: true`. On an index you
+cannot rebuild, a larger `search.hybrid.lexical_weight` recovered part of the
+difference in most of the languages measured (same page).
+
 ## Chunk sizes
 
 The chunk sizes count tokens by default (`processing.chunking.length_unit:
