@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime
+from functools import partialmethod
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
@@ -698,32 +699,21 @@ class IngestionPipelineRunner:
             question, "--confirm-integrity", getattr(self.args, "yes", False)
         )
 
-    def _confirm_reset(self, question: str) -> bool:
-        """Ask a reset's ``question`` (the pipeline's ``confirm``):
-        ``--confirm-reset`` (or its env var) answers it, and so does
-        ``--yes``; without a terminal to ask on the run stops."""
-        if getattr(self.args, "confirm_reset", False):
-            console.print(f"{question} [dim](--confirm-reset)[/dim]")
+    def _confirm_by(self, flag: str, env: str, question: str) -> bool:
+        """Ask ``question``: ``flag`` (or its env var ``env``) answers it, and
+        so does ``--yes``; without a terminal to ask on the run stops."""
+        if getattr(self.args, flag.removeprefix("--").replace("-", "_"), False):
+            console.print(f"{question} [dim]({flag})[/dim]")
             return True
         return self._ask(
-            question,
-            f"--confirm-reset (or {CONFIRM_RESET_ENV}=1)",
-            getattr(self.args, "yes", False),
+            question, f"{flag} (or {env}=1)", getattr(self.args, "yes", False)
         )
 
-    def _confirm_deletions(self, question: str) -> bool:
-        """Ask a mass deletion's ``question`` (the pipeline's
-        ``confirm_deletions``): ``--confirm-deletions`` (or its env var)
-        answers it, and so does ``--yes``; without a terminal to ask on the
-        run stops."""
-        if getattr(self.args, "confirm_deletions", False):
-            console.print(f"{question} [dim](--confirm-deletions)[/dim]")
-            return True
-        return self._ask(
-            question,
-            f"--confirm-deletions (or {CONFIRM_DELETIONS_ENV}=1)",
-            getattr(self.args, "yes", False),
-        )
+    # A reset's question (the pipeline's ``confirm``) and a mass deletion's.
+    _confirm_reset = partialmethod(_confirm_by, "--confirm-reset", CONFIRM_RESET_ENV)
+    _confirm_deletions = partialmethod(
+        _confirm_by, "--confirm-deletions", CONFIRM_DELETIONS_ENV
+    )
 
     @staticmethod
     def _ask(question: str, flag: str, answered: bool) -> bool:
