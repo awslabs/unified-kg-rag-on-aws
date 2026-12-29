@@ -368,8 +368,7 @@ class DirectoryLoader:
                 return _Unloaded(Document.recorded_file_path(file_path))
             # Only the run makes a stand-in for a file it did not parse (the
             # run parses the file a stand-in's file_path names) or a seed
-            # graph's shard; the document's own index and filters stand:
-            # they place and filter a pre-parsed document.
+            # graph's shard; the document's own index and filters stand.
             if ignored := ignore_metadata_keys(doc.metadata, RUN_METADATA_KEYS):
                 logger.warning(
                     "Pre-parsed document '%s' holds metadata keys that only a "

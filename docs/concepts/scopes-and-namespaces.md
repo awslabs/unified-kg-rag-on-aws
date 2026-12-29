@@ -25,9 +25,15 @@ Lowercase letters, digits, `-` and `_`.
 The run sets the namespace of each parsed file. When a parsed file's
 metadata holds a key ingestion sets (a PDF's information dictionary can hold
 any key, `/Index` included), ingestion ignores it, keeps its value under the
-document's `ignored_metadata` metadata and names the file in a WARNING. Only a
-pre-parsed `Document` JSON (a run without `document_parsing`) names its own
-namespace, in its `index` metadata.
+document's `ignored_metadata` metadata and names the file in a WARNING.
+
+One run writes one namespace: it resolves entities and clusters communities
+over all its documents. A pre-parsed `Document` JSON (a run without
+`document_parsing`) is written to the run's namespace too. When its `index`
+metadata names another one, the run stops before any model call (exit 2) and
+names the file and both namespaces: run the files of each namespace from a
+directory of their own with that `--namespace`, or remove `index` from the
+metadata of those that belong to this run's.
 
 The namespace had two older names, which still work as deprecated aliases
 with a warning: the *index suffix* (`--suffix`, `RAGInput.suffix`,
@@ -68,9 +74,7 @@ namespace stay separate even for the same relative path. A reset
 (`indexing.reset`) is the exception: it rebuilds the whole namespace from its
 run's corpus, so it drops every other scope's documents too: it asks first
 (`--confirm-reset`; a run that cannot ask stops before it writes), then counts
-them in its `delta.deleted` and a WARNING names the scopes. A reset whose documents
-name another namespace in their `index` metadata (a pre-parsed `Document` JSON) rebuilds
-that namespace too, whose write lease the run does not hold: it asks first as well. To rebuild one corpus alone, give
+them in its `delta.deleted` and a WARNING names the scopes. To rebuild one corpus alone, give
 each corpus its own namespace. Document and text-unit
 ids derive from the scope too, so set `source_scope` for ids that are
 reproducible across paths and machines (the same corpus indexed from another

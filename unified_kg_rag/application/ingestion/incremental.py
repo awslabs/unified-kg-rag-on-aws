@@ -1889,7 +1889,7 @@ class IncrementalIndexer:
 # --- the pipeline's incremental steps -----------------------------------------
 # The document_loading stage diffs the corpus (``filter_to_delta``) and the
 # indexing stage writes the delta (``index_delta``) or clears the registry of a
-# reset (``clear_registry_namespaces``); both stages only delegate here.
+# reset (``clear_registry_namespace``); both stages only delegate here.
 
 
 def retired_scope_readings(value: str) -> tuple[list[str], bool]:
@@ -2506,7 +2506,6 @@ def _confirm_reset_of_other_scopes(
     source_scope: str,
     confirm: Callable[[str], bool] | None,
     seeds_only: bool = False,
-    other_namespaces: Sequence[str] = (),
 ) -> list[DocStatusRecord]:
     """Ask before a reset drops content the user may not expect to lose;
     returns the namespace's records, read once for the reset.
@@ -2520,11 +2519,7 @@ def _confirm_reset_of_other_scopes(
     seed graph's shards (``seed_graphs/...``), a seed-only corpus; and, for
     ``seeds_only``, a run whose corpus is its seed graphs alone, of a scope
     that holds seed records of its own, the documents of the other scopes
-    the rebuild from the seeds alone drops. It asks too when documents of
-    the run name ``other_namespaces`` in their ``index`` (a pre-parsed
-    ``Document`` JSON): the rebuild replaces those namespaces as well
-    (``reset_namespaces``), whose write lease the run does not hold.
-    ``None`` cannot ask: the run
+    the rebuild from the seeds alone drops. ``None`` cannot ask: the run
     stops. A seed-only reset fails without asking when its scope holds
     documents itself (``_refuse_seeds_over_documents``) or holds no record
     while other scopes hold documents (``_refuse_seeds_over_other_scopes``):
@@ -2576,14 +2571,6 @@ def _confirm_reset_of_other_scopes(
             f"of source scope(s) {counted} (run those corpora again afterwards, "
             "or give each corpus its own namespace)"
         )
-    if other_namespaces:
-        clauses.append(
-            f"also rebuilds index namespace(s) {', '.join(other_namespaces)}, "
-            "which this run does not hold the write lease of, from the "
-            "documents of this run whose index metadata names them: their "
-            "stores keep only those documents and their other doc-status "
-            "records are cleared"
-        )
     if not clauses:
         return records
     question = (
@@ -2608,7 +2595,7 @@ def _dropped_on_reset(
     """The doc ids of ``records`` (the namespace's, as the reset listed
     them) the reset drops: every record of a document not in the corpus
     (``fingerprints``), the run's own scope's and every other scope's alike,
-    as ``clear_registry_namespaces`` deletes them once the rebuild is
+    as ``clear_registry_namespace`` deletes them once the rebuild is
     recorded. They are the reset's ``DocumentDelta.deleted``, so the run
     counts what it removes.
 
@@ -2814,26 +2801,10 @@ def filter_to_delta(
     seeds_only = corpus_is_seeds_only(documents)
     if config.indexing.reset:
         # Before any write: the reset may drop another scope's seed graph,
-        # or, from seeds alone, every document, or rebuild a namespace whose
-        # lease the run does not hold.
-        other_namespaces = _other_rebuilt_namespaces(config, documents, namespace)
+        # or, from seeds alone, every document.
         records = _confirm_reset_of_other_scopes(
-            doc_status,
-            namespace,
-            source_scope,
-            confirm,
-            seeds_only,
-            other_namespaces,
+            doc_status, namespace, source_scope, confirm, seeds_only
         )
-        if other_namespaces:
-            logger.warning(
-                "The reset of index namespace %r also rebuilds index "
-                "namespace(s) %s from the documents of this run whose index "
-                "metadata names them (confirmed): their stores keep only those "
-                "documents",
-                namespace,
-                ", ".join(other_namespaces),
-            )
         fingerprints = fingerprint_documents(documents)
         if guard_reset_deletions:
             _confirm_mass_deletion(
@@ -2862,7 +2833,7 @@ def filter_to_delta(
             new=[doc_id for doc_id in fingerprints if doc_id not in quarantined],
             deleted=_dropped_on_reset(records, fingerprints, namespace, source_scope),
         )
-        # The quarantined documents' records are kept (clear_registry_namespaces).
+        # The quarantined documents' records are kept (clear_registry_namespace).
         context.incremental_fingerprints = fingerprints
         context.incremental_scope = scope
         logger.info(
@@ -3552,64 +3523,17 @@ def _warn_about_other_local_scopes(
     )
 
 
-def reset_namespaces(
-    config: Config, context: PipelineContext, text_units: list[TextUnit]
-) -> set[str]:
-    """The registry namespaces a reset rebuilds.
-
-    The full build replaces the suffixes of the run's text units under
-    ``indexing.additional_suffix`` (in the stores the configured prefixes
-    name); the run's own namespace (its registry scope, else the configured
-    ``namespace``) is always included.
-    """
-    namespaces = {
-        config_registry_namespace(config.indexing, BaseIndexer.get_suffix(unit))
-        for unit in text_units
-    }
-    namespaces.add(
-        scope_namespace(context.incremental_scope)
-        or config_registry_namespace(
-            config.indexing, config.processing.document_parsing.namespace
-        )
-    )
-    return namespaces
-
-
-def _other_rebuilt_namespaces(
-    config: Config, documents: Iterable[Document], namespace: str
-) -> list[str]:
-    """The registry namespaces besides the run's ``namespace`` that a reset
-    of ``documents`` rebuilds: those their ``index`` metadata names (a
-    pre-parsed ``Document`` JSON's own), as :func:`reset_namespaces` reads
-    them from the documents' text units.
-
-    Raises:
-        ConfigurationError: An ``index`` value is no safe name.
-    """
-    return sorted(
-        {
-            config_registry_namespace(
-                config.indexing,
-                index_suffix(document.metadata.get(Constants.INDEX.value)),
-            )
-            for document in documents
-        }
-        - {namespace}
-    )
-
-
-def clear_registry_namespaces(
+def clear_registry_namespace(
     doc_status: Callable[[], DocStatusPort],
-    namespaces: set[str],
+    namespace: str,
     keep: Collection[str] = (),
 ) -> None:
-    """Delete the registry records of ``namespaces`` but ``keep`` (reset path).
+    """Delete the registry records of ``namespace`` but ``keep`` (reset path).
 
-    A reset rebuilt the namespaces from the corpus and recorded its
+    A reset rebuilt the namespace from the corpus and recorded its
     documents (``keep``); the other records describe documents the rebuild
-    replaced. Only those namespaces: other index suffixes sharing the table
-    keep their records, which still describe their intact stores. Each
-    namespace is its own registry partition (``DocStatusPort.list_namespace``).
+    replaced. Other namespaces sharing the table keep their records, which
+    still describe their intact stores.
 
     The registry adapters raise :class:`DocStatusRegistryError` when the
     registry cannot be cleared, and it propagates as is (like any other
@@ -3621,16 +3545,15 @@ def clear_registry_namespaces(
     store = doc_status()
     kept = set(keep)
     cleared = 0
-    for namespace in sorted(namespaces):
-        for record in store.list_namespace(namespace):
-            if record.doc_id not in kept:
-                check_write_fence()
-                store.delete(record.doc_id)
-                cleared += 1
+    for record in store.list_namespace(namespace):
+        if record.doc_id not in kept:
+            check_write_fence()
+            store.delete(record.doc_id)
+            cleared += 1
     logger.info(
-        "Cleared %s doc-status registry records of namespaces %s on reset",
+        "Cleared %s doc-status registry records of namespace %s on reset",
         cleared,
-        ", ".join(sorted(namespaces)),
+        namespace,
     )
 
 
@@ -4168,22 +4091,21 @@ def _namespace_was_empty(
 def record_rebuilt_annotations(
     store: DocStatusPort,
     indexing_manager: IndexingManager,
-    namespaces: Collection[str],
+    namespace: str,
     *,
     rebuilt: bool,
 ) -> None:
-    """The annotation records of the namespaces a reset rebuilds
+    """The annotation record of the namespace a reset rebuilds
     (:func:`annotations_due`): before the rebuild's first write
-    (``rebuilt=False``) each that holds another digest is marked
+    (``rebuilt=False``) one that holds another digest is marked
     ``REANNOTATING_DIGEST``; once the rebuild wrote every item
-    (``rebuilt=True``) each records the digest it wrote."""
+    (``rebuilt=True``) it records the digest it wrote."""
     current = indexing_manager.annotation_digest
-    for namespace in sorted(namespaces):
-        if rebuilt or store.get_annotation_digest(namespace) != current:
-            check_write_fence()
-            store.put_annotation_digest(
-                namespace, current if rebuilt else REANNOTATING_DIGEST
-            )
+    if rebuilt or store.get_annotation_digest(namespace) != current:
+        check_write_fence()
+        store.put_annotation_digest(
+            namespace, current if rebuilt else REANNOTATING_DIGEST
+        )
 
 
 def reannotate_on_schema_change(

@@ -98,7 +98,7 @@ def test_reset_keeps_every_document_for_extraction() -> None:
         [document_doc_id(unchanged), document_doc_id(edited)]
     )
     assert delta.changed == delta.unchanged == []
-    # What the reset drops is counted (clear_registry_namespaces deletes it).
+    # What the reset drops is counted (clear_registry_namespace deletes it).
     assert delta.deleted == [stale]
     assert set(context.incremental_fingerprints) == set(delta.new)
 
