@@ -35,12 +35,13 @@ from pydantic import Field, PrivateAttr
 
 from unified_kg_rag.adapters.aws.bedrock_models import (
     base_model_id,
+    curated_models_like,
     embedding_dimension_parameter,
     get_embedding_model_info,
     get_language_model_info,
     get_rerank_model_info,
+    nearest_invocation_ids,
     profile_target_model_id,
-    regional_profile_ids,
     requires_embedding_profile,
 )
 from unified_kg_rag.adapters.aws.bedrock_retry import (
@@ -564,6 +565,11 @@ class BedrockCrossRegionModelHelper:
     # when enable_global_profile) — once per model creation across the whole
     # pipeline. The set is process-stable, so fetch it once per region.
     _profiles_by_region: ClassVar[dict[str, set[str]]] = {}
+    # The models a region serves itself (on-demand throughput), once asked
+    # (None: the role may not): only without the global profile, where no
+    # profile of the country is listed. Bedrock adds regions to a model over
+    # time, so no table here holds them.
+    _on_demand_by_region: ClassVar[dict[str, set[str] | None]] = {}
     # The connection error of a region whose control plane could not be
     # reached while resolving (a region Bedrock is not offered in, no
     # network path): a model that needs a profile is then unreachable,
@@ -589,13 +595,20 @@ class BedrockCrossRegionModelHelper:
             )
             bedrock_client = boto_session.client("bedrock", region_name=region_name)
 
+            # First: an error of the credentials or the endpoint shows here.
+            BedrockCrossRegionModelHelper._get_available_profiles(
+                bedrock_client, region_name
+            )
             for profile_id in BedrockCrossRegionModelHelper._profile_candidates(
                 model_id, region_name, enable_global_profile
             ):
-                if BedrockCrossRegionModelHelper._is_cross_region_model_available(
-                    bedrock_client, profile_id, region_name
-                ):
-                    logger.debug("Using cross-region model: '%s'", profile_id)
+                available = (
+                    BedrockCrossRegionModelHelper._is_served_in_region
+                    if profile_id == model_id
+                    else BedrockCrossRegionModelHelper._is_cross_region_model_available
+                )
+                if available(bedrock_client, profile_id, region_name):
+                    logger.debug("Invoking the model by '%s'", profile_id)
                     return profile_id
             logger.debug(
                 "Cross-region models not available, using standard model: '%s'",
@@ -630,6 +643,7 @@ class BedrockCrossRegionModelHelper:
         region_name: str,
         error_class: type[LanguageModelError] | type[EmbeddingModelError],
         problem: str,
+        enable_global_profile: bool = True,
     ) -> Exception:
         """The error of ``model_id``, which needs a cross-region inference
         profile none resolved for in ``region_name``: ``problem`` and what to
@@ -638,6 +652,8 @@ class BedrockCrossRegionModelHelper:
         unreachable = cls._unreachable_by_region.get(region_name)
         if unreachable is None:
             remedy = cls._unresolved_profile_remedy(model_id, region_name)
+            if not enable_global_profile:
+                remedy += cls._in_region_remedy(model_id, region_name)
             return with_own_text(error_class(f"{problem} {remedy}"))
         error = ModelUnreachableError(
             f"Amazon Bedrock in region '{region_name}' could not be reached "
@@ -672,14 +688,33 @@ class BedrockCrossRegionModelHelper:
             "on for a global one."
         )
 
+    @classmethod
+    def _in_region_remedy(cls, model_id: str, region_name: str) -> str:
+        """The provider's models ``region_name`` serves itself, which need no
+        profile, or that they could not be listed."""
+        on_demand = cls._on_demand_by_region.get(region_name)
+        if on_demand is None:
+            return (
+                " The models the region serves itself could not be listed: grant "
+                "bedrock:ListFoundationModels."
+            )
+        served = sorted(on_demand & curated_models_like(model_id))
+        if not served:
+            return ""
+        return f" The region itself serves {', '.join(served)}."
+
     @staticmethod
     def _profile_candidates(
         model_id: str, region_name: str, enable_global_profile: bool
     ) -> list[str]:
-        """The inference profiles to invoke ``model_id`` by in
-        ``region_name``: the first that is listed there."""
-        regional = regional_profile_ids(model_id, region_name)
-        return [f"global.{model_id}", *regional] if enable_global_profile else regional
+        """The ids to invoke ``model_id`` by in ``region_name``: the first
+        that is available there. ``model_id`` itself, processed in the
+        region, is one only without the global profile, which asks for the
+        nearest."""
+        nearest = nearest_invocation_ids(model_id, region_name)
+        if not enable_global_profile:
+            return nearest
+        return [f"global.{model_id}", *(p for p in nearest if p != model_id)]
 
     @classmethod
     def _get_available_profiles(cls, bedrock_client: Any, region_name: str) -> set[str]:
@@ -716,13 +751,51 @@ class BedrockCrossRegionModelHelper:
         )
 
     @classmethod
-    def lists_no_profile_for(
+    def _is_served_in_region(
+        cls, bedrock_client: Any, model_id: str, region_name: str
+    ) -> bool:
+        """Whether ``region_name`` serves ``model_id`` itself. One request a
+        region; one that fails (a role without the grant) is taken as not."""
+        if region_name not in cls._on_demand_by_region:
+            try:
+                listed = bedrock_client.list_foundation_models(
+                    byInferenceType="ON_DEMAND"
+                )["modelSummaries"]
+            except Exception as e:  # noqa: BLE001 - the profiles remain
+                log_error(
+                    logger,
+                    logging.WARNING,
+                    "Failed to list the models region '%s' serves itself "
+                    "(bedrock:ListFoundationModels): %s. Looking for a "
+                    "cross-region inference profile only.",
+                    region_name,
+                    error=e,
+                )
+                if isinstance(e, ClientError) and (
+                    bedrock_error_code(e.response.get("Error"))
+                    == "AccessDeniedException"
+                ):
+                    # As every later one is; another error may pass.
+                    cls._on_demand_by_region[region_name] = None
+                return False
+            cls._on_demand_by_region[region_name] = {m["modelId"] for m in listed}
+        return cls.serves_in_region(model_id, region_name)
+
+    @classmethod
+    def serves_in_region(cls, model_id: str, region_name: str) -> bool:
+        """Whether ``region_name`` is known to serve ``model_id`` itself."""
+        return model_id in (cls._on_demand_by_region.get(region_name) or ())
+
+    @classmethod
+    def keeps_model_id(
         cls, model_id: str, region_name: str, enable_global_profile: bool = False
     ) -> bool:
-        """Whether ``region_name``'s profile list was read and holds no profile
-        :meth:`get_cross_region_model_id` would invoke ``model_id`` by. The
-        list is read once per process: that method then returns ``model_id``
-        itself."""
+        """Whether :meth:`get_cross_region_model_id` returns ``model_id``
+        itself for good: the region serves it, or its profile list was read
+        and holds none to invoke it by. The lists are read once per
+        process."""
+        if not enable_global_profile and cls.serves_in_region(model_id, region_name):
+            return True
         profiles = cls._profiles_by_region.get(region_name)
         if profiles is None:
             return False
@@ -1022,7 +1095,10 @@ class BedrockEmbeddingModelFactory(
             assumed_role_arn=self.config.aws.bedrock.assumed_role_arn,
             enable_global_profile=self.config.aws.bedrock.enable_global_profile,
         )
-        if resolved == catalog_id.value:
+        if (
+            resolved == catalog_id.value
+            and not BedrockCrossRegionModelHelper.serves_in_region(resolved, region)
+        ):
             raise BedrockCrossRegionModelHelper.unresolved_profile_error(
                 catalog_id.value,
                 region,
@@ -1030,6 +1106,7 @@ class BedrockEmbeddingModelFactory(
                 f"Embedding model '{catalog_id.value}' has no on-demand "
                 f"throughput in region '{region}' and no cross-region inference "
                 f"profile resolved for it.",
+                self.config.aws.bedrock.enable_global_profile,
             )
         return resolved
 
@@ -1148,7 +1225,7 @@ class BedrockLanguageModelFactory(
 
         Known ids are not resolved again: the id the last model built for
         ``model_id`` took, else a profile resolved before, or ``model_id``
-        itself once the region's profile list holds no profile for it. A
+        itself once the region serves it or lists no profile for it. A
         query extraction cache hit records its usage under this id on the
         event loop, and with ``aws.bedrock.assumed_role_arn`` a resolution
         calls ``sts:GetCallerIdentity``. A failed resolution here, which also
@@ -1158,7 +1235,7 @@ class BedrockLanguageModelFactory(
         if known is not None:
             return known
         resolved = self._cross_region_model_id(model_id)
-        if resolved != model_id or BedrockCrossRegionModelHelper.lists_no_profile_for(
+        if resolved != model_id or BedrockCrossRegionModelHelper.keeps_model_id(
             model_id,
             self.region_name or "",
             self.config.aws.bedrock.enable_global_profile,
@@ -1188,9 +1265,15 @@ class BedrockLanguageModelFactory(
         # id can be the bare id of a failed resolution.
         resolved_model_id = self._cross_region_model_id(model_id)
         is_cross_region = base_model_id(resolved_model_id) != resolved_model_id
-        if model_info.requires_inference_profile and not is_cross_region:
-            # Claude 4.6+ ships INFERENCE_PROFILE-only (no ON_DEMAND throughput),
-            # so the bare model id is not invocable. Resolution silently falls
+        if (
+            model_info.requires_inference_profile
+            and not is_cross_region
+            and not BedrockCrossRegionModelHelper.serves_in_region(
+                model_id, self.region_name or ""
+            )
+        ):
+            # Claude 4.6+ has no ON_DEMAND throughput in most regions, where the
+            # bare model id is not invocable. Resolution silently falls
             # back to it, which would surface later as an opaque Bedrock error —
             # fail here with the actual remedy instead.
             raise BedrockCrossRegionModelHelper.unresolved_profile_error(
@@ -1200,12 +1283,18 @@ class BedrockLanguageModelFactory(
                 f"Model '{model_id}' is only available through a "
                 f"cross-region inference profile, but none resolved in region "
                 f"'{self.region_name}'.",
+                self.config.aws.bedrock.enable_global_profile,
             )
         # ChatBedrock speaks the Anthropic InvokeModel body; every other provider
         # (and every inference profile) goes through the provider-neutral
         # Converse API, so an on-demand non-Anthropic model is never sent an
-        # Anthropic-shaped body.
-        use_converse = is_cross_region or model_info.provider != "anthropic"
+        # Anthropic-shaped body. A Claude model most regions serve by profile
+        # is sent the same request where the region serves it itself.
+        use_converse = (
+            is_cross_region
+            or model_info.requires_inference_profile
+            or model_info.provider != "anthropic"
+        )
         # The tier picks the configured reasoning effort (fast vs default); a
         # caller may pass model_tier explicitly.
         kwargs.setdefault("model_tier", self.config.model_tier(model_id))

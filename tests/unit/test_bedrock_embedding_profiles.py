@@ -146,6 +146,28 @@ def test_embed_v4_seoul_needs_the_global_profile() -> None:
         factory.get_model(EmbeddingModelId.EMBED_V4)
 
 
+def test_embed_v4_is_invoked_in_a_region_that_serves_it() -> None:
+    # A region Bedrock added since the table of on-demand regions was written.
+    factory, session = _factory(
+        "ap-northeast-2", [f"global.{EMBED_V4}"], enable_global=False
+    )
+    session.stubber.add_response(
+        "list_foundation_models",
+        {
+            "modelSummaries": [
+                {
+                    "modelArn": f"arn:aws:bedrock:ap-northeast-2::foundation-model/{EMBED_V4}",
+                    "modelId": EMBED_V4,
+                    "inferenceTypesSupported": ["ON_DEMAND"],
+                }
+            ]
+        },
+        {"byInferenceType": "ON_DEMAND"},
+    )
+    assert factory.get_model(EmbeddingModelId.EMBED_V4).model_id == EMBED_V4
+    session.stubber.assert_no_pending_responses()
+
+
 def test_embed_v4_on_demand_region_keeps_bare_id_without_profile() -> None:
     factory, _ = _factory("us-east-1", [])
     assert factory.get_model(EmbeddingModelId.EMBED_V4).model_id == EMBED_V4

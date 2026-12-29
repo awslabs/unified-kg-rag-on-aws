@@ -102,7 +102,7 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
 | `aws.bedrock.enable_global_profile` | 쓰는 프로파일 | Claude 호출을 처리하는 곳 |
 |---|---|---|
 | `true`(기본값) | 모델의 `global.` 프로파일 | 전 세계의 모든 상용 AWS 리전 |
-| `false` | 리전이 속한 국가의 프로파일(`jp.`, `au.`, `in.`, `ca.`), 없으면 지역의 프로파일(`us.`, `eu.`, `apac.`) | 그 국가나 지역의 리전 |
+| `false` | 다음 순서로 있는 것: 리전이 속한 국가의 프로파일(`us.`, `ca.`, `jp.`, `au.`, `in.`), 리전이 모델을 직접 제공하면 프로파일 없이 호출, 지역의 프로파일(`eu.`, `apac.`) | 그 국가의 리전, 그 리전 하나, 또는 그 지역의 리전 |
 
 데이터를 국가나 지역 안에 두어야 하면 리전을 지정하고 글로벌 프로파일을 끄세요.
 
@@ -113,22 +113,24 @@ aws:
     enable_global_profile: false
 ```
 
-- **글로벌 프로파일로 대신 호출하지 않습니다.** 그 국가나 지역의 프로파일이 모델에 없으면
-  호출을 보내기 전에 모델 생성이 실패하고, 오류 메시지가 쓸 수 있는 프로파일을 알려 줍니다.
+- **글로벌 프로파일로 대신 호출하지 않습니다.** 셋 다 없는 모델은 호출을 보내기 전에 모델
+  생성이 실패합니다. 오류 메시지는 쓸 수 있는 프로파일과, 같은 공급자의 모델 가운데 리전이
+  직접 제공하는 것을 알려 줍니다.
 - **직접 적은 ID가 우선합니다.** `models`에 접두사가 붙은 모델 ID(`global.anthropic...`)나
   ARN을 적으면 이 설정과 관계없이 그대로 호출합니다.
-- **기본 Claude 모델을 쓸 수 있는 리전.** 미국, 캐나다, 유럽의 리전과 도쿄, 오사카, 시드니,
-  멜버른에는 이런 프로파일이 있습니다. 서울, 싱가포르, 상파울루 등에는 글로벌 프로파일만
-  있고, 뭄바이와 하이데라바드에는 Haiku 5.5의 `in.`은 있지만 Sonnet 5.5의 것은 없습니다.
-  이런 곳에서는 다른 모델이나 리전을 고르거나
+- **기본 Claude 모델을 쓸 수 있는 리전.** 미국, 캐나다, 유럽 연합의 리전과 취리히, 도쿄,
+  오사카, 시드니, 멜버른에는 이런 프로파일이 있고, 런던은 모델을 직접 제공합니다. 서울,
+  싱가포르, 상파울루 등에는 글로벌 프로파일만 있고, 뭄바이와 하이데라바드에는 Haiku 5.5의
+  `in.`은 있지만 Sonnet 5.5의 것은 없습니다. 이런 곳에서는 다른 모델
+  ([서울과 싱가포르는 아래](#서울과-싱가포르))이나 리전을 고르거나
   [직접 운영하는 모델 서버](../guides/local-mode.md#providers)(영문)를 쓰세요. 최신 목록은
   AWS의 [리전별 모델 표](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)(영문)에
   있습니다.
 - **임베딩과 재순위화.** 기본 모델은 호출을 보낸 리전에서 처리합니다. `cohere.embed-v4:0`은
   온디맨드 처리량이 없는 리전에서 이 설정을 따릅니다([모델 카탈로그](../reference/models.md), 영문).
 - **비용과 처리량.** AWS는 글로벌 프로파일의 가격을 지역 프로파일보다 약 10% 낮게 매기고,
-  호출을 더 많은 리전에 나눠 보냅니다. 할당량은 서로 다르므로 바꾸기 전에 지역 프로파일의
-  할당량을 확인하세요.
+  호출을 더 많은 리전에 나눠 보냅니다. 리전이 직접 제공하는 모델의 처리량은 그 리전의
+  용량으로 제한됩니다. 할당량은 셋이 따로이므로 바꾸기 전에 바꿀 쪽의 할당량을 확인하세요.
 - **강제하기.** IAM 정책이나 서비스 제어 정책에서 `aws:RequestedRegion`이 `unspecified`인
   요청을 거부하면 설정과 관계없이 글로벌 프로파일을 막습니다
   ([Global cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html), 영문).
@@ -136,6 +138,33 @@ aws:
   다시 추출하거나 색인하지 않습니다. Bedrock이 악용 탐지를 위해 프롬프트를 저장하는 모델이라면
   호출을 처리한 리전에 저장합니다
   ([Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html), 영문).
+
+#### 서울과 싱가포르
+
+서울(`ap-northeast-2`)은 Claude Opus 5.5, Opus 5, Sonnet 5를, 싱가포르(`ap-southeast-1`)는
+Claude Sonnet 5를 직접 제공합니다. 이렇게 호출한 요청은
+[리전을 벗어나지 않습니다](https://aws.amazon.com/blogs/machine-learning/introducing-anthropic-models-on-amazon-bedrock-for-in-region-inference-in-seoul-and-singapore/)(영문).
+기본 모델은 이 두 리전에 글로벌 프로파일만 있으므로 두 계층 모두 이런 모델로 지정하세요.
+서울의 예입니다.
+
+```yaml
+aws:
+  bedrock:
+    region_name: ap-northeast-2
+    enable_global_profile: false
+models:
+  default: anthropic.claude-opus-5-5   # or anthropic.claude-sonnet-5
+  fast: anthropic.claude-sonnet-5
+providers:
+  rerank:
+    kind: none   # no Bedrock rerank model in either region
+```
+
+기본 임베딩 모델은 서울에서 처리합니다. 싱가포르에서는 두 계층과 평가 모델
+(`models.roles.evaluation`)에 `anthropic.claude-sonnet-5`를 쓰고
+`models.embedding.model_id: cohere.embed-multilingual-v3`으로 지정하세요. 이 모델은 청크의 앞
+512토큰만 읽으므로 청크도 그보다 짧게 만드세요. 재순위화를 유지하려면
+[`cross_encoder`](../guides/local-mode.md#providers)(영문)로 직접 실행하세요.
 
 ## 설치
 
@@ -222,8 +251,10 @@ CLI를 실행하는 주체에는 Bedrock(설정한 모델 ID와 임베딩에 대
   `Reranking failed: ...` ERROR가 남고 재순위화하지 않은 융합 결과를
   반환합니다(`metadata.rerank.status: failed`). 권한을 줄 수 없다면
   `providers.rerank.kind: none`으로 설정하세요.
-- **`Resource: "*"`에 `bedrock:ListInferenceProfiles`.** 모델 해석기가 호출하는 계정
-  수준 읽기 권한입니다.
+- **`Resource: "*"`에 `bedrock:ListInferenceProfiles`와 `bedrock:ListFoundationModels`.**
+  모델 해석기가 호출하는 계정 수준 읽기 권한입니다. 뒤의 것은
+  [글로벌 프로파일을 끌 때만](#모델-호출을-처리하는-곳) 리전이 직접 제공하는 모델을 찾는 데
+  쓰며, 권한이 없으면 프로파일만 찾습니다.
 - **`bedrock:ApplyGuardrail`.** 가드레일을 쓰면 해당 가드레일
   ARN(`arn:aws:bedrock:<Bedrock 리전>:<계정>:guardrail/<id>`)에 필요합니다
   ([가드레일](../guides/guardrail.md), 영문).

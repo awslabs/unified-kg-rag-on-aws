@@ -574,6 +574,8 @@ _PROFILE_REGIONS: dict[str, tuple[str, ...]] = {
     "us-gov": ("us-gov-",),
     "us": ("us-",),
 }
+# Those of several countries: a model the region serves itself stays nearer.
+_WIDE_GEOGRAPHIES = frozenset({"apac", "eu"})
 # An id that already carries one is a profile id: it is invoked as-is and its
 # capabilities are those of the base model id behind the prefix.
 _PROFILE_PREFIXES: tuple[str, ...] = (
@@ -657,16 +659,23 @@ def base_model_id(model_id: str) -> str:
     return model_id
 
 
-def regional_profile_ids(model_id: str, region_name: str) -> list[str]:
-    """The cross-region inference profiles that keep the requests for
-    ``model_id`` nearest to ``region_name``: its country's, then its
-    geography's. Not another one Bedrock may list there (``us.`` in Canada):
-    it takes them abroad, which is the config's to choose."""
-    return [
-        f"{geography}.{model_id}"
-        for geography, regions in _PROFILE_REGIONS.items()
-        if region_name.startswith(regions)
-    ]
+def nearest_invocation_ids(model_id: str, region_name: str) -> list[str]:
+    """The ids that keep the requests for ``model_id`` nearest to
+    ``region_name``: the inference profile of its country, ``model_id``
+    itself (processed in the region), the profile of its geography. Not
+    another one Bedrock may list there (``us.`` in Canada): it takes them
+    abroad, which is the config's to choose."""
+    own = [name for name, at in _PROFILE_REGIONS.items() if region_name.startswith(at)]
+    country = [f"{name}.{model_id}" for name in own if name not in _WIDE_GEOGRAPHIES]
+    wide = [f"{name}.{model_id}" for name in own if name in _WIDE_GEOGRAPHIES]
+    return [*country, model_id, *wide]
+
+
+def curated_models_like(model_id: str) -> set[str]:
+    """The curated language and embedding models of ``model_id``'s provider."""
+    provider = model_id.split(".")[0]
+    curated = {*_LANGUAGE_MODEL_INFO, *(m.value for m in _EMBEDDING_MODEL_INFO)}
+    return {str(m) for m in curated if m.split(".")[0] == provider}
 
 
 _PROFILE_ARN_MARKER = ":inference-profile/"

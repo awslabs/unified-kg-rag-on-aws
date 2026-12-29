@@ -136,9 +136,9 @@ class LanguageModelInfo(BaseModel):
     requires_inference_profile: bool = Field(
         default=False,
         description=(
-            "Whether the model is INFERENCE_PROFILE-only (no ON_DEMAND). Newer "
-            "Claude models ship without on-demand throughput, so invoking the "
-            "bare model id fails — a cross-region profile must resolve."
+            "Whether most regions serve the model only through a cross-region "
+            "inference profile (no ON_DEMAND throughput), so invoking the bare "
+            "model id fails unless the region is known to serve it itself."
         ),
     )
     supports_adaptive_thinking: bool = Field(
