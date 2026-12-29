@@ -453,7 +453,6 @@ class OpenSearchIndexer(VectorIndexer):
         *,
         embedding_factory: EmbeddingFactoryPort,
         opensearch_client: SearchEngineClient | None = None,
-        **kwargs: Any,
     ) -> None:
         super().__init__(config)
         self.opensearch_config = self.config.indexing.opensearch
@@ -1779,42 +1778,20 @@ class OpenSearchIndexer(VectorIndexer):
         """Every stored copy's annotations by id (see the port), read in id
         order a window at a time, as :meth:`find_documents` reads."""
         prefix, _ = _VECTOR_COPY_FIELDS[kind]
-        alias_name = self._get_name(getattr(self.opensearch_config, prefix), suffix)
-        index_name = self._live_index(alias_name)
-        if not index_name:
-            return {}
         iri = _IRI_FIELD[kind]
         fields = ["id", "in_schema", iri, *(["type"] if kind == "entities" else [])]
-        window = self._limits(index_name).max_result_window
         annotations: dict[str, StoredAnnotation] = {}
-        after: str | None = None
-        while True:
-            response = self.opensearch_client.search(
-                index=alias_name,
-                body={
-                    "size": window,
-                    "query": (
-                        {"match_all": {}}
-                        if after is None
-                        else {"bool": {"filter": [{"range": {"id": {"gt": after}}}]}}
-                    ),
-                    "sort": [{"id": {"order": "asc"}}],
-                    "_source": {"includes": fields},
-                    "track_total_hits": False,
-                },
-            )
-            page = list(response.get("hits", {}).get("hits", []))
-            for hit in page:
-                source = hit.get("_source") or {}
+        for page in self._scan_pages(
+            getattr(self.opensearch_config, prefix), suffix, {"includes": fields}
+        ):
+            for source in page:
                 in_schema, iri_value = source.get("in_schema"), source.get(iri)
-                annotations[str(hit["_id"])] = StoredAnnotation(
+                annotations[source["id"]] = StoredAnnotation(
                     type=source.get("type") if kind == "entities" else None,
                     in_schema=in_schema if isinstance(in_schema, bool) else None,
                     iri=iri_value if isinstance(iri_value, str) else None,
                 )
-            if len(page) < window:
-                return annotations
-            after = str((page[-1].get("_source") or {}).get("id") or page[-1]["_id"])
+        return annotations
 
     def holds_any_item(self, suffix: str | None = None) -> bool:
         """Whether the entities or relationships index holds a document
@@ -1919,7 +1896,7 @@ class OpenSearchIndexer(VectorIndexer):
                 return stats
             for start in range(0, len(ids), _READ_BATCH_SIZE):
                 batch = ids[start : start + _READ_BATCH_SIZE]
-                response = self.opensearch_client.bulk_update(
+                self._bulk_update(
                     index_name,
                     [
                         {
@@ -1929,16 +1906,8 @@ class OpenSearchIndexer(VectorIndexer):
                         }
                         for item_id in batch
                     ],
-                    refresh=self.opensearch_config.refresh_after_batch,
+                    stats,
                 )
-                failed = [next(iter(r.values())) for r in response.get("items", [])]
-                stats.add_success(len(batch) - len(failed))
-                if failed:
-                    stats.add_error(
-                        f"Bulk update errors: {len(failed)}",
-                        len(failed),
-                        ids=[str(f["_id"]) for f in failed if "_id" in f],
-                    )
         except NamespaceLeaseError:
             raise
         except Exception as e:  # noqa: BLE001 - reported as failed items
@@ -2044,36 +2013,17 @@ class OpenSearchIndexer(VectorIndexer):
         index_name = self._live_index(alias_name) if values else None
         if not index_name:
             return {}
-        limits = self._limits(index_name)
-        window = limits.max_result_window
-        step = min(_FIND_BATCH_SIZE, limits.max_terms_count)
+        step = min(_FIND_BATCH_SIZE, self._limits(index_name).max_terms_count)
         found: dict[str, list[str]] = {}
         for start in range(0, len(values), step):
-            terms = {"terms": {field: values[start : start + step]}}
-            after: str | None = None
-            while True:
-                filters: list[dict[str, Any]] = [terms]
-                if after is not None:
-                    filters.append({"range": {"id": {"gt": after}}})
-                response = self.opensearch_client.search(
-                    index=alias_name,
-                    body={
-                        "size": window,
-                        "query": {"bool": {"filter": filters}},
-                        "sort": [{"id": {"order": "asc"}}],
-                        "_source": {"includes": ["id", "text_unit_ids"]},
-                        "track_total_hits": False,
-                    },
-                )
-                page = list(response.get("hits", {}).get("hits", []))
-                for hit in page:
-                    source = hit.get("_source") or {}
-                    found[hit["_id"]] = list(source.get("text_unit_ids") or [])
-                if len(page) < window:
-                    break
-                after = str(
-                    (page[-1].get("_source") or {}).get("id") or page[-1]["_id"]
-                )
+            for page in self._scan_pages(
+                alias_prefix,
+                suffix,
+                {"includes": ["id", "text_unit_ids"]},
+                where={"terms": {field: values[start : start + step]}},
+            ):
+                for source in page:
+                    found[source["id"]] = list(source.get("text_unit_ids") or [])
         return found
 
     def delete_extraction_records(
@@ -2465,9 +2415,7 @@ class OpenSearchIndexer(VectorIndexer):
             index_name = self._live_index(alias_name)
             if not index_name:
                 return stats
-            response = self.opensearch_client.bulk_update(
-                index_name, updates, refresh=self.opensearch_config.refresh_after_batch
-            )
+            self._bulk_update(index_name, updates, stats)
         except NamespaceLeaseError:
             raise
         except Exception as e:  # noqa: BLE001 - reported as failed items
@@ -2477,7 +2425,15 @@ class OpenSearchIndexer(VectorIndexer):
                 ids=[u["id"] for u in updates],
                 context=f"Update of '{alias_name}' failed",
             )
-            return stats
+        return stats
+
+    def _bulk_update(
+        self, index_name: str, updates: list[dict[str, Any]], stats: IndexingStats
+    ) -> None:
+        """Write partial ``updates`` and add what each did to ``stats``."""
+        response = self.opensearch_client.bulk_update(
+            index_name, updates, refresh=self.opensearch_config.refresh_after_batch
+        )
         failed = [next(iter(r.values())) for r in response.get("items", [])]
         stats.add_success(len(updates) - len(failed))
         if failed:
@@ -2486,7 +2442,6 @@ class OpenSearchIndexer(VectorIndexer):
                 len(failed),
                 ids=[str(f["_id"]) for f in failed if "_id" in f],
             )
-        return stats
 
     def _update_fields(
         self,
@@ -2527,7 +2482,7 @@ class OpenSearchIndexer(VectorIndexer):
                     if with_filters
                     else {}
                 )
-                response = self.opensearch_client.bulk_update(
+                self._bulk_update(
                     index_name,
                     [
                         {
@@ -2541,16 +2496,8 @@ class OpenSearchIndexer(VectorIndexer):
                         }
                         for item in chunk
                     ],
-                    refresh=self.opensearch_config.refresh_after_batch,
+                    stats,
                 )
-                failed = [next(iter(r.values())) for r in response.get("items", [])]
-                stats.add_success(len(chunk) - len(failed))
-                if failed:
-                    stats.add_error(
-                        f"Bulk update errors: {len(failed)}",
-                        len(failed),
-                        ids=[str(f["_id"]) for f in failed if "_id" in f],
-                    )
             except NamespaceLeaseError:
                 raise
             except Exception as e:  # noqa: BLE001 - reported as failed items
