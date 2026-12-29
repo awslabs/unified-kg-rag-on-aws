@@ -812,26 +812,6 @@ def test_retryable_names_the_classes_a_later_retry_can_clear() -> None:
     }
 
 
-def test_a_pool_timeout_is_named_a_wait_for_a_connection_not_a_read() -> None:
-    # rv46 query low: httpx's PoolTimeout (no connection of the client's
-    # pool came free in time), raised as is or inside the OpenAI client's
-    # APITimeoutError, read "the model server sent nothing within a
-    # query's read timeout": nothing was sent to it.
-    from unified_kg_rag.adapters.llm.reachability import named_model_error
-
-    config = Config()
-    for raw in (
-        httpx.PoolTimeout("timed out"),
-        _raised_from(_openai_timeout(), httpx.PoolTimeout("timed out")),
-    ):
-        named = named_model_error(raw, config)
-        assert isinstance(named, x.LanguageModelError), raw
-        shown = x.shown_error_text(named, audience="operator")
-        assert "free connection" in shown, shown
-        assert "sent nothing" not in shown
-        assert not is_unreachable_error(raw)
-
-
 class _NoModel:
     """A model factory whose model cannot be built: ``error``."""
 

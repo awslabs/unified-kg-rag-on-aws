@@ -759,6 +759,41 @@ async def test_a_request_whose_connect_lost_the_cancel_is_not_sent(
     assert server.received == 1
 
 
+@pytest.mark.parametrize("kind", ["ollama", "openai"])
+async def test_calls_cancelled_as_they_connect_keep_no_later_one_waiting(
+    monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    # Regression: httpcore's pool never gives up the connection of a call
+    # cancelled between its connect and its request. Under httpx's default
+    # cap (100 connections) a long-lived server's model calls ended in a
+    # PoolTimeout, every one, once that many had been.
+    from httpcore._backends.anyio import AnyIOBackend
+    from httpx._config import DEFAULT_LIMITS
+
+    connect = AnyIOBackend.connect_tcp
+    calls: list[asyncio.Task[Any]] = []
+
+    async def left_as_it_connects(*args: Any, **kwargs: Any) -> Any:
+        stream = await connect(*args, **kwargs)
+        calls[-1].cancel()
+        return stream
+
+    server = _CountingServer()
+    try:
+        async with _model_client(kind) as client:
+            with monkeypatch.context() as patch:
+                patch.setattr(AnyIOBackend, "connect_tcp", left_as_it_connects)
+                assert DEFAULT_LIMITS.max_connections
+                for _ in range(DEFAULT_LIMITS.max_connections):
+                    calls.append(asyncio.ensure_future(client.post(server.url)))
+                    with pytest.raises(asyncio.CancelledError):
+                        await calls[-1]
+            assert (await client.post(server.url)).status_code == 200
+    finally:
+        server.close()
+    assert server.received == 1
+
+
 class _HoldingServer:
     """A loopback model server that holds its answer's headers until
     released: ``received`` is set once a request is read."""

@@ -56,7 +56,6 @@ ALLOWED: dict[str, str] = {
         "adapters/guardrail/bedrock.py:GROUNDING_SOURCE_MAX_CHARS",
         "adapters/guardrail/bedrock.py:GROUNDING_QUERY_MAX_CHARS",
         "adapters/guardrail/bedrock.py:GROUNDING_ANSWER_MAX_CHARS",
-        "adapters/local/models.py:_MAX_CONNECTIONS",
         "adapters/local/search_engine/engine.py:_DEFAULT_SIZE",
         "adapters/local/search_engine/engine.py:_DEFAULT_MAX_RESULT_WINDOW",
         "adapters/local/search_engine/engine.py:_DEFAULT_TRACK_TOTAL_HITS",
