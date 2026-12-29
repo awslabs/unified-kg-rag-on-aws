@@ -354,6 +354,27 @@ def test_a_folder_below_a_listed_one_holds_its_own_documents_only(
     assert set(corpus.held()) == {corpus.key(name) for name in TEXTS} - {"team/c.txt"}
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root enters every folder")
+def test_a_folder_that_may_be_listed_but_not_entered_keeps_what_is_below_it(
+    tmp_path: Path,
+) -> None:
+    """Mode ``r--`` (``chmod -R 644``), on a folder that holds folders alone:
+    nothing says that one of those exists but the listing of their parent, and
+    looking at it fails too, as on a mount that went away."""
+    corpus = _Corpus(tmp_path)
+    corpus.write({name: text for name, text in TEXTS.items() if name != "team/c"})
+    corpus.completed("first")
+    first = corpus.held()
+    corpus.team.chmod(0o444)
+    try:
+        away = corpus.completed("away")
+    finally:
+        corpus.team.chmod(0o755)
+    assert away.failed_source_files == [str(corpus.team / "x")]
+    assert _delta(away) == (0, 0, 0)
+    assert corpus.held() == first
+
+
 @pytest.mark.parametrize("mode", ["incremental", "registry off"])
 @pytest.mark.parametrize("number", [0, 1, 2, 4])
 @pytest.mark.parametrize("keyed", [PARSED, OWN_PATH])
