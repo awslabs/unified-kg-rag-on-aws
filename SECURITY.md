@@ -111,15 +111,17 @@ need macOS 14 or later on an Apple Silicon Mac, and glibc 2.28 or later on
 Linux, so the extra needs them too.
 
 The following upstream advisories currently have no patched release identified
-in the GitHub Advisory Database and remain open for tracking:
+in the GitHub Advisory Database and remain open for tracking. The dependency
+audit accepts each until the date in
+[`.github/pip-audit-accepted.txt`](.github/pip-audit-accepted.txt):
 
-- [DiskCache pickle deserialization (GHSA-w8v5-vhqr-4h9v)](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v):
-  Ragas brings DiskCache in transitively. The built-in evaluator does not
+- [DiskCache pickle deserialization (GHSA-w8v5-vhqr-4h9v)](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v),
+  `PYSEC-2026-2447`: Ragas brings DiskCache in transitively. The built-in evaluator does not
   configure Ragas's disk-cache backend. If custom code enables it, keep its
   directory writable only by the trusted application identity and never load
   cache files from untrusted sources.
-- [Pillow crash in `ImageMath` integer division and modulo (GHSA-rr9w-vmjp-9cg9)](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9):
-  The `eval` extra installs Pillow for Ragas. Neither the package nor
+- [Pillow crash in `ImageMath` integer division and modulo (GHSA-rr9w-vmjp-9cg9)](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9),
+  `CVE-2026-137940`: the `eval` extra installs Pillow for Ragas. Neither the package nor
   Ragas 0.4.4 uses `ImageMath`. If custom code uses it, apply it only to
   images from trusted sources.
 
