@@ -97,7 +97,9 @@ class OutputRate(NamedTuple):
 # paragraphs ask for no boundary answer) and checked on ten held-out builds (MuSiQue, KorQuAD/JSQuAD/CMRC, Korean,
 # Japanese, Chinese and English Wikipedia leads): their output came within
 # extraction -7% to +21%, gleaning -4% to +24%, chunking -31% to +40%
-# (docs/guides/ingest.md, Run budget and cost estimate). The output a call
+# (docs/guides/ingest.md, Run budget and cost estimate); the chunking of the
+# builds recorded since -43% to +359% (tests/fixtures/estimate_builds.py).
+# The output a call
 # writes grows with the text it reads, not with its prompt: an extraction
 # writes about 2.5 times more for a lead section than for a paragraph.
 # Another model writes another amount (OUTPUT_RATIOS). Claims and

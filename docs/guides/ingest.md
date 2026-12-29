@@ -181,7 +181,7 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   |---|---|---|---|
   | `graph_extraction` | 1,600 | 7.1 | -7% to +21% |
   | `gleaning` (all `max_rounds`) | 1,300 | 2.9 | -4% to +24% |
-  | `text_chunking` | 0 | 0.36 | -31% to +40% |
+  | `text_chunking` | 0 | 0.36 | -43% to +359% |
   | `claim_extraction` | 1,600 | 7.1 | not measured (the extraction's rate) |
   | `translation` | 0 | 1.0 | not measured (a translation restates its text) |
 
@@ -196,7 +196,12 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   incremental build of the 10 English leads (2026-12, one build) wrote 13%
   more gleaning output than the estimate (-13%, outside the band) and its
   extraction within it (-3%), while the gleaning USD estimate stayed above
-  the build. What a call writes grows with the text it reads, not with its
+  the build. The chunking band also covers the builds recorded since
+  (`tests/fixtures/estimate_builds.py`): -43% and -39% on 500 and 150
+  KorQuAD contexts, +51% on 24 files of mixed formats, and +15% to +359% on
+  one or two long articles, whose chunking makes one or two calls. Its row
+  was 0.1% to 2% of those estimates' USD.
+  What a call writes grows with the text it reads, not with its
   prompt: an extraction writes about 2,500 tokens for a paragraph and
   6,500 for a lead section. Another model writes another amount (its
   output ratio, below). In USD (MuSiQue M and S-smoke, KorQuAD/JSQuAD/CMRC, the Korean leads) the
@@ -237,7 +242,8 @@ run-ingestion --source-directory ./source --config-path config.yaml --estimate
   any inference-profile prefix; each row's `output_ratio`, and a note
   under the table names them); a row on a model without one keeps the
   rate's amount, which that model does not write, and a warning under the
-  table names its rows. A ratio is the real output of the two MuSiQue L slices
+  table names its rows, as another names the rows no build measured (the
+  claims, the translation). A ratio is the real output of the two MuSiQue L slices
   built on Haiku 5.5 for every role (about 120 text tokens a unit) over
   their estimate at the rates; the calls and input tokens stay the
   rates'. Each row below is the estimate at the ratio against the output

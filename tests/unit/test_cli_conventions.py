@@ -3302,6 +3302,41 @@ def test_run_ingestion_estimate_names_rows_on_another_model_than_their_rate(
     ), printed
 
 
+@pytest.mark.parametrize("translated", [False, True])
+def test_run_ingestion_estimate_names_the_rows_no_build_measured(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, translated: bool
+) -> None:
+    # The first note says the output rates are measured; the claims' and a
+    # translation's are not, and nothing on screen said so.
+    import io
+
+    from rich.console import Console
+
+    out = io.StringIO()
+    monkeypatch.setattr(run_ingestion_pipeline, "console", Console(file=out, width=200))
+    config = Config()
+    config.processing.chunking.chunker_type = "simple"  # type: ignore[assignment]
+    monkeypatch.setattr(run_ingestion_pipeline, "load_cli_config", lambda _args: config)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "contract.txt").write_text("Vendor supplies widgets to Buyer. " * 20)
+    monkeypatch.setattr(
+        sys, "argv", ["run-ingestion", "--source-directory", str(src), "--estimate"]
+    )
+    run_ingestion_pipeline.main()
+    assert "not measured on a build" not in out.getvalue()
+    config.processing.claim_extraction.enabled = True
+    if translated:
+        config.processing.translation.enabled = True
+        config.processing.translation.target_language = "ko"  # type: ignore[assignment]
+    run_ingestion_pipeline.main()
+    rows = "translation, claim_extraction" if translated else "claim_extraction"
+    printed = " ".join(out.getvalue().split())
+    assert f"Output rates assumed, not measured on a build: {rows}." in printed, printed
+    # Nor does the line on models without a ratio name them.
+    assert "are at the rates measured on" not in printed, printed
+
+
 def test_a_budget_stop_prints_the_pipeline_id_to_resume_with(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
