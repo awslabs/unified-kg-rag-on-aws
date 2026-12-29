@@ -203,15 +203,15 @@ async def test_a_query_cut_off_closes_its_answer_stream(
 ) -> None:
     port, models = wire
     window = limit == "first-chunk window"
-    # The window is search.model_timeout_seconds, the model clients' read
-    # timeout too; past the deadline it does not apply.
-    chain = _wire_chain(
-        provider, port, monkeypatch, model_timeout=LIMIT if window else 30
-    )
+    chain = _wire_chain(provider, port, monkeypatch, model_timeout=30)
     # Warm: a first call's imports and client setup are not the cut-off.
     chain.config.search.query_timeout_seconds = WARM
     await _answers(chain)
     chain.config.search.query_timeout_seconds = 30 if window else LIMIT
+    if window:
+        # The window. The clients, made above, keep 30 s: theirs bounds the
+        # connect too, which a paused runner must not fail.
+        chain.config.search.model_timeout_seconds = LIMIT
     if where == "between chunks":
         # The first chunks come at once, then the answer stalls: the
         # server writes until the client closes the connection.
