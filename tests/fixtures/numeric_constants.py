@@ -390,7 +390,6 @@ ALLOWED: dict[str, str] = {
         "application/prompts/tuner.py:_MAX_EVIDENCE_SPAN_CHARS",
         "application/prompts/tuner.py:MAX_DRAFT_RELATIONSHIP_TYPES",
         "application/prompts/tuner.py:MIN_PATTERN_SUPPORT",
-        "domain/ingestion/entity_grounding.py:_MIN_PLURAL_STEM",
         "domain/languages/corpus.py:SAMPLE_DOCUMENTS",
         "domain/languages/corpus.py:SAMPLE_CHARS",
         "domain/languages/corpus.py:_MIN_TOKENS",

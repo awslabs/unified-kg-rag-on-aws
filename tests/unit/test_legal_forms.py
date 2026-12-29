@@ -15,7 +15,6 @@ import pytest
 
 from unified_kg_rag.domain.ingestion.base_processor import BaseProcessor
 from unified_kg_rag.domain.ingestion.base_resolver import compact_name_key
-from unified_kg_rag.domain.ingestion.entity_grounding import is_name_grounded
 from unified_kg_rag.domain.ingestion.graph_resolver import EntityResolver
 from unified_kg_rag.domain.languages.legal_forms import (
     latin_legal_form,
@@ -195,12 +194,6 @@ def test_designators_alone_keep_the_first() -> None:
 )
 def test_latin_legal_form(token: str, canonical: str | None) -> None:
     assert latin_legal_form(token) == canonical
-
-
-def test_grounding_reads_one_form_in_either_spelling() -> None:
-    assert is_name_grounded("Acme Corporation", "Acme Corp ships widgets.")
-    assert is_name_grounded("Acme Ltd", "Acme Limited ships widgets.")
-    assert not is_name_grounded("Acme GmbH", "Acme AG ships widgets.")
 
 
 def _groups(names: dict[str, str]) -> list[list[str]]:

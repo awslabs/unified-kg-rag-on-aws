@@ -33,10 +33,9 @@ constants, by where they act:
   (12,000), never under `_MIN_INPUT_TOKENS` (1,000)
   (`description_summarizer.py`); deduplication compares MinHashes of
   `DEDUP_MINHASH_PERMUTATIONS` (128) permutations over character
-  `DEDUP_N_GRAMS` (3)-grams (`loader.py`); a one-line section of at most
+  `DEDUP_N_GRAMS` (3)-grams (`loader.py`); and a one-line section of at most
   `_NOTHING_MARKER_TOKENS` (3) tokens reads as "nothing here"
-  (`llm/langchain.py`); and an entity's plural form needs a stem of
-  `_MIN_PLURAL_STEM` (3) letters (`entity_grounding.py`).
+  (`llm/langchain.py`).
 - Language detection (`domain/languages/`): the corpus sample is the first
   `SAMPLE_CHARS` (2,000) characters of the first `SAMPLE_DOCUMENTS` (20)
   documents, a sample of fewer than `_MIN_TOKENS` (10) tokens decides

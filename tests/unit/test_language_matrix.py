@@ -17,7 +17,6 @@ from tests.fixtures.language_matrix import (
 from unified_kg_rag.adapters.local.search_engine.analyzers import get_analyzer
 from unified_kg_rag.domain.ingestion.entity_grounding import (
     is_grounded,
-    is_name_grounded,
     span_length,
 )
 from unified_kg_rag.domain.languages import (
@@ -28,6 +27,7 @@ from unified_kg_rag.domain.languages import (
     profile,
     text_language,
 )
+from unified_kg_rag.domain.languages.reading import name_in_text
 from unified_kg_rag.domain.models.config import (
     DEFAULT_LANGUAGE_ANALYZERS,
     EntityGroundingConfig,
@@ -78,7 +78,7 @@ def test_text_and_name_are_grounded(sample: LanguageSample) -> None:
     # Long enough to judge, so a span the chunk lacks is caught.
     assert span_length(sentence) >= _GROUNDING.min_span_tokens
     assert is_grounded(sentence, sample.text, **_BOUNDS)
-    assert is_name_grounded(sample.name, sample.text)
+    assert name_in_text(sample.name, sample.text)
     other = next(s for s in MATRIX if s.code is not sample.code)
     assert not is_grounded(other.text, sample.text, **_BOUNDS)
 

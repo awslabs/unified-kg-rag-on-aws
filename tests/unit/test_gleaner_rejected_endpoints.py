@@ -22,7 +22,6 @@ from unified_kg_rag.adapters.ingestion.gleaner import GraphGleaner
 from unified_kg_rag.adapters.ingestion.graph_extractor import GraphExtractor
 from unified_kg_rag.domain.ingestion.base_processor import BaseProcessor
 from unified_kg_rag.domain.ingestion.contributions import merge_contributions
-from unified_kg_rag.domain.ingestion.entity_grounding import is_name_grounded
 from unified_kg_rag.domain.models import (
     Config,
     Entity,
@@ -302,23 +301,6 @@ def test_rejected_entities_reach_gleaning_through_the_stages(mocker) -> None:
 
     (passed,) = gleaner.glean.call_args.args[1]
     assert passed.rejected == {"phantom": "ungrounded"}
-
-
-@pytest.mark.parametrize(
-    ("name", "text", "grounded"),
-    [
-        ("Vendor", "The Vendor ships.", True),
-        ("Vendor", "Vendors ship.", True),
-        ("ACME Corp.", "acme corp signs", True),
-        ("Vendor", "Advendor ships.", False),
-        ("Phantom Holdings", "Vendor ships.", False),
-        ("벤더", "벤더는 물품을 납품한다.", True),
-        ("", "Vendor ships.", False),
-        ("Vendor", "", True),
-    ],
-)
-def test_is_name_grounded(name: str, text: str, grounded: bool) -> None:
-    assert is_name_grounded(name, text) is grounded
 
 
 def test_relationship_list_is_not_mutated(gleaner) -> None:

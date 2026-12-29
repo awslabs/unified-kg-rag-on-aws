@@ -8,12 +8,14 @@ text raises, and a long text is read in linear time."""
 from __future__ import annotations
 
 import unicodedata
+from types import ModuleType
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests.fixtures.language_matrix import MATRIX
+from unified_kg_rag.domain.languages import reading
 from unified_kg_rag.evaluation import text_matching
 from unified_kg_rag.evaluation.text_matching import (
     normalize_answer,
@@ -142,19 +144,20 @@ def test_a_long_text_is_read_in_linear_time(
     def work(times: int) -> int:
         calls = 0
 
-        def counted(name: str) -> None:
-            inner = getattr(text_matching, name)
+        def counted(module: ModuleType, name: str) -> None:
+            inner = getattr(module, name)
 
             def call(*args: object, **kwargs: object) -> object:
                 nonlocal calls
                 calls += 1
                 return inner(*args, **kwargs)
 
-            monkeypatch.setattr(text_matching, name, call)
+            monkeypatch.setattr(module, name, call)
 
         with monkeypatch.context():
-            for name in ("_compose", "_figure", "_scale_at", "_text", "_goes_on"):
-                counted(name)
+            for name in ("_compose", "_figure", "_scale_at", "_text", "goes_on"):
+                counted(text_matching, name)
+            counted(reading, "goes_on")
             text = piece * times
             stated_numbers(text, "en")
             phrase_in_text("a one 3", text, "en")

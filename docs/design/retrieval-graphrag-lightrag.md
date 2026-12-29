@@ -138,8 +138,9 @@ the methodology: GraphRAG's (§6.1) and LightRAG's (§6.2), the wrapper
   for "NYC") or covering either way seeds as before, so the measured
   seeding is otherwise unchanged. Requiring full coverage, as `cover` does,
   is an unmeasured experiment. A focus none of whose names is a stored
-  entity among its own hits, is written in the query (as a word of it, or
-  with a particle: 제5조 in 제5조의), or holds its own top
+  entity among its own hits, is written in the query (as the evaluators
+  read a phrase in a text, `domain/languages/reading.py`: 제5조 in 제5조의;
+  a name of one letter as a whole word only), or holds its own top
   hit's whole name (`focus_names_anything`: whole words, and a run in a
   script written without spaces from the start of one of its words, a run
   of one letter only as a whole word: 金 does not hold 金正恩, nor な the
