@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import openai
 import pytest
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage
@@ -33,6 +34,10 @@ from unified_kg_rag.adapters.llm.chain_factory import (
     setup_chain,
 )
 from unified_kg_rag.adapters.llm.langchain import RobustXMLOutputParser
+from unified_kg_rag.adapters.llm.reachability import (
+    is_unreachable_error,
+    named_model_error,
+)
 from unified_kg_rag.adapters.llm.token_estimate import (
     estimate_token_count,
     truncate_to_estimate,
@@ -66,7 +71,11 @@ from unified_kg_rag.ports import (
     TokenCounterPort,
 )
 from unified_kg_rag.shared import ConfigurationError, EmbeddingModelError
-from unified_kg_rag.shared.exceptions import LLMOutputTruncatedError
+from unified_kg_rag.shared.exceptions import (
+    LanguageModelError,
+    LLMOutputTruncatedError,
+    ModelUnreachableError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -494,7 +503,7 @@ async def test_openai_compatible_query_is_retried_by_its_client_only(
 
     assert isinstance(chain, TransientRetryRunnable)
     assert not chain.retries_calls
-    with pytest.raises(Exception, match="synthetic failure"):
+    with pytest.raises(openai.InternalServerError):
         if streamed:
             async for _ in chain.astream(_ANSWER_INPUT):
                 pass
@@ -510,31 +519,67 @@ async def test_openai_compatible_query_is_retried_by_its_client_only(
     assert recovering.calls == 2
 
 
-class _DroppedEvents(httpx.AsyncByteStream, httpx.SyncByteStream):
-    """An SSE body that sends ``events`` and then loses its connection."""
+@pytest.mark.usefixtures("no_backoff")
+@pytest.mark.parametrize(
+    "error", [httpx.RemoteProtocolError, httpx.ReadTimeout], ids=lambda e: e.__name__
+)
+async def test_openai_compatible_stream_that_never_answers_is_its_clients_to_retry(
+    monkeypatch: pytest.MonkeyPatch, error: type[httpx.TransportError]
+) -> None:
+    # The same transport errors as a stream's that breaks once answered, met
+    # before any response: the client retried them, so the chain does not.
+    monkeypatch.setattr("openai._base_client.INITIAL_RETRY_DELAY", 0.0)
+    calls: list[httpx.Request] = []
 
-    def __init__(self, events: list[dict[str, Any]]) -> None:
+    def drop(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise error("no answer", request=request)
+
+    factory = OpenAICompatibleLanguageModelFactory(
+        _config("openai_compatible", max_attempts=2),
+        transport=httpx.MockTransport(drop),
+    )
+    with pytest.raises(openai.APIConnectionError) as raised:
+        async for _ in _query_chain(factory).astream(_ANSWER_INPUT):
+            pass
+    assert len(calls) == 2
+    # It accepted the connection, so it is not reported as unreachable.
+    assert not is_unreachable_error(raised.value)
+
+
+class _DroppedEvents(httpx.AsyncByteStream, httpx.SyncByteStream):
+    """An SSE body that sends ``events`` and then fails with ``error``."""
+
+    def __init__(
+        self, events: list[dict[str, Any]], error: type[httpx.TransportError]
+    ) -> None:
         self.events = [f"data: {json.dumps(e)}\n\n".encode() for e in events]
+        self.error = error
 
     def __iter__(self) -> Any:
         yield from self.events
-        raise httpx.RemoteProtocolError("peer closed connection")
+        raise self.error("peer closed connection")
 
     async def __aiter__(self) -> Any:
         for event in self.events:
             yield event
-        raise httpx.RemoteProtocolError("peer closed connection")
+        raise self.error("peer closed connection")
 
 
 class _DroppingStreamServer:
     """An OpenAI-compatible server whose first stream sends ``first`` (delta
-    payloads), then drops; later streams answer ``reply`` in full."""
+    payloads), then fails with ``error``; later streams answer ``reply`` in
+    full."""
 
     def __init__(
-        self, first: list[dict[str, Any]], reply: str = "Vendor ships."
+        self,
+        first: list[dict[str, Any]],
+        reply: str = "Vendor ships.",
+        error: type[httpx.TransportError] = httpx.RemoteProtocolError,
     ) -> None:
         self.first = first
         self.reply = reply
+        self.error = error
         self.calls = 0
 
     @staticmethod
@@ -552,7 +597,9 @@ class _DroppingStreamServer:
         headers = {"content-type": "text/event-stream"}
         if self.calls == 1:
             events = [self._event(delta) for delta in self.first]
-            return httpx.Response(200, headers=headers, stream=_DroppedEvents(events))
+            return httpx.Response(
+                200, headers=headers, stream=_DroppedEvents(events, self.error)
+            )
         body = "".join(
             f"data: {json.dumps(e)}\n\n"
             for e in (
@@ -574,13 +621,16 @@ class _DroppingStreamServer:
     ],
     ids=["no-event", "empty-start", "reasoning"],
 )
+@pytest.mark.parametrize(
+    "error", [httpx.RemoteProtocolError, httpx.ReadTimeout], ids=lambda e: e.__name__
+)
 async def test_openai_compatible_stream_dropped_before_output_is_retried(
-    first: list[dict[str, Any]],
+    first: list[dict[str, Any]], error: type[httpx.TransportError]
 ) -> None:
     # rv44 query low: the OpenAI client retries a call only until its
     # response starts, so a stream dropped after that (before any answer
     # text) failed the query, though its ainvoke was retried by the client.
-    server = _DroppingStreamServer(first)
+    server = _DroppingStreamServer(first, error=error)
     factory = OpenAICompatibleLanguageModelFactory(
         _config("openai_compatible"), transport=httpx.MockTransport(server)
     )
@@ -596,9 +646,13 @@ async def test_openai_compatible_stream_dropped_after_text_is_not_retried() -> N
         _config("openai_compatible"), transport=httpx.MockTransport(server)
     )
     chunks: list[str] = []
-    with pytest.raises(httpx.RemoteProtocolError):
+    # httpx's own error from openai 2, its APIConnectionError from openai 3.
+    with pytest.raises((httpx.RemoteProtocolError, openai.APIConnectionError)) as e:
         async for chunk in _query_chain(factory).astream(_ANSWER_INPUT):
             chunks.append(chunk)
+    named = named_model_error(e.value, factory.config)
+    assert isinstance(named, LanguageModelError)
+    assert not isinstance(named, ModelUnreachableError)
     assert "".join(chunks) == "PARTIAL "
     assert server.calls == 1
 

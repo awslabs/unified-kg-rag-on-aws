@@ -219,6 +219,33 @@ def test_local_factories_count_their_item_errors_only(factory_cls: Any) -> None:
     assert counted == []
 
 
+@pytest.mark.parametrize(
+    ("body", "counts"),
+    [
+        ({"error": {"message": "rejected", "code": "content_rejected"}}, True),
+        ({"error": {"message": "rejected", "code": "model_not_found"}}, False),
+        ({"error": "Invalid model name"}, False),
+        ({"detail": [{"msg": "Extra inputs are not permitted"}]}, False),
+    ],
+    ids=["item", "code", "bare-string", "no-message"],
+)
+def test_the_openai_clients_rejection_is_read_from_its_body(
+    body: dict[str, Any], counts: bool
+) -> None:
+    # From openai 3 the client's error text holds the body's message alone.
+    client = openai.OpenAI(
+        base_url="http://model-server.test/v1",
+        api_key="synthetic",
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(lambda _: httpx.Response(400, json=body))
+        ),
+    )
+    with pytest.raises(openai.BadRequestError) as raised:
+        client.models.list()
+    factory = OpenAICompatibleLanguageModelFactory(Config())
+    assert item_error_predicate(factory)(raised.value) is counts
+
+
 @pytest.mark.parametrize("message", _BEDROCK_CONFIGURATION_MESSAGES)
 def test_bedrock_counts_no_validation_error_of_a_setting(message: str) -> None:
     factory = BedrockLanguageModelFactory.__new__(BedrockLanguageModelFactory)

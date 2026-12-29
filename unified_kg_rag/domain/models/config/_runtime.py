@@ -139,15 +139,19 @@ class LoggingConfig(ConfigSection):
             "botocore": "WARNING",
             "urllib3": "WARNING",
             # At DEBUG: numba (of the unstructured extra) logs every JIT
-            # compile and httpcore every connection step (httpx).
+            # compile and httpcore every connection step (httpx; httpcore2
+            # is httpx2's).
             "numba": "WARNING",
             "httpcore": "WARNING",
+            "httpcore2": "WARNING",
             # At WARNING: every failed OpenSearch request, the 404s of an
             # alias not created yet included (the client's errors are logged
             # by adapters.aws.opensearch). At INFO: every model server
-            # request (httpx: Ollama and OpenAI-compatible servers).
+            # request (httpx, and httpx2 under openai 3: Ollama and
+            # OpenAI-compatible servers).
             "opensearch": "ERROR",
             "httpx": "WARNING",
+            "httpx2": "WARNING",
             # The OTLP exporter warns on every retry to an unreachable collector.
             "opentelemetry": "ERROR",
             # At INFO: ragas's backend discovery and analytics. A failed judge

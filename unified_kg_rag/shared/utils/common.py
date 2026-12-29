@@ -234,6 +234,15 @@ def http_status(error: BaseException) -> int | None:
     return status if isinstance(status, int) else None
 
 
+def error_request(error: BaseException) -> Any:
+    """The HTTP request an error carries (httpx's and the OpenAI client's),
+    or ``None``."""
+    try:
+        return getattr(error, "request", None)
+    except RuntimeError:  # httpx: a request error raised without one
+        return None
+
+
 def reported_status(error: BaseException) -> int | None:
     """:func:`http_status`, or the one botocore's ``ClientError`` reports
     in its response metadata."""

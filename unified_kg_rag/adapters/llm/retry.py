@@ -241,8 +241,10 @@ def looks_like_item_error(exc: BaseException) -> bool:
     settings (an unknown model, an unsupported parameter, a completion
     budget over the context), which fails every item alike. The local
     language-model factories' ``is_item_error``, and the classifier of a
-    factory without one."""
-    return rejects_request(exc) and not _CONFIGURATION_MESSAGE.search(str(exc))
+    factory without one. The OpenAI client's error may name the reason in
+    its ``body`` alone (an error code, a body without a ``message``)."""
+    said = f"{exc} {getattr(exc, 'body', None) or ''}"
+    return rejects_request(exc) and not _CONFIGURATION_MESSAGE.search(said)
 
 
 def item_error_predicate(factory: object) -> ItemErrorPredicate:
