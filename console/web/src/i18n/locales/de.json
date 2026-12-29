@@ -633,7 +633,7 @@
   "settings.errors.json": "Geben Sie gültiges JSON ein (eine Liste, ein Objekt, eine Zeichenkette in Anführungszeichen).",
   "settings.yamlHidden": "Die Datei enthält Secrets, daher wird ihr Text nicht angezeigt.",
   "settings.yamlHelp": "Beim Speichern des Texts bleiben die Kommentare erhalten.",
-  "settings.effectiveHelp": "Die Konfiguration, die ein Lauf erhält: die Datei über den Standardwerten, mit angewendeten UKR__-Umgebungsvariablen. Secrets sind maskiert.",
+  "settings.effectiveHelp": "Die Konfiguration, die ein Lauf erhält: die Datei über den Standardwerten, mit angewendeten UKR__-Umgebungsvariablen und den Optionen, mit denen die Konsole gestartet wurde. Secrets sind maskiert.",
   "settings.changes_one": "{{count}} Änderung",
   "settings.changes_other": "{{count}} Änderungen",
   "settings.noChanges": "Noch keine Änderungen. Bearbeiten Sie ein Feld oder das YAML.",

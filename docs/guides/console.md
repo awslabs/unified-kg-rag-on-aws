@@ -62,8 +62,8 @@ keeps it in an HttpOnly cookie, and every request without it is refused.
   the config the pages read, as `run-rag` applies them, and are passed on to
   every ingestion and evaluation job: `run-console --backend local` opens
   the local flow of [Getting started](../getting-started/local.md) without a
-  config file. The Settings page shows and saves the file as written, and
-  validates it with the flags applied.
+  config file. The Settings page saves the file as written, and
+  applies the flags where it shows or checks the configuration a run gets.
 - `--namespace` is the namespace the pages start with (default: the
   config's); the header's picker switches to another.
 

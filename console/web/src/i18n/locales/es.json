@@ -655,7 +655,7 @@
   "settings.errors.json": "Introduce JSON válido (una lista, un objeto, una cadena entre comillas).",
   "settings.yamlHidden": "El archivo contiene secretos, así que no se muestra su texto.",
   "settings.yamlHelp": "Guardar el texto conserva sus comentarios.",
-  "settings.effectiveHelp": "La configuración que recibe una ejecución: el archivo sobre los valores predeterminados, con las variables de entorno UKR__ aplicadas. Los secretos se ocultan.",
+  "settings.effectiveHelp": "La configuración que recibe una ejecución: el archivo sobre los valores predeterminados, con las variables de entorno UKR__ y las opciones con las que se inició la consola aplicadas. Los secretos se ocultan.",
   "settings.changes_one": "{{count}} cambio",
   "settings.changes_many": "{{count}} de cambios",
   "settings.changes_other": "{{count}} cambios",

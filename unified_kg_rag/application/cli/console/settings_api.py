@@ -360,7 +360,7 @@ def parse(text: str) -> dict[str, Any]:
 def _load(
     data: dict[str, Any],
     config_path: Path | None,
-    flags: Mapping[str, Any] | None = None,
+    flags: Mapping[str, Any] | None,
 ) -> Config:
     """``data`` loaded as the file at ``config_path`` would be (relative
     paths resolve against its directory), with the same layers, checks and
@@ -551,8 +551,8 @@ def dump(data: dict[str, Any]) -> str:
 
 
 class SettingsFile:
-    """The config file the console was started with (or none); its
-    validation applies ``flags`` (the console's own)."""
+    """The config file the console was started with (or none); a
+    run's configuration has ``flags`` (the console's own) applied."""
 
     def __init__(
         self, path: Path | None, flags: Mapping[str, Any] | None = None
@@ -581,7 +581,7 @@ class SettingsFile:
         effective: dict[str, Any] | None = None
         load_error = None
         try:
-            effective = _load(data, self.path).model_dump(mode="json")
+            effective = _load(data, self.path, self.flags).model_dump(mode="json")
         except ConfigurationError as e:
             load_error = str(e)
         return {

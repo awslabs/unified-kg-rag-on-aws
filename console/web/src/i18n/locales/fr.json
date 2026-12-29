@@ -655,7 +655,7 @@
   "settings.errors.json": "Saisissez du JSON valide (une liste, un objet, une chaîne entre guillemets).",
   "settings.yamlHidden": "Le fichier contient des secrets, son texte n’est donc pas affiché.",
   "settings.yamlHelp": "Enregistrer le texte conserve ses commentaires.",
-  "settings.effectiveHelp": "La configuration que reçoit une exécution : le fichier par-dessus les valeurs par défaut, avec les variables d’environnement UKR__ appliquées. Les secrets sont masqués.",
+  "settings.effectiveHelp": "La configuration que reçoit une exécution : le fichier par-dessus les valeurs par défaut, avec les variables d’environnement UKR__ et les options de lancement de la console appliquées. Les secrets sont masqués.",
   "settings.changes_one": "{{count}} modification",
   "settings.changes_many": "{{count}} de modifications",
   "settings.changes_other": "{{count}} modifications",
