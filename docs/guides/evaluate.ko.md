@@ -276,7 +276,7 @@ p값과 함께 안내만 남깁니다. 재순위화가 꺼져 있거나 만들 �
 - **실행 순서.** 기본값은 번갈아 답하기입니다(`--run-order interleaved`,
   `evaluation.run_order`). 질의 하나를 모든 전략과 반복이 답한 뒤 다음 질의로 넘어가며,
   질의마다 실행 순서를 뒤집습니다. 그래서 실행 도중 느려지는 서비스나 앞선 실행이 데운
-  캐시가 지연 시간 차이로 나타나지 않습니다([측정 결과](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)(영문)). `--run-order sequential`은 실행을 하나씩 차례로 답하고,
+  캐시가 지연 시간 차이로 나타나지 않습니다([측정 결과](../concepts/evidence-runs.md#how-the-measurements-were-run)(영문)). `--run-order sequential`은 실행을 하나씩 차례로 답하고,
   도중에 멈추면 끝난 실행을 남기며, 지연 시간 차이가 시간의 영향도 잰다고 경고합니다.
   따로 실행한 결과를 비교할 때(`--from-results`, `--baseline-results`)도 같은 경고가 나옵니다.
 - **반복.** 반복마다 질의의 엔티티와 키워드를 다시 추출하므로
@@ -520,7 +520,7 @@ run-eval --config-path config.yaml --data-path eval.json --search-strategy local
   읽습니다). 결과를 gzip으로 압축한 2026-12-04 기록은 비교의 숫자 1,941개가 모두 같게 다시
   만들어집니다. `scripts/pack_evidence_record.py`는 이런 기록을 `<name>.tar.gz` 하나(실행,
   비교, `record.json` 색인. 공개 벤치마크만)로 묶으며, 근거 기록을 공개할 때의 형태입니다
-  ([기본값과 근거(영문)](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)).
+  ([Evidence runs](../concepts/evidence-runs.md#how-the-measurements-were-run)(영문)).
 - **합치기.** 한 전략의 저장된 실행들은 `run-eval` 한 번이 같은 설정으로 답했을 때만 그
   전략의 반복입니다. 여러 번 실행한 결과(`run_id`가 여러 개. `run_id`를 기록하기 전에 저장한
   실행은 `--repeats`보다 실행이 많을 때)나 설정(질의 플래그, 구성 해시, 코드, 인덱스, 답변

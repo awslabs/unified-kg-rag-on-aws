@@ -39,7 +39,7 @@ def _reason(reason: str, *keys: str) -> dict[str, str]:
 
 
 # ``<module path under unified_kg_rag/>:<NAME>`` (or ``:<Class>.<NAME>``) -> why
-# it is a constant. docs/concepts/defaults-and-evidence.md lists the class
+# it is a constant. docs/reference/fixed-values.md lists the class
 # attributes with their reasons.
 ALLOWED: dict[str, str] = {
     **_reason(

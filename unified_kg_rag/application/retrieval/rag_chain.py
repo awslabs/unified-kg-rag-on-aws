@@ -1465,7 +1465,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
 
         The answer is the strategy name alone (``StrategySelectionPrompt``:
         a JSON answer made the router write about three times the output
-        tokens, docs/concepts/defaults-and-evidence.md), read from a line
+        tokens, docs/concepts/evidence-runs.md), read from a line
         that is the name alone or a short label and the name
         (``named_choice``: a reasoning block, markdown, punctuation and
         case aside, so "**Local**", "Strategy: local" or a preamble line

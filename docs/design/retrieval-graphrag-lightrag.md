@@ -749,8 +749,8 @@ masked or left out).
 **Cost.** Per query at most `max_rounds + 1` controller calls (3) on the fast tier;
 `max_rounds` reruns of the base search without rerank, up to
 `max_rounds * max_next_queries` text searches, and one rerank call per
-round. At the 2026-11 list prices ([Defaults and
-evidence](../concepts/defaults-and-evidence.md#list-prices-used)), a controller call
+round. At the 2026-11 list prices ([Evidence
+runs](../concepts/evidence-runs.md#list-prices-used)), a controller call
 reading 8,000 context tokens costs about $0.001 (one reading the
 answer's whole 30,000-token budget, the default, about $0.003 when the
 chunks fill it) and a rerank $0.002, so the worst case adds about $0.007

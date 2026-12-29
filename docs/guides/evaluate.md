@@ -326,7 +326,7 @@ How to read it:
   strategy and repeat before the next query, their order reversed on every
   other query, so a service that slows down over the run, or caches the
   first runs warmed, do not show up as latency deltas
-  ([measured](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). `--run-order sequential` answers one run after another, keeps
+  ([measured](../concepts/evidence-runs.md#how-the-measurements-were-run)). `--run-order sequential` answers one run after another, keeps
   the finished runs when stopped part-way, and warns that its latency
   deltas measure time too; so does a comparison of runs from separate
   invocations (`--from-results`, `--baseline-results`).
@@ -632,7 +632,7 @@ run-eval --config-path config.yaml --data-path eval.json --search-strategy local
   `scripts/pack_evidence_record.py` packs such a record as one
   `<name>.tar.gz` (the runs, the comparison and a `record.json` index;
   public benchmarks only), the form a published evidence record takes
-  ([Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)).
+  ([Evidence runs](../concepts/evidence-runs.md#how-the-measurements-were-run)).
 - **Pooling.** The saved runs of one strategy are its repeats only when
   one `run-eval` answered them with the same settings. Runs of one strategy
   from several invocations (several `run_id`s; for runs saved before it was

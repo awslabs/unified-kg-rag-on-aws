@@ -46,7 +46,7 @@ choices:
   (`shared.usage.metering`) and span attributes; answered one run after
   another, later runs answer later and show latency "differences" between
   runs of one configuration
-  ([Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)). Each repeat extracts the query
+  ([Evidence runs](../concepts/evidence-runs.md#how-the-measurements-were-run)). Each repeat extracts the query
   again in its own extraction cache scope (`extraction_cache_scope`), so
   `repeat_stdev` includes that variance while the arms of a repeat still
   share keywords: the extraction cache tracks the extractions in flight per
@@ -174,8 +174,9 @@ choices:
 
 ### 9.1 Measured defaults
 
-The defaults set or kept from real-model measurements, with the method, the
-numbers and dated prices, are in [Defaults and evidence](../concepts/defaults-and-evidence.md).
+The defaults set or kept from real-model measurements are in [Defaults and
+evidence](../concepts/defaults-and-evidence.md), and the method, every number and dated prices in
+[Evidence runs](../concepts/evidence-runs.md).
 
 ### 9.2 Unanswerable questions and abstention (opt-in)
 

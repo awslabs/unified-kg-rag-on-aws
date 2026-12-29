@@ -238,7 +238,7 @@ def budget_token_count(
     and spaces and punctuation at each side's share of the letters. The
     script rates are a BPE vocabulary's, which counts German or Vietnamese
     text in about half the tokens Claude's tokenizer does
-    (docs/concepts/defaults-and-evidence.md#token-estimate). Chunking keeps
+    (docs/concepts/evidence-runs.md#token-estimate). Chunking keeps
     the script estimate (stored chunks)."""
     estimate = estimate_token_count(text)
     if multiplier != 1.0:

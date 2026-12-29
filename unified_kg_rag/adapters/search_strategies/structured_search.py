@@ -175,8 +175,7 @@ _MAX_PROFILES = 256
 # link_candidates 4 (the default is 3) the floor decides and the factor has
 # no effect. Measured: 300 stored names searched as mentions found the exact
 # name within 10 hits 100% / 99.3% of the time (names a longer name
-# contains / random ones; docs/concepts/defaults-and-evidence.md, Fixed
-# values in code). The cited and searched pools below stay unmeasured.
+# contains / random ones; docs/reference/fixed-values.md). The cited and searched pools below stay unmeasured.
 _LINK_POOL_FACTOR = 3
 _LINK_POOL_MIN = 10
 # The supporting passages: the most-cited units fetched by id, twice the

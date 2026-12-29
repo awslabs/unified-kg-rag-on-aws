@@ -98,7 +98,7 @@ Ingestion is a resumable 13-stage pipeline: parse, chunk, extract entities and r
 
 | Method | Strategies | Strong at |
 |---|---|---|
-| GraphRAG (community summaries) | `local`, `global`, `drift`, `simple` | Thematic questions across the corpus (`global`, `drift`; `global` maps at most 99 community reports a query by default, [evidence](./docs/concepts/defaults-and-evidence.md#limits-of-the-evidence)) and questions about specific entities (`local`) |
+| GraphRAG (community summaries) | `local`, `global`, `drift`, `simple` | Thematic questions across the corpus (`global`, `drift`; `global` maps at most 99 community reports a query by default, [evidence](./docs/concepts/defaults-and-evidence.md#settings-no-run-compared)) and questions about specific entities (`local`) |
 | LightRAG (dual-level keywords) | `mix`, `hybrid`, `naive` | Keyword-driven lookups, and a fast chunk-only baseline (`naive`) |
 | HippoRAG 2 (Personalized PageRank) | `ppr` | Multi-hop questions at the lowest cost: one LLM call a query |
 | RAPTOR (summary tree, opt-in) | `tree` | A cheap index without graph extraction; on multi-hop questions it answered better than `naive`, below the graph strategies ([evidence](./docs/concepts/defaults-and-evidence.md#raptor-summary-tree)) |
@@ -113,7 +113,7 @@ The [`iac/`](./iac/README.md) AWS CDK app provisions the whole stack: a VPC with
 
 > **Cost and teardown.**
 >
-> - **Model calls grow with the corpus.** Building an index of 3,318 short paragraphs (about 280,000 words) with the default models took 16,069 Bedrock calls, $371.64 at November 2026 list prices, and a query cost from $0.016 (`ppr`) to about $0.06 (`mix`, `global`) ([how it was measured](./docs/concepts/defaults-and-evidence.md#how-the-measurements-were-run); [cost levers](./docs/guides/ingest.md#cost-levers)).
+> - **Model calls grow with the corpus.** Building an index of 3,318 short paragraphs (about 280,000 words) with the default models took 16,069 Bedrock calls, $371.64 at November 2026 list prices, and a query cost from $0.016 (`ppr`) to about $0.06 (`mix`, `global`) ([how it was measured](./docs/concepts/evidence-runs.md#how-the-measurements-were-run); [cost levers](./docs/guides/ingest.md#cost-levers)).
 > - **The stores bill hourly.** Neptune and OpenSearch bill by the hour, and `public` network mode adds NAT gateways.
 > - **Teardown.** The default `dev` environment tears down with `cdk destroy --all`; non-dev environments default to retaining stateful stores with deletion protection on. Review the hardening options (`use_cmk`, `deletion_protection`, Multi-AZ sizing, `vpc_flow_logs`) in [`iac/README.md`](./iac/README.md) before production use.
 

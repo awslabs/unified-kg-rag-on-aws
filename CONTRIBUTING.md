@@ -398,9 +398,13 @@ to its page map, and link it from the pages around it.
   CHANGELOG; name the change by feature and date). Release history and upgrade notes go in
   [CHANGELOG.md](./CHANGELOG.md) (*Upgrading* for what a user must do), which the runbook's
   [Upgrading the library](./docs/operations.md#upgrading-the-library) links.
-- **Measured evidence** (benchmark numbers, measured costs and latencies, dated prices, how a default was chosen) goes
-  in [docs/concepts/defaults-and-evidence.md](./docs/concepts/defaults-and-evidence.md), with the method and how to
-  reproduce it. Other pages state the rule and link the evidence.
+- **Measured evidence** has three places. [Defaults and evidence](./docs/concepts/defaults-and-evidence.md) says of
+  each default what it is, why, the one or two numbers that decide it, and its limits: no dates, no history. [Evidence
+  runs](./docs/concepts/evidence-runs.md) holds the measurements behind the current defaults: the method, every number,
+  dated prices; a newer run of the same default replaces the older one. What was measured and decided against, or tried
+  and taken back, is a [decision record](./docs/decisions/README.md) with its numbers. Other pages state the rule and
+  link the evidence. A constant that shapes results and is no setting is in [Fixed
+  values](./docs/reference/fixed-values.md).
 - **Extension recipes** (new strategies, backends, evaluators, renderers, parsers, config sections) live in
   the [Extension guide (§15)](./docs/guides/extend.md#15-extension-guide). Update the recipe there when the way to
   extend changes.

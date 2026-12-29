@@ -146,7 +146,7 @@ Four things differ for Claude 4.7-and-later models:
   token measured for its language with this tokenizer, 10% over (the
   record's `tokenizer`, `claude-opus-4.7`: German and Vietnamese text count
   about twice the tokens the script rate says;
-  [evidence](../concepts/defaults-and-evidence.md#token-estimate)). Override
+  [evidence](../concepts/evidence-runs.md#token-estimate)). Override
   either per model with `aws.bedrock.model_overrides`. A model whose reported input tokens are
   twice the estimate or more (or half or less) over 20 calls logs one
   WARNING naming it.

@@ -278,7 +278,7 @@ class EvaluationConfig(ConfigSection):
             "calls and up to four judge calls per pair, against the standard "
             "mode's two judge calls. LLM judges prefer longer answers (Zeng "
             "et al. 2025); the comparisons in "
-            "docs/concepts/defaults-and-evidence.md since 2026-11-08 use "
+            "docs/concepts/evidence-runs.md since 2026-11-08 use "
             "'differential', and 'standard' stays the default, the cheaper "
             "judge. Both modes report win rates per answer-length bucket."
         ),

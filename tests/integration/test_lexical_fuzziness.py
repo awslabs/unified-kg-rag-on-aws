@@ -6,7 +6,7 @@ Synthetic name lookups (pronounceable made-up organization names, a fifth of
 them with a second organization one edit away, as "Acme" and "Acne"):
 queries name an organization exactly or with one typo. A dev split and a
 held-out split (separate corpora and queries) give the numbers in
-docs/concepts/defaults-and-evidence.md#lexical-fuzziness; the test pins
+docs/concepts/evidence-runs.md#lexical-fuzziness; the test pins
 their shape on both: fuzziness finds the typos and also returns near-miss
 names, exact matching the reverse. The embedded engine matches exactly
 whatever the setting says, so this runs on the OpenSearch container only.

@@ -12,7 +12,7 @@ Questions and source-cited assertions generated from your own corpus
 (`prepare-benchmark assertions`): [Evaluation: Assertions, length control and a
 closed-book bound](./evaluate.md#assertions-length-control-and-a-closed-book-bound).
 The package's own measured runs on MuSiQue, and the commands that reproduce
-them: [Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run).
+them: [Evidence runs](../concepts/evidence-runs.md#how-the-measurements-were-run).
 A generated benchmark of graph-structure questions for the `structured`
 strategy (`prepare-benchmark structural`): [below](#structural-benchmark).
 
@@ -276,5 +276,5 @@ Read `answer_contains` / `token_f1` and `retrieval` (per `category`, and
 `deltas_by_category` in a comparison).
 Ingestion cost grows with the paragraph count (about 19 per question); the
 measured cost of a 200-question index is in
-[Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run). Cite
+[Evidence runs](../concepts/evidence-runs.md#how-the-measurements-were-run). Cite
 the paper when you publish results.

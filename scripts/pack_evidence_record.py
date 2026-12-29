@@ -4,7 +4,7 @@
 
 The maintainer uploads the archive to a GitHub release and names it in the
 ``Record:`` line of the evidence section it backs
-(docs/concepts/defaults-and-evidence.md); this script uploads nothing.
+(docs/concepts/evidence-runs.md); this script uploads nothing.
 
 Usage:
     uv run python scripts/pack_evidence_record.py RUN_DIR [RUN_DIR ...] \\
