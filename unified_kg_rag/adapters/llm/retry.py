@@ -185,18 +185,23 @@ def transient_http_status(status: int) -> bool:
     return status in _TRANSIENT_HTTP_STATUSES or 500 <= status < 600
 
 
-# Transport-level failures of the HTTP clients the local providers use, matched
+# Failures without a status of the clients the local providers use, matched
 # by class name so this module imports none of them: httpx's TransportError
-# (connect/read/write/pool timeouts, refused or dropped connections) and the
-# OpenAI client's APIConnectionError (and its APITimeoutError subclass).
-_TRANSPORT_ERROR_NAMES = frozenset({"TransportError", "APIConnectionError"})
+# (connect/read/write/pool timeouts, refused or dropped connections), the
+# OpenAI client's APIConnectionError (and its APITimeoutError subclass), and
+# LangChain's ModelAPIError: a server failure, which langchain-openai also reads
+# from an error event inside a stream, answered with HTTP 200.
+_TRANSIENT_ERROR_NAMES = frozenset(
+    {"TransportError", "APIConnectionError", "ModelAPIError"}
+)
 
 
 def looks_transient(exc: BaseException) -> bool:
     """Whether ``exc`` looks like a failure a new attempt can get past.
 
     Network errors and timeouts (the built-in ones, httpx's and the OpenAI
-    client's), and HTTP 408/429/5xx responses — read from ``status_code``
+    client's), a server failure reported inside a stream (LangChain's
+    ``ModelAPIError``), and HTTP 408/429/5xx responses — read from ``status_code``
     (``openai.APIStatusError``, ``ollama.ResponseError``) or
     ``response.status_code`` (``httpx.HTTPStatusError``). Any other error,
     including a 4xx such as an unknown model, fails fast.
@@ -206,7 +211,7 @@ def looks_transient(exc: BaseException) -> bool:
     status = http_status(exc)
     if status is not None:
         return transient_http_status(status)
-    return bool(class_names(exc) & _TRANSPORT_ERROR_NAMES)
+    return bool(class_names(exc) & _TRANSIENT_ERROR_NAMES)
 
 
 # HTTP statuses of a request the server rejects for what it carries.

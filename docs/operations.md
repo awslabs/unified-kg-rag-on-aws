@@ -1859,11 +1859,12 @@ A query has two bounds ([Querying](./guides/query.md#query-deadline)):
   Until answer text arrives, a stream is retried on a transient error as an
   unstreamed call is, on every provider: a connection dropped while the
   model reasons, a Bedrock stream's throttling or model-stream error event,
-  or a stall after a chunk without text (it fails at the client's read
-  timeout with the model's error, which names the timeout, not
-  `QueryTimeoutError`). On an OpenAI-compatible server the client retries
-  a call until its response starts and the framework only a stream that
-  fails after that, so the attempts are not multiplied.
+  an OpenAI-compatible stream's `server_error` event, or a stall after a
+  chunk without text (it fails at the client's read timeout with the
+  model's error, which names the timeout, not `QueryTimeoutError`). On an
+  OpenAI-compatible server the client retries a call until its response
+  starts and the framework only a stream that fails after that, so the
+  attempts are not multiplied.
 
 Ingestion calls use their own client: a 330 s read timeout and
 `retry.model.client_max_attempts` (default 6) botocore attempts, bounded by
