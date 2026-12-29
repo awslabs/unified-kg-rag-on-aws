@@ -110,14 +110,18 @@ these floors do not apply there. PyPI's wheels of PyTorch 2.13.0 and later
 need macOS 14 or later on an Apple Silicon Mac, and glibc 2.28 or later on
 Linux, so the extra needs them too.
 
-The following upstream advisory currently has no patched release identified
-in the GitHub Advisory Database and remains open for tracking:
+The following upstream advisories currently have no patched release identified
+in the GitHub Advisory Database and remain open for tracking:
 
 - [DiskCache pickle deserialization (GHSA-w8v5-vhqr-4h9v)](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v):
   Ragas brings DiskCache in transitively. The built-in evaluator does not
   configure Ragas's disk-cache backend. If custom code enables it, keep its
   directory writable only by the trusted application identity and never load
   cache files from untrusted sources.
+- [Pillow crash in `ImageMath` integer division and modulo (GHSA-rr9w-vmjp-9cg9)](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9):
+  The `eval` extra installs Pillow for Ragas. Neither the package nor
+  Ragas 0.4.4 uses `ImageMath`. If custom code uses it, apply it only to
+  images from trusted sources.
 
 The `unstructured` extra requires 0.27.37 or later, the first release that
 allows filelock 4: with it, `uv sync` and `pip install` alike resolve a
