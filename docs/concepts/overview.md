@@ -257,7 +257,7 @@ purpose:
   (`query/context_builder/entity_extraction.py`: 10 oversampled to 20),
   walks no further than their own relationships, and keeps every
   relationship among them plus 10 per entity of the others
-  (`query/context_builder/local_context.py`). Here a fast-model call first
+  (`query/context_builder/local_context.py`). Here a model call first
   extracts the entity names the question mentions, each looked up on its
   own (the question itself seeds only when it names none, as
   `--disable-query-processing` does), the graph walk goes

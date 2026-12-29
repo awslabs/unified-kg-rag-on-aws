@@ -296,9 +296,9 @@ models:
   4096 each for the query entity and keyword extractions and the
   dynamic-selection report ratings; `evaluation.answer_span_output_ceiling`
   for the answer-span extractor), never less than the call's thinking budget
-  plus 1024 (an effort of low budgets 2048, high 8192). An `auto` query
-  (the router and the two extractions on the fast tier at `low`, the answer
-  at the default cap) reserves about 28k output tokens (3072 + 4096 + 4096
-  + 16384) where four calls at the default cap reserved 65k.
+  plus 1024 (an effort of low budgets 2048, high 8192). An `auto` query on
+  the shipped models (the router on the fast tier at `low`, the two
+  extractions on the default tier at `high`, the answer at the default cap)
+  reserves about 38k output tokens (3072 + 9216 + 9216 + 16384).
 - Curated models, request shapes, prompt caching and
   `aws.bedrock.model_overrides` are described above.

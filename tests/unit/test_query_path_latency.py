@@ -25,6 +25,7 @@ from langchain_core.runnables import Runnable
 from pydantic import ValidationError
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401 (registers strategies)
+from tests.fixtures.docs_check import REPO_ROOT
 from tests.fixtures.fakes.boto import FakeBotoSession
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from tests.fixtures.fakes.model_servers import FakeOllama
@@ -37,7 +38,12 @@ from unified_kg_rag.application.retrieval.rag_chain import (
     GraphRAGChain,
     StrategySelectionPrompt,
 )
-from unified_kg_rag.domain.models import Config, LanguageModelId, SearchStrategy
+from unified_kg_rag.domain.models import (
+    Config,
+    LanguageModelId,
+    ModelRole,
+    SearchStrategy,
+)
 from unified_kg_rag.domain.prompts import (
     AnswerGenerationPrompt,
     ComprehensiveAnswerPrompt,
@@ -533,6 +539,29 @@ def test_a_ceiling_keeps_the_thinking_budget_of_the_effort() -> None:
     no_thinking = LanguageModelId.CLAUDE_V4_5_HAIKU
     assert _bedrock_max_tokens(config, no_thinking, output_ceiling=2000) == 2000
     assert _bedrock_max_tokens(config, no_thinking, output_ceiling=500) == 1024
+
+
+def test_the_docs_state_what_an_auto_query_reserves_on_the_shipped_models() -> None:
+    config = Config()
+    ceilings = config.search.output_ceilings
+    calls = [
+        (ModelRole.STRATEGY_SELECTION, ceilings.strategy_selection),
+        (ModelRole.ENTITY_EXTRACTION, ceilings.query_extraction),
+        (ModelRole.ENTITY_EXTRACTION, ceilings.query_extraction),
+        (ModelRole.ANSWER_GENERATION, None),
+    ]
+    reserved = [
+        _bedrock_max_tokens(
+            config,
+            LanguageModelId(model := config.model_id(role)),
+            model_tier=config.model_tier(model),
+            output_ceiling=ceiling,
+        )
+        for role, ceiling in calls
+    ]
+    page = (REPO_ROOT / "docs/reference/models.md").read_text(encoding="utf-8")
+    stated = f"{round(sum(reserved) / 1000)}k output tokens ({' + '.join(map(str, reserved))})"
+    assert stated in " ".join(page.split())
 
 
 def test_a_ceiling_stays_above_a_manual_thinking_budget() -> None:
