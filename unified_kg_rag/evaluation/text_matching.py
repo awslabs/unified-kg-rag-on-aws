@@ -569,6 +569,41 @@ def strip_possessives(text: str) -> str:
     return _POSSESSIVE.sub("", _nfkc(text))
 
 
+# The endings Turkish sets off with an apostrophe from a name, an
+# abbreviation or a number (Turkish Language Association, Yazım Kuralları,
+# "Kesme İşareti"): the cases, the possessives, the copula, "-ki" and "-lık"
+# ("Ankara'da", "TBMM'nin", "Atatürk'tür", "1992'deki", "%63'lük"). "A" is "a"
+# or "e", "I" one of "ıiuü", "D" "d" or "t" and "C" "c" or "ç", by the sounds
+# before it.
+_TURKISH_ENDINGS = (
+    *("[yns]?I", "[yn]?A", "n?DAn?", "n?In", "y?lA", "n?CA", "I?[mn]Iz"),
+    *("DIr", "y?DI", "y?sA", "y?mIş", "y?Im", "y?Iz", "sIn(?:Iz)?", "ki", "lIk"),
+)
+# Those that make another value of a number, as "1990s" and "8th" are in
+# English: the plural, "-lı" and the ordinal ("1990'lar", "1960'lı", "8'inci").
+_TURKISH_VALUES = "lAr|lI|I?ncI"
+# A run of up to four endings to the end of the word, after a number
+# ("1817'de", "%25'tir", "5 m'den") or a word of two letters or more (not
+# "L'un"), with what makes another value before them ("1980'lerin"). No two
+# vowels meet in one, nor at the apostrophe but after the silent "e" of a
+# foreign name ("Cole'un"): any that do are one word's ("Sana'a", "Fir'aun").
+_TURKISH_ENDING = re.compile(
+    (
+        r"(?:(?<=[\w%°]{2})|(?<=[\d%°])|(?<=\d\s\w))['\u2019]"
+        rf"(?!(?<=[aıioöuüâîû].)[aeıiuü])((?:{_TURKISH_VALUES})?)"
+        rf"(?:(?!(?<=[aeıiuü])[aeıiuü])(?:{'|'.join(_TURKISH_ENDINGS)})){{1,4}}"
+        r"(?![\w'\u2019])"
+    ).translate(str.maketrans({"A": "[ae]", "I": "[ıiuü]", "D": "[dt]", "C": "[cç]"}))
+)
+
+
+def _strip_turkish_endings(text: str) -> str:
+    """``text`` with the endings that an apostrophe sets off in Turkish
+    dropped (``_TURKISH_ENDING``): "1817'de" reads "1817", "Cole'dur" "Cole",
+    and "1980'lerin" as normalization reads "1980'ler"."""
+    return _TURKISH_ENDING.sub(r"\1", text)
+
+
 def tokenize(text: str, language: str | None = None) -> list[str]:
     """Whitespace tokens of the normalized text (``normalize_answer``)."""
     return normalize_answer(text, language).split()
@@ -1349,14 +1384,24 @@ def phrase_in_text(phrase: str, text: str, language: str | None = None) -> bool:
 
     Possessives are dropped from both texts first (``strip_possessives``),
     so "Depot" matches "Depot's" (exact match and token F1 do not drop them).
+    The two are also compared without the endings Turkish writes after an
+    apostrophe (``_strip_turkish_endings``: "1817" is in "1817'de", "Henry
+    Cole" in "Henry Cole'dur"), in any language but those that elide a word
+    before one ("dell'indice"), since Turkish has no profile and is read as
+    English.
     A phrase that starts with a compound unit is looked for as a number
     writes it too ("km/h" is in "120 km/h", "N\u00b7m" in "5 N\u00b7m"). What
     separates two numbers or writes one is read both ways, alike in both
     texts (``number_readings``): "7階" is in "6・7階", and "5\u00b718" and
     "5・18" are one date; "500" is in "12 500", and "12 500" is "12,500".
     """
-    readings = number_readings(strip_possessives(phrase), strip_possessives(text))
-    return any(_reading_in_text(p, t, language) for p, t in readings)
+    phrase, text = strip_possessives(phrase), strip_possessives(text)
+    readings = number_readings(phrase, text)
+    if language not in _ELIDED_PREFIXES:
+        readings += number_readings(
+            _strip_turkish_endings(phrase), _strip_turkish_endings(text)
+        )
+    return any(_reading_in_text(p, t, language) for p, t in dict.fromkeys(readings))
 
 
 def number_readings(phrase: str, text: str) -> list[tuple[str, str]]:

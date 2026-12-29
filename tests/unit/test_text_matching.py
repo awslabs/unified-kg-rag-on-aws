@@ -1196,6 +1196,75 @@ class TestPossessives:
         assert tokenize("Depot's") == ["depots"]
 
 
+class TestTurkishEndings:
+    """Turkish sets an ending off from a name or a number with an apostrophe."""
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            ("1817", "Borsa 1817'de kuruldu."),
+            ("1817", "Borsa 1817’de kuruldu."),  # typographic apostrophe
+            ("5", "Toplantı saat 5'te."),
+            ("%25", "Oran %25'tir."),
+            ("30 °C", "Sıcaklık yaklaşık 30 °C'dir."),
+            ("5 m", "Duvar 5 m'den yüksek."),
+            ("390", "Sayısı 390'dır, ancak azaldı."),
+            ("Henry Cole", "Müzenin ilk müdürü Henry Cole'dur."),
+            ("Ankara", "Merkez Ankara'dadır."),
+            ("TBMM", "Yasa TBMM'ninkidir."),
+            ("Shakespeare", "Oyun Shakespeare'in."),
+            ("O'Neal", "En skorer oyuncu Shaquille O'Neal'dır."),
+            ("Kur'an", "Kitap Kur'an'dır."),
+            # In the gold too, whatever the answer's ending is.
+            ("1992'deki", "Antlaşma 1992'de imzalandı."),
+            ("1992'deki", "Antlaşma 1992 yılında imzalandı."),
+            ("%63'lük", "Verim %63'tür."),
+            # An ending that makes another value stays, its own do not.
+            ("1980'lerin", "Müzik 1980'lerde başladı."),
+            ("8'inci", "Madde 8'incidir."),
+        ],
+    )
+    def test_an_ending_leaves_the_word_before_it(self, phrase: str, text: str) -> None:
+        assert phrase_in_text(phrase, text)
+
+    @pytest.mark.parametrize(
+        ("phrase", "text"),
+        [
+            # A decade and an ordinal are no year and no count, as "1990s" is.
+            ("1990", "Müzik 1990'larda başladı."),
+            ("1960", "Bu, 1960'lı yıllardadır."),
+            ("5", "Bu, 5'inci maddedir."),
+            # Another number, and a word that only starts as the gold does.
+            ("1817", "Borsa 18175'te kuruldu."),
+            ("Ankara", "Ankaralı bir yazar."),
+            # What follows an apostrophe inside a word is no ending: the word
+            # keeps it, and its first part is none of its own.
+            ("Kur'an", "Kur artışı sürdü."),
+            ("Côte d'Ivoire", "Ülke Côte d'Azur."),
+            ("O'Neal", "O, Los Angeles Lakers'ta oynadı."),
+            ("Don", "Don't know."),
+            ("Sana'a", "Sana bir şey söyleyeyim."),
+            ("Hawai", "It is Hawai'i."),
+            ("Fir", "Raja Fir'aun mati di laut."),
+            ("L'un", "L harfi ile başlar."),
+            ("Sabad", "Törenler Sa'dabad'da yapıldı."),
+        ],
+    )
+    def test_another_word_with_an_apostrophe_stays_whole(
+        self, phrase: str, text: str
+    ) -> None:
+        assert not phrase_in_text(phrase, text)
+
+    def test_a_language_that_elides_words_has_no_turkish_endings(self) -> None:
+        # "dell'indice" ends in what Turkish could write; Italian splits it.
+        text = "Il capitolo dell'altro libro."
+        assert not phrase_in_text("dell'indice", text, "it")
+        assert phrase_in_text("indice", "La fine dell'indice.", "it")
+
+    def test_only_the_matching_path_drops_them(self) -> None:
+        assert tokenize("1817'de") == ["1817de"]
+
+
 class TestLatinInsideChineseAndJapanese:
     """Chinese and Japanese put no space around a Latin word or a number."""
 

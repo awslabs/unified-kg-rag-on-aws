@@ -846,7 +846,13 @@ list, top level or under `metadata`, which wins), taking the maximum.
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
   read), and is no part of a number, in the gold either (`16 GB` matches
-  `כ-16 GB`, and `ב-1990` `בשנת 1990`).
+  `כ-16 GB`, and `ב-1990` `בשנת 1990`). **Turkish** sets an ending off from a
+  name or a number with an apostrophe, and the word before it matches (`1817`
+  matches `1817'de`, `Henry Cole` `Henry Cole'dur`), whatever ending the gold
+  carries (`1992'deki` matches `1992'de`), except where the ending makes
+  another value (`1990` does not match `1990'lar`, nor `8` `8'inci`, as neither
+  matches `1990s` or `8th`). Exact match and token F1 keep the ending, as they
+  keep a possessive.
 - **Marks between words.** A punctuation mark ends the word it touches,
   with or without a space after it: a bracket or a quotation mark
   (`AI(인공지능)` states `AI`), the marks Chinese and Japanese write no space

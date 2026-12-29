@@ -6,9 +6,10 @@ state, whatever mark joins them, a list what its items do, whatever mark
 separates them, a product of units or a date is one, whatever dot writes it,
 a hyphen between two words is a space in every script, a word later in a
 clause leaves an amount as it was, a phrase with a unit is found inside such a
-clause, a run of particles leaves the word before it and a prefix the amount
-after it, the next word adds nothing to a number written in digits, and a number
-is the same whatever groups its digits and in Arabic and in ASCII signs."""
+clause, a run of particles or of Turkish endings leaves the word before it and a
+prefix the amount after it, the next word adds nothing to a number written in
+digits, and a number is the same whatever groups its digits and in Arabic and in
+ASCII signs."""
 
 from __future__ import annotations
 
@@ -428,6 +429,35 @@ def test_a_prefix_leaves_the_amount_after_it_as_it_was(
         assert phrase_in_text(gold, f"{letters}{joint}{written}", language) is (
             phrase_in_text(gold, written, language)
         ), gold
+
+
+# Names, numbers and amounts, and the endings Turkish writes after them.
+_SET_OFF = [
+    "Ankara",
+    "TBMM",
+    "Henry Cole",
+    "1817",
+    "%25",
+    "30 °C",
+    "5 m",
+    "9–18",
+    "Ali",
+]
+_ENDINGS = ["da", "den", "nin", "yı", "ya", "dır", "ki", "yle", "ca", "lük", "miz"]
+
+
+@settings(max_examples=300, deadline=None)
+@given(
+    word=st.sampled_from(_SET_OFF),
+    mark=st.sampled_from("'\u2019"),
+    endings=st.lists(st.sampled_from(_ENDINGS), min_size=1, max_size=4),
+)
+def test_turkish_endings_leave_the_word_before_them_as_it_was(
+    word: str, mark: str, endings: list[str]
+) -> None:
+    text = f"Cevap {word}{mark}{''.join(endings)}."
+    for gold in _SET_OFF:
+        assert phrase_in_text(gold, text) is (gold == word), gold
 
 
 # What groups digits in threes: nothing, a comma, a plain, a no-break, a thin
