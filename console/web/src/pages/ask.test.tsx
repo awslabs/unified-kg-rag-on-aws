@@ -154,6 +154,26 @@ describe("a failure inside the server", () => {
   });
 });
 
+describe("Stop", () => {
+  it("leaves the focus on the question box, not on the page's start", async () => {
+    serve(true);
+    const read = fetch;
+    // The answer never comes; the request ends when the page aborts it.
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      String(url).endsWith("/api/ask")
+        ? new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))
+        : read(url, init),
+    );
+    renderAsk();
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    stop.focus();
+    fireEvent.click(stop);
+    await waitFor(() => expect(stop).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Question")).toHaveFocus();
+  });
+});
+
 describe("the filter box", () => {
   it("sends its lines as typed and shows the server's refusal", async () => {
     const refusal = "invalid filter 'attr_year 2024': expected 'key:value'";
