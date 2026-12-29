@@ -230,7 +230,9 @@ upstream의 기본값이나 알고리즘과 일부러 다르게 한 부분입니
 - **global 답변.** 답변 모델은 순위를 매긴 핵심 내용과, 그 내용이 인용한 리포트를 최대
   4,000 토큰까지 읽습니다. MS GraphRAG의 reduce 단계는 핵심 내용만 읽으며
   (`global_search/search.py`), 여기서는 `evidence_tokens: 0`에 해당합니다
-  ([근거](./defaults-and-evidence.md#global-evidence-cap), 영문).
+  ([근거](./defaults-and-evidence.md#global-evidence-cap), 영문). 무엇이 없다고만 말하는
+  핵심 내용은 뺍니다. 그 내용을 쓴 맵 호출은 코퍼스가 아니라 리포트 묶음 하나만 읽었기 때문입니다.
+  MS GraphRAG는 이런 내용에 0점을 매기라고 지시하고, 모델이 더 높은 점수를 준 것은 남깁니다.
 - **DRIFT 순서.** primer의 가상 답변은 가장 중요한 리포트를 본떠 쓰고, 남은 후속 질의는
   점수가 높은 것부터 실행합니다. MS GraphRAG의 primer는 무작위 리포트를 틀로 쓰고
   (`query/structured_search/drift_search/primer.py`), 점수 함수가 없으면 남은 후속 질의를

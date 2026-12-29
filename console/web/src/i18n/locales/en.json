@@ -74,6 +74,7 @@
   "ask.abstention.marker": "The answer model said the context does not answer the question.",
   "ask.abstention.insufficient_context": "The strategy judged its context insufficient, and the policy is to decline in that case.",
   "ask.abstention.no_reports": "This index holds no community reports, which global search answers from. Ingest with the GraphRAG methodology, or ask with another strategy.",
+  "ask.abstention.no_relevant_report": "The model read the community reports selected for this question and found nothing in them that answers it. Another strategy reads the documents themselves.",
   "ask.abstention.query_limit": "The query's limits (search.query_max_*) left no room for the steps that would have found a context, so no answer was given.",
   "ask.abstention.content_filtered": "The model provider's content filter stopped the answer, so no answer is shown. Rephrase the question, or review the provider's content filter or guardrail settings.",
   "ask.abstention.unknown": "The answer was declined.",

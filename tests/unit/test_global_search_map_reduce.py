@@ -36,6 +36,12 @@ from unified_kg_rag.domain.models import (
     SectionType,
 )
 from unified_kg_rag.domain.retrieval.degradation import DegradationLedger
+from unified_kg_rag.shared.exceptions import (
+    LanguageModelError,
+    ModelCapacityError,
+    UsageLimitExceededError,
+    operator_error_text,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -311,6 +317,88 @@ def test_rank_orders_by_score_descending() -> None:
     assert [p.score for p in kept] == [90, 50, 10]
 
 
+def _flagged(description: str, score: int, missing: Any, *ids: str) -> dict[str, Any]:
+    """A key point as the map prompt asks for it, its keys in that order."""
+    return {
+        "description": description,
+        "score": score,
+        "missing": missing,
+        "report_ids": list(ids),
+    }
+
+
+@pytest.mark.parametrize("flag", [True, "true", "True "])
+async def test_a_point_that_only_says_something_is_missing_is_not_reduced(
+    flag: Any,
+) -> None:
+    # A map call reads one batch of the reports. A point such as "the reports
+    # name no owner of the depot", scored high as an answer to the question,
+    # reached the answer model as a finding about the corpus, and the answer
+    # denied what another batch's reports state.
+    strat = _strategy(
+        map_batch_size=1,
+        map_outputs=[
+            json.dumps(
+                {"points": [_flagged("창고의 소유자는 언급이 없다", 95, flag, "1")]}
+            ),
+            json.dumps(
+                {
+                    "points": [
+                        _flagged("Vendor owns the depot", 60, False, "1"),
+                        _flagged("No price of the depot is given", 90, flag, "1"),
+                    ]
+                }
+            ),
+        ],
+    )
+    out = await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    (point,) = _points(out)
+    assert point.content.endswith("(relevance 60/100): Vendor owns the depot")
+    # Nor is the report behind a dropped point evidence.
+    assert [r.source for r in _evidence(out)] == ["c1"]
+
+
+@pytest.mark.parametrize("flag", [False, "false", None, "no", 1, "absent"])
+def test_only_a_true_flag_drops_a_point(flag: Any) -> None:
+    # A custom map prompt (custom_prompts.global_map_system) asks for no
+    # flag: its points are kept as they were.
+    point = _flagged("Vendor owns the depot", 60, flag, "1")
+    if flag == "absent":
+        del point["missing"]
+    points = GlobalSearchStrategy._parse_map_payload(json.dumps({"points": [point]}))
+    assert points is not None
+    assert _strategy()._filter_and_rank_points(points) == points != []
+
+
+async def test_a_map_that_only_names_what_is_missing_keeps_no_context(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    strat = _strategy(
+        map_batch_size=1,
+        map_outputs=[
+            json.dumps({"points": [_flagged("No owner is named", 90, True, "1")]}),
+            _map_payload(("irrelevant", 0)),
+        ],
+    )
+    out = await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert out == []
+    (record,) = [r for r in caplog.records if "map key points kept" in r.message]
+    assert "None of the 2 " in record.message
+    assert "1 only say something is missing" in record.message
+
+
+def test_the_map_prompt_says_one_batch_is_not_the_corpus() -> None:
+    from unified_kg_rag.domain.prompts import GlobalMapPrompt
+
+    prompt = " ".join(GlobalMapPrompt.system_prompt_template.split())
+    assert "You see one batch of the corpus's reports" in prompt
+    assert "what this batch does not say is no finding about the corpus" in prompt
+    # The flag stands where the salvage reads it: after the score, before
+    # the report ids.
+    example = '{{"description": "Description of point 1", "score": 90, "missing": false, "report_ids": ["2", "7"]}}'
+    assert example in prompt
+
+
 # --------------------------------------------------------------------------- #
 # PACK — token budget caps points
 # --------------------------------------------------------------------------- #
@@ -497,6 +585,24 @@ def test_parse_map_payload_repairs_what_a_model_writes(
     points = GlobalSearchStrategy._parse_map_payload(raw)
     assert points is not None
     assert [(p.description, p.score, p.report_ids) for p in points] == expected
+
+
+@pytest.mark.parametrize("written", ["true", "True", '"true"'])
+def test_a_salvaged_point_keeps_its_flag_and_its_report_ids(written: str) -> None:
+    # The flag is written between the score and the ids: read as neither, the
+    # point went to the answer model and credited its whole batch.
+    raw = (
+        '{"points": [{"description": "The "north" depot has no named owner", '
+        f'"score": 80, "missing": {written}, "report_ids": ["1", "3"]}}, '
+        '{"description": "공급사가 "부품"을 출하한다", "score": 40, '
+        '"missing": false, "report_ids": ["2"]}]}'
+    )
+    points = GlobalSearchStrategy._parse_map_payload(raw)
+    assert points is not None
+    assert [(p.score, p.missing, p.report_ids) for p in points] == [
+        (80, True, ["1", "3"]),
+        (40, False, ["2"]),
+    ]
 
 
 def test_an_object_without_points_is_unrated_not_rated_empty() -> None:
@@ -953,10 +1059,18 @@ async def test_map_phase_a_400_on_every_batch_fails_the_query() -> None:
     # call runs on another model and did not fail either.
     import openai
 
-    strat = _strategy(ignore_errors=False, map_batch_size=1)
-    strat.map_rater = _DeniedMapChain(_bad_request("Unknown parameter: 'top_k'"))
-    with pytest.raises(openai.BadRequestError, match="top_k"):
-        await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    # Under ignore_errors too: a refused request is fatal, and the answer from
+    # the unrated reports would hide it.
+    for ignore_errors in (False, True):
+        strat = _strategy(ignore_errors=ignore_errors, map_batch_size=1)
+        strat.map_rater = _DeniedMapChain(_bad_request("Unknown parameter: 'top_k'"))
+        with pytest.raises(LanguageModelError, match="top_k") as raised:
+            await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+        assert isinstance(raised.value.__cause__, openai.BadRequestError)
+        # The server's own text may quote the prompt: not shown.
+        assert operator_error_text(raised.value) == _map_failed_text(
+            2, 2, "BadRequestError, HTTP 400"
+        )
 
 
 async def test_map_phase_a_typed_overflow_on_every_batch_answers() -> None:
@@ -998,10 +1112,66 @@ async def test_map_phase_failing_on_every_batch_raises_when_not_ignored() -> Non
     # Regression: a map model that answered no batch (throttled past its
     # retries, timing out) degraded silently to an answer from the unjudged
     # reports; DRIFT raises the first error when a whole step fails.
-    strat = _strategy(ignore_errors=False, map_batch_size=1)
+    strat = _strategy(ignore_errors=False, map_batch_size=2)
     strat.map_rater = _DeniedMapChain(TimeoutError("read timed out"))
-    with pytest.raises(TimeoutError, match="read timed out"):
+    with pytest.raises(LanguageModelError, match="read timed out") as raised:
+        await strat._apply_map_reduce(_communities(3), SearchQuery(query="q"))
+    assert isinstance(raised.value.__cause__, TimeoutError)
+    # Regression: the operator read "The call failed with an unexpected
+    # error", which named neither the step nor how much of it failed.
+    assert operator_error_text(raised.value) == _map_failed_text(2, 3, "TimeoutError")
+
+
+def _map_failed_text(calls: int, reports: int, cause: str) -> str:
+    return (
+        f"Global search's map step failed: none of its model calls ({calls}, over "
+        f"{reports} community reports) gave a usable answer: {cause}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "says"),
+    [
+        # Out of capacity stays retryable, with its remedy.
+        (
+            ClientError(
+                {"Error": {"Code": "ThrottlingException", "Message": "slow down"}},
+                "Converse",
+            ),
+            ModelCapacityError,
+            "refused for capacity after its retries (ClientError ThrottlingException)",
+        ),
+        # A read timeout keeps the setting that bounds it.
+        (
+            type("ReadTimeout", (Exception,), {})("no bytes"),
+            LanguageModelError,
+            "search.model_timeout_seconds",
+        ),
+    ],
+    ids=["throttled", "read-timeout"],
+)
+async def test_a_failed_map_keeps_what_its_error_says_and_its_class(
+    error: Exception, kind: type[Exception], says: str
+) -> None:
+    strat = _strategy(ignore_errors=False, map_batch_size=1)
+    strat.map_rater = _DeniedMapChain(error)
+    with pytest.raises(kind) as raised:
         await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert type(raised.value) is kind
+    text = operator_error_text(raised.value)
+    assert text.startswith(_map_failed_text(2, 2, ""))
+    assert says in text
+
+
+async def test_a_map_the_query_s_limits_refused_says_the_limit() -> None:
+    # The limit is what stopped the query (limit_exceeded, the caller's to
+    # raise): not a failed model.
+    refused = UsageLimitExceededError("over", limit="max_model_calls", value=1)
+    strat = _strategy(ignore_errors=False, map_batch_size=1)
+    strat.map_rater = _DeniedMapChain(refused)
+    with pytest.raises(UsageLimitExceededError) as raised:
+        await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert raised.value is refused
 
 
 async def test_map_phase_failing_on_every_batch_degrades_when_ignored() -> None:
@@ -1515,8 +1685,9 @@ async def test_map_phase_failing_otherwise_on_a_batch_fails_on_that_error() -> N
         map_batch_size=1,
         map_outputs=[LLMContentFilteredError("filtered"), TimeoutError("timed out")],
     )
-    with pytest.raises(TimeoutError, match="timed out"):
+    with pytest.raises(LanguageModelError, match="timed out") as raised:
         await strat._apply_map_reduce(_communities(2), SearchQuery(query="q"))
+    assert isinstance(raised.value.__cause__, TimeoutError)
 
 
 async def test_map_phase_filtered_on_one_batch_degrades() -> None:

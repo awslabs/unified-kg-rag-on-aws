@@ -93,7 +93,7 @@ from unified_kg_rag.shared.exceptions import (
     LLMContentFilteredError,
 )
 from unified_kg_rag.shared.usage import usage_scope
-from unified_kg_rag.shared.utils import interleave, text_digest
+from unified_kg_rag.shared.utils import interleave, parse_llm_flag, text_digest
 from unified_kg_rag.shared.utils.concurrency import gather_or_cancel
 
 logger = get_logger(__name__)
@@ -147,15 +147,6 @@ def _strings(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
     return [str(item).strip() for item in value if str(item).strip()]
-
-
-def _flag(value: Any) -> bool | None:
-    """A JSON boolean (or its string form); ``None`` when it is neither."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
-        return value.strip().lower() == "true"
-    return None
 
 
 def _query_key(text: str) -> str:
@@ -422,7 +413,7 @@ class IterativeSearchStrategy(BaseSearchStrategy):
             )
         except OutputParserException as e:
             payload, parse_error = {}, e
-        sufficient = _flag(payload.get("sufficient"))
+        sufficient = parse_llm_flag(payload.get("sufficient"))
         if sufficient is None:
             logger.warning(
                 "Iterative search: the controller's answer holds no "

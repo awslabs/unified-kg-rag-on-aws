@@ -55,7 +55,7 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
   알리고(`Skipped to stay within the query's limits: ...`), 한도 때문에 컨텍스트가 없어
   거절한 답변은 `Declined: the query's limits ...`로 알리며 올릴 설정(`search.query_max_model_calls`,
   `search.query_max_input_tokens` 또는 그 `UKR__` 변수)을 함께 알려 줍니다. 인용 계보(lineage) 읽기가
-  실패하면 `Some citations name no document`가 붙습니다. `--verbose`는 답변이 인용할 수 있는 모델 작성 섹션(global 검색의
+  실패하면 인용하는 답변에 `Some citations name no document`가 붙습니다. `--verbose`는 답변이 인용할 수 있는 모델 작성 섹션(global 검색의
   핵심 요점, DRIFT의 중간 답변)도 나열합니다. 이 질의에서만 실패한 저장소 요청(검색 하나의
   HTTP 500)도 그런 단계입니다(`retrieval`, 검색한 인덱스). 하이브리드 검색의 두 요청 중 kNN이나 어휘 요청 하나가
   실패하면 다른 요청의 결과만으로 순위를 매겨 남기고, 실패한 쪽을 이름으로 알립니다(`retrieval (kNN search on
@@ -392,9 +392,11 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 
 ## 답변 거절
 
-검색 결과가 없으면 체인은 모델을 호출하지 않고 질문의 언어로 정해진 문장("사용 가능한 데이터에서
+검색 결과가 없으면 체인은 답변 모델을 호출하지 않고 질문의 언어로 정해진 문장("사용 가능한 데이터에서
 이 질문에 답할 관련 정보를 찾지 못했습니다." 등 지원 언어마다 하나)으로 답하며
-`metadata.abstained`와 `metadata.abstention_reason: no_context`를 남깁니다(커뮤니티 리포트가 없다고
+`metadata.abstained`와 `metadata.abstention_reason: no_context`를 남깁니다(`global`의 맵 단계가 고른 커뮤니티
+리포트를 읽었지만 질문에 답하는 내용이 없었으면 `no_relevant_report`. `mix`처럼 문서 자체를 읽는 전략으로 다시
+질문하세요. 커뮤니티 리포트가 없다고
 저장소가 답한 네임스페이스에 대한 `global`은 `no_reports`. 커뮤니티가 생기기에는 너무 작은 코퍼스이거나 리포트 없이
 수집한 경우. 리포트 읽기가 실패했으면 질의가 대신 실패합니다. 질의 한도 때문에 컨텍스트를 찾을 단계를 모두 빠뜨렸으면 `query_limit`.
 저장소 읽기가 실패한 뒤 찾은 것이 없는 질의는 한도가 있어도 실패합니다). 모델 제공자의 콘텐츠

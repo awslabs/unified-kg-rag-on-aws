@@ -36,6 +36,7 @@ __all__ = [
     "REASON_INSUFFICIENT_CONTEXT",
     "REASON_MARKER",
     "REASON_NO_CONTEXT",
+    "REASON_NO_RELEVANT_REPORT",
     "REASON_NO_REPORTS",
     "REASON_QUERY_LIMIT",
     "MarkerStreamFilter",
@@ -49,7 +50,10 @@ CONTEXT_SUFFICIENT_KEY = "context_sufficient"
 INSUFFICIENCY_REASON_KEY = "insufficiency_reason"
 # Why a strategy found nothing, the abstention reason of the fixed reply to
 # its empty context instead of REASON_NO_CONTEXT: REASON_NO_REPORTS, global
-# search on a namespace that holds no community report.
+# search on a namespace that holds no community report, and
+# REASON_NO_RELEVANT_REPORT, one whose map kept no key point of the reports it
+# read (it stands only when no store read of the query failed and no limit
+# left a step out: ``GraphRAGChain._no_context_reason``).
 NO_CONTEXT_REASON_KEY = "no_context_reason"
 # RAGOutput.metadata key naming why an answer is abstained, and its values.
 ABSTENTION_REASON_KEY = "abstention_reason"
@@ -57,6 +61,7 @@ REASON_NO_CONTEXT = "no_context"
 REASON_MARKER = "marker"
 REASON_INSUFFICIENT_CONTEXT = "insufficient_context"
 REASON_NO_REPORTS = "no_reports"
+REASON_NO_RELEVANT_REPORT = "no_relevant_report"
 # The provider's content filter (or guardrail) stopped the answer model's
 # response: it holds no answer to show.
 REASON_CONTENT_FILTERED = "content_filtered"
@@ -78,6 +83,11 @@ ABSTENTION_REASONS: dict[str, str] = {
         "the index holds no community reports, which global search answers "
         "from: ingest with the graphrag methodology, or ask with another "
         "strategy"
+    ),
+    REASON_NO_RELEVANT_REPORT: (
+        "the model read the community reports selected for this question and "
+        "found nothing in them that answers it; another strategy reads the "
+        "documents themselves"
     ),
     REASON_QUERY_LIMIT: (
         "the query's limits ({limits}) left no room for the steps that would "

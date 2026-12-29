@@ -23,6 +23,8 @@ from langchain_core.runnables import Runnable, RunnableConfig
 from pydantic import BaseModel
 
 from unified_kg_rag.adapters.llm.chain_factory import setup_chain
+from unified_kg_rag.adapters.llm.reachability import named_model_error
+from unified_kg_rag.adapters.llm.retry import transient_error_predicate
 from unified_kg_rag.adapters.retrieval.base import (
     BaseGraphRAGRetriever,
     BaseSearchStrategy,
@@ -59,6 +61,7 @@ from unified_kg_rag.domain.prompts import CommunityRelevancePrompt, GlobalMapPro
 from unified_kg_rag.domain.prompts.retrieval import RELEVANCE_RATING_MAX
 from unified_kg_rag.domain.retrieval.abstention import (
     NO_CONTEXT_REASON_KEY,
+    REASON_NO_RELEVANT_REPORT,
     REASON_NO_REPORTS,
 )
 from unified_kg_rag.domain.retrieval.degradation import DegradationStep
@@ -71,9 +74,15 @@ from unified_kg_rag.shared import (
     get_logger,
     observability,
 )
-from unified_kg_rag.shared.exceptions import filter_stop_of
+from unified_kg_rag.shared.exceptions import (
+    GraphRAGException,
+    ModelError,
+    filter_stop_of,
+    has_own_text,
+)
 from unified_kg_rag.shared.logging import log_failure, warn_once
 from unified_kg_rag.shared.utils import (
+    parse_llm_flag,
     parse_llm_score,
     parse_model_object,
     safe_float_parse,
@@ -105,10 +114,11 @@ class _MapPoint:
     plumbing stays internal to this adapter. ``batch`` is the index of the map
     batch that produced it (-1 when unknown); ``report_ids`` are the ids of
     the reports the map model says the point comes from (MS GraphRAG's
-    ``[Data: Reports (ids)]``), as it wrote them.
+    ``[Data: Reports (ids)]``), as it wrote them; ``missing`` is its word that
+    the point only says something is missing from the batch.
     """
 
-    __slots__ = ("batch", "description", "report_ids", "score")
+    __slots__ = ("batch", "description", "missing", "report_ids", "score")
 
     def __init__(
         self,
@@ -116,11 +126,13 @@ class _MapPoint:
         score: int,
         batch: int = -1,
         report_ids: list[str] | None = None,
+        missing: bool = False,
     ) -> None:
         self.description = description
         self.score = score
         self.batch = batch
         self.report_ids = report_ids or []
+        self.missing = missing
 
 
 class _RelevanceRating(BaseModel):
@@ -136,6 +148,7 @@ class _RelevanceRating(BaseModel):
 _MAP_POINT = re.compile(
     r'"description"\s*:\s*"(?P<description>.*?)"\s*,\s*"score"\s*:\s*'
     r'"?(?P<score>-?\d+(?:\.\d+)?)"?'
+    r'(?:\s*,\s*"missing"\s*:\s*"?(?P<missing>\w+)"?)?'
     r'(?:\s*,\s*"report_ids"\s*:\s*\[(?P<ids>[^\]]*)\])?',
     re.DOTALL,
 )
@@ -168,6 +181,7 @@ def _salvaged_map_payload(raw: str) -> dict[str, Any] | None:
         {
             "description": _json_string(m.group("description")),
             "score": m.group("score"),
+            "missing": m.group("missing"),
             "report_ids": _REPORT_ID.findall(m.group("ids") or ""),
         }
         for m in _MAP_POINT.finditer(raw or "")
@@ -299,8 +313,11 @@ class GlobalSearchStrategy(BaseSearchStrategy):
             results = await self._apply_map_reduce(
                 reports, query, config=config, stats=stats
             )
-            # Only an all-below-threshold map phase empties a non-empty input.
+            # Only a map phase that kept no key point empties a non-empty
+            # input: the reports were read, so it is no failed retrieval.
             no_relevant_points = not results
+            if no_relevant_points:
+                stats[NO_CONTEXT_REASON_KEY] = REASON_NO_RELEVANT_REPORT
 
         if results and not self._was_map_reduce_applied(results):
             # The reports as they are (no map, or the map left them unrated):
@@ -971,7 +988,8 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         """MS GraphRAG global-search map-reduce over every selected report.
 
         MAP — rate the key points of each token-sized batch of reports (0-100).
-        FILTER+RANK — drop low-scored points, sort by score descending.
+        FILTER+RANK — drop low-scored points and those that only say
+        something is missing, sort by score descending.
         PACK — take ranked points up to ``max_map_reduce_tokens``.
         REDUCE — hand the ranked, packed points to the answer model, one
         citable context section each (``_reduce_from_points``).
@@ -985,8 +1003,8 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         failed to parse), the reports pass through as they are, so global
         search never hard-fails.
 
-        If the map phase DID rate the reports but every key point scored at or
-        below ``map_relevance_threshold``, the reports were judged irrelevant to
+        If the map phase DID rate the reports but kept no key point
+        (``_filter_and_rank_points``), the reports were judged irrelevant to
         the query: this returns no results (MS GraphRAG answers with its no-data
         response here), so the chain's empty-context guard answers "cannot
         answer" instead of synthesizing from reports the map step rejected.
@@ -1043,12 +1061,14 @@ class GlobalSearchStrategy(BaseSearchStrategy):
                 )
         except Exception as e:  # noqa: BLE001 - absorb_or_raise raises a fatal one
             # A fatal error (no model access) fails the query even under
-            # ignore_errors, as DRIFT's.
+            # ignore_errors, as DRIFT's; so does the model client's one that
+            # every map call failed on (``_map_failed``).
             absorb_or_raise(
                 e,
                 DegradationStep.GLOBAL_MAP,
                 "map phase failed",
-                absorb=self.ignore_errors,
+                absorb=self.ignore_errors
+                and not is_fatal_retrieval_error(e.__cause__ or e),
                 log=logger,
                 message="Map phase failed: %s",
                 level=logging.ERROR,
@@ -1067,10 +1087,12 @@ class GlobalSearchStrategy(BaseSearchStrategy):
                 )
                 return unrated
             logger.warning(
-                "All %s map key points scored at or below threshold %s; "
-                "no relevant community data for the query, returning no context.",
+                "None of the %s map key points kept (threshold %s; %s only say "
+                "something is missing); no relevant community data for the query, "
+                "returning no context.",
                 len(map_points),
                 self.global_search_config.map_relevance_threshold,
+                sum(p.missing for p in map_points),
             )
             return []
 
@@ -1193,8 +1215,8 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         apart from "never rated". An unrated batch is recorded in the
         degradation ledger; when every map call failed (other than on a prompt
         longer than the model's context) and ``ignore_errors`` is off, the
-        first error is raised (as DRIFT does when a step fails entirely), not
-        answered from the unjudged reports.
+        first error is raised (as DRIFT does when a step fails entirely;
+        ``_map_failed``), not answered from the unjudged reports.
         """
         # A model the caller cannot access must fail the query, not degrade it
         # to "unrated" and an answer from the raw reports.
@@ -1265,7 +1287,7 @@ class GlobalSearchStrategy(BaseSearchStrategy):
             points.extend(batch_points)
         report_count = sum(len(batch) for batch in report_batches)
         if bad_requests and len(unrated) == report_count:
-            raise bad_requests[0]
+            raise self._map_failed(bad_requests[0], len(rated), report_count)
         # A prompt too long for the model is that batch's own problem (it is
         # answered from its unrated reports); any other failure of every map
         # call is the model not answering.
@@ -1273,7 +1295,7 @@ class GlobalSearchStrategy(BaseSearchStrategy):
         if len(errors) == len(report_batches) and refusals and not self.ignore_errors:
             # The content filter stopping every batch it was shown is the
             # reports refused: the query declines (ContextContentFilteredError).
-            raise filter_stop_of(refusals)
+            raise self._map_failed(filter_stop_of(refusals), len(rated), report_count)
         if unrated:
             logger.warning(
                 "Global map phase left %s/%s reports unrated (failed or "
@@ -1287,6 +1309,31 @@ class GlobalSearchStrategy(BaseSearchStrategy):
                 errors[0] if errors else LanguageModelError.__name__,
             )
         return points, unrated
+
+    def _map_failed(
+        self, error: BaseException, calls: int, reports: int
+    ) -> BaseException:
+        """``error``, the first of a map phase whose every call failed, named
+        as the chain names a model error (``named_model_error``) with the
+        step and its counts in the text a surface shows: a failed step of
+        the query, not an unexpected error of an unnamed one. An error that
+        is not a model's (a query limit, the deadline) says itself what
+        stopped the query and stays as it is."""
+        named = named_model_error(
+            error,
+            self.config,
+            is_transient=transient_error_predicate(self.providers.llm_factory),
+        )
+        if isinstance(named, GraphRAGException) and not isinstance(named, ModelError):
+            return named
+        kind = type(named) if isinstance(named, ModelError) else LanguageModelError
+        failed = kind.caused_by(
+            f"Global search's map step failed: none of its model calls ({calls}, "
+            f"over {reports} community reports) gave a usable answer",
+            named if has_own_text(named) else error,
+        )
+        failed.__cause__ = error
+        return failed
 
     @staticmethod
     def _report_ordinal(index: int) -> str:
@@ -1352,14 +1399,21 @@ class GlobalSearchStrategy(BaseSearchStrategy):
             )
             points.append(
                 _MapPoint(
-                    description=description, score=score_int, report_ids=report_ids
+                    description=description,
+                    score=score_int,
+                    report_ids=report_ids,
+                    missing=parse_llm_flag(item.get("missing")) is True,
                 )
             )
         return points
 
     def _filter_and_rank_points(self, points: list[_MapPoint]) -> list[_MapPoint]:
+        """The points that score above ``map_relevance_threshold``, best
+        first, but for those that only say something is missing: a map call
+        reads one batch, so the answer model would report that batch's
+        silence as the corpus's."""
         threshold = self.global_search_config.map_relevance_threshold
-        kept = [p for p in points if p.score > threshold]
+        kept = [p for p in points if p.score > threshold and not p.missing]
         kept.sort(key=lambda p: p.score, reverse=True)
         return kept
 

@@ -199,6 +199,7 @@ from unified_kg_rag.domain.retrieval.abstention import (
     REASON_INSUFFICIENT_CONTEXT,
     REASON_MARKER,
     REASON_NO_CONTEXT,
+    REASON_NO_RELEVANT_REPORT,
     REASON_QUERY_LIMIT,
     MarkerStreamFilter,
     split_marker,
@@ -767,7 +768,8 @@ class RAGOutput(BaseModel):
     ``metadata["abstained"]`` is ``True`` on a declined answer, with
     ``metadata["abstention_reason"]``: ``no_context`` (the fixed reply to an
     empty context; ``no_reports`` when it is global search's on a namespace
-    that holds no community report), ``marker`` (the answer started with
+    that holds no community report, ``no_relevant_report`` when its map kept
+    no key point of the reports it read), ``marker`` (the answer started with
     ``[NO_ANSWER]``, ``search.abstention.mode: mark``) or
     ``insufficient_context`` (the strategy flagged its context insufficient under
     ``search.abstention.on_insufficient: abstain``) or ``content_filtered``
@@ -2252,18 +2254,22 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         """Why the context is empty: the strategy's reason
         (``NO_CONTEXT_REASON_KEY``, ``no_reports``), else ``query_limit``
         when the query's limits left out a step (degraded reason
-        ``query_limit``), else ``no_context``."""
+        ``query_limit``), else ``no_context``. ``no_relevant_report`` is a
+        verdict on what the query read, so it stands only when neither a
+        limit nor a failed store read kept something from it
+        (``_raise_if_reads_failed`` fails the query on the latter)."""
         results = state.get("search_results")
         metadata = results.metadata if isinstance(results, SearchResult) else {}
-        reason = metadata.get(NO_CONTEXT_REASON_KEY)
-        if isinstance(reason, str) and reason:
+        found = metadata.get(NO_CONTEXT_REASON_KEY)
+        reason = found if isinstance(found, str) else ""
+        if reason and reason != REASON_NO_RELEVANT_REPORT:
             return reason
         ledger = current_ledger()
         if ledger is not None and any(
             entry.reason.startswith(REASON_QUERY_LIMIT) for entry in ledger.entries
         ):
             return REASON_QUERY_LIMIT
-        return REASON_NO_CONTEXT
+        return REASON_NO_CONTEXT if failed_store_reads() or not reason else reason
 
     def _no_context_answer(self, state: dict[str, Any]) -> str:
         """The fixed decline, in the language of the question (the index
