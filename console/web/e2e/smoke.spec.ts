@@ -495,6 +495,72 @@ test("the dashboard counts partial answers apart from the errors", async ({ page
   expect(await pageOverflow(page), "dashboard at 390px").toBeLessThanOrEqual(0);
 });
 
+// Regression: a bar chart was laid out as wide as its sheet, not as wide as
+// it is drawn, so the last bars were cut off and could not be scrolled to:
+// the newest days of a month, and most of a large graph's connection counts.
+test("every bar of a chart wider than its sheet can be reached", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? "http://127.0.0.1:8501").origin;
+  await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
+  await page.route(
+    (url) => url.pathname === "/api/dashboard",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { totals: Record<string, unknown>; timeline: Record<string, unknown>[] };
+      body.totals = { ...body.totals, queries: 31 };
+      body.timeline = Array.from({ length: 31 }, (_, i) => ({ day: `2026-10-${String(i + 1).padStart(2, "0")}`, queries: 2 + (i % 5), errors: 0, latency_p50: 3.25 + (i % 7) }));
+      await route.fulfill({ response, json: body });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/graphs/data",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { stats: Record<string, unknown> };
+      body.stats = { ...body.stats, degree_histogram: Array.from({ length: 30 }, (_, i) => [i, 90 - 3 * i]) };
+      await route.fulfill({ response, json: body });
+    },
+  );
+  // Of a chart: whether its box shows the first and the last bar whole,
+  // scrolls, stands at its start, and can be focused (so scrolled by key).
+  const shown = (label: string) =>
+    page.getByRole("img", { name: label }).evaluate((svg) => {
+      const box = svg.parentElement!;
+      const view = box.getBoundingClientRect();
+      const seen = [...svg.querySelectorAll(".bar")].map((bar) => {
+        const { left, right } = bar.getBoundingClientRect();
+        return left >= view.left - 0.5 && right <= view.right + 0.5;
+      });
+      return { bars: seen.length, first: seen[0], last: seen.at(-1), scrolls: box.scrollWidth > box.clientWidth, atStart: box.scrollLeft === 0, focusable: box.tabIndex === 0 };
+    });
+  const scroll = (label: string, to: number) => page.getByRole("img", { name: label }).evaluate((svg, left) => svg.parentElement!.scrollTo({ left, behavior: "instant" }), to);
+  const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
+  await page.goto(token ? `/ask?token=${encodeURIComponent(token)}` : "/ask");
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/dashboard");
+    // The days: opened at the newest, back to the first.
+    for (const label of ["Questions per day", "Median time per day"]) {
+      await expect(page.getByRole("img", { name: label })).toBeVisible({ timeout: 60_000 });
+      const at = `${label} at ${width}px`;
+      expect(await shown(label), at).toMatchObject({ bars: 31, last: true, scrolls: true, atStart: false, focusable: true });
+      await scroll(label, 0);
+      expect(await shown(label), at).toMatchObject({ first: true, atStart: true });
+    }
+    await settleNav(page);
+    expect(await pageOverflow(page), `dashboard at ${width}px`).toBeLessThanOrEqual(0);
+    // The connection counts: opened at 0, on to the largest.
+    await page.goto("/graph");
+    await page.getByRole("tab", { name: "Analysis" }).click();
+    const label = "Entities by number of connections";
+    await expect(page.getByRole("img", { name: label })).toBeVisible({ timeout: 60_000 });
+    expect(await shown(label), `${label} at ${width}px`).toEqual({ bars: 30, first: true, last: false, scrolls: true, atStart: true, focusable: true });
+    await scroll(label, 10_000);
+    expect(await shown(label), `${label} at ${width}px`).toMatchObject({ last: true });
+    await settleNav(page);
+    expect(await pageOverflow(page), `graph at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
 // Regression: the Entity panel's relationship types (RELATED_TO,
 // DELIVERS_TO) shrank to one or two letters per line beside a long
 // description at 1440 px. Each type now keeps one line.

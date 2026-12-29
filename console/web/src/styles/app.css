@@ -951,13 +951,9 @@ td > .link-button:only-child {
   border-bottom: 0;
 }
 /* Cells line up on their first line's baseline, whatever their face; an
- * inline chart sits on the middle of that line, at the width it is drawn
- * for (a narrower cell would let its marks run into the next column). */
+ * inline chart sits on the middle of that line. */
 .table td svg {
   vertical-align: middle;
-}
-.table td svg.chart {
-  width: auto;
 }
 .table .mono {
   font-size: var(--text-sm);
@@ -2092,9 +2088,21 @@ button.cite-link:hover {
 
 /* ---------------------------------------------------------------- charts */
 
+/* A chart is as wide as it is drawn (its width attribute). A width here would
+ * leave the marks past its box out of what its container can scroll to, or
+ * over the next column in a table. */
 .chart {
-  width: 100%;
   overflow: visible;
+}
+/* Bars wider than their place scroll beside their scale, which stays. */
+.bars {
+  display: flex;
+}
+.bars > .chart {
+  flex: none;
+}
+.bars-scroll {
+  overflow-x: auto;
 }
 .chart text {
   font-family: var(--font-data);

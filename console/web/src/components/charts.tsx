@@ -3,7 +3,7 @@
 /** Small hand-drawn SVG charts (no chart package): a paired-delta interval
  * plot, a bar series and a histogram. Every value they draw is also printed
  * next to its mark or in a table, so colour never carries it alone. */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { joinSentences, useI18n } from "../i18n/i18n";
 import type { Delta, Multiplicity } from "../lib/types";
 
@@ -170,9 +170,15 @@ const BAR_MAX = 24;
 const BAR_GAP = 10;
 
 /** Vertical bars over a category axis, one series, on a scale with its
- * maximum and (when it is a clean value) its half marked. */
-export function Bars({ data, format, label }: { data: { key: string; value: number }[]; format: (v: number) => string; label: string }) {
+ * maximum and (when it is a clean value) its half marked. Bars wider than
+ * their place scroll beside the scale, by keyboard too; with `openAtEnd` (a
+ * timeline, whose newest day is the last bar) they open at the last one. */
+export function Bars({ data, format, label, openAtEnd = false }: { data: { key: string; value: number }[]; format: (v: number) => string; label: string; openAtEnd?: boolean }) {
   const [hover, setHover] = useState<{ key: string; x: number; y: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (openAtEnd && box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [openAtEnd, data.length]);
   const height = 140;
   const top = 20;
   const barWidth = Math.max(10, Math.min(BAR_MAX, 560 / Math.max(1, data.length) - BAR_GAP));
@@ -180,7 +186,7 @@ export function Bars({ data, format, label }: { data: { key: string; value: numb
   const y = (v: number) => height - (v / max) * (height - top);
   const half = !Number.isInteger(max) || max % 2 === 0;
   // The scale's labels sit in a gutter left of the first bar, so no bar
-  // ever covers one.
+  // ever covers one; it does not scroll with the bars.
   const gutter = Math.ceil(Math.max(format(max).length, half ? format(max / 2).length : 0) * MONO_WIDTH) + 12;
   // The axis labels: every step-th one, counted back from the latest, so
   // two never overlap when the bars are narrower than a label.
@@ -189,39 +195,48 @@ export function Bars({ data, format, label }: { data: { key: string; value: numb
   const step = Math.max(1, Math.ceil((labelWidth + LABEL_GAP) / slot));
   // A label wider than its bar's slot overhangs the last bar.
   const overhang = Math.max(0, labelWidth / 2 - slot / 2);
-  const width = Math.max(220, gutter + data.length * slot + 8 + overhang);
+  const width = Math.max(220 - gutter, data.length * slot + 8 + overhang);
+  const marks = half ? [max, max / 2] : [max];
+  const rules = (across: number) => (
+    <>
+      {marks.map((v) => (
+        <line key={v} className="grid" x1={0} x2={across} y1={y(v)} y2={y(v)} />
+      ))}
+      <line className="axis" x1={0} x2={across} y1={height} y2={height} />
+    </>
+  );
   return (
-    <div style={{ position: "relative", overflowX: "auto" }}>
-      <svg className="chart" width={width} height={height + 34} role="img" aria-label={label}>
-        <line className="grid" x1={0} x2={width} y1={y(max)} y2={y(max)} />
-        <text x={0} y={y(max) - 5}>{format(max)}</text>
-        {half ? (
-          <>
-            <line className="grid" x1={0} x2={width} y1={y(max / 2)} y2={y(max / 2)} />
-            <text x={0} y={y(max / 2) - 5}>{format(max / 2)}</text>
-          </>
-        ) : null}
-        <line className="axis" x1={0} x2={width} y1={height} y2={height} />
-        {data.map((d, i) => {
-          const h = height - y(d.value);
-          const x = gutter + BAR_GAP / 2 + i * (barWidth + BAR_GAP);
-          return (
-            <g
-              key={d.key}
-              onMouseEnter={(e) => setHover({ key: d.key, x: e.clientX, y: e.clientY })}
-              onMouseLeave={() => setHover(null)}
-            >
-              <rect x={x - BAR_GAP / 2} y={0} width={barWidth + BAR_GAP} height={height} fill="transparent" />
-              <path className="bar" d={roundedTop(x, height - h, barWidth, h)} />
-              {(data.length - 1 - i) % step === 0 ? (
-                <text className="tick" x={x + barWidth / 2} y={height + 16} textAnchor="middle">
-                  {tickText(d.key)}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
+    <div className="bars">
+      <svg className="chart" width={gutter} height={height + 34} aria-hidden="true">
+        {rules(gutter)}
+        {marks.map((v) => (
+          <text key={v} x={0} y={y(v) - 5}>{format(v)}</text>
+        ))}
       </svg>
+      <div className="bars-scroll" ref={box} tabIndex={0}>
+        <svg className="chart" width={width} height={height + 34} role="img" aria-label={label}>
+          {rules(width)}
+          {data.map((d, i) => {
+            const h = height - y(d.value);
+            const x = BAR_GAP / 2 + i * slot;
+            return (
+              <g
+                key={d.key}
+                onMouseEnter={(e) => setHover({ key: d.key, x: e.clientX, y: e.clientY })}
+                onMouseLeave={() => setHover(null)}
+              >
+                <rect x={x - BAR_GAP / 2} y={0} width={slot} height={height} fill="transparent" />
+                <path className="bar" d={roundedTop(x, height - h, barWidth, h)} />
+                {(data.length - 1 - i) % step === 0 ? (
+                  <text className="tick" x={x + barWidth / 2} y={height + 16} textAnchor="middle">
+                    {tickText(d.key)}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
       {hover ? (
         <div className="tooltip" style={{ left: hover.x + 12, top: hover.y + 12 }}>
           {hover.key}: {format(data.find((d) => d.key === hover.key)?.value ?? 0)}

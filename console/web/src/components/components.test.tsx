@@ -207,6 +207,27 @@ describe("helpers", () => {
       unmount();
     }
   });
+  it("lets a chart wider than its place be scrolled, and opens a timeline at its newest day", () => {
+    const wide = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const days = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `2026-11-${String(i + 1).padStart(2, "0")}`, value: i + 1 }));
+    const boxOf = (container: HTMLElement) => within(container).getByRole("img").parentElement!;
+    // A histogram opens at its first bar.
+    const histogram = render(<Bars data={days(30)} format={String} label="Entities by number of connections" />);
+    expect(boxOf(histogram.container)).toHaveAttribute("tabindex", "0");
+    expect(boxOf(histogram.container).scrollLeft).toBe(0);
+    // The scale is outside what scrolls.
+    expect(within(histogram.container).getByText("30").closest(".bars-scroll")).toBeNull();
+    const timeline = render(<Bars data={days(30)} format={String} label="Questions per day" openAtEnd />);
+    const box = boxOf(timeline.container);
+    expect(box.scrollLeft).toBe(900);
+    // A new render leaves the reader's place; another period opens at its end.
+    box.scrollLeft = 40;
+    timeline.rerender(<Bars data={days(30)} format={String} label="Questions per day" openAtEnd />);
+    expect(box.scrollLeft).toBe(40);
+    timeline.rerender(<Bars data={days(25)} format={String} label="Questions per day" openAtEnd />);
+    expect(box.scrollLeft).toBe(900);
+    wide.mockRestore();
+  });
   it("keeps the whitespace between two adjacent highlighted phrases", () => {
     // Two matches of one phrase, a space or a line break apart: the runs
     // put back the text as written, the space inside the highlight, the

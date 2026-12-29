@@ -144,10 +144,10 @@ export function DashboardPage() {
           ) : null}
           <div className="grid-cols">
             <Sheet title={t("dashboard.perDay")}>
-              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.queries }))} format={(v) => number(v)} label={t("dashboard.perDay")} />
+              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.queries }))} format={(v) => number(v)} label={t("dashboard.perDay")} openAtEnd />
             </Sheet>
             <Sheet title={t("dashboard.latencyPerDay")}>
-              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.latency_p50 ?? 0 }))} format={(v) => seconds(v)} label={t("dashboard.latencyPerDay")} />
+              <Bars data={d.timeline.map((r) => ({ key: r.day, value: r.latency_p50 ?? 0 }))} format={(v) => seconds(v)} label={t("dashboard.latencyPerDay")} openAtEnd />
             </Sheet>
           </div>
           <Sheet title={t("dashboard.byStrategy")} pad={false}>
