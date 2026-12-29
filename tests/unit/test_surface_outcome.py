@@ -261,12 +261,35 @@ def test_the_view_reads_the_ledger_once() -> None:
     assert not AnswerView.from_output(_error("timeout")).partial
 
 
-def _printed(document: dict[str, Any], *, verbose: bool = False) -> str:
+def _runner() -> Any:
+    """The ``run-rag -q hi`` runner, its chain a mock."""
+    runner = object.__new__(run_rag_chain.RAGChainRunner)
+    runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
+        ["-q", "hi"]
+    )
+    runner.metrics_sink = MagicMock()
+    runner.rag_chain = MagicMock()
+    return runner
+
+
+async def _document(output: RAGOutput | SearchOutput) -> dict[str, Any]:
+    """The JSON document ``run-rag`` prints of a chain's ``output``."""
+    runner = _runner()
+    runner.rag_chain.ainvoke = AsyncMock(return_value=output)
+    document: dict[str, Any] = await runner._run_query(RAGInput(query="hi"))
+    return document
+
+
+def _printed(
+    document: dict[str, Any], *, verbose: bool = False, plain: bool = False
+) -> str:
     out = io.StringIO()
     original = run_rag_chain.console
     run_rag_chain.console = Console(file=out, width=300, color_system=None)
     try:
-        run_rag_chain.RAGChainRunner._print_result(document, verbose=verbose)
+        run_rag_chain.RAGChainRunner._print_result(
+            document, verbose=verbose, plain=plain
+        )
     finally:
         run_rag_chain.console = original
     return out.getvalue()
@@ -383,6 +406,89 @@ async def test_run_rag_prints_a_partial_answer_and_its_written_sections() -> Non
     assert "[key_point] synthesized_global_1" in verbose
     assert document["written"][0]["kind"] == "key_point"
     assert document["written"][0]["documents"] == ["계약서.txt"]
+
+
+def _unresolved(output: RAGOutput) -> RAGOutput:
+    """``output``, given after the read behind its reports' documents failed."""
+    ledger = DegradationLedger()
+    ledger.record_unresolved(DegradationStep.FINDINGS_LINEAGE, "text units", "Timeout")
+    output.metadata.update(ledger.metadata())
+    return output
+
+
+@pytest.mark.parametrize("plain", [False, True], ids=["terminal", "piped"])
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [("Vendor supplies 구매자 [1].", True), ("Vendor supplies 구매자.", False)],
+    ids=["cites", "cites-nothing"],
+)
+async def test_run_rag_says_citations_name_no_document_of_an_answer_that_cites(
+    answer: str, said: bool, plain: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A global answer cites nothing by default: "Some citations name no
+    # document" spoke of citations the reader could not find.
+    output = _unresolved(_output({}))
+    output.answer = answer
+    for citation in output.citations:
+        citation.cited = f"[{citation.marker}]" in answer
+    printed = _printed(await _document(output), plain=plain)
+    assert ("Some citations name no document: findings_lineage failed" in printed) == (
+        said
+    )
+    assert "Some citations" not in capsys.readouterr().out  # stdout: the answer
+
+
+async def test_run_rag_says_nothing_of_citations_for_a_search() -> None:
+    answered = _unresolved(_output({}))
+    search = SearchOutput(
+        search_results=answered.search_results,
+        processed_query=answered.processed_query,
+        metadata=answered.metadata,
+    )
+    printed = _printed(await _document(search))
+    assert "Search Results (1)" in printed and "Some citations" not in printed
+
+
+async def test_run_rag_says_a_global_map_kept_nothing_of_the_reports_it_read() -> None:
+    # It said "retrieval found no context for this question, so no model was
+    # asked to answer it" after nine model calls had read 83 reports.
+    printed = _printed(
+        await _document(
+            _output({"abstained": True, "abstention_reason": "no_relevant_report"})
+        )
+    )
+    assert (
+        "Declined: the model read the community reports selected for this "
+        "question and found nothing in them that answers it; another strategy "
+        "reads the documents themselves"
+    ) in printed
+    assert "no model was asked" not in printed
+
+
+async def test_run_rag_names_the_map_step_that_failed_on_every_call() -> None:
+    # It printed "LanguageModelError from TimeoutError: The call failed with
+    # an unexpected error (a store or model error)": no step, no count.
+    from tests.unit.test_global_search_map_reduce import (
+        _communities,
+        _DeniedMapChain,
+        _strategy,
+    )
+
+    strategy = _strategy(ignore_errors=False, map_batch_size=2)
+    strategy.map_rater = _DeniedMapChain(TimeoutError("the prompt's own text"))
+
+    async def mapped(_asked: RAGInput) -> Any:
+        return await strategy._apply_map_reduce(_communities(5), SearchQuery(query="q"))
+
+    runner = _runner()
+    runner.rag_chain.ainvoke = mapped
+    document = await runner._run_query(RAGInput(query="hi"))
+    assert document["success"] is False and document["exit_code"] == 1
+    assert (
+        "Error: Global search's map step failed: none of its model calls (3, over "
+        "5 community reports) gave a usable answer: TimeoutError"
+    ) in " ".join(_printed(document).split())
+    assert "own text" not in json.dumps(document)
 
 
 def test_the_console_shows_a_written_section_as_a_source() -> None:

@@ -676,6 +676,16 @@ def parse_llm_score(value: Any) -> int:
     return max(0, min(100, int(number)))
 
 
+def parse_llm_flag(value: Any) -> bool | None:
+    """A boolean from untrusted LLM output: a JSON boolean or its string
+    form; ``None`` when it is neither."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"
+    return None
+
+
 # Every vector field the indexers write ends in this suffix (``text_embedding``,
 # ``name_embedding``, ``full_content_embedding``, ...).
 EMBEDDING_FIELD_SUFFIX = "_embedding"

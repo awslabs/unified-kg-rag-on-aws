@@ -62,7 +62,8 @@ What the text output shows:
   left no context declines with `Declined: the query's limits ...`, naming
   the settings to raise (`search.query_max_model_calls`,
   `search.query_max_input_tokens` or their `UKR__` variables); a
-  citation lineage read that failed adds `Some citations name no document`.
+  citation lineage read that failed adds `Some citations name no document`
+  to an answer that cites.
   `--verbose` also lists the model-written sections the answer may cite
   (global search's key points, DRIFT's intermediate answers). A store
   request that failed for this query only (an HTTP 500 of one search) is
@@ -483,11 +484,14 @@ rewrite reads the earlier answers without their markers.
 ## Declined answers
 
 When retrieval returns nothing, the chain answers "I could not find relevant
-information..." without calling the model, in the question's language (one
+information..." without an answer call, in the question's language (one
 fixed sentence per supported language, told by the question's script and
 function words; the index language's, or English, when they do not tell),
 and sets `metadata.abstained` and `metadata.abstention_reason: no_context`
-(`no_reports` for `global` on a namespace the store answered holds no
+(`no_relevant_report` for `global` when its map read the community reports
+it selected and found nothing in them that answers the question: ask with a
+strategy that reads the documents themselves, such as `mix`;
+`no_reports` for `global` on a namespace the store answered holds no
 community report: a corpus too small for communities, or one ingested
 without them; a report read that failed fails the query instead;
 `query_limit` when the query's limits left out the steps that would have

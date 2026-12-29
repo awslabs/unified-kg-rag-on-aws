@@ -378,8 +378,11 @@ GraphRAG's `max_context_tokens`, `query/factory.py:174`); each map
 call (`search.max_concurrency` at a time, awaited on the event loop, so the
 query deadline cancels them and starts no queued one) extracts key points scored 0-100,
 each naming its `report_ids` (MS GraphRAG's `[Data: Reports (ids)]`; a
-report's id in the prompt is its ordinal in the batch, mapped back). Points
-at or below `map_relevance_threshold` are dropped, the rest ranked, packed
+report's id in the prompt is its ordinal in the batch, mapped back) and
+flagging one that only says something is missing (`missing`). Points
+at or below `map_relevance_threshold` and the flagged ones are dropped (a
+map call reads one batch, so its silence is no finding about the corpus,
+and the answer model reported it as one), the rest ranked, packed
 into `max_map_reduce_tokens` and handed to the answer model as synthesized
 sections, one per point with the lineage of the reports it credits (§7.1;
 no separate reduce call: it only added a rewrite that could drop facts),
@@ -407,12 +410,15 @@ the fixer could not repair is *unrated*; when no point passed but some reports w
 reports pass through, so global search still answers, and the search
 metadata records it (`degraded_error`). When every map call failed (other than
 on a prompt longer than the model's context) and `processing.ignore_errors` is
-off, the query fails with the first error, as DRIFT does, unless the content
+off, the query fails with the first error, as DRIFT does, its message naming
+the step and its calls, unless the content
 filter stopped every one of them: the reports were refused, and the query
 declines as for its answer (`content_filtered`,
 [Declined answers](../guides/query.md#declined-answers)); a fatal error (no
 model access) fails it even under `ignore_errors`. When every batch was
-rated and every point rejected, it returns nothing
+rated and no point kept, the query declines with `no_relevant_report`
+(`query_limit` when the query's limits left a batch unmapped; it fails when
+a store read it needed failed): global search returns nothing
 (`map_reduce_no_relevant_points`) and the chain says it cannot answer, as MS
 GraphRAG does.
 
@@ -461,6 +467,7 @@ The deliberate differences (a file is relative to the `graphrag/` package):
 | Global (static): every report at a level up to `community_level` (2), shuffled: `read_indexer_reports`' roll-up groups by the community title, one per community, so it keeps every level (`query/indexer_adapters.py:74-103`) | one cut, each entity in one report | the map calls cover each entity once, not up to three times at broad and fine levels | recorded answer (`tests/fixtures/graphrag_lightrag/`); unmeasured on answers |
 | Global: the whole selection, shuffled | at most 99 reports in rank order: a larger cut gives way to the deepest shallower cut that fits (into the coarser levels above the first pass), and only when none fits, or under a report-key filter, to the 99 of the configured cut most similar to the query | bounded map calls; repeatable | unmeasured |
 | Global: every batch of the selection is mapped | under `map_reduce_min_results` (3) reports no map call runs; the reports go to the answer as they are | a map call adds nothing to two reports | unmeasured (small corpora only) |
+| Global: a map point that says "I don't know" is to be scored 0 (`prompts/query/global_search_map_system_prompt.py`); scored higher, it reaches the reduce | the map model flags a point that only says something is missing, which is dropped whatever its score, and is told that it sees one batch, not the corpus | an answer denied what a report of another batch states | 49 thematic questions, four public corpora: answers that deny in one part what another part gives 28 -> 9 (McNemar p = 0.0001), overall win rate 0.53 [0.42, 0.63] (two judge models, both orders); of the absence claims that remain about a fifth are still false; the 30 questions without an answer in the corpus still say so |
 | Global: a reduce call over the key points | the key points and up to 4,000 tokens of the reports they cite, no reduce call | answers | [measured](../concepts/defaults-and-evidence.md#global-evidence-cap) |
 | Dynamic selection stops at `community_level` | follows relevant reports to the leaves | — | unmeasured |
 | DRIFT: the reports of every level up to `community_level` (`api/query.py:432`) | reports of any depth | — | unmeasured |

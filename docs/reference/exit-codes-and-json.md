@@ -206,7 +206,9 @@ document, printed while it serves, has no `exit_code`. The document holds:
   query limit too: `RetrievalFailedError`, `failure`, exit `1`),
   `no_reports`, `query_limit`,
   `marker`, `insufficient_context`
-  ([Declined answers](../guides/query.md#declined-answers)) or
+  ([Declined answers](../guides/query.md#declined-answers)),
+  `no_relevant_report` (`global` read its community reports and none answers
+  the question; not a verdict on the documents) or
   `content_filtered`, when the model provider's content filter or
   guardrail stopped the answer model's response or a step that read the
   retrieved context (a `global` map, a `drift` primer or expansion, the

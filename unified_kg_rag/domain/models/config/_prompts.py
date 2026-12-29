@@ -338,7 +338,8 @@ class CustomPromptConfig(ConfigSection):
     global_map_system: str | None = Field(
         default=None,
         description="Custom system prompt for the global-search map step "
-        "(rate community-report key points 0-100 for relevance)",
+        "(rate community-report key points 0-100 for relevance; a point whose "
+        "`missing` is true, one that only says something is missing, is dropped)",
     )
     global_map_human: str | None = Field(
         default=None,

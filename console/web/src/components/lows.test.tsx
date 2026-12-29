@@ -247,7 +247,7 @@ describe("a query's limits, a run's budget and deprecated keys", () => {
   });
 
   it("names the declines the limits and a namespace without reports cause", () => {
-    for (const reason of ["query_limit", "no_reports"]) {
+    for (const reason of ["query_limit", "no_reports", "no_relevant_report"]) {
       for (const t of [en, ko]) expect(t(`ask.abstention.${reason}`)).not.toBe(`ask.abstention.${reason}`);
     }
   });

@@ -274,7 +274,10 @@ purpose:
   to 4,000 tokens of the reports they cite; MS GraphRAG's reduce step reads
   the key points (`global_search/search.py`), which is
   `evidence_tokens: 0` here
-  ([evidence](./defaults-and-evidence.md#global-evidence-cap)).
+  ([evidence](./defaults-and-evidence.md#global-evidence-cap)). A key point
+  that only says something is missing is left out: the map call that wrote
+  it read one batch of the reports, not the corpus. MS GraphRAG asks for a
+  score of 0 instead and keeps what the model scores higher.
 - **DRIFT order.** The primer's hypothetical answer is shaped like the most
   important report, and open follow-ups run best-scored first; MS
   GraphRAG's primer takes a random report as its template

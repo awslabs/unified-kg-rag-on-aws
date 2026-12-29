@@ -52,6 +52,7 @@ from unified_kg_rag.domain.models import (
 from unified_kg_rag.domain.models.config import CommunityDetectionConfig
 from unified_kg_rag.domain.retrieval.abstention import (
     NO_CONTEXT_REASON_KEY,
+    REASON_NO_RELEVANT_REPORT,
     REASON_NO_REPORTS,
 )
 from unified_kg_rag.domain.retrieval.filters import (
@@ -778,8 +779,10 @@ async def test_a_failed_knn_half_maps_the_reports_the_lexical_half_found(
         query_scope,
         record_absorbed_failure,
     )
-    from unified_kg_rag.application.retrieval.rag_chain import _raise_if_reads_failed
-    from unified_kg_rag.domain.retrieval.abstention import REASON_NO_CONTEXT
+    from unified_kg_rag.application.retrieval.rag_chain import (
+        GraphRAGChain,
+        _raise_if_reads_failed,
+    )
     from unified_kg_rag.shared.exceptions import RetrievalFailedError
 
     class _KnnHalfFailing(_ReportStore):
@@ -809,8 +812,11 @@ async def test_a_failed_knn_half_maps_the_reports_the_lexical_half_found(
             return
         assert result.results == []
         assert result.metadata["map_reduce_no_relevant_points"] is True
+        # The reason the chain computes, not a fixed one: the strategy's own
+        # ("the map kept nothing") must not hide the failed half.
+        reason = GraphRAGChain._no_context_reason({"search_results": result})
         with pytest.raises(RetrievalFailedError) as raised:
-            _raise_if_reads_failed(REASON_NO_CONTEXT)
+            _raise_if_reads_failed(reason)
     assert str(raised.value).startswith(
         "A store read the query needed failed (kNN search on reports: RuntimeError)"
     )
@@ -1021,6 +1027,91 @@ async def test_no_reports_is_said_only_when_the_store_answered_the_probe() -> No
     assert NO_CONTEXT_REASON_KEY not in result.metadata
     answered = await _strategy(_ReportStore([])).asearch(SearchQuery(query="themes"))
     assert answered.metadata[NO_CONTEXT_REASON_KEY] == REASON_NO_REPORTS
+
+
+class _KnnFailing(_ReportStore):
+    """A store whose every search answers with its lexical half only."""
+
+    async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
+        from unified_kg_rag.adapters.retrieval.base import record_absorbed_failure
+
+        record_absorbed_failure("kNN search on reports", RuntimeError("breaker"))
+        return await super().aretrieve(query)
+
+
+def _global_answer(store: _ReportStore, **asked: Any) -> Any:
+    """The chain's answer (awaitable) to a ``global`` question over ``store``
+    whose map calls, one per report, only say that something is missing."""
+    from unified_kg_rag.adapters.observability.usage_callback import (
+        UsageCallbackHandler,
+    )
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain, RAGInput
+    from unified_kg_rag.domain.models import RetrieverRole, SearchStrategy
+
+    config = Config()
+    config.providers.rerank.kind = "none"
+    config.processing.ignore_errors = False
+    # Unvalidated, as _strategy's: a map budget below the setting's floor.
+    config.search.global_search = config.search.global_search.model_copy(
+        update={"map_reduce_min_results": 1, "map_context_tokens": 1}
+    )
+    missing = {
+        "description": "No owner of the depot is named",
+        "score": 90,
+        "missing": True,
+        "report_ids": ["1"],
+    }
+
+    class _Metered(ScriptedLLMFactory):
+        def get_model(self, model_id: Any, **kwargs: Any) -> Any:
+            model = super().get_model(model_id, **kwargs)
+            model.callbacks = [UsageCallbackHandler("fake", role="query")]
+            return model
+
+    chain = GraphRAGChain(
+        config=config,
+        model_factory=_Metered(lambda _s, _h: json.dumps({"points": [missing]})),
+        retriever_builders={RetrieverRole.DOCUMENT: lambda: store},
+    )
+    return chain.ainvoke(
+        RAGInput(
+            query="Who owns the depot?",
+            search_strategy=SearchStrategy.GLOBAL,
+            **asked,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("documents", "asked", "mapped", "reason"),
+    [
+        (_documents(), {}, 5, REASON_NO_RELEVANT_REPORT),
+        # One map call fits beside the answer: four reports were not read.
+        (_documents(), {"limits": {"max_model_calls": 2}}, 1, "query_limit"),
+        ([], {}, None, REASON_NO_REPORTS),
+    ],
+    ids=["read-all", "limited", "no-reports"],
+)
+async def test_a_global_decline_says_whether_the_reports_were_read(
+    documents: list[dict[str, Any]],
+    asked: dict[str, Any],
+    mapped: int | None,
+    reason: str,
+) -> None:
+    # A map that read every report and kept no point declined "retrieval found
+    # no context for this question, so no model was asked to answer it".
+    out = await _global_answer(_ReportStore(documents), **asked)
+    assert out.search_results.metadata.get("global_mapped_report_count") == mapped
+    assert out.metadata["abstained"] is True
+    assert out.metadata["abstention_reason"] == reason
+    assert out.sources == []
+
+
+async def test_a_global_map_that_kept_nothing_does_not_hide_a_failed_read() -> None:
+    from unified_kg_rag.shared.exceptions import RetrievalFailedError
+
+    with pytest.raises(RetrievalFailedError, match="kNN search on reports"):
+        await _global_answer(_KnnFailing(_documents()))
 
 
 async def test_without_map_reduce_the_cut_is_the_context() -> None:

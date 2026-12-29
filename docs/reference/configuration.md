@@ -1127,7 +1127,7 @@ Custom prompt configuration
 | `query_rewrite_human` | string \| null | `null` |  | Custom human prompt for rewriting a follow-up message as a standalone question from the conversation history |
 | `strategy_selection_system` | string \| null | `null` |  | Custom system prompt for selecting search strategy based on user query |
 | `strategy_selection_human` | string \| null | `null` |  | Custom human prompt for selecting search strategy based on user query |
-| `global_map_system` | string \| null | `null` |  | Custom system prompt for the global-search map step (rate community-report key points 0-100 for relevance) |
+| `global_map_system` | string \| null | `null` |  | Custom system prompt for the global-search map step (rate community-report key points 0-100 for relevance; a point whose `missing` is true, one that only says something is missing, is dropped) |
 | `global_map_human` | string \| null | `null` |  | Custom human prompt for the global-search map step (rate community-report key points 0-100 for relevance) |
 
 ## `mcp`

@@ -319,8 +319,10 @@ class GlobalMapPrompt(BasePrompt):
 
     For a batch of community reports, asks the LLM to extract the key points
     relevant to the query, each with an integer relevance/importance score
-    (0-100). The adapter then filters (drops score<=threshold), ranks by score,
-    and packs the points into a token budget before the reduce step synthesizes
+    (0-100) and a flag for a point that only says something is missing. The
+    adapter then filters (drops score<=threshold and the flagged points: one
+    batch's silence says nothing about the corpus), ranks by score, and packs
+    the points into a token budget before the reduce step synthesizes
     the final answer. Ported from MS GraphRAG ``global_search_map_system_prompt``
     and language-parameterized for unified-kg-rag-on-aws's multilingual parity.
     """
@@ -338,14 +340,18 @@ information found in the input community reports.
 
 RULES:
 - Use ONLY the data in the community reports below as context. Do not invent facts.
-- If the reports do not contain enough information to answer, return an empty list of points
-  (or a single point with score 0). Never make anything up.
+- You see one batch of the corpus's reports; the others are read separately, so what this batch does not say is no
+  finding about the corpus. If nothing in these reports helps answer the question, return an empty list of points.
+  Never make anything up.
 - Preserve the original meaning and any modal verbs ("shall", "may", "will").
 
 Each key point MUST have:
 - "description": a comprehensive, self-contained description of the point.
 - "score": an INTEGER between 0 and 100 indicating how important this point is for answering the
-  user's question. An "I don't know" / irrelevant point MUST have a score of 0.
+  user's question. An irrelevant point MUST have a score of 0.
+- "missing": true when the point says nothing but that something is missing, not mentioned, not described or not
+  covered, or that the question cannot be answered from these reports; false when it states what the reports say. Never
+  put both in one point: write what the reports say as a point of its own.
 - "report_ids": the ids of the reports the point is drawn from, exactly as written in their
   "--- Report (id: ...) ---" headers. List only reports that support the point.
 
@@ -353,8 +359,8 @@ OUTPUT FORMAT — respond with a single valid JSON object and NOTHING else (no m
 prose before or after). The first character MUST be {{ and the last MUST be }}:
 {{
     "points": [
-        {{"description": "Description of point 1", "score": 90, "report_ids": ["2", "7"]}},
-        {{"description": "Description of point 2", "score": 40, "report_ids": ["3"]}}
+        {{"description": "Description of point 1", "score": 90, "missing": false, "report_ids": ["2", "7"]}},
+        {{"description": "Description of point 2", "score": 40, "missing": false, "report_ids": ["3"]}}
     ]
 }}
 

@@ -58,7 +58,8 @@ run-rag --query "lidar vendor" --mode search --top-k 10 \
 - A declined answer is a success: exit `0` with `metadata.abstained` true
   and `metadata.abstention_reason` (`no_context`, `insufficient_context`,
   `content_filtered`, ...). Report it as "the index does not say", not as
-  a failure.
+  a failure. After `no_relevant_report` only the community reports do not:
+  ask again with `mix`, which searches the documents.
 - `degraded` lists the steps the answer was given without (each `step`,
   `reason`, `error_type`): the answer is partial; say so.
 - The answer cites its sources with `[n]` markers; `sources` names their

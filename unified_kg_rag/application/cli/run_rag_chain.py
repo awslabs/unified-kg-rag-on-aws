@@ -218,9 +218,7 @@ def print_citations(view: AnswerView) -> None:
     )
 
 
-def _outcome_lines(
-    outcome: QueryOutcome, abstention_reason: str | None = None
-) -> list[str]:
+def _outcome_lines(outcome: QueryOutcome, view: AnswerView | None = None) -> list[str]:
     """What the answer (or search) was given without, as the console says
     it: why it declined (``abstention_text``, every reason: the reply is
     the fixed "no information" decline in the question's language), the
@@ -228,11 +226,13 @@ def _outcome_lines(
     skipped, the citation reads that failed, and how much of the namespace
     global search did not see."""
     lines = []
-    if abstention_reason:
+    if view is not None and view.abstention_reason:
         # The settings a CLI user sets: --config-path's file or the
         # environment, not the Python API's RAGInput.limits.
         limits = ", ".join(f"{key} or {env_var(key)}" for key in QUERY_LIMIT_SETTINGS)
-        lines.append(f"Declined: {abstention_text(abstention_reason, limits=limits)}")
+        lines.append(
+            f"Declined: {abstention_text(view.abstention_reason, limits=limits)}"
+        )
     failed = outcome.failed_steps()
     skipped = [
         d for d in outcome.degraded if outcome.partial and skipped_at_limit(d.reason)
@@ -250,7 +250,8 @@ def _outcome_lines(
             for d in skipped
         )
         lines.append(f"Skipped to stay within the query's limits: {steps}")
-    if outcome.citations_unresolved:
+    cites = view is not None and any(c.cited for c in view.citations)
+    if cites and outcome.citations_unresolved:
         steps = ", ".join(dict.fromkeys(d.step for d in outcome.citations_unresolved))
         lines.append(f"Some citations name no document: {steps} failed")
     if outcome.uncovered_text_units:
@@ -1066,9 +1067,7 @@ class RAGChainRunner:
             console.print(f"[bold blue]Search Results ({len(hits)})[/bold blue]")
             console.print("=" * 50)
             _print_hits(hits, limit=None if verbose else _HITS_SHOWN)
-        for line in _outcome_lines(
-            outcome, view.abstention_reason if view is not None else None
-        ):
+        for line in _outcome_lines(outcome, view):
             console.print(line, markup=False, highlight=False, style="yellow")
 
         if verbose:
@@ -1120,9 +1119,7 @@ class RAGChainRunner:
                 for line, _ in _hit_lines(hits, limit=None if verbose else _HITS_SHOWN)
             ]
         print("\n".join(lines), flush=True)
-        for line in _outcome_lines(
-            outcome, view.abstention_reason if view is not None else None
-        ):
+        for line in _outcome_lines(outcome, view):
             console.print(line, markup=False, highlight=False, style="yellow")
         if verbose:
             RAGChainRunner._print_query_processing(result.get("processed_query"))

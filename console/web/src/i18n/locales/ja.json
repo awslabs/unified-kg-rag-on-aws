@@ -73,6 +73,7 @@
   "ask.abstention.marker": "回答モデルは、コンテキストからはこの質問に答えられないと判断しました。",
   "ask.abstention.insufficient_context": "戦略がコンテキストを不十分と判断しました。その場合は回答を拒否するポリシーです。",
   "ask.abstention.no_reports": "このインデックスには、global 検索が回答に使うコミュニティレポートがありません。GraphRAG の方法論で取り込むか、別の戦略で質問してください。",
+  "ask.abstention.no_relevant_report": "モデルはこの質問のために選ばれたコミュニティレポートを読みましたが、回答になる内容は見つかりませんでした。別の戦略は文書そのものを読みます。",
   "ask.abstention.query_limit": "クエリの上限（search.query_max_*）内では、コンテキストを見つけるステップを実行できなかったため、回答しませんでした。",
   "ask.abstention.content_filtered": "モデルプロバイダーのコンテンツフィルターが回答を停止したため、回答は表示されません。質問を言い換えるか、プロバイダーのコンテンツフィルターまたはガードレールの設定を確認してください。",
   "ask.abstention.unknown": "回答を拒否しました。",
