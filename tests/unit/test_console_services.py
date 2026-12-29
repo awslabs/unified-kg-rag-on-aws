@@ -12,14 +12,17 @@ import asyncio
 import json
 import logging
 import sys
+import threading
 import time
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tests.fixtures.console_dashboard_reference import summarize_rows
+from unified_kg_rag.application.cli.console import ask as ask_module
 from unified_kg_rag.application.cli.console import jobs as jobs_module
 from unified_kg_rag.application.cli.console.ask import AskRequest, AskService
 from unified_kg_rag.application.cli.console.jobs import (
@@ -420,8 +423,6 @@ async def test_a_replaced_chain_closes_once_its_question_finishes(
 async def test_a_reset_during_a_chain_build_rebuilds_from_the_new_config(
     tmp_path: Path,
 ) -> None:
-    import threading
-
     started, release = threading.Event(), threading.Event()
     configs = iter(["old", "new"])
     built: list[tuple[str, _Chain]] = []
@@ -1305,8 +1306,6 @@ async def test_a_job_reads_ended_only_with_its_error_question_and_warnings(
     # (an await) and the error and question after it, so a poll in between
     # read "failed" with neither; the page stops polling at the first ended
     # record, and its confirm button never showed.
-    import threading
-
     reading, release = threading.Event(), threading.Event()
     log_warnings = jobs_module._log_warnings
 
@@ -1495,3 +1494,128 @@ async def test_a_question_not_answered_records_the_usage_it_spent(
     totals = summarize_rows([row], [], Config.model_validate(_PRICED))["totals"]
     assert totals["cost_usd"] == pytest.approx(row["cost_usd"])
     await service.close()
+
+
+async def _no_free_worker() -> tuple[threading.Event, ThreadPoolExecutor]:
+    """The loop's one worker thread kept busy until the event is set, so a
+    history row asked for meanwhile waits for it."""
+    free = threading.Event()
+    executor = ThreadPoolExecutor(max_workers=1)
+    asyncio.get_running_loop().set_default_executor(executor)
+    executor.submit(free.wait, 30)
+    return free, executor
+
+
+async def test_a_question_cancelled_at_every_await_is_recorded_with_its_cost(
+    tmp_path: Path,
+) -> None:
+    # Regression: a client that leaves (Stop, a closed tab) cancels the task
+    # of its stream at every await, not once (Starlette streams in an anyio
+    # scope). Each repeat went on to the question, and the second one
+    # cancelled its history row before a worker thread had taken it: neither
+    # the history nor the dashboard's cost had the question.
+    import anyio
+
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    service = AskService(
+        lambda: Config.model_validate(_PRICED),
+        store,
+        chain_factory=lambda _c: _SpendingChain(),
+    )
+    free: threading.Event | None = None
+    with anyio.CancelScope() as scope:
+        async for event in service.ask(AskRequest(query="q", search_strategy="mix")):
+            if event["kind"] == "chunk":
+                free, _ = await _no_free_worker()
+                scope.cancel()
+    assert scope.cancelled_caught and free is not None
+    # The stream has ended; the question is recorded once a worker is free.
+    assert store.queries() == []
+    free.set()
+    await service.close()
+    (row,) = store.queries()
+    assert (row["outcome"], row["strategy"]) == ("stopped", "mix")
+    assert row["usage"]["input_tokens"] == 900 and row["cost_usd"] > 0
+
+
+async def test_a_second_cancellation_does_not_stop_a_history_row(
+    tmp_path: Path,
+) -> None:
+    # The end of the event loop cancels a question that is recording itself
+    # after its reader's stop did.
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    free, executor = await _no_free_worker()
+    record = {
+        "id": "q1",
+        "question": "q",
+        "requested_strategy": "mix",
+        "outcome": "stopped",
+    }
+    writing = asyncio.create_task(ask_module._record(store, record))
+    for _ in range(3):
+        await asyncio.sleep(0)  # the write waits for the worker
+        writing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await writing
+    free.set()
+    await asyncio.wrap_future(executor.submit(lambda: None))  # after the write
+    assert [row["id"] for row in store.queries()] == ["q1"]
+
+
+class _SlowToEndChain(_Chain):
+    """Answers nothing, and once cancelled ends only when the test lets it
+    (a model response being closed)."""
+
+    def __init__(self) -> None:
+        super().__init__(_output())
+        self.asked, self.ending, self.ended = (asyncio.Event() for _ in range(3))
+
+    async def aquery_events(self, *_: Any, **__: Any) -> AsyncIterator[Any]:
+        try:
+            self.asked.set()
+            await asyncio.Event().wait()
+        finally:
+            self.ending.set()
+            await self.ended.wait()
+        yield QueryResult(output=self.output)
+
+
+async def test_closing_waits_for_a_question_that_is_still_ending(
+    tmp_path: Path,
+) -> None:
+    # The console closes its store after the service: a question whose
+    # reader left just before (or that the server's stop cut) was still
+    # ending then, and its row was lost.
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    chain = _SlowToEndChain()
+    service = AskService(Config, store, chain_factory=lambda _c: chain)
+    reader = asyncio.create_task(_drain(service, "q"))
+    await chain.asked.wait()
+    reader.cancel()
+    await chain.ending.wait()
+    reader.cancel()  # again, as an anyio scope does: the stream ends at once
+    with pytest.raises(asyncio.CancelledError):
+        await reader
+    assert store.queries() == [] and chain.closed == 0
+    asyncio.get_running_loop().call_later(0.05, chain.ended.set)
+    await service.close()
+    assert [row["outcome"] for row in store.queries()] == ["stopped"]
+    assert chain.closed == 1
+
+
+async def test_closing_does_not_wait_forever_for_a_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ask_module, "STOPPED_QUESTIONS_SECONDS", 0.05)
+    chain = _SlowToEndChain()
+    service = AskService(
+        Config, ConsoleStore(tmp_path / "s.sqlite3"), chain_factory=lambda _c: chain
+    )
+    reader = asyncio.create_task(_drain(service, "q"))
+    await chain.asked.wait()
+    await asyncio.wait_for(service.close(), 30)
+    assert chain.closed == 1 and not reader.done()
+    chain.ended.set()
+    reader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await reader
