@@ -99,8 +99,8 @@ re-run with `indexing.reset: true`.
   their analyzers, so an incremental run stops before its first model call
   (exit 2); re-run once with `indexing.reset: true`. Dropping a language does
   not stop it.
-- **Index a namespace with the registry off** (as the `backend: local` preset
-  does): a later incremental run on that namespace stops before its first model
+- **Index a namespace with the registry off** (`providers.doc_status.enabled:
+  false`): a later incremental run on that namespace stops before its first model
   call. Re-run once with `indexing.reset: true` and the registry on, or keep
   it off for that namespace.
 

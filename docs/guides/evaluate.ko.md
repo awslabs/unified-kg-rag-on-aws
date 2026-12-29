@@ -495,7 +495,8 @@ N번 모두 실행하세요.
 ```bash
 # naive 실행 중에 멈춤(--run-order sequential --repeats 3으로 실행): naive만 같은
 # 디렉터리에 같은 --repeats로 실행하고 두 실행 하위 디렉터리로 다시 만들기.
-run-eval --data-path eval.json --search-strategy naive --repeats 3 --output-directory out/
+run-eval --config-path config.yaml --data-path eval.json --search-strategy naive \
+  --repeats 3 --output-directory out/
 run-eval --from-results out/ --output-directory out/
 
 # 저장한 답변을 다른 판정 모델로 다시 판정(답변 호출 없음).
@@ -506,7 +507,7 @@ run-eval --from-results out/ --pairwise-judge --judge-model <judge-model-id>
 run-eval --from-results out/ --rescore new_eval.json --output-directory rescored/
 
 # CI: 이전 실행과 비교해 뒷받침되는 성능 저하가 있으면 실패.
-run-eval --data-path eval.json --search-strategy local \
+run-eval --config-path config.yaml --data-path eval.json --search-strategy local \
   --baseline-results ci/previous/ --output-directory ci/current/ \
   --fail-if "answer_match/token_f1:ci_high<-0.02" \
   --fail-if "usage/total_tokens:mean_delta>500"

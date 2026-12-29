@@ -202,7 +202,7 @@ did-you-mean hint.
 | `vpc_id` | — | Reuse a VPC. The stack adds no endpoints or subnets to it (synth lists what it needs): `private` needs `PRIVATE_ISOLATED` subnets, the S3/DynamoDB gateway endpoints and private-DNS interface endpoints for `bedrock`, `bedrock-runtime`, `bedrock-agent-runtime`, `ecr.api`, `ecr.dkr`, `logs` (and `xray` with tracing, `secretsmanager` with `observability_secret_arn`, `sts` with `sts_endpoint`); `public` needs `PRIVATE_WITH_EGRESS` subnets |
 | `max_azs` | `2` | AZs of a created VPC; at least 2 (Neptune needs two). A synth without an account and region sees 2 AZs whatever this asks, so `max_azs=3` takes effect only with `CDK_DEFAULT_ACCOUNT` and `CDK_DEFAULT_REGION` set (or credentials) |
 | `sts_endpoint` | `false` | `private` mode: add the STS interface endpoint. Only an image config with `aws.bedrock.assumed_role_arn` calls STS (the task roles' credentials come from the ECS credentials endpoint, which needs none); such a config also needs `sts:AssumeRole` on that role, as a policy of your own on the task roles |
-| `bedrock_region` | deploy region | Bedrock runtime region (`UKR__AWS__BEDROCK__REGION_NAME`) and the guardrail stack's region. In `private` mode it must equal the deploy region |
+| `bedrock_region` | deploy region | Bedrock runtime region (`UKR__AWS__BEDROCK__REGION_NAME`) and the guardrail stack's region. It is where calls are sent; the inference profile decides [where they are processed](../docs/getting-started/aws.md#where-model-calls-are-processed). In `private` mode it must equal the deploy region |
 | `vpc_flow_logs` | `false` (dev) / `true` | VPC flow logs (created VPC only), kept `flow_log_retention_days` (default `731`) |
 
 **Stores**

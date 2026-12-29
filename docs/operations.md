@@ -53,8 +53,9 @@ Peak memory of the ingestion task grows linearly with the text units of a
 run, and with the entities and relationships their extraction returns.
 Plan for about 200-500 KiB of task memory per text unit on top of about
 0.2 GiB, and about 11 KiB of stage cache per unit: an estimate, not a
-measurement. Builds with fake models measured 42 KiB a unit at 2-3 raw
-entities and relationships a unit, 190 KiB at about 10 and 470 KiB at
+measurement. Builds with fake models measured 42 KiB a unit of about 200
+characters at 2-3 raw entities and relationships a unit, 136 KiB a unit of
+about 550 characters at about 4, 190 KiB at about 10 and 470 KiB at
 about 77 (6-20 KiB a raw item), and a real model extracted about 27 a unit
 from MuSiQue paragraphs
 ([Defaults and evidence: Ingestion memory and run time](./concepts/defaults-and-evidence.md#ingestion-memory-and-run-time)).

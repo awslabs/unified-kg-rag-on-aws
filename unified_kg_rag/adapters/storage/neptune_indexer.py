@@ -1945,7 +1945,7 @@ class NeptuneIndexer(GraphIndexer):
 
         A batch that failed because the store is unreachable
         (``StoreConnectionError``: no connection opens, or no answer within
-        ``aws.neptune.timeout_seconds``, after every attempt) has no
+        ``INGESTION_REQUEST_TIMEOUT_SECONDS``, after every attempt) has no
         per-item fallback: each item would wait as long, so a batch of n
         items took n times the batch's retries (hours under an outage). Its
         items fail at once, and so do those of the write's later batches

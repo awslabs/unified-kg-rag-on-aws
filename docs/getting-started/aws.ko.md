@@ -78,20 +78,64 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
   ```
 
 - **리전.** 모든 Bedrock 호출은 `aws.bedrock.region_name`(기본값은
-  `aws.region_name`인 `us-west-2`이며 다섯 모델이 모두 있음)으로 갑니다. 재순위화 모델이
+  `aws.region_name`인 `us-west-2`이며 다섯 모델이 모두 있음)으로 보냅니다. 기본 설정에서는
+  Bedrock이 다른 리전에서 처리할 수도 있습니다([모델 호출을 처리하는
+  곳](#모델-호출을-처리하는-곳)). 재순위화 모델이
   없는 리전(예: `ap-northeast-2`)에서는 이 값을 모델이 있는 리전으로 지정하거나
   `providers.rerank.kind: none`으로 설정하세요(영어가 아닌 언어로 색인한 코퍼스라면
   [임베딩 모델](../guides/multilingual.ko.md#임베딩-모델)도 함께 고르세요). Bedrock으로 가는
   경로가 VPC 엔드포인트뿐인 프라이빗 VPC는 자기 리전을 유지해야 합니다.
 - **추론 프로파일.** Claude Sonnet 5.5와 Haiku 5.5는 교차 리전 추론 프로파일로만
-  호출할 수 있습니다. `aws.bedrock.enable_global_profile: true`를 유지하고
-  `bedrock:ListInferenceProfiles` 권한을 부여하세요(프로파일을 찾지 못하면 모델 생성이
-  실패하며 오류 메시지에 이 해결 방법이 나옴).
+  호출할 수 있습니다. `bedrock:ListInferenceProfiles` 권한을 부여하세요(프로파일을 찾지
+  못하면 모델 생성이 실패하며, 무엇을 바꿀지 오류 메시지에 나옴).
 - **권한.** [IAM 권한](#iam-권한)을 참고하세요. 재순위화에는 별도 정책 문이 필요합니다.
 
 [모델 카탈로그](../reference/models.md)(영문)에 선별된 모델 전체와 각 모델의 한도가 있고,
 [모델 선택 참고 사항](../reference/models.md#model-selection-notes)(영문)에 두 모델 계층과
 역할별 모델을 바꾸는 방법이 있습니다.
+
+### 모델 호출을 처리하는 곳
+
+모델 호출에는 문서와 질문, 답변의 내용이 들어 있습니다. Bedrock이 호출을 어디서 처리할지는
+호출을 보낸 리전이 아니라 추론 프로파일이 정합니다.
+
+| `aws.bedrock.enable_global_profile` | 쓰는 프로파일 | Claude 호출을 처리하는 곳 |
+|---|---|---|
+| `true`(기본값) | 모델의 `global.` 프로파일 | 전 세계의 모든 상용 AWS 리전 |
+| `false` | 리전이 속한 국가의 프로파일(`jp.`, `au.`, `in.`, `ca.`), 없으면 지역의 프로파일(`us.`, `eu.`, `apac.`) | 그 국가나 지역의 리전 |
+
+데이터를 국가나 지역 안에 두어야 하면 리전을 지정하고 글로벌 프로파일을 끄세요.
+
+```yaml
+aws:
+  bedrock:
+    region_name: eu-central-1
+    enable_global_profile: false
+```
+
+- **글로벌 프로파일로 대신 호출하지 않습니다.** 그 국가나 지역의 프로파일이 모델에 없으면
+  호출을 보내기 전에 모델 생성이 실패하고, 오류 메시지가 쓸 수 있는 프로파일을 알려 줍니다.
+- **직접 적은 ID가 우선합니다.** `models`에 접두사가 붙은 모델 ID(`global.anthropic...`)나
+  ARN을 적으면 이 설정과 관계없이 그대로 호출합니다.
+- **기본 Claude 모델을 쓸 수 있는 리전.** 미국, 캐나다, 유럽의 리전과 도쿄, 오사카, 시드니,
+  멜버른에는 이런 프로파일이 있습니다. 서울, 싱가포르, 상파울루 등에는 글로벌 프로파일만
+  있고, 뭄바이와 하이데라바드에는 Haiku 5.5의 `in.`은 있지만 Sonnet 5.5의 것은 없습니다.
+  이런 곳에서는 다른 모델이나 리전을 고르거나
+  [직접 운영하는 모델 서버](../guides/local-mode.md#providers)(영문)를 쓰세요. 최신 목록은
+  AWS의 [리전별 모델 표](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)(영문)에
+  있습니다.
+- **임베딩과 재순위화.** 기본 모델은 호출을 보낸 리전에서 처리합니다. `cohere.embed-v4:0`은
+  온디맨드 처리량이 없는 리전에서 이 설정을 따릅니다([모델 카탈로그](../reference/models.md), 영문).
+- **비용과 처리량.** AWS는 글로벌 프로파일의 가격을 지역 프로파일보다 약 10% 낮게 매기고,
+  호출을 더 많은 리전에 나눠 보냅니다. 할당량은 서로 다르므로 바꾸기 전에 지역 프로파일의
+  할당량을 확인하세요.
+- **강제하기.** IAM 정책이나 서비스 제어 정책에서 `aws:RequestedRegion`이 `unspecified`인
+  요청을 거부하면 설정과 관계없이 글로벌 프로파일을 막습니다
+  ([Global cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html), 영문).
+- **바뀌지 않는 것.** 저장소, S3 캐시, 로그는 각자의 리전에 그대로 있고, 이 설정을 바꿔도
+  다시 추출하거나 색인하지 않습니다. Bedrock이 악용 탐지를 위해 프롬프트를 저장하는 모델이라면
+  호출을 처리한 리전에 저장합니다
+  ([Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html), 영문).
 
 ## 설치
 

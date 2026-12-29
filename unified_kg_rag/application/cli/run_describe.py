@@ -115,11 +115,11 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=doc_epilog(
             "guides/inspect.md",
-            "run-describe --namespace tenant_a\n"
-            "  run-describe --namespace tenant_a --output-path graph.graphml "
-            "--export-format graphml\n"
-            '  run-describe --namespace tenant_a --entity "Acme Robotics" '
-            "--max-hops 1",
+            "run-describe --config-path config.yaml --namespace tenant_a\n"
+            "  run-describe --config-path config.yaml --namespace tenant_a "
+            "--output-path graph.graphml --export-format graphml\n"
+            "  run-describe --config-path config.yaml --namespace tenant_a "
+            '--entity "Acme Robotics" --max-hops 1',
         ),
     )
     add_namespace_argument(

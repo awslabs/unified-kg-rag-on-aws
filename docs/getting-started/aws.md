@@ -86,24 +86,75 @@ defaults; a model you configure replaces the one in its row):
     --query agreementAvailability.status --output text
   ```
 
-- **Region.** Every Bedrock call goes to `aws.bedrock.region_name`
-  (default: `aws.region_name`, `us-west-2`, which offers all five). Where
+- **Region.** Every Bedrock call is sent to `aws.bedrock.region_name`
+  (default: `aws.region_name`, `us-west-2`, which offers all five); by default
+  Bedrock may process it in another one
+  ([Where model calls are processed](#where-model-calls-are-processed)). Where
   rerank models are missing (for example `ap-northeast-2`), point it at a
   region that has them or set `providers.rerank.kind: none` (with a corpus
   indexed in another language than English, choose the
   [embedding model](../guides/multilingual.md#embedding-model) too); a private
   VPC whose only Bedrock route is its VPC endpoint must keep its own region.
 - **Inference profiles.** Claude Sonnet 5.5 and Haiku 5.5 are invocable only
-  through a cross-region inference profile: keep
-  `aws.bedrock.enable_global_profile: true` and grant
+  through a cross-region inference profile: grant
   `bedrock:ListInferenceProfiles` (if no profile resolves, model creation
-  fails with a message naming this remedy).
+  fails with a message that says what to change).
 - **Permissions.** See [IAM permissions](#iam-permissions); reranking needs a
   statement of its own.
 
 The [Model Catalog](../reference/models.md) lists every curated model and its
 limits; [Model selection notes](../reference/models.md#model-selection-notes)
 explain the two model tiers and how to change a role's model.
+
+### Where model calls are processed
+
+Your documents, the questions and the answers are part of the model calls. An
+inference profile decides where Bedrock processes a call, not the region it is
+sent to:
+
+| `aws.bedrock.enable_global_profile` | Profile used | Claude calls are processed in |
+|---|---|---|
+| `true` (default) | the model's `global.` profile | any commercial AWS region, worldwide |
+| `false` | the profile of the region's country (`jp.`, `au.`, `in.`, `ca.`), else of its geography (`us.`, `eu.`, `apac.`) | the regions of that country or geography |
+
+With a data residency requirement, set the region and turn the global profile
+off:
+
+```yaml
+aws:
+  bedrock:
+    region_name: eu-central-1
+    enable_global_profile: false
+```
+
+- **Nothing falls back to a global profile.** Where Bedrock lists no profile of
+  the country or geography for a model, creating the model fails before a call
+  is sent, and the message lists the profiles there are.
+- **An id you write wins.** A model id with a prefix (`global.anthropic...`) or
+  an ARN under `models` is called as given, whatever the setting is.
+- **Regions with the default Claude models.** The regions of the United States,
+  Canada, Europe, Tokyo, Osaka, Sydney and Melbourne have such a profile. Seoul,
+  Singapore and São Paulo, among others, have only the global one, and Mumbai
+  and Hyderabad have `in.` for Haiku 5.5 but not for Sonnet 5.5: there, choose
+  another model or region, or a
+  [model server of your own](../guides/local-mode.md#providers). The
+  [availability table](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)
+  of AWS is current.
+- **Embedding and reranking.** The default ones run in the region the call is
+  sent to. `cohere.embed-v4:0` follows the setting where it has no on-demand
+  throughput ([Model Catalog](../reference/models.md)).
+- **What it costs.** AWS prices a global profile about 10% below one of a
+  geography and routes its calls over more regions. The two have separate
+  quotas: check the one of the geography before you switch.
+- **Enforcing it.** Deny `aws:RequestedRegion` = `unspecified` in an IAM or
+  service control policy, which refuses global profiles whatever the
+  configuration says
+  ([Global cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html)).
+- **What stays.** The stores, the S3 cache and the logs stay in their own
+  regions, and changing the setting neither re-extracts nor re-indexes
+  anything. Where Bedrock stores prompts to detect abuse, it does so in the
+  region that processed the call
+  ([Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)).
 
 ## Install
 

@@ -83,7 +83,7 @@ SQLite 파일입니다(`providers.doc_status.kind: sqlite`. [로컬 모드](./lo
   `indexing.opensearch.language_analyzers`): 운영 중인 텍스트 필드는 만들 때의
   분석기를 그대로 쓰므로 증분 실행이 첫 모델 호출 전에 멈춥니다(종료 코드 2).
   `indexing.reset: true`로 한 번 다시 실행하세요. 언어를 뺄 때는 멈추지 않습니다.
-- **레지스트리를 끄고 네임스페이스 인덱싱**(`backend: local` 프리셋처럼): 그 네임스페이스의 다음
+- **레지스트리를 끄고 네임스페이스 인덱싱**(`providers.doc_status.enabled: false`): 그 네임스페이스의 다음
   증분 실행은 첫 모델 호출 전에 멈춥니다. 레지스트리를 켜고 `indexing.reset: true`로
   한 번 다시 실행하거나, 그 네임스페이스는 레지스트리를 끈 채로 쓰세요.
 
