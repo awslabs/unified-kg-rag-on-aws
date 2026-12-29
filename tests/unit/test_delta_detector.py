@@ -948,7 +948,7 @@ class TestUnreadFolders:
         # The mass-deletion share counts the scope's records before any is
         # kept, the seed shard aside.
         assert delta.scope_documents == 6
-        warned = any("folder that could not be listed" in m for m in caplog.messages)
+        warned = any("folder that could not be read" in m for m in caplog.messages)
         assert warned is bool(held)
 
     def test_a_retired_scope_was_asked_for(self) -> None:

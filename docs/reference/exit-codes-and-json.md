@@ -282,7 +282,8 @@ document, printed while it serves, has no `exit_code`. The document holds:
     WARNING names with the remedy.
   - `files_failed`: the corpus files that failed to parse or load (an empty
     or broken file, a binary file with a text suffix), not indexed, and the
-    folders that could not be listed (each counts once, whatever it holds); an
+    files and folders that could not be read (each counts once, whatever it
+    holds); an
     incremental run keeps what they indexed before (for a pre-parsed
     `Document` JSON, see
     [Keep the corpus in place](../guides/incremental.md#keep-the-corpus-in-place)).

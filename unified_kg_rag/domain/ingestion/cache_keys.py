@@ -950,9 +950,9 @@ def corpus_manifest_fingerprint(
     source root, its size, and a SHA-256 of its bytes. Modification times are
     deliberately not used: an S3 sync into a fresh container or a new
     checkout changes them without changing the content, which would turn every
-    phase handoff into a cache miss. A folder that could not be listed
-    contributes its path: what was read without its files is another corpus
-    than the one with them.
+    phase handoff into a cache miss. What cannot be read, a folder or a
+    file, contributes its path: the corpus without it is another one than the
+    corpus with it.
 
     Args:
         source_directory: Corpus root.
@@ -963,21 +963,23 @@ def corpus_manifest_fingerprint(
         file_digest: A file's SHA-256 (hex); a caller that also needs
             another digest of each file computes both in one read.
         listing: The files below ``source_directory``, when the caller
-            listed them (``list_files``); listed here otherwise.
+            listed them (``list_files``); listed here otherwise. A file that
+            cannot be read moves from its files to its unread ones.
 
     Returns:
         A short hex digest; an empty or missing corpus has a fixed digest.
 
     Raises:
-        OSError: ``source_directory``, or a file of it, cannot be read.
+        OSError: ``source_directory`` cannot be read.
     """
     root = Path(source_directory).resolve()
     suffixes = {ext.lower() for ext in extensions}
     excluded = [Path(d).resolve() for d in exclude_directories]
     entries: list[str] = []
+    unread: dict[str, str] = {}
     if root.is_dir():
-        files, unread = list_files(root, excluded) if listing is None else listing
-        entries += [f"{folder}/" for folder in unread]
+        files, unread = listing or list_files(root, excluded, suffixes)
+        failed: set[Path] = set()
         for relative in files:
             path = root / relative
             if path.suffix.lower() not in suffixes or is_excluded_source_path(
@@ -989,10 +991,17 @@ def corpus_manifest_fingerprint(
                 real = real_source_path(path, root, root)
                 if any(real.is_relative_to(d) for d in excluded):
                     continue
-            entries.append(
-                f"{relative.as_posix()}\t{path.stat().st_size}\t{file_digest(path)}"
-            )
-    return compute_hash("\n".join(entries), length=FINGERPRINT_LENGTH)
+            name = relative.as_posix()
+            try:
+                entries.append(f"{name}\t{path.stat().st_size}\t{file_digest(path)}")
+            except OSError as e:
+                failed.add(relative)
+                unread[name] = e.strerror or type(e).__name__
+        files[:] = [relative for relative in files if relative not in failed]
+    return compute_hash(
+        "\n".join([*(f"{name}/" for name in unread), *entries]),
+        length=FINGERPRINT_LENGTH,
+    )
 
 
 def seed_corpus_fingerprint(
