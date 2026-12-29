@@ -701,6 +701,7 @@ def _run_changes(
     to_extract = set(delta.new + delta.changed)
     extracted = [d for d in documents if document_doc_id(d) in to_extract]
     if not extracted:
+        inc.commit([], fingerprints)
         return
     units, records, entities, edges = extract(
         {d.file_path: given[d.file_path] for d in extracted}

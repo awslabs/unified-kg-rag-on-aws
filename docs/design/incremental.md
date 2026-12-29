@@ -57,7 +57,8 @@ unless noted.
 3. **Stale cleanup** (`remove_changed_and_deleted`). The text units of changed
    and deleted documents are removed in one pass per suffix (step 5), so an
    artifact only they state goes too. Deleted documents are first recorded
-   `PENDING`, so one restored before its removal finished reads changed.
+   `PENDING`, so one restored before its removal finished reads changed, and
+   the next run finishes the removal of one that is gone.
 4. **Delta upsert** (`commit`). The stored entities and relationships the
    delta touches (found by compact name key, every stored name with fuzzy
    matching on) and the stored edges of its entities are read back, the delta
@@ -258,13 +259,14 @@ unless noted.
    that no later run wrote again). The delta stays `PENDING` for the retry,
    so a deleted document whose removal keeps failing holds back new
    documents too.
-6. **Registry update** (`commit`). The `PENDING` records are replaced, in one
-   batched write, by `PROCESSED` or `FAILED` records with each document's text
+6. **Registry update** (`commit`). The deleted documents' records are deleted
+   and the quarantined ones recorded; then the `PENDING` records are replaced,
+   in one batched write, by `PROCESSED` or `FAILED` records with each document's text
    units, scope and relative path (the five causes of `FAILED`:
    [runbook](../operations.md#failed-documents)). The suffix's build record is
-   written just before, so a run killed after the registry write leaves the
-   record of what it built (the next run finds nothing to index and writes
-   none). A record the store rejected (on any index) is written again after
+   written just before all of them, so a run killed after any of these
+   registry writes leaves the record of what the stores hold (the next run may
+   find nothing to index, and then writes none). A record the store rejected (on any index) is written again after
    the registry write, and a run with nothing to index writes the record
    when the configured suffix has none: a full record of the build the
    stores hold, naming the artifacts they show (a non-empty index, a graph

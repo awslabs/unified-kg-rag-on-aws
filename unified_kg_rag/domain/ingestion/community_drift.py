@@ -169,7 +169,7 @@ def delta_key(delta: DocumentDelta, fingerprints: dict[str, str]) -> str:
     content; the documents it deletes when it processes none. The run after
     one killed before its registry commit diffs that run's new documents
     changed (their write-ahead record) and no longer finds the records its
-    removal deleted, yet commits the same delta
+    commit deleted, yet commits the same delta
     (``CommunityChange.taken_over``)."""
     processed = sorted({*delta.new, *delta.changed})
     return compute_hash(
