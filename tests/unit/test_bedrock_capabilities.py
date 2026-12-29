@@ -542,6 +542,7 @@ def test_converse_models_stream(mocker, caplog, model_id: LanguageModelId) -> No
         ("ap-northeast-2", ["apac"]),
         ("ap-southeast-2", ["au", "apac"]),
         ("ap-southeast-4", ["au", "apac"]),
+        ("ap-southeast-6", ["au", "apac"]),
         ("ap-southeast-1", ["apac"]),
         ("ap-south-1", ["in", "apac"]),
         ("ap-south-2", ["in", "apac"]),
