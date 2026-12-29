@@ -2441,6 +2441,12 @@ def _number_forms(
     return forms
 
 
+# The two letters Turkish writes for "I" and "i" in the other case ("SİX",
+# "fıve"): a pattern that ignores case reads both as "i", the tables of number
+# words neither.
+_TURKISH_I = str.maketrans("\u0130\u0131", "Ii")
+
+
 def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     """Every number ``text`` writes, in any position, with 0 where it states
     there is none.
@@ -2473,9 +2479,10 @@ def stated_numbers(text: str, language: str | None = None) -> frozenset[float]:
     # A minus sign is ASCII "-" (``_is_minus_sign``) and the marks a script
     # writes at will are dropped, as ``normalize_answer`` reads them
     # ("\u22125" is -5, "בְּ-1990" "ב-1990").
+    text = drop_optional_marks(_nfkc(text)).translate(_TURKISH_I)
     body = "\n".join(
         line
-        for line in _fold_minus_signs(drop_optional_marks(_nfkc(text))).splitlines()
+        for line in _fold_minus_signs(text).splitlines()
         if not re.match(r"\s*#{1,6}(?:\s|$)", line)
     )
     grammar = _LANGUAGE_NUMBERS.get(language or "")
