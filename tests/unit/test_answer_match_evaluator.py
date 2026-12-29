@@ -446,11 +446,13 @@ class TestScriptAwareTokenF1:
             ("กรุงเทพ", "กรุงเทพ", 1.0),
             # Character F1: two letters shared, 2 of 9 against 2 of 7.
             ("เชียงใหม่", "กรุงเทพ", 0.25),
-            # Hebrew and Arabic proclitics on a gold word cost nothing.
+            # Hebrew, Arabic and Amharic proclitics on a gold word cost nothing.
             ("בירושלים", "ירושלים", 1.0),
             ("וירושלים בירה", "ירושלים", 2 * 0.5 / 1.5),
             ("وبيروت", "بيروت", 1.0),
             ("بالقاهرة", "القاهرة", 1.0),
+            ("በ1964", "1964", 1.0),
+            ("የአሜሪካ", "አሜሪካ", 1.0),
             # Other letters before a gold word are another word.
             ("אירושלים", "ירושלים", 0.0),
         ],

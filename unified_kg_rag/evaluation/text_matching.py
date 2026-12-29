@@ -680,10 +680,8 @@ def tokenized_by_script(text: str) -> bool:
     """Whether script-aware token F1 (``script_tokens``) may read ``text``
     otherwise than whitespace tokens do: it holds a letter of a script
     written without spaces (``has_unspaced_script``) or of one whose words
-    take proclitics (``LanguageProfile.proclitics``: Hebrew, Arabic)."""
-    return has_unspaced_script(text) or bool(
-        _PROCLITIC_SCRIPT is not None and _PROCLITIC_SCRIPT.search(text)
-    )
+    take proclitics (``_PROCLITICS``: Hebrew, Arabic, Amharic)."""
+    return has_unspaced_script(text) or bool(_PROCLITIC_SCRIPT.search(text))
 
 
 def _continues_word(a: str, b: str) -> bool:
@@ -903,33 +901,26 @@ def _is_particle(suffix: str, *, strict: bool = False) -> bool:
     )
 
 
+# The one-letter prepositions of Amharic, which has no profile ("በ1964" in
+# 1964, "የ2010", "ከ565 °C", "ለ25"; Baker and Kramer, "Prepositions" as Case
+# Morphemes Inserted at PF in Amharic, 2012: prefixes of the noun phrase).
+_AMHARIC_PROCLITICS = ("በ", "ለ", "ከ", "የ")
 # The proclitics of every language (``LanguageProfile.proclitics``: Hebrew
 # "ב", Arabic "و", "ال"), a run of up to three of them before a word
 # ("וב", "وبال"), and the letters of the scripts that write them.
-_PROCLITICS = tuple(
-    dict.fromkeys(word for language in profiles() for word in language.proclitics)
+_PROCLITICS = _AMHARIC_PROCLITICS + tuple(
+    word for language in profiles() for word in language.proclitics
 )
-_PROCLITIC_RUN = (
-    re.compile(
-        "(?:"
-        + "|".join(sorted(map(re.escape, _PROCLITICS), key=len, reverse=True))
-        + "){1,3}"
-    )
-    if _PROCLITICS
-    else None
+_PROCLITIC_RUN = re.compile(
+    "(?:" + "|".join(sorted(_PROCLITICS, key=len, reverse=True)) + "){1,3}"
 )
-_PROCLITIC_SCRIPT = (
-    re.compile(
-        "["
-        + letter_class(
-            *dict.fromkeys(
-                language.script for language in profiles() if language.proclitics
-            )
-        )
-        + "]"
+_PROCLITIC_SCRIPT = re.compile(
+    "["
+    + letter_class(
+        "ethiopic",
+        *(lang.script for lang in profiles() if lang.script and lang.proclitics),
     )
-    if _PROCLITICS
-    else None
+    + "]"
 )
 
 
@@ -937,8 +928,7 @@ def _after_proclitics(expected: str, actual: str) -> bool:
     """True if ``actual`` is ``expected`` with a run of proclitics on its
     front ("בירושלים" for "ירושלים", "وبيروت" for "بيروت")."""
     return (
-        _PROCLITIC_RUN is not None
-        and len(actual) > len(expected)
+        len(actual) > len(expected)
         and actual.endswith(expected)
         and _PROCLITIC_RUN.fullmatch(actual[: -len(expected)]) is not None
     )
@@ -953,7 +943,7 @@ def _number_start(token: str) -> int:
     """Where the number of ``token`` starts, a currency sign with it: after the
     run of proclitics written onto it ("ב5", "و5km", "ב$5"), else at the
     token's start."""
-    run = None if _PROCLITIC_RUN is None else _PROCLITIC_RUN.match(token)
+    run = _PROCLITIC_RUN.match(token)
     return run.end() if run and _NUMBER_NEXT.match(token, run.end()) else 0
 
 
@@ -1165,7 +1155,7 @@ def script_tokens(prediction: str, reference: str) -> tuple[list[str], list[str]
     counts as that word, so the particle costs no precision (KorQuAD
     charges its characters). Any other Hangul after a reference word stays
     ("서울대학교" is five letters against "서울"). So does a run of
-    Hebrew or Arabic proclitics before a reference word (``_PROCLITICS``:
+    Hebrew, Arabic or Amharic proclitics before a reference word (``_PROCLITICS``:
     "בירושלים" counts as "ירושלים").
     """
     reference_words = sorted(set(reference.split()), key=len, reverse=True)
@@ -2130,12 +2120,7 @@ def _proclitics_end(text: str, end: int) -> bool:
     number may follow glued ("ב5", "و5") or through a hyphen ("ב-1990"), as
     a word does in the phrase rule (``_after_proclitics``). The word is
     scanned only when its last letter is of a script that writes them."""
-    if (
-        _PROCLITIC_RUN is None
-        or _PROCLITIC_SCRIPT is None
-        or not end
-        or not _PROCLITIC_SCRIPT.match(text, end - 1)
-    ):
+    if not end or not _PROCLITIC_SCRIPT.match(text, end - 1):
         return False
     start = end - 1
     while start and text[start - 1].isalpha():

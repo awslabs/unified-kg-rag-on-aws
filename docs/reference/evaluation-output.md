@@ -839,10 +839,10 @@ list, top level or under `metadata`, which wins), taking the maximum.
   (`1957年` matches `达到84万，1957年超过100万`).
 - **Thai, Lao, Myanmar and Khmer** write no spaces between words either, so
   they take the CJK substring path (`กรุงเทพ` matches
-  `อยู่ที่กรุงเทพ`, `Acme` matches `บริษัทAcmeตั้งอยู่`). **Hebrew and
-  Arabic** write their prefixed particles onto the next word: a run of up
-  to three of them (`LanguageProfile.proclitics`: Hebrew `ב ה ו כ ל מ ש`,
-  Arabic `و ف ب ل ك ال`) is tolerated before a gold word, as Korean
+  `อยู่ที่กรุงเทพ`, `Acme` matches `บริษัทAcmeตั้งอยู่`). **Hebrew, Arabic
+  and Amharic** write their prefixed particles onto the next word: a run of
+  up to three of them (`LanguageProfile.proclitics`: Hebrew `ב ה ו כ ל מ ש`,
+  Arabic `و ف ب ل ك ال`; Amharic `በ ለ ከ የ`) is tolerated before a gold word, as Korean
   particles are after one (`ירושלים` matches `בירושלים`, `بيروت` matches
   `وبيروت`, `القاهرة` matches `بالقاهرة`; the contracted `للقاهرة` is not
   read), and is no part of a number, in the gold either (`16 GB` matches
@@ -933,7 +933,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
   - A gold other than 0 matches when that line writes it as a number,
     anywhere: digits (glued to text written without spaces too,
     `มีพนักงาน42คน`, to a word of most other scripts after them, `1964లో`,
-    or after a Hebrew or Arabic proclitic, glued or
+    or after a Hebrew, Arabic or Amharic proclitic, glued or
     hyphenated: `ב-1990`, `و5`; `−5`, a Unicode minus or en-dash, is -5,
     and so is a minus glued to Chinese, Japanese or Thai text, `气温为-5°C`,
     not one glued to Hangul, a hyphen, `코로나-19`; an
@@ -1078,7 +1078,7 @@ list, top level or under `metadata`, which wins), taking the maximum.
   letter is a token of its own, as the CMRC 2018 and KorQuAD 1.0 scripts
   score Chinese and Korean by character (they split Latin words and
   numbers too; these stay whole), and so is a Thai, Lao, Myanmar or Khmer
-  letter or vowel sign; Hebrew and Arabic proclitics on a gold word
+  letter or vowel sign; Hebrew, Arabic and Amharic proclitics on a gold word
   (`בירושלים` for `ירושלים`) cost nothing; a run of Korean particles or copula
   endings from their closed class attached to a gold word (`서울은`,
   `서울에서는`, `서울입니다` for `서울`) is dropped first, which KorQuAD
