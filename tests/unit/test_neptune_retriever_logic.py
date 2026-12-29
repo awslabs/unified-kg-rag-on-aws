@@ -24,8 +24,10 @@ from gremlin_python.process.translator import Translator
 from gremlin_python.structure.graph import Graph
 
 from tests.fixtures.fakes.gremlin import RecordingTraversal
+from tests.fixtures.graph_query import validated
 from unified_kg_rag.adapters.retrievers.neptune_retriever import NeptuneRetriever
 from unified_kg_rag.domain.models import Config, SearchQuery, SectionType
+from unified_kg_rag.domain.models.graph_query import GraphQueryRequest
 from unified_kg_rag.shared.exceptions import InvalidFilterError
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("skip_vertex_id_check")]
@@ -657,6 +659,45 @@ def test_a_node_reached_from_two_seeds_keeps_its_shortest_path(retriever) -> Non
     # One hop (the shorter path) tops the (1/3, 1/2] band; two hops would cap
     # at 1/3.
     assert by_id == {"seed": pytest.approx(1.0), "shared": pytest.approx(0.5)}
+
+
+# --------------------------------------------------------------------------- #
+# Structured queries: the server's time limit
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("limit", "wait", "query_ms", "longest_ms"),
+    [
+        (10.0, 30.0, 10_000, 27_000),  # the defaults: the limit itself
+        (28.0, 30.0, 27_000, 27_000),
+        (2.0, 2.0, 1_800, 1_800),
+    ],
+)
+async def test_the_server_stops_a_structured_query_before_its_client_gives_up(
+    config: Config, limit: float, wait: float, query_ms: int, longest_ms: int
+) -> None:
+    # Regression: the server got exactly the client's wait, so the client gave
+    # up first, which fails the query where a stopped one falls back.
+    config.search.store_timeout_seconds = wait
+    retriever = NeptuneRetriever(config=config, neptune_client=MagicMock())
+    sent: list[int] = []
+
+    async def execute(build: Any, **_: Any) -> list[Any]:
+        (options,) = build(Graph().traversal()).bytecode.source_instructions
+        sent.append(options[1].configuration["evaluationTimeout"])
+        return []
+
+    retriever._execute_traversal = execute  # type: ignore[method-assign]
+    plan = validated({"nodes": [{"var": "a"}], "returns": {"kind": "count"}})
+    await retriever.aexecute(
+        GraphQueryRequest(plan=plan, operation="count", timeout_seconds=limit)
+    )
+    # The graph's profile is read under the longest limit there is.
+    await retriever.adescribe(
+        None, sample_vertices=1, edges_per_vertex=1, max_examples=1
+    )
+    assert sent == [query_ms, longest_ms]
 
 
 # --------------------------------------------------------------------------- #

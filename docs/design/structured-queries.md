@@ -289,8 +289,9 @@ internals. Layers, each independent of the next:
    `GraphQueryCompileError`, never sent.
 5. *Execution limits* (adapters): Gremlin `g.with_("evaluationTimeout",
    ms)` with `ms = min(structured.store_timeout_seconds,
-   search.store_timeout_seconds)`, so the server stops the traversal when
-   the client stops waiting, and `limit(n + 1)`; SQLite a read-only
+   90% of search.store_timeout_seconds)`, so the server stops the traversal
+   before the client stops waiting (which reads as a store that does not
+   answer and fails the query), and `limit(n + 1)`; SQLite a read-only
    connection (`mode=ro`, `PRAGMA query_only`; the shared connection with
    `query_only` for `:memory:`) with a progress handler that aborts past
    the deadline, and `LIMIT n + 1`.

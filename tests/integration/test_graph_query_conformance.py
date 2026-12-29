@@ -563,7 +563,15 @@ def test_the_profile_lists_what_the_graph_holds(harness: StoreHarness) -> None:
     assert not profile.sampled
 
 
-def test_a_query_past_its_time_limit_falls_back(harness: StoreHarness) -> None:
+@pytest.mark.parametrize(
+    ("client_wait", "limit"), [(None, 0.3), (2.0, 2.0)], ids=["below", "equal"]
+)
+def test_a_query_past_its_time_limit_falls_back(
+    harness: StoreHarness, client_wait: float | None, limit: float
+) -> None:
+    # A limit as long as the client's own wait must still end the query
+    # first: a client that stopped waiting for Gremlin reads as a store that
+    # does not answer, which failed the query instead of falling back.
     if harness.kind == "fake":
         pytest.skip("the reference executor has no time limit")
     suffix = harness.suffix("dense")
@@ -597,11 +605,13 @@ def test_a_query_past_its_time_limit_falls_back(harness: StoreHarness) -> None:
     )
     assert harness.graph_retriever is not None
     build = harness.graph_retriever
+    if client_wait is not None:
+        harness.config.search.store_timeout_seconds = client_wait
 
     async def run() -> None:
         port = build()
         try:
-            await port.aexecute(_request(plan, suffix, timeout_seconds=0.3))
+            await port.aexecute(_request(plan, suffix, timeout_seconds=limit))
         finally:
             await port.aclose()
 
