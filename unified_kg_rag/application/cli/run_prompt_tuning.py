@@ -48,7 +48,11 @@ from unified_kg_rag.application.cli.provider_args import (
 )
 from unified_kg_rag.application.cli.query_args import positive_int
 from unified_kg_rag.application.config import load_cli_dotenv
-from unified_kg_rag.domain.languages.corpus import corpus_source_language
+from unified_kg_rag.domain.languages.corpus import (
+    corpus_sample,
+    corpus_source_language,
+    source_language_mismatch,
+)
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.logging import log_error
@@ -104,9 +108,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("tuned_prompts.yaml"),
         help=(
-            "Where to write the tuned custom_prompts YAML. An existing file "
-            "is refused unless --force, and so are the --config-path file "
-            "and the schema file the config loads, always"
+            "Where to write the tuned custom_prompts YAML, with the sample's "
+            "language as processing.translation.source_language unless the "
+            "config sets one (a WARNING says when the sample disagrees). An "
+            "existing file is refused unless --force, and so are the "
+            "--config-path file and the schema file the config loads, always"
         ),
     )
     parser.add_argument(
@@ -170,11 +176,17 @@ def _with_source_language(
     profile: the language the sample reads as (its script, else the
     profile's language), which the prompts and analyzers follow, so the
     tuned file carries the setting a corpus in another language than the
-    default 'en' needs. A WARNING says when the config sets another."""
+    default 'en' needs. One the config sets is not replaced: a WARNING says
+    when the sample disagrees, by the check ingestion makes."""
+    translation = config.processing.translation
+    configured = translation.source_language
+    if "source_language" in translation.model_fields_set:
+        if reason := source_language_mismatch(corpus_sample(texts), configured):
+            logger.warning("Corpus language: %s", reason)
+        return result
     language = corpus_source_language(texts, result["profile"].get("language"))
     if language is None:
         return result
-    configured = config.processing.translation.source_language
     if language is not configured:
         logger.warning(
             "The corpus reads as '%s', but processing.translation.source_language "

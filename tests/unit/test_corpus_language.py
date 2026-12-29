@@ -32,6 +32,9 @@ CHINESE = "供应商向买方供应零件，并在合同中约定交货期和价
 ENGLISH = "The vendor supplies parts to the buyer under a fixed price contract. " * 5
 # Synthetic contract sentences in scripts and languages beyond the dense ones.
 RUSSIAN = "Поставщик обязуется поставить товар покупателю в течение тридцати дней. " * 4
+UKRAINIAN = (
+    "Постачальник зобов'язується передати товар покупцеві протягом тридцяти днів. " * 4
+)
 THAI = "ผู้ขายตกลงส่งมอบสินค้าให้แก่ผู้ซื้อภายในสามสิบวันหลังจากลงนามในสัญญา " * 4
 ARABIC = "يلتزم البائع بتسليم البضاعة إلى المشتري خلال ثلاثين يوما من توقيع العقد " * 4
 GERMAN = (
@@ -237,6 +240,27 @@ def test_prompt_tuning_writes_the_source_language(caplog) -> None:
     assert run_prompt_tuning._with_source_language(unknown, undecided, Config()) == (
         unknown
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "named", "configured", "warning"),
+    [
+        # A language without a profile reads as the one its script tells.
+        (UKRAINIAN, "Ukrainian", "uk", None),
+        (KOREAN, "Korean", "ko", None),
+        (KOREAN, "Korean", "de", "set it to 'ko'"),
+    ],
+)
+def test_prompt_tuning_keeps_the_language_the_config_sets(
+    text: str, named: str, configured: str, warning: str | None, caplog
+) -> None:
+    result = {"profile": {"language": named}, "custom_prompts": {}}
+    config = Config(processing={"translation": {"source_language": configured}})
+    with caplog.at_level(logging.WARNING):
+        assert run_prompt_tuning._with_source_language(result, [text], config) == result
+    said = [m for m in caplog.messages if "source_language" in m]
+    assert len(said) == (warning is not None)
+    assert warning is None or warning in said[0]
 
 
 def test_prompt_tuning_writes_the_language_most_documents_are_in(caplog) -> None:
