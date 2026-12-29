@@ -3958,35 +3958,22 @@ class IndexingStage(_RegistryStage):
         # failures otherwise only surface in per-stage stats). A wholly failed
         # backend fails all its index types, so it is caught here too.
         max_failure_rate = self.config.indexing.max_failure_rate
-        failed_index_types = []
-        for key, stats in indexing_results.items():
-            # An index type that raised before _perform_indexing seeds
-            # total_items surfaces as total_items=0, failed_items=N. Treat that
-            # (failed_items>0, zero successes) as a hard failure rather than
-            # skipping it, otherwise a complete write failure passes as success.
-            if stats.total_items <= 0:
-                if stats.failed_items > 0 and stats.successful_items == 0:
-                    failed_index_types.append(key)
-                    logger.error(
-                        "Index type '%s' failed: %s items failed before any "
-                        "were counted (complete write failure).",
-                        key,
-                        stats.failed_items,
-                    )
-                continue
-            failure_rate = stats.failed_items / stats.total_items
-            fully_failed = stats.successful_items == 0
-            if fully_failed or failure_rate > max_failure_rate:
-                failed_index_types.append(key)
-                logger.error(
-                    "Index type '%s' failed: %s/%s items failed (%.1f%% > %.1f%% "
-                    "tolerated).",
-                    key,
-                    stats.failed_items,
-                    stats.total_items,
-                    failure_rate * 100,
-                    max_failure_rate * 100,
-                )
+        failed_index_types = [
+            key
+            for key, stats in indexing_results.items()
+            if stats.failed_beyond(max_failure_rate)
+        ]
+        for key in failed_index_types:
+            stats = indexing_results[key]
+            logger.error(
+                "Index type '%s' failed: %s items failed and %s were written of "
+                "the %s counted (%.1f%% tolerated).",
+                key,
+                stats.failed_items,
+                stats.successful_items,
+                stats.total_items,
+                max_failure_rate * 100,
+            )
 
         if failed_index_types:
             first_error = next(

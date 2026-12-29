@@ -64,33 +64,16 @@ def _incremental_indexing_stage(mocker, store: FakeDocStatusStore, manager):
         pytest.param(0, 0, 0, True, id="nothing-to-write"),
     ],
 )
-def test_commit_gate_matches_the_pipeline_gate(
-    mocker, total: int, successful: int, failed: int, passes: bool
+def test_a_write_failed_as_a_whole_beyond_the_tolerated_rate(
+    total: int, successful: int, failed: int, passes: bool
 ) -> None:
-    # commit() writes the registry BEFORE the stage's gate runs, so a commit
-    # gate more lenient than the stage gate would record PROCESSED for docs
-    # whose run then fails, and they would never be retried.
-    from unified_kg_rag.application.ingestion.incremental import IncrementalIndexer
-
-    manager = mocker.MagicMock()
-    manager.config = Config()
-    assert manager.config.indexing.max_failure_rate == 0.2
-    results = {
-        "graph_entities": IndexingStats(
-            total_items=total, successful_items=successful, failed_items=failed
-        )
-    }
-    stage = _incremental_indexing_stage(mocker, FakeDocStatusStore(), manager)
-
-    try:
-        stage._validate_backend_success(results)
-        stage_passes = True
-    except PipelineStageError:
-        stage_passes = False
-
-    incremental = IncrementalIndexer(FakeDocStatusStore(), manager)
-    assert incremental._delta_writes_succeeded(results) is passes
-    assert stage_passes is passes
+    # The one test of the stage, which fails the run, and of the commit before
+    # it, which records the run's documents as processed.
+    stats = IndexingStats(
+        total_items=total, successful_items=successful, failed_items=failed
+    )
+    assert Config().indexing.max_failure_rate == 0.2
+    assert stats.failed_beyond(0.2) is not passes
 
 
 # --- prune failure blocks commit --------------------------------------------

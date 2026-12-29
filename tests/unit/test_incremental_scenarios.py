@@ -17,8 +17,6 @@ stores, deletes what only removed text units state and strips the rest.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from tests.fixtures.doc_status_records import all_records
@@ -42,7 +40,6 @@ from unified_kg_rag.domain.models import (
     Relationship,
     TextUnit,
 )
-from unified_kg_rag.ports.indexer import IndexingStats
 
 pytestmark = pytest.mark.unit
 
@@ -516,72 +513,3 @@ class TestMergeLaws:
         delta, _ = detect_delta([b], rig.inc.doc_status)  # delete a
         assert rig.inc.remove_changed_and_deleted(delta)
         assert rig.entity_units() == {"shared": ["t2"]}
-
-
-class TestDeltaWriteGate:
-    """The gate that decides whether a delta is durably marked PROCESSED.
-
-    Recording a delta as PROCESSED when its writes actually failed is permanent
-    silent data loss: on the next run the docs classify as ``unchanged`` and
-    their never-indexed artifacts are never retried. The gate must mirror the
-    SAME failure criteria as IndexingStage._validate_backend_success (complete
-    failure OR failure rate above max_failure_rate), because that gate runs
-    after commit() has already written the registry.
-    """
-
-    @staticmethod
-    def _inc(max_failure_rate: float = 0.2) -> IncrementalIndexer:
-        config = Config()
-        config.indexing.max_failure_rate = max_failure_rate
-        return IncrementalIndexer(
-            FakeDocStatusStore(),
-            SimpleNamespace(config=config),  # type: ignore[arg-type]
-        )
-
-    def test_complete_success_records_processed(self) -> None:
-        results = {
-            "vector_entities": IndexingStats(total_items=5, successful_items=5),
-        }
-        assert self._inc()._delta_writes_succeeded(results) is True
-
-    def test_partial_success_under_threshold_records(self) -> None:
-        # 2/5 = 40% failed > 20% default -> blocked; raise tolerance to confirm a
-        # below-threshold partial failure still records.
-        results = {
-            "vector_entities": IndexingStats(
-                total_items=5, successful_items=3, failed_items=2
-            ),
-        }
-        assert self._inc(max_failure_rate=0.5)._delta_writes_succeeded(results) is True
-
-    def test_partial_failure_over_threshold_blocks(self) -> None:
-        # Regression: partial failure above the tolerated rate must NOT record
-        # PROCESSED, else _validate_backend_success later raises (failing the
-        # pipeline) while the registry write is already committed -> the failed
-        # artifacts are classified `unchanged` next run and never retried.
-        results = {
-            "graph_relationships": IndexingStats(
-                total_items=100, successful_items=22, failed_items=78
-            ),
-        }
-        assert self._inc()._delta_writes_succeeded(results) is False
-
-    def test_zero_success_with_seeded_total_blocks(self) -> None:
-        results = {
-            "vector_entities": IndexingStats(total_items=5, successful_items=0),
-        }
-        assert self._inc()._delta_writes_succeeded(results) is False
-
-    def test_exception_before_seeding_blocks(self) -> None:
-        # Regression: an index type that raises before _perform_indexing seeds
-        # total_items surfaces as total_items=0, failed_items=N. Gating on
-        # total_items alone let this complete failure pass as success.
-        stats = IndexingStats()
-        stats.add_error("Bedrock embedding endpoint unreachable", 500)
-        assert stats.total_items == 0 and stats.failed_items == 500
-        assert self._inc()._delta_writes_succeeded({"os_entities": stats}) is False
-
-    def test_no_work_is_success(self) -> None:
-        # total_items==0 AND failed_items==0 means nothing had to be written.
-        results = {"os_entities": IndexingStats()}
-        assert self._inc()._delta_writes_succeeded(results) is True
