@@ -84,8 +84,8 @@ class SourceContextBase(Generic[SourceT]):
 
     def client(self, service_name: str, **kwargs: Any) -> Any:
         """A client of the run's session in the region the config sends
-        ``service_name`` to: ``aws.bedrock_region`` for the Bedrock
-        services, ``aws.region_name`` for every other one."""
+        ``service_name`` to: ``aws.bedrock.region_name`` for the Bedrock
+        services (when set), ``aws.region_name`` for every other one."""
         region = (
             self.config.aws.bedrock_region
             if service_name.startswith("bedrock")

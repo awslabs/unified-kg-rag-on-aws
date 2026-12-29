@@ -90,6 +90,7 @@ from unified_kg_rag.shared import (
 from unified_kg_rag.shared.exceptions import (
     ModelConfigurationError,
     ModelUnreachableError,
+    with_own_text,
 )
 from unified_kg_rag.shared.genai import (
     GEN_AI_PROVIDER_NAME,
@@ -652,11 +653,11 @@ class BedrockCrossRegionModelHelper:
         the region when its control plane could not be reached."""
         unreachable = cls._unreachable_by_region.get(region_name)
         if unreachable is None:
-            return error_class(message)
+            return with_own_text(error_class(message))
         error = ModelUnreachableError(
             f"Amazon Bedrock in region '{region_name}' could not be reached "
             f"({type(unreachable).__name__}) to resolve the inference profile "
-            f"of model '{model_id}'. Check aws.bedrock_region (a region Bedrock "
+            f"of model '{model_id}'. Check aws.bedrock.region_name (a region Bedrock "
             "is offered in) and the network path to Bedrock (a VPC endpoint for "
             "bedrock as well as bedrock-runtime, a proxy)."
         )
@@ -1486,15 +1487,19 @@ class BedrockLanguageModelFactory(
             effort = self.config.aws.bedrock.tier_effort(tier, purpose)
             source = f"aws.bedrock.{tier}_effort"
         if effort not in EFFORT_LEVELS:
-            raise LanguageModelError(
-                f"Invalid effort level '{effort}' ({source}). "
-                f"Valid levels: {sorted(EFFORT_LEVELS)}"
+            raise with_own_text(
+                LanguageModelError(
+                    f"Invalid effort level '{effort}' ({source}). "
+                    f"Valid levels: {sorted(EFFORT_LEVELS)}"
+                )
             )
         allowed = model_info.supported_efforts
         if allowed is not None and effort not in allowed:
-            raise LanguageModelError(
-                f"Effort level '{effort}' ({source}) is not supported by this "
-                f"model. Supported levels: {sorted(allowed)}"
+            raise with_own_text(
+                LanguageModelError(
+                    f"Effort level '{effort}' ({source}) is not supported by this "
+                    f"model. Supported levels: {sorted(allowed)}"
+                )
             )
         return str(effort)
 

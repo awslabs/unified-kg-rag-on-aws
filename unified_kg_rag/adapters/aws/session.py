@@ -4,7 +4,7 @@
 
 One owner for "the session from ``config.aws``": the configured profile and
 ``aws.region_name``. A client of a service in another region (Bedrock, in
-``aws.bedrock_region``) names its region when it is built. The session never
+``aws.bedrock.region_name``) names its region when it is built. The session never
 falls back to ``AWS_DEFAULT_REGION`` or the profile's region where the config
 names one (``docs/guides/configure.md``). The AWS SDK is imported on the
 first call, so importing this module loads none of it.

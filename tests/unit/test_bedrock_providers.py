@@ -36,6 +36,7 @@ from unified_kg_rag.domain.models import (
 )
 from unified_kg_rag.domain.prompts.graph_extraction import GraphRefinementPrompt
 from unified_kg_rag.shared import LanguageModelError
+from unified_kg_rag.shared.exceptions import own_text
 
 pytestmark = pytest.mark.unit
 
@@ -352,8 +353,10 @@ def test_undocumented_effort_level_fails_fast() -> None:
         with pytest.raises(LanguageModelError, match="not supported by this model"):
             factory._build_thinking_config(_info(model_id), effort="xhigh")
     # GPT-5.5 refuses 'max' on Converse; GPT-5.6 takes it.
-    with pytest.raises(LanguageModelError, match="not supported by this model"):
+    with pytest.raises(LanguageModelError, match="not supported by this") as raised:
         factory._build_thinking_config(_info(LanguageModelId.GPT_V5_5), effort="max")
+    # An operator reads which effort and the ones it takes.
+    assert own_text(raised.value) == str(raised.value)
     out = factory._build_thinking_config(
         _info(LanguageModelId.GPT_V5_6_SOL), effort="max"
     )
