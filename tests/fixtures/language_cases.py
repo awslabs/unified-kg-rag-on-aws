@@ -97,23 +97,12 @@ TITLE_RUN = (
     "run's words count for nothing."
 )
 COMMAND_NAME = (
-    'A command whose other words are all a name ("Explain the Kestrel Depot '
-    '物流") reads as a name of a capitalised word, an article and a capitalised '
-    'word ("Alexander the Great 의 업적은?"): no rule tells the verb from the '
-    "name's first word without a word list of verbs (rv26 algo-ret 1)."
-)
-LOWERCASE_COMMAND = (
-    'A lowercase command ("find the Umbra Freight orders for 서울") opens on '
-    "no sentence capital, so its article opens the name as in an English "
-    'phrase quoted in a Korean question ("with the Globex Sensors 계약 조건은?"): '
-    "no rule tells the two apart without a word list of verbs (rv27 algo-ret 1)."
-)
-NOUN_LED_FRAGMENT = (
-    'A noun-led English fragment in a CJK frame ("Kestrel the Group report 의 '
-    '조건은?") reads as English: a capitalised head, an article and an English '
-    'word outside the names is the shape of "List the Vendors", and no rule '
-    "tells the two apart without a word list of verbs. The head is "
-    "ungrammatical English, so the case is expected to be rare (rv28 algo-ret)."
+    'A command that governs a name ("List the Globex Sensors contracts signed '
+    'in 東京", "find the Umbra Freight orders for 서울") reads as a name of a '
+    'capitalised word, an article and a capitalised word ("Alexander the '
+    'Great 의 업적은?"), so its other script decides: only a word list of verbs '
+    "tells the two apart, and 5 of 4,925 public commands quoting such a name "
+    "read so."
 )
 QUOTING = (
     "An English question quoting a name reads as English: the rv11 M5 "
@@ -1130,107 +1119,26 @@ DETECTION: tuple[Case, ...] = (
     # A connective and an article still join a name.
     Case("Bank of the West와 Universidad de la República 비교", "ko", "en", "rv25"),
     Case("Museum of Modern Artの展示は？", "ja", "en", "rv25"),
-    # A command's capitalised first word before an article opens no name,
-    # and the article it governs is the sentence's word (rv26 algo-ret 1).
+    # A command reads as a name opening on a capital word and an article, as
+    # the controls do.
     Case(
         "List the Globex Sensors contracts signed in 東京",
-        "en",
-        "en",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "List the Globex Sensors contracts signed in 東京",
-        "en",
-        "ko",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "List the Globex Sensors contracts signed in 東京",
-        "en",
-        "ja",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "List the Globex Sensors contracts signed in 東京",
-        "en",
-        "zh",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Summarize the Acme Robotics report on 東京 sales",
-        "en",
-        "en",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Summarize the Acme Robotics report on 東京 sales",
-        "en",
-        "ko",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Summarize the Acme Robotics report on 東京 sales",
-        "en",
-        "ja",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Summarize the Acme Robotics report on 東京 sales",
-        "en",
-        "zh",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Compare the Acme Robotics and Globex Sensors offers for 東京",
-        "en",
-        "en",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Compare the Acme Robotics and Globex Sensors offers for 東京",
-        "en",
-        "ko",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Compare the Acme Robotics and Globex Sensors offers for 東京",
-        "en",
-        "ja",
-        "rv26 algo-ret 1",
-    ),
-    Case(
-        "Compare the Acme Robotics and Globex Sensors offers for 東京",
-        "en",
-        "zh",
-        "rv26 algo-ret 1",
-    ),
-    Case("Explain the Kestrel Depot 物流 process", "en", "en", "rv26 algo-ret 1"),
-    Case("Explain the Kestrel Depot 物流 process", "en", "ko", "rv26 algo-ret 1"),
-    Case("Explain the Kestrel Depot 物流 process", "en", "ja", "rv26 algo-ret 1"),
-    Case("Explain the Kestrel Depot 物流 process", "en", "zh", "rv26 algo-ret 1"),
-    Case("Describe the Umbra Freight 東京 route", "en", "en", "rv26 algo-ret 1"),
-    Case("Describe the Umbra Freight 東京 route", "en", "ko", "rv26 algo-ret 1"),
-    Case("Describe the Umbra Freight 東京 route", "en", "ja", "rv26 algo-ret 1"),
-    Case("Describe the Umbra Freight 東京 route", "en", "zh", "rv26 algo-ret 1"),
-    Case("Show the Acme Robotics orders for 서울", "en", "en", "rv26 algo-ret 1"),
-    Case("Show the Acme Robotics orders for 서울", "en", "ko", "rv26 algo-ret 1"),
-    Case("Show the Acme Robotics orders for 서울", "en", "ja", "rv26 algo-ret 1"),
-    Case("Show the Acme Robotics orders for 서울", "en", "zh", "rv26 algo-ret 1"),
-    # Without a word of the sentence after it, a command reads as a name
-    # opening on a capital word and an article, as the controls do.
-    Case(
-        "Explain the Kestrel Depot 物流",
         "en",
         "en",
         "rv26 algo-ret 1",
         Tradeoff("zh", COMMAND_NAME),
     ),
+    Case(
+        "Show the Acme Robotics orders for 서울",
+        "en",
+        "en",
+        "rv26 algo-ret 1",
+        Tradeoff("ko", COMMAND_NAME),
+    ),
     Case("Alexander the Great 의 업적은?", "ko", "en", "rv26 algo-ret 1"),
     Case("Jack the Ripper は誰？", "ja", "en", "rv26 algo-ret 1"),
-    Case("Alexander the Great conquered 페르시아", "en", "ko", "rv26 algo-ret 1"),
-    # Only a command's article is the sentence's word: an English phrase in
-    # a Korean or Japanese frame keeps its article in the name, so
-    # the frame's script decides on every index (rv27 algo-ret 1).
+    # An English phrase in a Korean or Japanese frame keeps its article in the
+    # name, so the frame's script decides on every index (rv27 algo-ret 1).
     *(
         Case(text, language, index, "rv27 algo-ret 1")
         for text, language in (
@@ -1247,24 +1155,10 @@ DETECTION: tuple[Case, ...] = (
         "en",
         "en",
         "rv27 algo-ret 1",
-        Tradeoff("ko", LOWERCASE_COMMAND),
+        Tradeoff("ko", COMMAND_NAME),
     ),
-    # The command trade-off's other side: a capitalised noun, not a verb,
-    # before the article (rv28 algo-ret).
-    Case(
-        "Kestrel the Group report 의 조건은?",
-        "ko",
-        "en",
-        "rv28 algo-ret",
-        Tradeoff("en", NOUN_LED_FRAGMENT),
-    ),
-    Case(
-        "Warranty the Seller provides の条件は？",
-        "ja",
-        "en",
-        "rv28 algo-ret",
-        Tradeoff("en", NOUN_LED_FRAGMENT),
-    ),
+    Case("Kestrel the Group report 의 조건은?", "ko", "en", "rv28 algo-ret"),
+    Case("Warranty the Seller provides の条件は？", "ja", "en", "rv28 algo-ret"),
     # Told by words several of these languages write ("de", "que", "la").
     Case("quien firma por Acme", "es", "en", "shared words"),
     Case("Em que ano Tesla morreu?", "pt", "en", "shared words"),

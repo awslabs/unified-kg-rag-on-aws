@@ -435,9 +435,7 @@ def test_the_evidence_leaves_out_codes_compounds_and_names() -> None:
             "Who sells the AI kit, iPhone, a to-do app and ES6 books to Bank of America 은행?"
         ]
     )
-    # "the AI" and "Bank of America" are names, "to-do" and "ES6" compounds;
-    # only a command's article ("List the ...") is the sentence's word, so
-    # the one after "sells" stays in the name it opens.
+    # "the AI" and "Bank of America" are names, "to-do" and "ES6" compounds.
     assert evidence.words == (
         "who",
         "sells",
