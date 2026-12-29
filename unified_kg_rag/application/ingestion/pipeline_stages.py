@@ -55,7 +55,7 @@ from unified_kg_rag.application.ingestion.extraction_store import (
 )
 from unified_kg_rag.application.ingestion.incremental import (
     artifact_owners,
-    clear_registry_namespaces,
+    clear_registry_namespace,
     context_lineages,
     corpus_is_seeds_only,
     dedup_preferences,
@@ -64,7 +64,6 @@ from unified_kg_rag.application.ingestion.incremental import (
     keyed_by_stored_spelling,
     record_rebuilt_annotations,
     recorded_source_scopes,
-    reset_namespaces,
     run_failures,
     run_incremental_indexer,
     run_registry_scope,
@@ -183,7 +182,7 @@ from unified_kg_rag.domain.retrieval.source_fields import (
     FILE_FILTER_KEY,
     PATH_FILTER_KEYS,
 )
-from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
+from unified_kg_rag.domain.retrieval.store_names import index_suffix, resolve_namespace
 from unified_kg_rag.ports.indexer import (
     BaseIndexer,
     GraphIndexer,
@@ -898,6 +897,7 @@ class DocumentLoadingStage(_CorpusStage):
             # warn of ("No supported files found").
             deletion_only = deletions is not None and not discovered_files
             documents = [] if deletion_only else self.loader.load(discovered_files)
+            self._place_in_namespace(documents)
             for document in documents:
                 assign_document_identity(
                     document,
@@ -1012,6 +1012,39 @@ class DocumentLoadingStage(_CorpusStage):
         }
 
         return input_count + len(seeds), output_count, metrics
+
+    def _place_in_namespace(self, documents: list[Document]) -> None:
+        """Place pre-parsed ``documents`` in the run's namespace, the one it
+        holds the write lease of: resolution and clustering read the run's
+        documents as one graph. One whose ``index`` metadata names none gets
+        the run's.
+
+        Raises:
+            ConfigurationError: A document names another namespace.
+        """
+        configured = self.config.processing.document_parsing.namespace
+        namespace = resolve_namespace(self.config, None)
+        elsewhere = []
+        for document in documents:
+            named = document.metadata.get(Constants.INDEX.value)
+            try:
+                suffix = index_suffix(named)
+            except ConfigurationError:  # no name a store takes, so another's
+                suffix = str(named)
+            if suffix is None and configured is not None:
+                document.metadata[Constants.INDEX.value] = configured
+            elif suffix not in (None, namespace):
+                elsewhere.append(f"{document.metadata[RELATIVE_PATH_KEY]} ({suffix!r})")
+        if elsewhere:
+            raise ConfigurationError(
+                f"This run writes the index namespace {namespace!r}, and "
+                f"{len(elsewhere)} of its {len(documents)} pre-parsed documents name "
+                f"another in their 'index' metadata: {first_names(elsewhere)}. One "
+                "run writes one namespace: run the files of each namespace from a "
+                "directory of their own with that --namespace "
+                "(processing.document_parsing.namespace), or remove 'index' from "
+                "the metadata of those that belong to this run's"
+            )
 
     def _empty_input_hint(self) -> str:
         return (
@@ -3295,6 +3328,10 @@ class IndexingStage(_RegistryStage):
                     text_units,
                 )
                 lineages = context_lineages(context, incremental.suffix, text_units)
+                namespace = config_registry_namespace(
+                    self.config.indexing,
+                    self.config.processing.document_parsing.namespace,
+                )
                 # And the documents it drops, whatever their status: once it
                 # swaps an index in, an interrupted rebuild left their records
                 # as those of stored documents over stores that no longer hold
@@ -3304,9 +3341,6 @@ class IndexingStage(_RegistryStage):
                 kept = set(context.incremental_fingerprints or ())
                 dropped = [
                     record
-                    for namespace in sorted(
-                        reset_namespaces(self.config, context, text_units)
-                    )
                     for record in incremental.doc_status.list_namespace(namespace)
                     if record.doc_id not in kept
                 ]
@@ -3318,7 +3352,7 @@ class IndexingStage(_RegistryStage):
                 record_rebuilt_annotations(
                     incremental.doc_status,
                     self.indexing_manager,
-                    reset_namespaces(self.config, context, text_units),
+                    namespace,
                     rebuilt=False,
                 )
                 rebuild = (incremental, lineages)
@@ -3367,9 +3401,9 @@ class IndexingStage(_RegistryStage):
                 if recorded:
                     # The records of documents the rebuild replaced go; a
                     # failed rebuild keeps them (their artifacts may remain).
-                    clear_registry_namespaces(
+                    clear_registry_namespace(
                         self._build_doc_status_store,
-                        reset_namespaces(self.config, context, text_units),
+                        namespace,
                         keep=context.incremental_fingerprints,
                     )
                 if recorded and not any(
@@ -3380,7 +3414,7 @@ class IndexingStage(_RegistryStage):
                     record_rebuilt_annotations(
                         incremental.doc_status,
                         self.indexing_manager,
-                        reset_namespaces(self.config, context, text_units),
+                        namespace,
                         rebuilt=True,
                     )
 

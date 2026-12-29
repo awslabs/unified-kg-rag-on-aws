@@ -536,8 +536,9 @@ RESERVED_METADATA_KEYS = frozenset(
 # The reserved keys only a run sets, on the documents it makes itself: a
 # stand-in for a file it did not parse (``unparsed_content_hash``) and a seed
 # graph's shard (``source_kind``, ``seed_graph``). A pre-parsed ``Document``
-# JSON never sets them; its other keys stand (its ``index`` and ``filters``
-# place and filter it, and the loading stage derives its identity again).
+# JSON never sets them; its other keys stand (its ``filters`` filter it, its
+# ``index`` must be the run's namespace, and the loading stage derives its
+# identity again).
 RUN_METADATA_KEYS = frozenset({"seed_graph", "source_kind", "unparsed_content_hash"})
 # The reserved keys an ``InputDocument`` may not give: those ingestion sets
 # on it (its index, filters, identity and the directory loader's fields) and

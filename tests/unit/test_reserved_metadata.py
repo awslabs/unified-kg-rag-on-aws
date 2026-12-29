@@ -16,9 +16,7 @@ from __future__ import annotations
 
 import io
 import logging
-from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from hypothesis import given
@@ -41,11 +39,8 @@ from unified_kg_rag.domain.models import (
     DocStatusRecord,
     Document,
     InputDocument,
-    PipelineContext,
-    PipelineStageStatus,
     TextUnit,
 )
-from unified_kg_rag.shared import ConfirmationDeclinedError
 
 pytestmark = pytest.mark.unit
 
@@ -201,7 +196,7 @@ def test_a_pre_parsed_document_keeps_its_index_and_filters_only(
     with caplog.at_level(logging.WARNING):
         (document,) = DirectoryLoader(tmp_path).load()
 
-    # Its own index and filters place and filter it.
+    # Its own index is compared with the run's, and its filters filter it.
     assert document.metadata["index"] == "tenant-b"
     assert document.metadata["filters"] == {"category": "terms"}
     # Only the run makes a stand-in for a file it did not parse or a seed
@@ -301,85 +296,7 @@ def test_a_text_units_placement_still_reaches_its_items() -> None:
     assert entity.attributes["filters"] == {"file": "a.txt"}
 
 
-# -- A reset of a namespace the run does not lease -------------------------------
-
-
-def _reset_stage(store: FakeDocStatusStore, confirm):
-    from unified_kg_rag.application.ingestion.pipeline_stages import (
-        DocumentLoadingStage,
-    )
-
-    config = Config()
-    config.providers.doc_status.enabled = True
-    config.indexing.reset = True
-    stage = DocumentLoadingStage.__new__(DocumentLoadingStage)
-    stage.config = config  # type: ignore[attr-defined]
-    stage._doc_status = store  # type: ignore[attr-defined]
-    stage.loader = SimpleNamespace(source_directory=Path("/"))  # type: ignore[attr-defined]
-    stage.confirm = confirm  # type: ignore[attr-defined]
-    return stage
-
-
-def _context() -> PipelineContext:
-    return PipelineContext(
-        pipeline_id="pid",
-        config={},
-        status=PipelineStageStatus.RUNNING,
-        start_time=datetime(2026, 1, 1),
-        source_directory="/",
-    )
-
-
-def _corpus() -> list[Document]:
-    # A pre-parsed document indexed under its own index value (documented),
-    # beside one of the run's namespace.
-    return [
-        Document(
-            page_content="Vendor ships.",
-            document_id="a",
-            file_name="a.txt",
-            file_path="/a.txt",
-        ),
-        Document(
-            page_content="Buyer pays.",
-            document_id="b",
-            file_name="b.txt",
-            file_path="/b.txt",
-            metadata={"index": "tenant-b"},
-        ),
-    ]
-
-
-def test_a_reset_that_would_rebuild_another_namespace_stops_unasked() -> None:
-    stage = _reset_stage(FakeDocStatusStore(), confirm=None)
-
-    with pytest.raises(ConfirmationDeclinedError, match="tenant-b"):
-        stage._apply_incremental_filter(_corpus(), _context())
-
-
-def test_a_confirmed_reset_of_another_namespace_names_it(caplog) -> None:
-    asked: list[str] = []
-    stage = _reset_stage(FakeDocStatusStore(), lambda q: asked.append(q) or True)
-
-    with caplog.at_level(logging.WARNING):
-        kept, _ = stage._apply_incremental_filter(_corpus(), _context())
-
-    assert len(kept) == 2
-    (question,) = asked
-    assert "tenant-b" in question and "write lease" in question
-    assert any(
-        "tenant-b" in r.getMessage()
-        for r in caplog.records
-        if r.levelno == logging.WARNING
-    )
-
-
-def test_a_reset_of_the_runs_namespace_alone_asks_nothing() -> None:
-    stage = _reset_stage(FakeDocStatusStore(), confirm=None)
-
-    kept, _ = stage._apply_incremental_filter(_corpus()[:1], _context())
-
-    assert len(kept) == 1
+# -- The question of a reset -----------------------------------------------------
 
 
 def test_a_reset_names_the_namespace_that_wrote_a_record() -> None:

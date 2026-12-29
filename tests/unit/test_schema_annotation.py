@@ -985,7 +985,7 @@ def test_a_lost_lease_records_no_rebuilt_digest() -> None:
     store = FakeDocStatusStore()
     store.put_annotation_digest("a", REANNOTATING_DIGEST)
     with _lease_lost(), pytest.raises(NamespaceLeaseError):
-        record_rebuilt_annotations(store, manager, {"a"}, rebuilt=True)
+        record_rebuilt_annotations(store, manager, "a", rebuilt=True)
     assert store.get_annotation_digest("a") == REANNOTATING_DIGEST
 
 
@@ -1064,20 +1064,22 @@ def test_index_delta_marks_the_namespace_before_the_write_ahead(mocker) -> None:
     assert order == ["due", "write_ahead"]
 
 
-def test_a_rebuild_marks_its_namespaces_until_it_wrote_everything() -> None:
+def test_a_rebuild_marks_its_namespace_until_it_wrote_everything() -> None:
     config = _config(**_SCHEMA_CONFIG)
     manager, _, _ = _manager(config)
     store = FakeDocStatusStore()
     store.put_annotation_digest("a", _digest(config))
     store.put_annotation_digest("b", UNANNOTATED_DIGEST)
-    record_rebuilt_annotations(store, manager, {"a", "b", "c"}, rebuilt=False)
+    for namespace in ("a", "b", "c"):
+        record_rebuilt_annotations(store, manager, namespace, rebuilt=False)
     assert store.annotation_digests == {
         "a": _digest(config),
         "b": REANNOTATING_DIGEST,
         "c": REANNOTATING_DIGEST,
     }
-    record_rebuilt_annotations(store, manager, {"a", "b", "c"}, rebuilt=True)
-    assert set(store.annotation_digests.values()) == {_digest(config)}
+    record_rebuilt_annotations(store, manager, "b", rebuilt=True)
+    assert store.annotation_digests["b"] == _digest(config)
+    assert store.annotation_digests["c"] == REANNOTATING_DIGEST
 
 
 def test_a_manager_built_with_a_schema_file_loads_it(tmp_path: Path) -> None:
