@@ -30,6 +30,7 @@ from unified_kg_rag.application.cli.provider_args import (
     add_provider_arguments,
 )
 from unified_kg_rag.application.cli.query_args import positive_int
+from unified_kg_rag.domain.ingestion.document_identity import RELATIVE_PATH_KEY
 from unified_kg_rag.domain.models import LanguageCode, LLMUsage
 from unified_kg_rag.domain.pricing import usage_cost_usd
 from unified_kg_rag.evaluation.benchmarks import QUESTION_CLASSES
@@ -61,8 +62,9 @@ def add_assertion_arguments(parser: argparse.ArgumentParser) -> None:
         "--source-directory",
         type=Path,
         help=(
-            "assertions: directory of .txt/.md files to generate from (the "
-            "corpus you ingest); required for assertions"
+            "assertions: directory of files to generate from (the corpus you "
+            "ingest, in every format run-ingestion parses); required for "
+            "assertions"
         ),
     )
     group.add_argument(
@@ -188,14 +190,15 @@ def run_assertion_benchmark(args: argparse.Namespace) -> dict[str, Any]:
             or generated no question.
         ModelUnreachableError: A model server could not be reached.
     """
-    # The generator loads the model stack: imported here, not for --help.
+    # They load the model stack: imported here, not for --help.
+    from unified_kg_rag.application.ingestion.pipeline_stages import read_corpus
     from unified_kg_rag.evaluation.benchmarks import autoq
 
     corpus = args.source_directory
     if corpus is None or not corpus.is_dir():
         usage_error(
             "prepare-benchmark assertions needs --source-directory, a directory "
-            f"of .txt/.md files (got {corpus})"
+            f"of source files (got {corpus})"
         )
     try:
         autoq.check_output_directory(args.output_directory)
@@ -218,8 +221,12 @@ def run_assertion_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     generator = autoq.AssertionBenchmarkGenerator(
         config, settings, providers=build_providers(config)
     )
+    texts = {
+        str(document.metadata[RELATIVE_PATH_KEY]): document.page_content
+        for document in read_corpus(config, corpus)
+    }
     generated = event_loop.run(
-        stoppable(generator.agenerate(corpus)), io_workers=config.processing.io_workers
+        stoppable(generator.agenerate(texts)), io_workers=config.processing.io_workers
     )
     report = generated["report"]
     if not generated["rows"]:

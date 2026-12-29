@@ -221,8 +221,8 @@ def test_its_documents_are_kept_while_the_rest_is_indexed(
         assert _delta(context) == delta
         (warned,) = [m for m in caplog.messages if "Nothing below them is read" in m]
         assert warned.startswith(
-            f"1 folder(s) of the source directory '{corpus.source}' could not "
-            f"be listed: 'team' ({REASON})."
+            f"1 file(s) or folder(s) of the source directory '{corpus.source}' could not "
+            f"be read: 'team' ({REASON})."
         )
         held = corpus.held()
         assert set(held) == {corpus.key(name) for name in left}
@@ -364,8 +364,8 @@ def test_a_full_build_stops_before_it_asks_a_model_or_writes(
         # What the CLI prints of it.
         told = operator_error_text(raised.value)
         assert told.startswith(
-            f"1 folder(s) of the source directory '{corpus.source}' could not "
-            f"be listed: 'team' ({REASON}). A full build"
+            f"1 file(s) or folder(s) of the source directory '{corpus.source}' could not "
+            f"be read: 'team' ({REASON}). A full build"
         )
         assert "Give the run's user read and execute permission on them" in told
         assert len(corpus.server.chat_models) == asked

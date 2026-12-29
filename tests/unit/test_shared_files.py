@@ -924,6 +924,30 @@ def test_a_folder_it_cannot_list_is_named_and_the_others_are_read(
     ]
 
 
+def test_a_name_that_is_not_utf8_is_unread_where_it_would_be_a_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _tree(tmp_path, "a.txt")
+    contract = os.fsdecode("계약".encode("cp949"))
+    try:
+        (root / contract / "locked").mkdir(parents=True)
+        for name in (f"{contract}.TXT", f"{contract}.jpg", f"{contract}/b.txt"):
+            (root / name).touch()
+    except OSError:
+        pytest.skip("this file system takes UTF-8 names alone")
+    with unlistable(monkeypatch, root / contract / "locked"):
+        listing = list_files(root, suffixes={".txt"})
+    assert _names(listing) == ["a.txt"]
+    why = "its name is not valid UTF-8"
+    shown = "\\xb0\\xe8\\xbe\\xe0"
+    assert listing.unread == {
+        f"{shown}.TXT": why,
+        f"{shown}/b.txt": why,
+        f"{shown}/locked": REASON,
+    }
+    assert len(list_files(root).files) == 4
+
+
 @pytest.mark.skipif(_ROOT or os.name != "posix", reason="root reads any directory")
 @pytest.mark.parametrize("mode", [0o000, 0o111, 0o444], ids=["---", "--x", "r--"])
 def test_a_folder_listed_or_entered_but_not_both_is_not_read(

@@ -11,7 +11,7 @@ assertion parsing, the assertion ranking, the validation rule, the cluster
 sampling) follow BenchmarkQED's; docs/design.md#93-length-controlled-judging-assertions-and-the-closed-book-arm
 lists where and why this differs.
 
-1. Text units: each ``.txt``/``.md`` file of the corpus directory is split
+1. Text units: the text of each file of the corpus, as ingestion reads it, is split
    into units of about ``unit_tokens`` estimated tokens (paragraphs packed;
    an overlong paragraph is cut by the script-aware estimate, so CJK text
    without spaces splits too), with ids ``<file>#<n>`` and character offsets.
@@ -56,7 +56,7 @@ import math
 import random
 import re
 from collections import Counter, defaultdict
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -108,7 +108,6 @@ LICENSE_NOTE = (
 )
 BENCHMARK_NAME = "autoq"
 DATA_CLASSES = frozenset({"data_local", "data_global", "data_linked"})
-CORPUS_SUFFIXES = frozenset({".txt", ".md"})
 OUTPUT_FILES = (
     "eval_data.json",
     "text_units.jsonl",
@@ -230,33 +229,20 @@ def _cut(text: str, start: int, end: int, max_tokens: int) -> Iterator[tuple[int
             start += 1
 
 
-def load_corpus(directory: Path, unit_tokens: int) -> list[TextUnit]:
-    """The units of every ``.txt``/``.md`` file under ``directory`` (hidden
-    files and directories skipped), files in path order.
+def split_corpus(corpus: Mapping[str, str], unit_tokens: int) -> list[TextUnit]:
+    """The units of every text of ``corpus`` (by its file's relative path), in
+    its order.
 
     Raises:
-        EvaluationException: No such file, or none holds text.
+        EvaluationException: None holds text.
     """
-    files = sorted(
-        path
-        for path in directory.rglob("*")
-        if path.is_file()
-        and path.suffix.lower() in CORPUS_SUFFIXES
-        and not any(part.startswith(".") for part in path.relative_to(directory).parts)
-    )
     units = [
         unit
-        for path in files
-        for unit in split_units(
-            path.relative_to(directory).as_posix(),
-            path.read_text(encoding="utf-8", errors="replace"),
-            unit_tokens,
-        )
+        for file, text in corpus.items()
+        for unit in split_units(file, text, unit_tokens)
     ]
     if not units:
-        raise EvaluationException(
-            f"'{directory}' holds no .txt or .md file with text to generate from"
-        )
+        raise EvaluationException("The corpus holds no text to generate from")
     return units
 
 
@@ -609,15 +595,15 @@ class AssertionBenchmarkGenerator:
             rows.extend(await model.aembed_documents(batch))
         return np.asarray(rows, dtype=float)
 
-    async def agenerate(self, corpus_directory: Path) -> dict[str, Any]:
-        """Generate; returns ``rows`` (the run-eval dataset), ``units`` (the
+    async def agenerate(self, corpus: Mapping[str, str]) -> dict[str, Any]:
+        """Generate from ``corpus``, each file's text by its relative path; returns ``rows`` (the run-eval dataset), ``units`` (the
         units the rows cite) and ``report``.
 
         Raises:
             ModelUnreachableError: A model server could not be reached.
         """
         settings = self.settings
-        all_units = load_corpus(corpus_directory, settings.unit_tokens)
+        all_units = split_corpus(corpus, settings.unit_tokens)
         units = sample_units(all_units, settings.max_units, settings.seed)
         self.units = {u.id: u for u in units}
         try:

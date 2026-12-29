@@ -30,9 +30,16 @@ class FileListing(NamedTuple):
 
     # Every file, relative to the folder and sorted.
     files: list[Path]
-    # The folders it could not read, relative to the folder (POSIX), each with
-    # why: what they hold is unknown, not gone.
+    # What could not be read, by its path relative to the folder
+    # (:func:`utf8_path`), each with why: what it holds is unknown, not gone.
     unread: dict[str, str]
+
+
+def utf8_path(path: Path) -> str:
+    """``path`` (POSIX) as text a log, a hash and JSON take: a byte of it that
+    is not UTF-8 (a name written in another encoding, as an archive of an
+    older system unpacks) is escaped (``\\xb0``)."""
+    return os.fsencode(path.as_posix()).decode("utf-8", "backslashreplace")
 
 
 def _is_file(entry: os.DirEntry[str]) -> bool:
@@ -53,7 +60,11 @@ def _is_file(entry: os.DirEntry[str]) -> bool:
         return e.errno not in (errno.ELOOP, errno.ENOTDIR)
 
 
-def list_files(root: Path, owned: Collection[Path] = ()) -> FileListing:
+def list_files(
+    root: Path,
+    owned: Collection[Path] = (),
+    suffixes: Collection[str] | None = None,
+) -> FileListing:
     """Every file below ``root``, at any depth, and the folders below it that
     could not be read.
 
@@ -64,6 +75,11 @@ def list_files(root: Path, owned: Collection[Path] = ()) -> FileListing:
     list it passes over one removed since its parent was listed, and two
     kinds that hold no source file: a ``lost+found``, and one in ``owned``,
     the folders the caller writes to.
+
+    ``suffixes`` (lowercase, with the dot) are those the caller reads: a file
+    whose name is not valid UTF-8 can be no document (its name is its key), so
+    one of them is unread and any other is left out. Without them the names
+    are not looked at.
 
     Raises:
         OSError: ``root`` itself cannot be read.
@@ -93,9 +109,13 @@ def list_files(root: Path, owned: Collection[Path] = ()) -> FileListing:
                 and folder.name != _VOLUME_FOLDER
                 and not any(path.resolve().is_relative_to(o.resolve()) for o in owned)
             ):
-                unread[folder.as_posix()] = e.strerror or type(e).__name__
+                unread[utf8_path(folder)] = e.strerror or type(e).__name__
             continue
-        files += found
+        for path in found:
+            if suffixes is None or (name := utf8_path(path)) == path.as_posix():
+                files.append(path)
+            elif path.suffix.lower() in suffixes:
+                unread[name] = "its name is not valid UTF-8"
         folders += below
     return FileListing(sorted(files), dict(sorted(unread.items())))
 

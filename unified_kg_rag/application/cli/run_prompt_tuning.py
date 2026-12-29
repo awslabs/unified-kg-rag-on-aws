@@ -48,25 +48,24 @@ from unified_kg_rag.application.cli.provider_args import (
 )
 from unified_kg_rag.application.cli.query_args import positive_int
 from unified_kg_rag.application.config import load_cli_dotenv
-from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
 from unified_kg_rag.domain.languages.corpus import corpus_source_language
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.logging import log_error
 from unified_kg_rag.shared.utils import event_loop
-from unified_kg_rag.shared.utils.files import atomic_write_text, read_user_text
+from unified_kg_rag.shared.utils.files import atomic_write_text
 
 if TYPE_CHECKING:
-    from unified_kg_rag.adapters.ingestion.parser import ParserFactory
+    from unified_kg_rag.application.ingestion.pipeline_stages import read_corpus
     from unified_kg_rag.application.prompts.tuner import PromptTuner, SchemaDraft
 
 logger = get_logger(__name__)
 
 
-def _parser_module() -> ModuleType:
-    from unified_kg_rag.adapters.ingestion import parser
+def _stages_module() -> ModuleType:
+    from unified_kg_rag.application.ingestion import pipeline_stages
 
-    return parser
+    return pipeline_stages
 
 
 def _tuner_module() -> ModuleType:
@@ -77,46 +76,8 @@ def _tuner_module() -> ModuleType:
 
 # Imported on first use: --help and a refused command line load neither.
 __getattr__, _load_tuner = lazy_names(
-    globals(), {"ParserFactory": _parser_module, "PromptTuner": _tuner_module}
+    globals(), {"read_corpus": _stages_module, "PromptTuner": _tuner_module}
 )
-
-# Read as-is: plain text needs no loader (and .md would otherwise require the
-# optional `unstructured` package). Every other format goes through the same
-# ParserFactory loaders as ingestion (PDF, CSV, JSON, registered custom ones).
-_TEXT_SUFFIXES = {".txt", ".md", ".markdown"}
-
-
-def load_corpus_texts(
-    source_dir: Path, max_docs: int, config: Config | None = None
-) -> list[str]:
-    """Read up to ``max_docs`` documents from ``source_dir`` as text."""
-    config = config or Config()
-    _load_tuner()
-    supported = _TEXT_SUFFIXES | set(ParserFactory.get_supported_extensions())
-    texts: list[str] = []
-    resolved_dir = source_dir.resolve()
-    for path in sorted(source_dir.rglob("*")):
-        suffix = path.suffix.lower()
-        if (
-            not path.is_file()
-            or suffix not in supported
-            or is_excluded_source_path(path, source_dir, resolved_dir)
-        ):
-            continue
-        try:
-            if suffix in _TEXT_SUFFIXES:
-                text = read_user_text(path)
-            else:
-                document = ParserFactory.create_parser(path, config).parse_file(path)
-                text = document.page_content
-        except Exception as e:  # noqa: BLE001 - an unreadable file is skipped
-            log_error(logger, logging.WARNING, "Could not read %s: %s", path, error=e)
-            continue
-        if text.strip():
-            texts.append(text)
-        if len(texts) >= max_docs:
-            break
-    return texts
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -135,8 +96,7 @@ def _build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         help=(
-            "Directory of documents to sample (.txt/.md plus every format "
-            "run-ingestion parses, e.g. .pdf)"
+            "Directory of documents to sample, in every format run-ingestion " "parses"
         ),
     )
     parser.add_argument(
@@ -258,7 +218,10 @@ def main() -> int:
         _load_tuner()
         tuner = PromptTuner(config)
 
-        texts = load_corpus_texts(args.source_directory, args.max_docs, config)
+        texts = [
+            document.page_content
+            for document in read_corpus(config, args.source_directory, args.max_docs)
+        ]
         if not texts:
             problem = f"No text documents found under '{args.source_directory}'"
             logger.error("%s", problem)

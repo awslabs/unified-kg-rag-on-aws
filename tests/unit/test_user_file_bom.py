@@ -20,7 +20,6 @@ from unified_kg_rag.adapters.schema_sources import (
     SchemaSourceContext,
     get_schema_source,
 )
-from unified_kg_rag.application.cli import run_prompt_tuning
 from unified_kg_rag.application.cli.console import evaluations
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import SchemaSourceConfig
@@ -64,13 +63,6 @@ def test_a_json_schema_file_with_a_mark_loads(tmp_path: Path) -> None:
     )
     assert document.relationship_types is not None
     assert document.relationship_types == schema["relationship_types"]
-
-
-def test_prompt_tuning_corpus_text_keeps_no_mark(tmp_path: Path) -> None:
-    _with_bom(tmp_path / "a.txt", "한빛상사는 부품을 공급한다.")
-    (tmp_path / "b.md").write_text("plain", encoding="utf-8")
-    texts = run_prompt_tuning.load_corpus_texts(tmp_path, max_docs=10)
-    assert sorted(texts) == ["plain", "한빛상사는 부품을 공급한다."]
 
 
 def test_a_pre_parsed_document_with_a_mark_loads(tmp_path: Path) -> None:

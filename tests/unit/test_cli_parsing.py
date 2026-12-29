@@ -2126,7 +2126,7 @@ def test_ingestion_build_metrics_sink(tmp_path, monkeypatch) -> None:
     assert (sink._environment, sink._dimension_keys) == ("dev", ())
 
 
-# --- run_prompt_tuning: parser + load_corpus_texts -----------------------
+# --- run_prompt_tuning: parser + corpus sample ----------------------------
 
 
 def test_prompt_tuning_parser_requires_source_dir() -> None:
@@ -2152,16 +2152,6 @@ def test_prompt_tuning_parser_has_no_legacy_aliases() -> None:
         assert exc.value.code == 2
 
 
-def test_load_corpus_texts_filters_and_limits(tmp_path) -> None:
-    (tmp_path / "a.txt").write_text("alpha", encoding="utf-8")
-    (tmp_path / "b.md").write_text("beta", encoding="utf-8")
-    (tmp_path / "c.markdown").write_text("gamma", encoding="utf-8")
-    (tmp_path / "broken.pdf").write_text("not a pdf", encoding="utf-8")
-    (tmp_path / "skip.bin").write_text("ignored", encoding="utf-8")
-    texts = run_prompt_tuning.load_corpus_texts(tmp_path, max_docs=10)
-    assert set(texts) == {"alpha", "beta", "gamma"}
-
-
 def _minimal_pdf(text: str) -> bytes:
     stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
     objects = [
@@ -2185,17 +2175,34 @@ def _minimal_pdf(text: str) -> bytes:
     return bytes(out)
 
 
-def test_load_corpus_texts_parses_pdf_with_ingestion_loaders(tmp_path) -> None:
-    (tmp_path / "terms.pdf").write_bytes(_minimal_pdf("Vendor ships to Buyer"))
-    texts = run_prompt_tuning.load_corpus_texts(tmp_path, max_docs=10)
-    assert len(texts) == 1 and "Vendor ships to Buyer" in texts[0]
+def test_prompt_tuning_samples_the_corpus_as_ingestion_reads_it(
+    config, mocker, tmp_path
+) -> None:
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "a.txt").write_bytes("한빛상사는 부품을 공급한다.".encode("cp949"))
+    (corpus / "b.md").write_bytes("\ufeffbeta".encode())
+    (corpus / "broken.pdf").write_text("not a pdf", encoding="utf-8")
+    (corpus / "c.pdf").write_bytes(_minimal_pdf("Vendor ships to Buyer"))
+    (corpus / "d.txt").write_text("past the limit", encoding="utf-8")
+    (corpus / "skip.bin").write_text("ignored", encoding="utf-8")
+    sampled: list[str] = []
 
+    class _Tuner:
+        def __init__(self, config) -> None: ...
 
-def test_load_corpus_texts_respects_max_docs(tmp_path) -> None:
-    for i in range(5):
-        (tmp_path / f"{i}.txt").write_text(str(i), encoding="utf-8")
-    texts = run_prompt_tuning.load_corpus_texts(tmp_path, max_docs=2)
-    assert len(texts) == 2
+        async def tune(self, texts, **_: object) -> None:
+            sampled.extend(texts)
+            raise KeyboardInterrupt
+
+    mocker.patch.object(run_prompt_tuning, "load_cli_config", return_value=config)
+    mocker.patch.object(run_prompt_tuning, "PromptTuner", _Tuner)
+    argv = ["run-prompt-tuning", "--source-directory", str(corpus), "--max-docs", "3"]
+    mocker.patch("sys.argv", argv)
+    with pytest.raises((KeyboardInterrupt, SystemExit)):
+        run_prompt_tuning.main()
+    assert sampled[:2] == ["한빛상사는 부품을 공급한다.", "beta"]
+    assert len(sampled) == 3 and "Vendor ships to Buyer" in sampled[2]
 
 
 def test_prompt_tuning_main_no_texts_returns_1(config, mocker, tmp_path) -> None:

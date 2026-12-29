@@ -330,15 +330,15 @@ def _failed_files_note(failed_files: Sequence[str]) -> str:
     return f" It failed on {len(failed_files)} files: {first_names(failed_files)}"
 
 
-def unlisted_folders(source_directory: Path, listing: FileListing) -> str:
-    """A sentence naming the folders of ``source_directory`` that ``listing``
-    could not read, and why; empty when it read every one."""
+def unread_sources(source_directory: Path, listing: FileListing) -> str:
+    """A sentence naming what of ``source_directory`` ``listing`` could not
+    read, and why; empty when it read everything."""
     if not listing.unread:
         return ""
     named = first_names(f"'{name}' ({why})" for name, why in listing.unread.items())
     return (
-        f"{len(listing.unread)} folder(s) of the source directory "
-        f"'{source_directory}' could not be listed: {named}."
+        f"{len(listing.unread)} file(s) or folder(s) of the source directory "
+        f"'{source_directory}' could not be read: {named}."
     )
 
 
@@ -1522,6 +1522,34 @@ class DocumentParsingStage(_CorpusStage):
                 output_path,
                 error=e,
             )
+
+
+def read_corpus(
+    config: Config, source_directory: Path, limit: int | None = None
+) -> list[Document]:
+    """The documents of the files below ``source_directory``, in path order
+    (at most ``limit``), as the parsing stage reads them: what a tool that
+    samples or measures a corpus reads is what a run indexes. A WARNING names
+    what cannot be read or is of a type no loader reads; a file that fails to
+    parse is logged and left out.
+
+    Raises:
+        OSError: ``source_directory`` cannot be read.
+    """
+    stage = DocumentParsingStage(config, source_directory)
+    listing = list_files(source_directory, suffixes=stage.supported_extensions)
+    if problem := unread_sources(source_directory, listing):
+        logger.warning("%s Nothing of them is read.", problem)
+    files, _ = stage._discover_source_files(listing)
+    parser = SourceFileParser(config, source_directory)
+    documents: list[Document] = []
+    batch = limit or max(len(files), 1)
+    for start in range(0, len(files), batch):
+        parsed, _ = parser.parse(files[start : start + batch])
+        documents += parsed.values()
+        if limit is not None and len(documents) >= limit:
+            break
+    return documents[:limit]
 
 
 class TextChunkingStage(PipelineStage):

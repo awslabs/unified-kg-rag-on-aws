@@ -189,7 +189,7 @@ Guide: [Domain adaptation](../guides/domain-adaptation.md#prompt-tuning-run-prom
 
 | Flag | Default | Description |
 |---|---|---|
-| `--source-directory` | required | Directory of documents to sample (.txt/.md plus every format run-ingestion parses, e.g. .pdf). |
+| `--source-directory` | required | Directory of documents to sample, in every format run-ingestion parses. |
 | `--output-path` | `tuned_prompts.yaml` | Where to write the tuned custom_prompts YAML. An existing file is refused unless --force, and so are the --config-path file and the schema file the config loads, always. |
 | `--schema-out` `PATH` | — | Also write an extraction schema draft (.yaml/.yml): the profile's entity types (the configured ones when the config declares them) and the relationship types the tuning examples use most, for schema_source: {kind: file, path: PATH} with schema_mode: align. Every type and pattern the config declares is kept, with its description and IRI. An existing file is refused unless --force, and so are the --config-path file and the schema file the config loads, always: write the draft elsewhere and merge it. |
 | `--force` | off | Let --output-path and --schema-out replace an existing file (never the --config-path file or the schema file the config loads). |
@@ -242,7 +242,7 @@ Also takes the [provider flags](#provider-flags).
 | `--output-format` | `text` | 'text' (default) for people; 'json' prints one JSON result to stdout (for a run that failed or was stopped before it, a status with the exit code and the error) and everything else to stderr. |
 | `--log-level` | — | Log level of this run (default: logging.level, INFO; DEBUG logs hold user and corpus text). With --output-format text the logs are plain lines unless logging.log_format is set. One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `--version` | — | Print the version and exit. |
-| `--source-directory` | — | assertions: directory of .txt/.md files to generate from (the corpus you ingest); required for assertions. |
+| `--source-directory` | — | assertions: directory of files to generate from (the corpus you ingest, in every format run-ingestion parses); required for assertions. |
 | `--questions-per-class` | `10` | assertions: questions to keep per class (default 10). |
 | `--classes` | `data_local`, `data_global`, `data_linked`, `activity_local`, `activity_global` | assertions: comma-separated question classes (default all: data_local,data_global,data_linked,activity_local,activity_global); only the data_* classes get assertions. |
 | `--clusters` | `20` | assertions: k-means clusters of the text units (default 20). |

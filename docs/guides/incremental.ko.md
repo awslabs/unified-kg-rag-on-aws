@@ -281,8 +281,8 @@ Python에서 `DataIngestionPipeline.insert_documents`와 `delete_documents`는 �
 - **목록을 읽지 못한 폴더는 빈 폴더가 아닙니다.** 실행 사용자에게 읽기와 실행 권한이 없는
   폴더나, 연결이 끊긴 네트워크 마운트가 그런 폴더입니다. 그 아래 문서는 그 사이 무엇이
   바뀌었든, 어떤 실행이 폴더의 목록을 읽을 때까지 저장된 내용을 그대로 유지하고, 코퍼스의
-  나머지는 평소처럼 인덱싱합니다. WARNING이 폴더와 이유를 알려 주고(`N folder(s) of the source
-  directory '...' could not be listed`), `files_failed`는 폴더를 한 번 셉니다. 그 안의 미리
+  나머지는 평소처럼 인덱싱합니다. WARNING이 폴더와 이유를 알려 주고(`N file(s) or folder(s) of the source
+  directory '...' could not be read`), `files_failed`는 폴더를 한 번 셉니다. 그 안의 미리
   파싱된 파일은 어떤 원본 경로든 기록했을 수 있으므로, JSON이 아닌 파일이 있을 때처럼 실행은
   기록된 원본 경로를 키로 하는 문서를 지우지 않습니다. 전체 빌드(레지스트리를 껐거나
   `indexing.reset`)는 인덱스를 읽은 파일로 바꾸므로, 이때는 쓰기 전에 멈춥니다. 실행 사용자에게

@@ -119,19 +119,23 @@ def respond(system: str, human: str) -> str:
     raise AssertionError(f"unexpected prompt: {system[:80]}")
 
 
-def _corpus(root: Path) -> Path:
+def _corpus() -> dict[str, str]:
+    return {
+        name: "\n\n".join(f"{words} Clause {n}." for n in range(6))
+        for name, words in {
+            "contract.txt": "Vendor supplies widgets to Buyer under a fixed price.",
+            "storage.md": "Depot stores gadgets for Vendor in a bonded warehouse.",
+            "freight.txt": "Carrier moves gadgets for Depot every week by rail.",
+            "penalty.txt": "Buyer pays a penalty of 100 credits per late day.",
+        }.items()
+    }
+
+
+def _corpus_directory(root: Path) -> Path:
     corpus = root / "corpus"
     corpus.mkdir()
-    for name, words in {
-        "contract.txt": "Vendor supplies widgets to Buyer under a fixed price.",
-        "storage.md": "Depot stores gadgets for Vendor in a bonded warehouse.",
-        "freight.txt": "Carrier moves gadgets for Depot every week by rail.",
-        "penalty.txt": "Buyer pays a penalty of 100 credits per late day.",
-    }.items():
-        (corpus / name).write_text(
-            "\n\n".join(f"{words} Clause {n}." for n in range(6)), encoding="utf-8"
-        )
-    (corpus / ".hidden.txt").write_text("never read", encoding="utf-8")
+    for name, text in _corpus().items():
+        (corpus / name).write_text(text, encoding="utf-8")
     return corpus
 
 
@@ -156,7 +160,7 @@ def _settings(**overrides) -> autoq.GenerationSettings:
     )
 
 
-def _generate(corpus: Path, settings=None, responder=respond) -> dict:
+def _generate(corpus: dict[str, str], settings=None, responder=respond) -> dict:
     config = Config()
     generator = autoq.AssertionBenchmarkGenerator(
         config, settings or _settings(), providers=_providers(config, responder)
@@ -192,33 +196,16 @@ class TestTextUnits:
         # Only the whitespace at a cut is dropped.
         assert "".join(u.text for u in units).replace(" ", "") == text.replace(" ", "")
 
-    def test_the_corpus_skips_hidden_files_and_other_suffixes(
-        self, tmp_path: Path
-    ) -> None:
-        corpus = _corpus(tmp_path)
-        (corpus / "image.png").write_bytes(b"\x89PNG")
-        units = autoq.load_corpus(corpus, unit_tokens=30)
-        assert {u.file for u in units} == {
-            "contract.txt",
-            "freight.txt",
-            "penalty.txt",
-            "storage.md",
-        }
-        with pytest.raises(EvaluationException, match="no .txt or .md"):
-            autoq.load_corpus(_empty(tmp_path), 30)
+    def test_a_corpus_without_text_is_refused(self) -> None:
+        with pytest.raises(EvaluationException, match="no text"):
+            autoq.split_corpus({"blank.txt": " "}, 30)
 
-    def test_sampling_is_seeded_and_keeps_corpus_order(self, tmp_path: Path) -> None:
-        units = autoq.load_corpus(_corpus(tmp_path), unit_tokens=12)
+    def test_sampling_is_seeded_and_keeps_corpus_order(self) -> None:
+        units = autoq.split_corpus(_corpus(), unit_tokens=12)
         one = autoq.sample_units(units, 5, seed=1)
         assert one == autoq.sample_units(units, 5, seed=1)
         assert one != autoq.sample_units(units, 5, seed=2)
         assert [units.index(u) for u in one] == sorted(units.index(u) for u in one)
-
-
-def _empty(root: Path) -> Path:
-    empty = root / "empty"
-    empty.mkdir()
-    return empty
 
 
 class TestClustering:
@@ -318,7 +305,7 @@ class TestGeneration:
     def test_it_writes_a_dataset_run_eval_loads_with_provenance(
         self, tmp_path: Path
     ) -> None:
-        generated = _generate(_corpus(tmp_path))
+        generated = _generate(_corpus())
         rows = generated["rows"]
         classes = {r["category"] for r in rows}
         assert classes == set(autoq.QUESTION_CLASSES)
@@ -351,15 +338,13 @@ class TestGeneration:
         assert sum(len(t.assertions) for t in truths) == report["assertions"]
         lines = (out / "text_units.jsonl").read_text("utf-8").splitlines()
         unit = json.loads(lines[0])
-        source = (tmp_path / "corpus" / unit["file"]).read_text("utf-8")
+        source = _corpus()[unit["file"]]
         assert source[unit["start"] : unit["end"]].strip() == unit["text"]
         with pytest.raises(EvaluationException, match="already holds"):
             autoq.check_output_directory(out)
 
-    def test_the_same_seed_and_replies_write_the_same_files(
-        self, tmp_path: Path
-    ) -> None:
-        corpus = _corpus(tmp_path)
+    def test_the_same_seed_and_replies_write_the_same_files(self) -> None:
+        corpus = _corpus()
         settings = _settings(max_units=10)
         one, two = _generate(corpus, settings), _generate(corpus, settings)
         assert one["rows"] == two["rows"]
@@ -367,45 +352,33 @@ class TestGeneration:
         other = _generate(corpus, _settings(max_units=10, seed=8))
         assert other["rows"] != one["rows"]
 
-    def test_a_failed_call_drops_its_item_and_is_counted(self, tmp_path: Path) -> None:
+    def test_a_failed_call_drops_its_item_and_is_counted(self) -> None:
         def flaky(system: str, human: str) -> str:
             if "factual claims" in system and "Clause 0" in human:
                 raise RuntimeError("throttled")
             return respond(system, human)
 
-        generated = _generate(
-            _corpus(tmp_path), _settings(classes=["data_local"]), flaky
-        )
+        generated = _generate(_corpus(), _settings(classes=["data_local"]), flaky)
         assert generated["report"]["dropped"].get("claims_call_failed", 0) > 0
         assert {r["category"] for r in generated["rows"]} <= {"data_local"}
 
     @pytest.mark.parametrize(
         ("code", "name"), [("ko", "Korean"), ("ja", "Japanese"), ("zh", "Chinese")]
     )
-    def test_every_prompt_names_the_language(
-        self, tmp_path: Path, code: str, name: str
-    ) -> None:
+    def test_every_prompt_names_the_language(self, code: str, name: str) -> None:
         seen: list[str] = []
 
         def recording(system: str, human: str) -> str:
             seen.append(system)
             return respond(system, human)
 
-        corpus = tmp_path / "corpus"
-        corpus.mkdir()
-        (corpus / "doc.txt").write_text(
-            "\n\n".join(
-                [
-                    "벤더는 구매자에게 위젯을 공급한다.",
-                    "倉庫は商品を保管する。",
-                    "承运人每周运输货物。",
-                ]
-                * 4
-            ),
-            encoding="utf-8",
-        )
+        texts = [
+            "벤더는 구매자에게 위젯을 공급한다.",
+            "倉庫は商品を保管する。",
+            "承运人每周运输货物。",
+        ]
         _generate(
-            corpus,
+            {"doc.txt": "\n\n".join(texts * 4)},
             _settings(language=code, classes=["data_local", "activity_global"]),
             recording,
         )
@@ -490,10 +463,22 @@ class TestGeneration:
 def test_the_cli_writes_the_files_and_refuses_a_used_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    corpus = _corpus(tmp_path)
+    corpus = _corpus_directory(tmp_path)
+    # Read as ingestion reads the corpus: a format of its own, a legacy page.
+    (corpus / "rates.csv").write_text("route,price\nDepot,12\n", encoding="utf-8")
+    (corpus / "legacy.txt").write_bytes(
+        "창고는 매주 부품을 구매자에게 보낸다.".encode("cp949")
+    )
+    (corpus / ".hidden.txt").write_text("never read", encoding="utf-8")
+    prompts: list[str] = []
+
+    def recording(system: str, human: str) -> str:
+        prompts.append(human)
+        return respond(system, human)
+
     monkeypatch.setattr(
         "unified_kg_rag.application.cli.assertion_benchmark.build_providers",
-        lambda cfg: _providers(cfg),
+        lambda cfg: _providers(cfg, recording),
     )
     out = tmp_path / "bench"
     argv = [
@@ -517,6 +502,9 @@ def test_the_cli_writes_the_files_and_refuses_a_used_directory(
     printed = json.loads(capsys.readouterr().out)
     assert printed["questions"]
     assert {p.name for p in out.iterdir()} == set(autoq.OUTPUT_FILES)
+    asked = "\n".join(prompts)
+    assert "Depot,12" in asked or "price: 12" in asked
+    assert "창고는 매주" in asked and "never read" not in asked
     with pytest.raises(SystemExit) as exit_info:
         prepare_benchmark.main(argv)
     assert exit_info.value.code == 2
@@ -556,7 +544,7 @@ def test_the_cli_fails_when_no_question_was_generated(
     )
     out = tmp_path / "bench"
     with pytest.raises(SystemExit) as exit_info:
-        prepare_benchmark.main(_cli_argv(_corpus(tmp_path), out))
+        prepare_benchmark.main(_cli_argv(_corpus_directory(tmp_path), out))
     assert exit_info.value.code == 1
     status = json.loads(capsys.readouterr().out)
     assert status["status"] == "failed" and status["exit_code"] == 1
@@ -586,7 +574,9 @@ def test_an_unreachable_model_stops_generation_naming_the_server(
         lambda cfg: _providers(cfg, unreachable),
     )
     with pytest.raises(SystemExit) as exit_info:
-        prepare_benchmark.main(_cli_argv(_corpus(tmp_path), tmp_path / "bench"))
+        prepare_benchmark.main(
+            _cli_argv(_corpus_directory(tmp_path), tmp_path / "bench")
+        )
     assert exit_info.value.code == 1
     status = json.loads(capsys.readouterr().out)
     assert status["error_type"] == "ModelUnreachableError"
