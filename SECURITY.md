@@ -121,11 +121,11 @@ in the GitHub Advisory Database and remains open for tracking:
 
 The `unstructured` extra requires 0.27.37 or later, the first release that
 allows filelock 4: with it, `uv sync` and `pip install` alike resolve a
-filelock that fixes the nine advisories present in 3.29.4, including
+filelock that fixes the advisories present in 3.29.4, including
 [GHSA-v4x8-3wr5-3wq8](https://github.com/advisories/GHSA-v4x8-3wr5-3wq8)
 (`ReadWriteLock`) and [GHSA-69hj-f68j-2879](https://github.com/advisories/GHSA-69hj-f68j-2879)
 (`UnixFileLock`, which `datasets` and `huggingface-hub` use; the lockfile holds
-4.2.5).
+4.3.3).
 
 These usage restrictions do not patch the upstream packages. Reassess them when
 changing evaluation or caching behavior and update when fixes become available.
