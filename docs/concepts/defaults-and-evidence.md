@@ -24,8 +24,11 @@ corpus, answered by Claude models on Amazon Bedrock.
   interval alone, which is weaker evidence. *n.s.* is not significant, and a
   difference that is n.s. kept the default.
 - **Which metric decides.** `answer_contains` (the answer names the gold
-  answer) and the retrieval metrics. Exact match (EM) and token F1 are
-  descriptive; a default that rests on them alone says so.
+  answer) and the retrieval metrics. `answer_contains` read the whole answer
+  until 2026-11-20 and reads its first line since. The two are not one scale:
+  compare a number here with your own run only where it says *first line*.
+  Exact match (EM) and token F1 are descriptive; a default that rests on them
+  alone says so.
 - **Win rate.** The share of question pairs an LLM judge gives to one side:
   0.5 is a tie.
 - **In sample** means that the gain is reported on the questions the default
@@ -42,7 +45,7 @@ corpus, answered by Claude models on Amazon Bedrock.
 | `search.global_search.evidence_tokens` | 4000 | -41% cost a query, no consistent quality difference ([Global evidence cap](#global-evidence-cap)) |
 | `search.global_search.max_map_reduce_tokens` | 12000 | Keeps every ranked point, as upstream; 8,000 dropped some in 6 of 50 queries ([Global reduce budget](#global-reduce-budget)) |
 | `search.global_search.use_dynamic_selection` | `false` | +65% cost, and 24 of 50 queries timed out ([decision 0011](../decisions/0011-dynamic-community-selection-off.md)) |
-| `search.local_search.text_unit_ranking` | `ppr` | `answer_contains` +12.1 [+5.3, +18.9] and recall@5 +8.2 [+2.8, +13.5] on 103 questions not used for the choice ([Local PPR ranking](#local-ppr-ranking)) |
+| `search.local_search.text_unit_ranking` | `ppr` | `answer_contains` (first line) +12.1 [+5.3, +18.9] and recall@5 +8.2 [+2.8, +13.5] on 103 questions not used for the choice ([Local PPR ranking](#local-ppr-ranking)) |
 | `search.local_search.report_selection` | `similarity` | `membership`: EM -4.0, token F1 -4.1, both significant ([Local report selection](#local-report-selection)) |
 | `search.local_search.entity_frequency_threshold` | 20 | Without the cut recall@5 -1.75 [-3.12, -0.50] ([Retrieval switches](#retrieval-switches)) |
 | `search.lightrag_search.kg_chunk_pick_method` | `weight` | `vector` n.s. ([LightRAG chunk picking and MMR diversity](#lightrag-chunk-picking-and-mmr-diversity)) |
@@ -51,7 +54,7 @@ corpus, answered by Claude models on Amazon Bedrock.
 | `search.hybrid.lexical_fuzziness` | `AUTO` | No setting wins on both exact and misspelled names ([Lexical fuzziness](#lexical-fuzziness)) |
 | `providers.rerank.kind` | `bedrock` | Off: recall@5 -7.9 (`local`), -25.4 (`mix`), -9.7 (`ppr`), all significant ([Reranking](#reranking)) |
 | `models.embedding.model_id` | `amazon.titan-embed-text-v2:0` | Level with Cohere Embed v4 behind the reranker (Thai); weaker without it in ten other languages ([Embedding model by language](#embedding-model-by-language)) |
-| `search.auto_routable_strategies` | `local`, `mix`, `global`, `iterative` | `iterative` over `mix`: `answer_contains` +12.5 [+7.5, +18.0] on multi-hop questions ([Iterative follow-up rounds](#iterative-follow-up-rounds)); `ppr` and `tree` are left out ([The ppr strategy](#the-ppr-strategy), [RAPTOR summary tree](#raptor-summary-tree)) |
+| `search.auto_routable_strategies` | `local`, `mix`, `global`, `iterative` | `iterative` over `mix`: recall@5 +13.9 and the last hop in the context for 21.5 points more of the multi-hop questions; `answer_contains` +12.5 over the whole answer, n.s. by the first line ([Iterative follow-up rounds](#iterative-follow-up-rounds)); `ppr` and `tree` are left out ([The ppr strategy](#the-ppr-strategy), [RAPTOR summary tree](#raptor-summary-tree)) |
 | `search.iterative_search.base` | `ppr` | -70% cost a query against `mix`, no loss found ([A ppr base](#a-ppr-base)) |
 | `search.iterative_search.max_rounds` | 2 | 3: +1.5 [-0.5, +3.75] adjusted, n.s., +2.7 s ([Iterative settings](#iterative-settings)) |
 | `search.token_manager.max_context_tokens` | 30000 | 12000: -40% cost on `mix`, `answer_contains` n.s., citation precision -3.4 ([Iterative settings](#iterative-settings)) |
@@ -179,13 +182,13 @@ question's passage hits and the endpoints of its relationship hits ([Design
 §6.4](../design/retrieval-hipporag-raptor.md#64-hipporag-2-personalized-pagerank-ppr-local-ranking)).
 `support` ranks by how many expanded entities cite a unit.
 
-- **Why.** `ppr` against `support`: `answer_contains` +10.0 [+5.6, +14.6]
-  (Holm p 0.001) on 205 test questions on AWS. On the 103 of them that were
-  not used for the choice, `answer_contains` +12.1 [+5.3, +18.9] and recall@5
-  +8.2 [+2.8, +13.5]. This is the one default confirmed on held-out questions.
-  On the 200 questions it was chosen on: recall@5 +6.1 [+2.9, +9.4],
-  supporting paragraphs in the context +12 to +13, `answer_contains` +3.5
-  [+0.5, +6.75].
+- **Why.** `ppr` against `support`: `answer_contains` (first line) +10.0 [+5.6,
+  +14.6] (Holm p 0.001) on 205 test questions on AWS. On the 103 of them that
+  were not used for the choice, `answer_contains` +12.1 [+5.3, +18.9] and
+  recall@5 +8.2 [+2.8, +13.5]. This is the one default confirmed on held-out
+  questions. On the 200 questions it was chosen on: recall@5 +6.1 [+2.9, +9.4],
+  supporting paragraphs in the context +12 to +13, `answer_contains` (whole
+  answer) +3.5 [+0.5, +6.75].
 - **Cost.** One query embedding and +0.10 s [+0.05, +0.18] of retrieval a
   query, one at a time. With 40 concurrent queries in one process it adds 1.6
   to 2.2 s: measure your own latency if you serve many from one process.
@@ -303,10 +306,11 @@ call. It is the cheap, fast option, and `auto` does not route to it by
 default.
 
 - **Against `local`**, on 205 test questions on AWS (an index without
-  gleaning): `answer_contains` -2.7 [-7.3, +1.7] and recall@5 -1.1 [-3.6,
-  +1.3], both n.s., at half the cost ($0.015 against $0.032 an answer) and
-  half the median latency (3.2 s against 6.4 s). On the 70 questions of a
-  smaller index, `answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054.
+  gleaning): `answer_contains` (first line) -2.7 [-7.3, +1.7] and recall@5
+  -1.1 [-3.6, +1.3], both n.s., at half the cost ($0.015 against $0.032 an
+  answer) and half the median latency (3.2 s against 6.4 s). Read over the
+  whole answer it is -6.1 [-10.7, -1.7]. On the 70 questions of a smaller
+  index, -6.7 [-13.1, -0.5] by the first line, Holm p 0.054.
 - **Against `mix`**: n.s. at 3.4 times less cost, but weaker on 4-hop
   questions (token F1 -15.7 [-28.5, -5.2], a subgroup).
 - **Its settings.** `search.ppr_search.fact_search_type: vector` is upstream's
@@ -333,20 +337,22 @@ controller says the answer still depends on ([Design
 §6.3](../design/retrieval-graphrag-lightrag.md#63-iterative-bridge-follow-up-iterative_searchpy-opt-in)).
 `auto` may route to it; no default selects it.
 
-- **Why.** Over `mix`, against `mix`: `answer_contains` +12.5 [+7.5, +18.0]
-  and the last-hop paragraph in the context for 21.5 points more of the
-  questions; a second run gave +13.0 [+8.0, +18.0]. The gain comes from the
+- **Why.** Over `mix`, against `mix`: recall@5 +13.9 and the last-hop
+  paragraph in the context for 21.5 points more of the questions.
+  `answer_contains` over the whole answer rose by 12.5 [+7.5, +18.0], in a
+  second run by 13.0 [+8.0, +18.0]; by the first line it is n.s. on the 70
+  questions whose answers were kept (+1.9 [-4.9, +8.9]). The gain comes from the
   questions whose first context lacked a paragraph; the others did not lose.
 - **Cost.** Over the default `ppr` base about $0.021 a query, over `mix`
   $0.065-0.069; the median query takes about 10 s longer than `mix`.
 - **Routing.** 95% of the MuSiQue questions went to `iterative`, and `auto`
-  gained `answer_contains` +12.0 [+7.0, +17.0] over `mix`. Other multi-hop
-  questions reach it less often, 75% of HotpotQA's and 84% of
-  2WikiMultihopQA's, the rest going to `local`. Of 100 single-hop
-  questions 2 and 4 went there in two passes, and no sensemaking question did.
-  How many sensemaking questions `auto` sends to `global` depends on how they
-  are worded: 45 to 48 of 50 in one set, 14 to 16 in another, the rest mostly
-  to `mix`, which answers those better ([decision
+  gained `answer_contains` (whole answer) +12.0 [+7.0, +17.0] over `mix`. Other
+  multi-hop questions reach it less often, 75% of HotpotQA's and 84% of
+  2WikiMultihopQA's, the rest going to `local`. Of 100 single-hop questions 2
+  and 4 went there in two passes, and no sensemaking question did. How many
+  sensemaking questions `auto` sends to `global` depends on how they are
+  worded: 45 to 48 of 50 in one set, 14 to 16 in another, the rest mostly to
+  `mix`, which answers those better ([decision
   0009](../decisions/0009-narrow-global-router-entry.md)). Route a sample of
   your own questions with `run-eval --search-strategy auto`, and ask with
   `--search-strategy global` when the answer must read the community reports.
@@ -369,10 +375,11 @@ its seeds.
 
 - **Why.** 30% of the cost of a `mix` base with no loss found: -70% a query
   (Holm p 0.0025) on 70 questions, and on 300 over Korean, Japanese and
-  Chinese text `answer_contains` -1.0 [-4.0, +2.0] at -59% cost.
-- **No claim of better answers.** `answer_contains` +7.9 [+2.1, +15.0] (Holm p
-  0.024) in the latest run and +5.5 [+1.4, +10.0] over three, but on the
-  questions the default was chosen on.
+  Chinese text `answer_contains` (first line) -1.0 [-4.0, +2.0] at -59% cost.
+- **No claim of better answers.** On the questions the default was chosen on,
+  `answer_contains` by the first line rose by 7.9 [+2.1, +15.0] (Holm p 0.024)
+  in the latest run and 5.5 [+1.4, +10.0] over three; over the whole answer the
+  three give -0.9 [-2.9, +1.1].
 - **Needs** a namespace that holds `hipporag`, which takes exactly the
   artifacts `lightrag` does; a query on another is refused before any model
   call.
@@ -400,8 +407,9 @@ Each was n.s. on the answers, so each default stays; three are levers:
 It is opt-in: `raptor` is not in `indexing.methodologies`, and `auto` does not
 route to `tree` (adding it loads with a WARNING that cites this section).
 
-- **What it gives.** Against `naive`, `answer_contains` +8.0 [+3.0, +14.0] for
-  $0.0060 and 1.2 s a query; the tree of 3,318 text units cost $0.22 to build.
+- **What it gives.** Against `naive`, `answer_contains` (whole answer) +8.0
+  [+3.0, +14.0] for $0.0060 and 1.2 s a query; the tree of 3,318 text units
+  cost $0.22 to build.
 - **Why opt-in.** `mix` and `local` gained 19 and 18 points over `naive` on
   the same questions, and this is one repeat of 100 questions on one corpus.
 - **Not measured.** A `[raptor]`-only namespace (the measured one also held
@@ -633,10 +641,6 @@ them](./evidence-runs.md#departures-from-upstream-with-no-run)):
   floor and baselines](./evidence-runs.md#noise-floor-and-baselines)).
 - **Embedded stores.** Latencies are from the SQLite stores, except the
   deadlines and the `ppr` run on AWS.
-- **Another reading of the answer.** `answer_contains` read the whole answer in
-  these runs and reads its first line now, so do not compare a number here with
-  one of your own run ([How the measurements were
-  run](./evidence-runs.md#how-the-measurements-were-run)).
 - **Older prompts.** Most runs predate today's citation and report prompts and
   the fenced span prompt ([What the runs did
   differently](./evidence-runs.md#what-the-runs-did-differently)).
