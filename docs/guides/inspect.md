@@ -47,9 +47,17 @@ Every flag: [CLI Reference](../reference/cli.md#run-describe).
   community reports, summary nodes): its alias, the live index behind it,
   how many items it holds and the embedding model and dimension its
   vectors were made with.
+- **Community reports.** How many the namespace holds, and the text units
+  and documents none of them covers, which
+  [`global` does not see](../concepts/retrieval.md#what-global-does-not-see)
+  (`report_coverage`), printed as `Community reports: 8, none of which
+  covers 3 text unit(s) of 3 document(s): global search does not see them`.
+  With none at all, `auto` leaves `global` out. The counts are the build
+  record's: one an earlier version wrote holds none (`null`, no such line)
+  until a run writes it again.
 - **Build record.** The last run that wrote the namespace: pipeline id,
   `full` or `incremental`, when, how many documents, the extraction
-  fingerprint and settings, and the community counters.
+  fingerprint and settings, the community counters and the report coverage.
 - **Rebuild due.** Why the namespace is due for a rebuild under the config
   (`rebuild`: stale communities, reports or summaries for a run with
   `indexing.reset: true`; changed extraction settings or a methodology it

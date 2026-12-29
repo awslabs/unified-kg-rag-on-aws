@@ -43,6 +43,7 @@ from unified_kg_rag.domain.models import (
     Config,
     Constants,
     IndexBuildRecord,
+    ReportCoverage,
 )
 from unified_kg_rag.ports.indexer import (
     STORED_ITEM_KINDS,
@@ -848,6 +849,23 @@ class FakeVectorStore(_Recorder):
         return any(
             BaseIndexer.get_suffix(item) == wanted
             for item in self.data.get("text_units", {}).values()
+        )
+
+    def read_report_coverage(self, suffix: str | None = None) -> ReportCoverage:
+        reports = self._of_suffix("community_reports", suffix)
+        reported = {report.community_id for report in reports}
+        uncovered = [
+            unit
+            for unit in self._of_suffix("text_units", suffix)
+            if not reported & set(unit.community_ids or [])
+            and not is_seed_unit(unit.id)
+        ]
+        return ReportCoverage(
+            reports=len(reports),
+            uncovered_text_units=len(uncovered),
+            uncovered_documents=len(
+                {d for unit in uncovered for d in unit.document_ids or []}
+            ),
         )
 
     def holds_root_depth_reports(self, suffix: str | None = None) -> bool:

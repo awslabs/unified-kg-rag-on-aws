@@ -186,7 +186,10 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `error_class`, the failed step's [class](#exit-code-2), `null` for a step
   that failed without an error),
   `degraded_error`, `citations_unresolved` (the lineage reads that failed,
-  in the same shape), `error_class` (of the error answer under
+  in the same shape), `uncovered_text_units` (of a `global` search: how many
+  text units of the namespace no community report covers, so it
+  [did not see](../concepts/retrieval.md#what-global-does-not-see); else
+  `0`), `error_class` (of the error answer under
   `processing.ignore_errors`, else `null`) and an answer's `written` (the
   model-written sections it may cite). Its `metadata.query_id` and
   `metadata.trace_id` are the ids of the query's log lines and trace (no
@@ -321,6 +324,10 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `run-describe`'s `rebuild`; the run's community drift too), `{}` when none
   is
   ([Incremental indexing: Rebuild due](../guides/incremental.md#rebuild-due)).
+  And `report_coverage`: by suffix, what the community reports leave out by
+  the records it wrote (`reports`, `uncovered_text_units`,
+  `uncovered_documents`), `{}` when it wrote none, the namespace keeps no
+  reports or the store could not tell.
 - **`run-ingestion --estimate`** (nothing is run): `documents` (those
   left after `processing.deduplicate`), `text_units`, `text_unit_tokens`,
   `stages` (each estimated stage's `stage`, `role`, `model`, `calls`,
@@ -358,6 +365,8 @@ document, printed while it serves, has no `exit_code`. The document holds:
   `indexing.additional_suffix` and the store tag),
   `build`, `build_record` (`present` or `missing`: then `artifacts` are
   what the config builds), `artifacts`, `methodologies`, `strategies`, `auto_routes`,
+  `report_coverage` (`reports`, `uncovered_text_units` and
+  `uncovered_documents` of the build record, or `null`),
   `indices`, `registry`, `rebuild` (each reason's `kind`, `remedy`, `detail`
   and `settings`), `registry_unavailable` (why the registry could not
   be read, else `null`), `exists`, `artifacts_from` (`build_record` or

@@ -243,7 +243,8 @@ the methodology: GraphRAG's (§6.1) and LightRAG's (§6.2), the wrapper
     round whose actions all failed ends the rounds.
 - **auto** — an LLM router (`StrategySelectionPrompt`) picks among
   `search.auto_routable_strategies` minus those the pipeline cannot serve
-  (`global` and `drift` need community reports) and, with filters, those
+  (`global` and `drift` need community reports: a build that writes them,
+  and at least one written, §4.6) and, with filters, those
   that do not apply every filter key (none left: `InvalidFilterError`,
   before the router call, so a filter never fails by route; in a
   conversation the follow-up's rewrite has been made by then); the prompt
@@ -414,6 +415,15 @@ model access) fails it even under `ignore_errors`. When every batch was
 rated and every point rejected, it returns nothing
 (`map_reduce_no_relevant_points`) and the chain says it cannot answer, as MS
 GraphRAG does.
+
+**What no report covers.** A text unit none of whose entities is in a
+community with a report (§4.3) is outside every cut, so no map call can say
+that it exists. The build record counts those text units (§4.6); the chain
+gives the search the count (`SearchQuery.metadata`), and the search's
+metadata carries it (`uncovered_text_units`) into the one outcome of an
+answer every surface reads (`AnswerView`). `text_unit_slots` leaves the count
+as it is: the text units it adds are those of the selected reports'
+communities.
 
 #### 6.1.2 Fidelity to MS GraphRAG
 

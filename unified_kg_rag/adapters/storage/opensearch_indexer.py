@@ -64,6 +64,7 @@ from unified_kg_rag.domain.models import (
     IndexBuildRecord,
     ModelPurpose,
     Relationship,
+    ReportCoverage,
     SummaryNode,
     TextUnit,
     model_id_value,
@@ -79,6 +80,7 @@ from unified_kg_rag.domain.retrieval.filters import (
     translated_text_field,
 )
 from unified_kg_rag.domain.retrieval.index_prefixes import index_artifacts
+from unified_kg_rag.domain.retrieval.source_fields import document_ids
 from unified_kg_rag.domain.retrieval.store_names import namespace_suffix
 from unified_kg_rag.ports.indexer import (
     STORED_ITEM_KINDS,
@@ -1827,6 +1829,45 @@ class OpenSearchIndexer(VectorIndexer):
         """Whether the text-unit index holds a document (see the port): one
         size-1 search of the live index."""
         return self._holds_a_document("text_units_index_prefix", suffix)
+
+    def read_report_coverage(self, suffix: str | None = None) -> ReportCoverage:
+        """What of the stored text the stored reports cover (see the port):
+        a scan of the reports for the communities they are on, then one of
+        the text units that name none of them."""
+        prefixes = self.opensearch_config
+        reported = [
+            str(report.get("community_id"))
+            for page in self._scan_pages(
+                prefixes.community_reports_index_prefix,
+                suffix,
+                {"includes": ["id", "community_id"]},
+            )
+            for report in page
+        ]
+        index = self._live_index(
+            self._get_name(prefixes.text_units_index_prefix, suffix)
+        )
+        step = self._limits(index).max_terms_count if index else 1
+        left_out: list[dict[str, Any]] = [{"exists": {"field": "source_kind"}}]
+        left_out += [
+            {"terms": {"community_ids": reported[start : start + step]}}
+            for start in range(0, len(reported), step)
+        ]
+        units = 0
+        documents: set[str] = set()
+        for page in self._scan_pages(
+            prefixes.text_units_index_prefix,
+            suffix,
+            {"includes": ["id", "attributes"]},
+            exclude={"bool": {"should": left_out}},
+        ):
+            units += len(page)
+            documents.update(d for unit in page for d in document_ids(unit))
+        return ReportCoverage(
+            reports=len(reported),
+            uncovered_text_units=units,
+            uncovered_documents=len(documents),
+        )
 
     def holds_root_depth_reports(self, suffix: str | None = None) -> bool:
         """Whether the community-report index holds a report written

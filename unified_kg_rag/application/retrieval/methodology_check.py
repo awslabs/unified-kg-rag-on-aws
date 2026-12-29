@@ -450,7 +450,9 @@ def summarize_namespace(
             "auto_routes": [],
         }
     try:
-        routes = [s.value for s in routable_strategies(config, holdings.artifacts)]
+        routes = [
+            s.value for s in routable_strategies(config, holdings.routable_artifacts)
+        ]
     except MethodologyNotIndexedError:
         routes = []
     return {

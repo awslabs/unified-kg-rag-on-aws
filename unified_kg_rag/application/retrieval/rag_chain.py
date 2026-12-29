@@ -211,7 +211,10 @@ from unified_kg_rag.domain.retrieval.filters import (
     check_filter_values,
     typed_filter_values,
 )
-from unified_kg_rag.domain.retrieval.index_prefixes import HELD_ARTIFACTS_KEY
+from unified_kg_rag.domain.retrieval.index_prefixes import (
+    HELD_ARTIFACTS_KEY,
+    UNCOVERED_TEXT_UNITS_KEY,
+)
 from unified_kg_rag.domain.retrieval.kind_shares import (
     cut_by_kind,
     score_group,
@@ -1736,6 +1739,11 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 "search_strategy": resolved_strategy.value,
                 "query_language": query_processing.query_language(self, state),
                 HELD_ARTIFACTS_KEY: sorted(a.value for a in held),
+                **(
+                    {UNCOVERED_TEXT_UNITS_KEY: uncovered}
+                    if (uncovered := state.get(UNCOVERED_TEXT_UNITS_KEY))
+                    else {}
+                ),
                 # Only a search's (answered by default).
                 **({} if state.get(ANSWERED_KEY, True) else {ANSWERED_KEY: False}),
             },
@@ -3879,8 +3887,14 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         holdings = await methodology_check.check_strategy_holdings(
             self, rag_input.search_strategy, rag_input.namespace
         )
-        input_dict["held_artifacts"] = holdings.artifacts
+        input_dict["held_artifacts"] = (
+            holdings.routable_artifacts
+            if rag_input.search_strategy == SearchStrategy.AUTO
+            else holdings.artifacts
+        )
         input_dict[_BUILD_RECORD] = holdings.record
+        if (coverage := holdings.report_coverage) is not None:
+            input_dict[UNCOVERED_TEXT_UNITS_KEY] = coverage.uncovered_text_units
         # Filter keys after the methodology check, against the indexes the
         # namespace holds: a key only an index it lacks declares would be
         # dropped everywhere.

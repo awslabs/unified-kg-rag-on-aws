@@ -17,6 +17,7 @@ from unified_kg_rag.domain.models import (
     IndexArtifact,
     IndexBuildRecord,
     Relationship,
+    ReportCoverage,
     SummaryNode,
     TextUnit,
 )
@@ -930,6 +931,17 @@ class StoreInspection(Protocol):
         which :meth:`holds_any_item` does not see. Default ``None``: the
         backend cannot tell. Adapters that override it read one document
         and raise when the read fails."""
+        return None
+
+    def read_report_coverage(self, suffix: str | None = None) -> ReportCoverage | None:
+        """What of ``suffix``'s stored text its stored community reports
+        cover: how many reports there are, and the text units (a seed
+        graph's aside) none of whose communities (``community_ids``) has
+        one, with the documents they are part of.
+
+        A run reads it for its build record. Default ``None``: the backend
+        cannot tell (the record then says nothing); adapters that override it
+        count nothing without a live index and raise when a read fails."""
         return None
 
     def holds_root_depth_reports(self, suffix: str | None = None) -> bool | None:

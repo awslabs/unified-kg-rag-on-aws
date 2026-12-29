@@ -48,6 +48,7 @@ from unified_kg_rag.domain.models import (
     Config,
     DocStatus,
     DocStatusRecord,
+    ReportCoverage,
     SectionType,
 )
 from unified_kg_rag.domain.models.namespace import namespace_argument
@@ -135,6 +136,12 @@ class NamespaceDescription(NamespaceSummary):
         description="Whether it holds a build record: without one (a store "
         "rejected it, or a build from before records) queries take it to "
         "hold what their config builds",
+    )
+    report_coverage: ReportCoverage | None = Field(
+        default=None,
+        description="What of its text its community reports cover, by its "
+        "build record: global search sees nothing of the rest (None: the "
+        "record does not say)",
     )
     indices: list[IndexDescription] = Field(description="Its indices")
     registry: dict[str, int] | None = Field(
@@ -301,6 +308,7 @@ def describe_namespace(
         build=record,
         build_record="present" if record is not None else "missing",
         **summarize_namespace(holdings, config, exists=exists),
+        report_coverage=holdings.report_coverage,
         indices=indices,
         registry=registry,
         registry_unavailable=unavailable,

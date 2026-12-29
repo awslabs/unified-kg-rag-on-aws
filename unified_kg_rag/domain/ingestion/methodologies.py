@@ -11,7 +11,9 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from unified_kg_rag.domain.models import Config, PipelineStageType
+from pydantic import ValidationError
+
+from unified_kg_rag.domain.models import Config, PipelineStageType, ReportCoverage
 from unified_kg_rag.domain.models.methodology import (
     ARTIFACT_SWITCHES,
     METHODOLOGY_PROFILES,
@@ -243,6 +245,34 @@ class NamespaceHoldings:
     def methodologies(self) -> tuple[Methodology, ...]:
         """The methodologies whose required artifacts it holds."""
         return methodologies_holding(self.artifacts)
+
+    @property
+    def report_coverage(self) -> ReportCoverage | None:
+        """What of its text the community reports it holds cover, by its
+        build record (``None``: the record does not say, or its runs keep no
+        reports)."""
+        if self.record is None or _A.COMMUNITY_REPORTS not in self.artifacts:
+            return None
+        coverage = self.record.get("report_coverage")
+        try:
+            return ReportCoverage.model_validate(coverage)
+        except ValidationError:
+            return None
+
+    @property
+    def routable_artifacts(self) -> frozenset[IndexArtifact]:
+        """The artifacts ``auto`` routes by: ``artifacts`` without the
+        community reports when the build record counts none, since a strategy
+        that answers from them would find nothing to read.
+
+        ``artifacts`` still names them: the runs maintain them, a later one
+        may write some, and a strategy the caller names is served. A record
+        without them would have every run rebuild the namespace
+        (``missing_artifacts``)."""
+        coverage = self.report_coverage
+        if coverage is None or coverage.reports:
+            return self.artifacts
+        return self.artifacts - {_A.COMMUNITY_REPORTS}
 
     @property
     def unstamped_filter_keys(self) -> frozenset[str]:

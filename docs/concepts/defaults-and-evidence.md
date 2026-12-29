@@ -220,6 +220,37 @@ tokens in the rest (about $0.0003 a query on average with Claude Sonnet).
 So the default is upstream's 12,000 (maintainer decision, 2026-12-16). The
 answers with the dropped points were not compared.
 
+## Text no community report covers
+
+A community report needs a community, and a community at least
+`graph.community_detection.min_community_size` connected entities (3 by
+default). So a text unit is in no report when its entities are linked to
+too few others, when it states no entity, or when its community's report
+failed. `global` does not see it; `mix` and `local` search it as any other.
+Counted on indexes built with the default settings:
+
+| Documents | Extraction model | Text units in no report |
+|---|---|---|
+| 1,895 one-paragraph MuSiQue documents | Claude Sonnet 5.5 | 0 of 1,895 |
+| 450 Wikipedia documents in Korean, Japanese, Chinese and English | Claude Sonnet 5.5 | 0 of 452 |
+| 23 papers, reports and Wikipedia articles in several formats | Claude Sonnet 5.5 | 0 of 136 |
+| 24 public passages, the first two sentences of each | Claude Sonnet 5.5 | 0 of 24 |
+| The same 24 passages, the first sentence of each | Claude Sonnet 5.5 | 3 of 24 |
+| 24 one-line helpdesk tickets (synthetic) | Claude Sonnet 5.5 | 1 of 24 |
+| MuSiQue paragraphs, two builds | A 3B local model | 25 of 103 and 6 of 24 (15 of the 31 state no entity, the report of 7 failed) |
+
+The length of the documents decides, not their number: 300 random draws of
+1, 2, 3, ... and up to 300 documents from each of the first three indexes
+left out 0.3% of their text units on average at most.
+
+The count is reported, and no share of it changes a route: 24% of the draws
+of 300 multilingual documents left out some text unit, so with a threshold
+one more note would send `auto` elsewhere. `auto` leaves `global` out only
+where there is no report at all.
+
+`run-describe` prints the count of your own namespace
+([Inspect and export](../guides/inspect.md#what-a-description-holds)).
+
 ## The evaluation judge
 
 Opus 5.5 and Sonnet 5.5 answered the same 50 global questions from the same

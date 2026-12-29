@@ -226,6 +226,7 @@ links its group):
 | `SummaryNode` | class | `unified_kg_rag.domain.models.summary_node` | One summary of a cluster of text units (level 1) or of summaries (higher levels). |
 | `IndexArtifact` | enum | `unified_kg_rag.domain.models.methodology` | What an ingestion run stores for a methodology to read. |
 | `IndexBuildRecord` | class | `unified_kg_rag.domain.models.pipeline` | What built an index suffix: recorded by ingestion, read by evaluation. |
+| `ReportCoverage` | class | `unified_kg_rag.domain.models.pipeline` | What of a suffix's text its community reports cover. |
 | `IndexingStats` | class | `unified_kg_rag.ports.indexer` |  |
 | `StoredAnnotation` | class | `unified_kg_rag.ports.indexer` | The schema annotations a store holds for one item, with the type they follow (`domain.ingestion.schema_annotation`). |
 | `GraphCensusRow` | class | `unified_kg_rag.ports.indexer` | The fields of one stored entity vertex or relationship edge a graph census digests (`GraphIndexer.scan_census_rows`), decoded as the full reads decode them (an absent rank or weight is the model's default). |

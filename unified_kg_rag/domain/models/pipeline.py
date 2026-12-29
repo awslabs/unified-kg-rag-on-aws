@@ -129,6 +129,45 @@ class CommunityChange(BaseModel):
     )
 
 
+class ReportCoverage(BaseModel):
+    """What of a suffix's text its community reports cover.
+
+    Global search answers from the reports (and at most the text units of
+    their communities), so it does not see what none of them covers: a text
+    unit no entity of which is in a community with a report. Its entities are
+    too loosely connected for a community (a component under
+    ``graph.community_detection.min_community_size`` entities: a note that
+    shares nothing with another one), it states none, or the report failed.
+    """
+
+    reports: int = Field(ge=0, description="The community reports the suffix holds.")
+    uncovered_text_units: int = Field(
+        ge=0,
+        description="Its text units no report covers (a seed graph's are not "
+        "counted).",
+    )
+    uncovered_documents: int = Field(
+        ge=0, description="The documents those text units are part of."
+    )
+
+    @property
+    def detail(self) -> str:
+        """In words, after "Community reports: "."""
+        if not self.reports:
+            return (
+                "none (no group of connected entities reaches "
+                "graph.community_detection.min_community_size, or every report "
+                "failed): auto leaves out the strategies that read them"
+            )
+        if not self.uncovered_text_units:
+            return f"{self.reports}, covering every text unit"
+        return (
+            f"{self.reports}, none of which covers {self.uncovered_text_units} "
+            f"text unit(s) of {self.uncovered_documents} document(s): global "
+            "search does not see them"
+        )
+
+
 class IndexBuildRecord(BaseModel):
     """What built an index suffix: recorded by ingestion, read by evaluation.
 
@@ -278,6 +317,17 @@ class IndexBuildRecord(BaseModel):
             "list. None in a record written by an earlier version."
         ),
     )
+    report_coverage: ReportCoverage | None = Field(
+        default=None,
+        description=(
+            "What of the suffix's stored text its community reports cover "
+            "(an incremental record's too: not its delta's alone). auto "
+            "leaves the strategies that read the reports out where there is "
+            "none. None in a record written by an earlier version, of a "
+            "suffix whose runs build no reports, and when the store cannot "
+            "tell."
+        ),
+    )
     reports_written: list[str] = Field(
         default_factory=list,
         exclude=True,
@@ -348,6 +398,7 @@ class IndexBuildRecord(BaseModel):
                     "communities": None,
                     "outdated_reports": None,
                     "reset_only_reports": None,
+                    "report_coverage": None,
                 }
             )
         return self.model_copy(update=update)

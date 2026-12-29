@@ -165,14 +165,20 @@ async def _run_rag(output: RAGOutput) -> Reported:
     )
 
 
-async def _mcp(output: RAGOutput) -> Reported:
+def _chain(output: RAGOutput) -> Any:
+    """A chain that answers with ``output``, for the MCP tools."""
+
     class Chain:
         config = Config()
 
         async def ainvoke(self, rag_input: RAGInput) -> RAGOutput:
             return output
 
-    tools = KnowledgeGraphTools(Chain())  # type: ignore[arg-type]
+    return Chain()
+
+
+async def _mcp(output: RAGOutput) -> Reported:
+    tools = KnowledgeGraphTools(_chain(output))
     try:
         result = await tools.answer("hi")
     except mcp_tools._AbsorbedQueryError as e:
@@ -223,6 +229,29 @@ async def test_every_surface_reports_the_same_degraded_steps_and_error_class(
         [d.step for d in view.citations_unresolved],
         view.error_class,
     ) == expected
+
+
+@pytest.mark.parametrize("uncovered", [0, 3])
+async def test_every_surface_says_what_no_community_report_covers(
+    uncovered: int,
+) -> None:
+    # Global search answers from the reports: an answer from it said nothing
+    # of the notes no report covers, and that nothing else was in the corpus.
+    output = _output({})
+    if uncovered:
+        output.search_results.metadata["uncovered_text_units"] = uncovered
+    view = AnswerView.from_output(output)
+    assert view.outcome_fields()["uncovered_text_units"] == uncovered
+    assert (await KnowledgeGraphTools(_chain(output)).answer("hi")).model_dump()[
+        "uncovered_text_units"
+    ] == uncovered
+    lines = run_rag_chain._outcome_lines(view)
+    assert len(lines) == bool(uncovered)
+    if uncovered:
+        assert "do not cover 3 text unit(s)" in lines[0]
+        assert "the mix and local strategies search those too" in lines[0]
+    # Not a partial answer: no step of it failed.
+    assert not view.partial
 
 
 def test_the_view_reads_the_ledger_once() -> None:

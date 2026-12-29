@@ -84,6 +84,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageResult,
     PipelineStageStatus,
     PipelineStageType,
+    ReportCoverage,
     RetrieverRole,
     validate_path_segment,
 )
@@ -235,6 +236,17 @@ def _rebuild_due(context: PipelineContext) -> dict[str, list[dict[str, Any]]]:
     the stage wrote no record."""
     due = _indexing_metric(context, "rebuild_due")
     return due if isinstance(due, dict) else {}
+
+
+def _report_coverage(context: PipelineContext) -> dict[str, ReportCoverage]:
+    """What of its text the community reports of each suffix cover, by the
+    records the run wrote (the indexing stage's ``report_coverage``); empty
+    when it wrote none, or no reports."""
+    coverage = _indexing_metric(context, "report_coverage")
+    return {
+        suffix: ReportCoverage.model_validate(covered)
+        for suffix, covered in (coverage if isinstance(coverage, dict) else {}).items()
+    }
 
 
 class CommandLineInterface:
@@ -942,6 +954,10 @@ class IngestionPipelineRunner:
                             "Graph for run-visualization: "
                             f"{markup_safe(context.visualization_data_path)}"
                         )
+                    for suffix, coverage in _report_coverage(context).items():
+                        console.print(
+                            f"Community reports of {suffix}: {coverage.detail}"
+                        )
                 if _build_record(context) in ("failed", "missing"):
                     console.print(
                         "[yellow]The namespace holds no build record: queries "
@@ -1210,6 +1226,12 @@ class IngestionPipelineRunner:
             # (rebuild_due); the console offers a reset on a reason it
             # applies.
             "rebuild_due": _rebuild_due(context),
+            # What of its text each suffix's community reports cover, as the
+            # record it wrote says (ReportCoverage).
+            "report_coverage": {
+                suffix: coverage.model_dump()
+                for suffix, coverage in _report_coverage(context).items()
+            },
             "failed_documents": len(context.recorded_failed_doc_ids),
             # Text units a stage failed on: counted in a full build too,
             # which records no document FAILED.

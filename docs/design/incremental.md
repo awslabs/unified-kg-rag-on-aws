@@ -736,6 +736,10 @@ leaving delta communities of already clustered entities out of the cuts
 (their reports are the only ones describing the delta, and stored community
 ids still name removed communities), and re-detecting the full graph on every
 delta run (it would regenerate every report, an LLM call each).
+Stored entities without a community that a new document links into a larger
+group stay in no report until a rebuild (§4.3), so the record of every run
+counts the text units no report covers over the whole suffix
+(`report_coverage`, §4.6).
 Across runs, the suffix's build record carries community counters
 (`IndexBuildRecord.communities`): a full build starts them with the
 communities it wrote, and `IndexBuildRecord.over` sets `communities_now` to

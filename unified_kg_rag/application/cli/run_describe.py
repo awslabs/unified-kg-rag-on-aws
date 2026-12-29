@@ -317,6 +317,8 @@ def _print(description: NamespaceDescription) -> None:
     )
     console.print(f"Strategies: {', '.join(description.strategies) or 'none'}")
     console.print(f"auto routes to: {', '.join(description.auto_routes) or 'none'}")
+    if description.report_coverage is not None:
+        console.print(f"Community reports: {description.report_coverage.detail}")
     for reason in description.rebuild:
         remedy = (
             "rebuild with indexing.reset: true"

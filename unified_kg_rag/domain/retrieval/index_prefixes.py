@@ -18,6 +18,12 @@ from unified_kg_rag.domain.models.methodology import parse_artifacts
 # holds (``IndexArtifact`` values), which the chain sets.
 HELD_ARTIFACTS_KEY = "held_artifacts"
 
+# ``SearchQuery.metadata`` key of how many of the namespace's text units no
+# community report covers (its build record's ``ReportCoverage``), which the
+# chain sets, and ``SearchResult.metadata`` key of a search that read only what
+# the reports cover, so none of those text units.
+UNCOVERED_TEXT_UNITS_KEY = "uncovered_text_units"
+
 
 def _prefix_artifacts(config: Config) -> list[tuple[str, IndexArtifact]]:
     """Every document index prefix, in sweep order, with the artifact it holds."""
