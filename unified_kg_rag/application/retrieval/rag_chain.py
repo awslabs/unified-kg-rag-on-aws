@@ -1450,10 +1450,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             return kept
         namespace = resolve_namespace(self.config, suffix)
         raise MethodologyNotIndexedError(
-            f"auto may run only {_names(allowed)}, and none of them serves "
-            f"the index namespace '{namespace}' (with these filters auto "
-            f"could route to {_names(routable)}); pick one it serves, or "
-            "ingest the methodology an allowed strategy reads."
+            f"auto may run only {_names(allowed)}, and it can route to none of "
+            f"them on the index namespace '{namespace}' (with these filters "
+            f"it could route to {_names(routable)}); pick one of those, or "
+            "index what an allowed strategy reads."
         )
 
     async def _routed_strategy(
