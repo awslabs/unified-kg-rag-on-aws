@@ -231,9 +231,15 @@ exposes a best-effort `close()` / `aclose()` that never raises:
   the locale's encoding, read a UTF-8 file as another text on a host whose
   locale is not UTF-8). Only when that read fails with a decode error is the
   file read again in `processing.document_parsing.encoding`, else the
-  encoding `charset-normalizer` detects (none detected: the file fails, it
-  is not text). A file that decodes as UTF-8 is kept as read, even when it
-  was written in another encoding.
+  detected encoding (none detected: the file fails, it is not text).
+  `domain/languages/code_pages.py` detects it: `charset-normalizer` follows
+  what an HTML or XML head declares and tells the script, and the code page
+  of a Latin-script text is the one in which the words of the whole file are
+  written in the alphabet of one language, a name from another counting less
+  (0xF1 is "ñ" in Windows-1252 and "ń" in Windows-1250: both look clean to
+  `charset-normalizer`, which takes the first page of its list). A file that
+  decodes as UTF-8 is kept as read, even when it was written in another
+  encoding.
 
 ### 8.5 OpenSearch engine version
 

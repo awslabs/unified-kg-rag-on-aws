@@ -9,6 +9,7 @@ from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from unified_kg_rag.domain.languages.code_pages import detect_encoding
 from unified_kg_rag.domain.retrieval.source_fields import refuse_document_filter_keys
 from unified_kg_rag.shared.logging import get_logger
 from unified_kg_rag.shared.utils import (
@@ -25,11 +26,11 @@ def _read_text_autodetect(path: Path) -> str:
     """Read a file as text, falling back to encoding detection.
 
     Heterogeneous corpora often contain non-UTF-8 files (e.g. cp949, latin-1).
-    Attempt UTF-8 first (the common case), then fall back to charset-normalizer
-    detection so such files are recovered rather than dropped. We do not silently
-    mojibake: the detected encoding is logged at debug level, and bytes in no
-    detected encoding are not text, as the source parser reads them
-    (``adapters.ingestion.parser``): reading them fails.
+    Attempt UTF-8 first (the common case), then fall back to ``detect_encoding``
+    so such files are recovered rather than dropped. The detected encoding is
+    logged at debug level, and bytes in no detected encoding are not text, as
+    the source parser reads them (``adapters.ingestion.parser``): reading them
+    fails.
 
     Raises:
         UnicodeDecodeError: No encoding is detected (a binary file).
@@ -38,14 +39,12 @@ def _read_text_autodetect(path: Path) -> str:
         # A leading byte-order mark is no text (read_user_text).
         return read_user_text(path)
     except UnicodeDecodeError:
-        from charset_normalizer import from_bytes
-
         raw = path.read_bytes()
-        best = from_bytes(raw).best()
-        if best is None:
+        encoding = detect_encoding(raw)
+        if encoding is None:
             raise
-        logger.debug("Detected encoding '%s' for '%s'", best.encoding, path)
-        return str(best)
+        logger.debug("Detected encoding '%s' for '%s'", encoding, path)
+        return raw.decode(encoding).removeprefix("\ufeff")
 
 
 class DocStatus(str, Enum):

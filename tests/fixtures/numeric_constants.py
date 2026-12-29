@@ -250,6 +250,8 @@ ALLOWED: dict[str, str] = {
         "application/cli/console/server.py:MAX_UPLOAD_FILES",
         "application/cli/mcp_tools.py:MAX_FILTER_KEYS",
         "domain/models/retrieval.py:MAX_SERVED_TOP_K",
+        # The different words a legacy file's code page is told from.
+        "domain/languages/code_pages.py:_MOST_WORDS",
         "domain/models/config/_seed.py:SEED_MAX_BYTES",
         "domain/models/config/_seed.py:RDF_SEED_MAX_BYTES",
         "domain/models/graph_query.py:MAX_NODES",
@@ -358,6 +360,8 @@ ALLOWED: dict[str, str] = {
         # measured 300-name probe (its comment).
         "adapters/search_strategies/structured_search.py:_LINK_POOL_FACTOR",
         "adapters/search_strategies/structured_search.py:_LINK_POOL_MIN",
+        # A code page is told by names in other languages too (its comment).
+        "domain/languages/code_pages.py:_NAME_WEIGHT",
         # The equal hybrid weights the seed_score_ratio scale is read at.
         "domain/retrieval/linking.py:SEED_RATIO_VECTOR_WEIGHT",
         # search.reranking.top_k's default, the value its one caller passes.

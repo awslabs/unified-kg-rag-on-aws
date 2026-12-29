@@ -164,20 +164,18 @@ def test_a_configured_encoding_parses_only_the_files_not_utf8_again(
     # keeps its digest.
     config, _, providers = _setup(tmp_path)
     source = _corpus(tmp_path)
-    french = (
-        "Le fournisseur livre à Genève les marchandises à l'acheteur. "
-        "Señor Müller œuvre ž."
-    )
-    (source / "french.txt").write_bytes(french.encode("cp1252"))
+    # This text in a DOS page reads as well in a Windows page ("merce Š"),
+    # which detection takes.
+    (source / "italian.txt").write_bytes("La merce è pronta.".encode("cp850"))
     _run(config, providers, source, tmp_path / "run-1")
-    # Detection reads it as a neighbouring encoding (cp1250).
-    assert "Genève" not in " ".join(_stored_texts(config, providers))
+    stored = " ".join(_stored_texts(config, providers))
+    assert "La merce" in stored and "è pronta" not in stored
     before = _records(config)
-    config.processing.document_parsing.encoding = "cp1252"
+    config.processing.document_parsing.encoding = "cp850"
     parsed.clear()
     _run(config, providers, source, tmp_path / "run-2")
-    assert parsed == ["french.txt"]
-    assert "à Genève" in " ".join(_stored_texts(config, providers))
+    assert parsed == ["italian.txt"]
+    assert "è pronta" in " ".join(_stored_texts(config, providers))
     after = _records(config)
     assert {name for name in TEXTS if after[name] == before[name]} == set(TEXTS)
     parsed.clear()

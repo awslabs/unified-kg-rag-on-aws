@@ -9,7 +9,9 @@ placeholders, month names, legal forms, yes/no words, quote pairs). A
 consumer reads the profiles instead of a word list of its own, so adding a
 language is one module. Which language a text is in, as far as its script
 and function words tell, is :mod:`.detection`'s; a corpus sample's, against
-the configured source language, :mod:`.corpus`'s (by the same rule).
+the configured source language, :mod:`.corpus`'s (by the same rule); the
+encoding of a file that is not UTF-8, by the alphabets of its languages,
+:mod:`.code_pages`'s.
 
 Pure: imports only ``shared`` (``shared.utils.scripts`` holds the script
 table the profiles name).

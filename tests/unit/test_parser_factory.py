@@ -120,13 +120,15 @@ def test_a_binary_file_with_a_text_suffix_fails_to_parse(tmp_path) -> None:
 
 
 def test_the_configured_encoding_reads_a_non_utf8_file(tmp_path) -> None:
-    # charset-normalizer reads this French cp1252 file as cp1250 ("ŕ
-    # Genčve"); the configured encoding is read instead of a detection.
-    text = "Livraison à Genève, réception déjà confirmée.\n"
+    # This text in a DOS page reads as well in a Windows page ("merce Š");
+    # the configured encoding is read instead of a detection.
+    text = "La merce è pronta.\n"
     path = tmp_path / "terms.txt"
-    path.write_bytes(text.encode("cp1252"))
+    path.write_bytes(text.encode("cp850"))
     config = Config()
-    config.processing.document_parsing.encoding = "cp1252"
+    detected = ParserFactory.create_parser(path, config).parse_file(path)
+    assert detected.page_content != text
+    config.processing.document_parsing.encoding = "cp850"
     assert ParserFactory.create_parser(path, config).parse_file(path).page_content == (
         text
     )

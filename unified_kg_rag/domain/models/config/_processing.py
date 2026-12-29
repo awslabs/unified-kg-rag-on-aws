@@ -91,11 +91,13 @@ class DocumentParsingConfig(ConfigSection):
         description=(
             "Encoding of the text formats (.txt, .md, .csv, .json, .html) "
             "that do not decode as UTF-8, e.g. cp1252 or cp949. null = "
-            "detect it per file (charset-normalizer); a file whose encoding "
-            "is not detected (a binary file with a text suffix) fails to "
-            "parse and counts as failed. Set it when detection picks a "
-            "neighbouring encoding (cp1250 for a French cp1252 file): setting "
-            "or changing it parses the files that are not UTF-8 again in the "
+            "detect it per file (what an HTML or XML head declares, else by "
+            "script, and for the Latin script by the alphabets of its "
+            "languages); a file whose encoding is not detected (a binary file "
+            "with a text suffix) fails to parse and counts as failed. Set it "
+            "when detection picks a neighbouring encoding (it can for a file "
+            "of a few words, or in an old DOS or Mac page): setting or "
+            "changing it parses the files that are not UTF-8 again in the "
             "next incremental run. A UTF-8 file is read as UTF-8 either way "
             "and is not parsed again."
         ),
