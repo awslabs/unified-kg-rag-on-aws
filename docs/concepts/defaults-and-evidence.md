@@ -588,6 +588,33 @@ than retrieval. It changed two settings at once, so it cannot say which one
 moved the scores; it needs a repeat, one setting at a time, before any
 default changes.
 
+**The passage hits as a fusion bucket.** The 20 passage hits seed the
+PageRank and are then fused with its order a second time
+(`ppr_seed_text_units`); HippoRAG 2 ranks by the PageRank alone. Measured on
+2026-12-29 (package at `11b89c159`, retrieval only, Titan vectors, the texts
+an answer reads by file, 95% paired bootstrap), the PageRank's order alone
+against both buckets:
+
+| Questions | Reranker | first text | first 5 | all 20 |
+|---|---|---|---|---|
+| 70 multi-hop, among the 200 the defaults were chosen on | off | +0.5 [-2.9, +3.8] | +14.6 [+8.3, +21.0] | +2.1 [+0.4, +4.6] |
+| 30 other multi-hop | off | -2.8 [-8.9, +3.1] | +4.2 [-2.5, +11.1] | +2.5 [-1.7, +6.7] |
+| 686 single-hop (86 English; 600 Korean, Japanese and Chinese, searched as written) | off | -15.9 [-18.7, -13.3] | -0.4 [-1.0, 0.0] | 0.0 |
+| the 70 multi-hop | on | | | +3.9 [+1.7, +6.5] |
+| the 30 other multi-hop | on | 0.0 | -0.8 [-2.5, 0.0] | +5.6 [+1.9, +10.0] |
+| the 686 single-hop | on | 0.0 | 0.0 | 0.0 |
+
+(The row of the 70 with the reranker replays the order of kept runs, which
+fixes its last column only.) So the bucket costs multi-hop questions
+supporting passages and holds the first place of single-hop ones when nothing
+reranks them. It stays, as each form tried loses somewhere. Putting the best passage
+hit before the PageRank's order kept the first place (+5.4 [+3.4, +7.4] against
+both buckets on the 686) and lost 3 of the 686 from the first 5, more than the
+rule set before the run allowed. No answer was measured. On a multi-hop corpus
+without a reranker, `search.fusion.fusion_weights: {ppr_seed_text_units: 0}`
+gives the PageRank's order; with one it changes nothing, as the reranker
+orders the same candidates.
+
 **Fact search.** `search.ppr_search.fact_search_type` (`vector`, HippoRAG 2's
 dense query-to-fact similarity) searches the facts that seed the PageRank
 by kNN alone. Retrieval only on the shipped code (2026-12-17, `ppr`, the 70
