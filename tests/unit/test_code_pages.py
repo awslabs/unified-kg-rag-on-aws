@@ -102,7 +102,7 @@ _TEXTS = {
             "Bên mua kiểm tra từng lô hàng và báo thiệt hại bằng văn bản."
         )
     },
-    # The other scripts: read as before.
+    # The other scripts.
     "cp1251": {
         "Russian": "Поставщик передаёт детали в Твери в течение тридцати дней. "
         "Покупатель проверяет каждую партию."
@@ -222,6 +222,46 @@ def test_the_frame_of_a_dos_text_is_no_word(page: str, text: str) -> None:
     line, sides = "═" * 40, text.replace(". ", ". ║\n║ ")
     framed = f"╔{line}╗\n║ {sides} ║\n╚{line}╝\n█▀▀ ░░▒▒▓▓\n"
     assert _read(framed.encode(page)) == framed
+
+
+@pytest.mark.parametrize(
+    "page, text",
+    [
+        # The letters of one script are those of the other at the same bytes,
+        # but for the Greek ones with an accent: these were read as Cyrillic
+        (
+            "cp1253",
+            "Ο προμηθευτής παραδίδει τα εξαρτήματα στην Πάτρα σε τριάντα ημέρες. "
+            "Η εγγύηση ισχύει για δύο χρόνια. Οι ζημιές δηλώνονται γραπτώς.",
+        ),
+        # and in the Windows page.
+        ("mac_greek", _TEXTS["cp1253"]["Greek"]),
+        # A small text without a capital is written in several of the pages:
+        # the frequencies of its letters tell.
+        ("cp1251", "цена остаётся неизменной до конца года"),
+        ("koi8_r", "срок поставки тридцать дней со дня заказа"),
+        ("mac_cyrillic", "цена остаётся неизменной до конца года"),
+        ("mac_cyrillic", "Гарантия действует два года."),
+    ],
+)
+def test_greek_and_cyrillic_are_told_apart(page: str, text: str) -> None:
+    assert _read(text.encode(page)) == text
+
+
+@pytest.mark.parametrize(
+    "page, text",
+    [
+        ("cp950", "供應商於 9:00～17:00 在高雄交付零件。"),
+        ("cp950", "供應商代表為約翰‧史密斯，零件於三十天內在高雄交付。"),
+        # By the name its head declares, as browsers read it.
+        ("cp932", '<meta charset="shift_jis"><p>9時～17時</p>'),
+    ],
+)
+def test_a_two_byte_text_keeps_the_signs_of_its_windows_page(
+    page: str, text: str
+) -> None:
+    # "～" is "∼" and "‧" is "•" in Big5, "～" is "〜" in Shift JIS.
+    assert _read(text.encode(page)) == text
 
 
 def test_a_word_in_no_alphabet_does_not_keep_another_page() -> None:
@@ -466,7 +506,12 @@ def test_every_latin_page_of_the_detector_is_listed() -> None:
         latin = sum(script_of(char) is script_named("latin") for char in letters)
         return latin > len(letters) / 2
 
-    assert {page for page in IANA_SUPPORTED if is_latin(page)} == set(code_pages._PAGES)
+    other_scripts = (code_pages._GREEK, code_pages._CYRILLIC)
+    assert {page for page in IANA_SUPPORTED if is_latin(page)} == {
+        page
+        for page, languages in code_pages._PAGES.items()
+        if languages not in other_scripts
+    }
 
 
 def test_each_alphabet_can_be_written_in_its_page() -> None:
@@ -476,6 +521,7 @@ def test_each_alphabet_can_be_written_in_its_page() -> None:
         for page, languages in code_pages._WINDOWS_PAGES.items()
         for language in languages
     } | {"Esperanto": "iso8859_3", "Maltese": "iso8859_3", "Welsh": "iso8859_14"}
+    pages |= {"Greek": "cp1253"} | dict.fromkeys(code_pages._CYRILLIC, "cp1251")
     alphabets = {
         language: letters
         for languages in code_pages._PAGES.values()
@@ -484,7 +530,9 @@ def test_each_alphabet_can_be_written_in_its_page() -> None:
     assert pages.keys() == alphabets.keys()
     for language, letters in alphabets.items():
         assert all(letter == letter.lower() for letter in letters), language
-        text = "".join(sorted(letters)) + "".join(sorted(letters)).upper()
+        # "ΐ" has no capital of its own.
+        capitals = [upper for char in letters if len(upper := char.upper()) == 1]
+        text = "".join(sorted(letters) + sorted(capitals))
         # Windows-1258 has no letter with a tone, every other page no accent
         # apart from its letter ("İ" in lower case is an "i" and a dot).
         page = pages[language]

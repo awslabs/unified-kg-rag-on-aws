@@ -7,9 +7,11 @@ samples of it look and how near its letters come to a language's
 frequencies. That tells the script, and the language of a longer text. It
 does not tell the code pages of the Latin script apart: 0xF1 is "ñ" in
 Windows-1252 and "ń" in Windows-1250, either looks clean, and the first page
-of its list is its answer ("Espańa"). Alphabets tell them apart, so the page
-of a Latin text is chosen here: the one in which the words of the whole text
-are written in the alphabet of one language, but for the names from others.
+of its list is its answer ("Espańa"). Nor does it always tell Greek from
+Cyrillic, whose letters are the same bytes. Alphabets tell them apart, so the
+page of a Latin, Greek or Cyrillic text is chosen here: the one in which the
+words of the whole text are written in the alphabet of one language, but for
+the names from others.
 Nor does it know a table of full-width digits and brackets for a clean text:
 such an East Asian text it finds binary, or reads as the rare characters of
 another page. The page is then the one in whose national character set the
@@ -31,11 +33,13 @@ from unified_kg_rag.shared.utils.scripts import letter_class
 __all__ = ["detect_encoding"]
 
 
-def _by_language(**letters: str) -> dict[str, frozenset[str]]:
-    """The alphabets in lower case, from the ``letters`` beyond ASCII ("İ" is
-    an "i" with a dot then, two characters)."""
+def _by_language(
+    shared: str = ascii_lowercase, /, **letters: str
+) -> dict[str, frozenset[str]]:
+    """The alphabets in lower case, from the letters they share and each
+    one's own ("İ" is an "i" with a dot then, two characters)."""
     return {
-        language: frozenset(map(str.lower, ascii_lowercase + own))
+        language: frozenset(map(str.lower, shared + own))
         for language, own in letters.items()
     }
 
@@ -82,8 +86,21 @@ _OTHERS = _by_language(
     Welsh="àáâäèéêëìíîïòóôöùúûüẁẃŵẅỳýŷÿ",
 )
 
-# The pages of the Latin script, each with the alphabets written in it. Of
-# those that read a text equally well a Windows page is taken.
+_GREEK = _by_language("", Greek="αάβγδεέζηήθιίϊΐκλμνξοόπρσςτυύϋΰφχψωώ")
+_CYRILLIC = _by_language(
+    "абвгдежзклмнопрстуфхцчш",
+    Belarusian="ёійўыьэюя",
+    Bulgarian="ийщъьюя",
+    Macedonian="ѓѕијљњќџ",
+    Russian="ёийщъыьэюя",
+    Serbian="ђијљњћџ",
+    Ukrainian="ґєиіїйщьюя",
+)
+
+# The pages, each with the alphabets written in it. Of those that read a text
+# equally well a Windows page of the Latin script is taken, else the one
+# charset-normalizer found: it knows the letters of the other scripts by their
+# frequencies.
 _WINDOWS_PAGES = {
     "cp1252": _WESTERN,
     "cp1250": _CENTRAL,
@@ -115,6 +132,17 @@ _PAGES = {
     "mac_iceland": _WESTERN,
     "mac_latin2": _CENTRAL,
     "mac_turkish": _TURKISH,
+    # Greek and Cyrillic
+    "cp1253": _GREEK,
+    "cp1251": _CYRILLIC,
+    "iso8859_7": _GREEK,
+    "mac_greek": _GREEK,
+    "iso8859_5": _CYRILLIC,
+    "koi8_r": _CYRILLIC,
+    "koi8_u": _CYRILLIC,
+    "cp866": _CYRILLIC,
+    "cp855": _CYRILLIC,
+    "mac_cyrillic": _CYRILLIC,
     # Rare (below)
     "iso8859_3": _OTHERS,
     "iso8859_4": _BALTIC,
@@ -164,14 +192,17 @@ _UNIT = re.compile(rb"[0-9] ?[\xb0\xb5\xba][A-Za-z]")
 # one text in a hundred with such names is misread.
 _NAME_WEIGHT = 0.7
 
+# The pages charset-normalizer finds that Windows extends, and reads a few
+# signs in as other characters: "～" is "∼" in Big5.
+_EXTENDED_PAGES = {"shift_jis": "cp932", "big5": "cp950"}
 # The two-byte pages, each with the national character set it extends (JIS X
-# 0208, KS X 1001, GB 2312; Big5 is its own).
+# 0208, KS X 1001, GB 2312, Big5).
 _BASE_SETS = {
     "cp932": "iso2022_jp",
     "euc_jp": "iso2022_jp",
     "cp949": "iso2022_kr",
     "gb18030": "gb2312",
-    "big5": "big5",
+    "cp950": "big5",
 }
 # The share of its characters a text has in the set of its page, and the one
 # below which a reading holds the rare additions of the wrong page. Neither
@@ -198,8 +229,9 @@ def detect_encoding(data: bytes) -> str | None:
     if best is None:
         return _two_byte_page(data)
     text = str(best)
+    found = _EXTENDED_PAGES.get(best.encoding, best.encoding)
     if _is_declared(data, text, best.encoding):
-        return best.encoding
+        return found
     # A page that is not listed is another script's. It yields only to a
     # Windows page that reads every word.
     listed = best.encoding in _PAGES
@@ -208,16 +240,18 @@ def detect_encoding(data: bytes) -> str | None:
         misread = len(text) < len(data) and all(
             _written_in(base, text) < _MISREAD for base in _BASE_SETS.values()
         )
-        return (_two_byte_page(data) if misread else None) or best.encoding
+        return (_two_byte_page(data) if misread else None) or found
     words = _words(data)
+    # Among equals the first one is taken.
+    ranked = dict.fromkeys((*_WINDOWS_PAGES, best.encoding, *_PAGES))
     readings = (
         ((fit, page in _WINDOWS_PAGES, language == best.language), page)
-        for page in (_PAGES if listed else _WINDOWS_PAGES)
+        for page in (ranked if listed else _WINDOWS_PAGES)
         if page not in _RARE_PAGES or page == best.encoding
         for language, fit, known in _fits(words, page)
         if listed or known == 1
     )
-    _, page = max(readings, key=itemgetter(0), default=(None, best.encoding))
+    _, page = max(readings, key=itemgetter(0), default=(None, found))
     return page
 
 
