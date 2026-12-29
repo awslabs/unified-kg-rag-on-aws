@@ -298,26 +298,23 @@ def test_a_late_write_of_a_dead_holder_lands_before_the_new_holders_writes(
     # lands a moment after the lease expired. Run B takes the expired lease;
     # its first write must come after A's late one, which it then
     # overwrites. Before, B wrote at once and A's stale write stayed.
-    import threading
-
     _short_requests(monkeypatch, 0.6)
     store = FakeDocStatusStore()
-    expiry = time.time() + 0.3
+    expiry = time.time()
     store.leases["ns"] = ("frozen-run", expiry)  # never released
     value: list[str] = []
+    clock = [expiry]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
 
-    def late_write() -> None:
-        time.sleep(max(0.0, expiry + 0.3 - time.time()))
-        value.append("stale")  # within expiry + the longest request
+    def poll() -> None:
+        # Each poll of the wait takes 0.1 s of the clock the lease reads.
+        clock[0] += 0.1
+        if not value and clock[0] >= expiry + 0.5:
+            value.append("stale")  # within expiry + the longest request
 
-    writer = threading.Thread(target=late_write)
-    writer.start()
-    while time.time() < expiry:
-        time.sleep(0.01)
-    with NamespaceLease(store, "ns", 60):
+    with NamespaceLease(store, "ns", 60, interrupt=poll):
         check_write_fence()
         value.append("fresh")
-    writer.join()
     assert value == ["stale", "fresh"]
 
 
@@ -539,32 +536,33 @@ def test_a_renewal_landing_after_a_stop_leaves_the_lease_expired(
     import unified_kg_rag.application.ingestion.namespace_lease as lease_mod
 
     monkeypatch.setattr(lease_mod, "_HEARTBEAT_JOIN_SECONDS", 0.05)
-    store = _FrozenRenewal()
-    with pytest.raises(KeyboardInterrupt):
-        with NamespaceLease(store, "ns", 3.0):
-            store.delay = 1.0  # the first renewal, sent at 0.5 s, lands at 1.5 s
-            time.sleep(0.7)
-            raise KeyboardInterrupt
-    stopped = time.time()
-    # The expiry written as of the stop lands late by the time between the
-    # lease's clock read and the store's (a preemption, under load); the
-    # late renewal's runs 3 s past its landing (stopped + 3.8 s).
-    expired_by = stopped + 1.0
+    monkeypatch.setattr(lease_mod, "_RENEWALS_PER_TERM", 60000)
+    sent, land = threading.Event(), threading.Event()
 
-    def given_up() -> bool:
-        holder = store.lease_holder("ns")
-        return holder is not None and holder[1] <= expired_by
+    class _HeldRenewal(FakeDocStatusStore):
+        """The heartbeat's renewal reaches the store once ``land`` is set."""
 
-    # The acquire, the stop's expire, the late renewal, then the heartbeat
-    # giving that renewal up. Polled on the stored lease, not on the
-    # renewal count: a renewal is counted before the store writes it.
-    deadline = stopped + 5
-    while not (store.renewals >= 4 and given_up()) and time.time() < deadline:
-        time.sleep(0.05)
-    assert store.renewals >= 3  # the late renewal landed
+        def try_acquire_lease(self, namespace: str, owner: str, seconds: float) -> bool:
+            if threading.current_thread() is not threading.main_thread():
+                sent.set()
+                assert land.wait(HANG_GUARD)
+            return super().try_acquire_lease(namespace, owner, seconds)
+
+    store = _HeldRenewal()
+    lease = NamespaceLease(store, "ns", 600)
+    with pytest.raises(KeyboardInterrupt), lease:
+        assert sent.wait(HANG_GUARD)
+        raise KeyboardInterrupt
+    # Given up as of the stop; the late renewal alone runs 600 s from here.
+    expired_by = time.time() + 300
+    heartbeat = lease._thread
+    assert heartbeat is not None and heartbeat.is_alive()
+    land.set()
+    heartbeat.join(HANG_GUARD)
+    assert not heartbeat.is_alive()
     holder = store.lease_holder("ns")
     assert holder is not None, "released, not expired"
-    assert holder[1] <= expired_by, holder[1] - stopped
+    assert holder[1] <= expired_by
 
 
 @pytest.mark.parametrize(

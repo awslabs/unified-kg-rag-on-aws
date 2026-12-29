@@ -2612,31 +2612,33 @@ async def test_an_mcp_call_whose_client_left_names_its_strategy_on_its_span(
     # has no query span yet: the tool span says it was cancelled, the
     # metrics name the strategy. Cancelled past its deadline (a host's
     # backstop) it is a timed-out query: none, as its audit record names.
-    from unified_kg_rag.application.cli.mcp_tools import KnowledgeGraphTools
+    from unified_kg_rag.application.cli import mcp_tools
     from unified_kg_rag.application.retrieval import rag_chain
 
     exporter = tracing()
     chain = _simple_chain()
     sink = _RecordingSink()
     chain.providers.metrics_sink = sink
-    reached = asyncio.Event()
+    reached, timed_out = asyncio.Event(), asyncio.Event()
 
     async def hold(*_: Any, **__: Any) -> None:
         reached.set()
-        await asyncio.sleep(10)
+        await asyncio.Event().wait()
 
     async def unwatched(*_: Any, **__: Any) -> None:
         # Work that does not stop at its deadline's cancellation.
         reached.set()
         try:
-            await asyncio.sleep(10)
+            await asyncio.Event().wait()
         except asyncio.CancelledError:
-            await asyncio.sleep(10)
+            timed_out.set()
+            await asyncio.Event().wait()
 
     if held == "admission":
         monkeypatch.setattr(GraphRAGChain, "_check_holdings", hold)
     elif held == "past-deadline":
-        chain.config.search.query_timeout_seconds = 0.05
+        # The host's cancel comes before the server's own backstop.
+        monkeypatch.setattr(mcp_tools, "_BACKSTOP_GRACE_SECONDS", 3600)
         monkeypatch.setattr(GraphRAGChain, "_screen_input", unwatched)
     elif held == "before-route":
         monkeypatch.setattr(GraphRAGChain, "_screen_input", hold)
@@ -2657,12 +2659,17 @@ async def test_an_mcp_call_whose_client_left_names_its_strategy_on_its_span(
 
         monkeypatch.setattr(GraphRAGChain, "_resolve_strategy", route)
         monkeypatch.setattr(rag_chain, "_emit", held_at_route)
-    tools = KnowledgeGraphTools(chain)
+    tools = mcp_tools.KnowledgeGraphTools(chain)
+    limit = chain.config.search.query_timeout_seconds
+    assert limit
     try:
         task = asyncio.create_task(tools.answer("Who ships?", strategy=strategy))
         await reached.wait()
         if held == "past-deadline":
-            await asyncio.sleep(0.2)
+            # The clock every deadline and timer reads passes the limit.
+            clock = time.monotonic
+            monkeypatch.setattr(time, "monotonic", lambda: clock() + limit)
+            await timed_out.wait()
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
