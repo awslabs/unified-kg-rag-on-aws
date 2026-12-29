@@ -548,9 +548,13 @@ def listening_socket(host: str, port: int) -> socket.socket:
     listening share a port, so a second server started meanwhile would
     pass this check and fail later, at uvicorn's listen. A client that
     connects before the server serves waits in the backlog. Not inherited
-    by child processes (the console's jobs)."""
+    by child processes (the console's jobs). It names its protocol, as
+    uvicorn's own socket does: asyncio sets ``TCP_NODELAY`` only on a
+    connection whose socket does, and without it a small answer on a
+    kept-alive connection waits for the client's delayed ACK (40 ms or
+    more on Linux)."""
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
-    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind((host.strip("[]"), port))
