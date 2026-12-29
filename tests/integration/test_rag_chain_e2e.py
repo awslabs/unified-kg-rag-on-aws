@@ -19,7 +19,6 @@ import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strat
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.application.retrieval.rag_chain import (
-    NO_CONTEXT_ANSWER,
     GraphRAGChain,
     RAGInput,
     RAGOutput,
@@ -35,6 +34,7 @@ from unified_kg_rag.domain.models import (
     SearchQuery,
     SearchStrategy,
 )
+from unified_kg_rag.domain.retrieval.no_context import NO_CONTEXT_ANSWER
 from unified_kg_rag.evaluation import EvaluationManager
 
 pytestmark = pytest.mark.integration

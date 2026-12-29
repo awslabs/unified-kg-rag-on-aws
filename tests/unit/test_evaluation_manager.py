@@ -28,7 +28,6 @@ from tests.fixtures.url_credentials import userinfo_url
 from unified_kg_rag.adapters.llm.langchain import BATCH_ITEM_FAILED
 from unified_kg_rag.application.retrieval.rag_chain import (
     DEFAULT_ERROR_MESSAGE,
-    NO_CONTEXT_ANSWER,
     ProcessedQuery,
     RAGOutput,
 )
@@ -49,6 +48,7 @@ from unified_kg_rag.domain.models import (
     SearchStrategy,
 )
 from unified_kg_rag.domain.models.config import EvaluationConfig, RetryPolicy
+from unified_kg_rag.domain.retrieval.no_context import NO_CONTEXT_ANSWER
 from unified_kg_rag.evaluation import EvaluationManager
 from unified_kg_rag.evaluation.evaluation_manager import (
     _WARM_UP_QUESTION,

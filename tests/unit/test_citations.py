@@ -27,7 +27,6 @@ from unified_kg_rag.adapters.retrieval.token_manager import (
 from unified_kg_rag.adapters.storage.filter_schema import IndexLimits
 from unified_kg_rag.application.retrieval import citations
 from unified_kg_rag.application.retrieval.rag_chain import (
-    NO_CONTEXT_ANSWER,
     GraphRAGChain,
     ProcessedQuery,
     RAGInput,
@@ -49,6 +48,7 @@ from unified_kg_rag.domain.retrieval.citations import (
     neutralize_markers,
     strip_markers,
 )
+from unified_kg_rag.domain.retrieval.no_context import NO_CONTEXT_ANSWER
 from unified_kg_rag.ports.guardrail import GuardAction, GuardSource, GuardVerdict
 
 pytestmark = pytest.mark.unit

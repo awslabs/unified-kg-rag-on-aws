@@ -35,14 +35,12 @@ from unified_kg_rag.ports.indexer import (
     StoredItemKind,
     StoreInspection,
 )
-from unified_kg_rag.shared import ConfigurationError, DataProcessingError, get_logger
+from unified_kg_rag.shared import ConfigurationError, DataProcessingError
 from unified_kg_rag.shared.utils import error_name
 from unified_kg_rag.shared.utils.files import atomic_write_text
 
 if TYPE_CHECKING:
     from unified_kg_rag.adapters.providers import Providers
-
-logger = get_logger(__name__)
 
 
 class ExportWriteError(DataProcessingError, OSError):

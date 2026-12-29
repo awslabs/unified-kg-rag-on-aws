@@ -62,11 +62,8 @@ from unified_kg_rag.domain.models import (
     SectionType,
 )
 from unified_kg_rag.domain.retrieval.linking import link_key
-from unified_kg_rag.shared import get_logger
 
 from .text_matching import phrase_in_text
-
-logger = get_logger(__name__)
 
 
 class GraphAwareEvaluator(BaseGraphRAGEvaluator):

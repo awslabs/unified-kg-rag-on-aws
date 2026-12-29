@@ -24,9 +24,8 @@ from typing import Any
 from unified_kg_rag.domain.models import EvaluationResult
 from unified_kg_rag.shared.utils.files import atomic_write_text
 
-__all__ = ["BEDROCK_RAG", "bedrock_rag_records", "write_bedrock_rag"]
+__all__ = ["bedrock_rag_records", "write_bedrock_rag"]
 
-BEDROCK_RAG = "bedrock-rag"
 # The knowledge base an exported record names: the package and the run's
 # strategy label (a customer-defined string in the job's format).
 _KNOWLEDGE_BASE_PREFIX = "unified-kg-rag:"

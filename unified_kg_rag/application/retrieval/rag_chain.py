@@ -161,7 +161,6 @@ from unified_kg_rag.domain.models import (
     GENERAL_FALLBACKS,
     Citation,
     Config,
-    LanguageCode,
     Methodology,
     ModelRole,
     QueryLimits,
@@ -221,7 +220,6 @@ from unified_kg_rag.domain.retrieval.kind_shares import (
     score_group,
 )
 from unified_kg_rag.domain.retrieval.no_context import (
-    NO_CONTEXT_ANSWERS,
     is_no_context_answer,
     no_context_answer,
 )
@@ -307,14 +305,6 @@ def _names(strategies: Collection[SearchStrategy]) -> str:
     """``strategies`` as a message lists them, in declaration order."""
     return ", ".join(s.value for s in SearchStrategy if s in strategies)
 
-
-# The fixed reply when retrieval produced no context is no_context_answer's,
-# in the query's language (NO_CONTEXT_ANSWER, the English one, is kept for
-# importers); the output metadata then carries ``abstained=True``
-# (``abstention_reason: no_context``) so evaluation can tell it from a real
-# answer. Also the answer of a declined answer that was only the [NO_ANSWER]
-# token (search.abstention.strip_marker).
-NO_CONTEXT_ANSWER = NO_CONTEXT_ANSWERS[LanguageCode.EN]
 
 # What a reported source keeps of each of a report's findings.
 _FINDING_IDS = ("entity_ids", "relationship_ids")

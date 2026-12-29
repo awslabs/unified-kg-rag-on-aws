@@ -30,7 +30,6 @@ class _Located(Protocol):
 
 
 SourceT = TypeVar("SourceT", bound=_Located)
-LoaderT = TypeVar("LoaderT", bound=Callable[..., Any])
 
 
 def _config_session(config: Config) -> boto3.Session:

@@ -142,8 +142,6 @@ async def _report(message: str) -> None:
         logger.debug("MCP progress notification failed: %s", type(e).__name__)
 
 
-_T = TypeVar("_T")
-
 # The text-unit ids a record lists (the rest are counted in
 # attributes.text_unit_count), and the ones resolved to file names.
 MAX_TEXT_UNIT_IDS = 20

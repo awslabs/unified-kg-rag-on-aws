@@ -25,9 +25,6 @@ from unified_kg_rag.application.retrieval.text_units import (
 )
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.retrieval import source_fields
-from unified_kg_rag.shared import get_logger
-
-logger = get_logger(__name__)
 
 
 class SourceFileResolver(Protocol):
