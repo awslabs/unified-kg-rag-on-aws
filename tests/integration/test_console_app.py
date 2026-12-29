@@ -276,6 +276,13 @@ def test_a_trusted_identity_header_names_who_asked(workspace: Path) -> None:
             # R4C-7: the history names who asked, and the namespace.
             (row,) = identified.get("/api/history").json()["queries"]
             assert (row["user_id"], row["namespace"]) == ("user-42", "default")
+            # The records are the console's, not a browser's: another user
+            # reads and clears them (docs/guides/console.md, "Questions").
+            other = {**HEADERS, "x-amzn-oidc-identity": "user-7"}
+            (listed,) = identified.get("/api/history", headers=other).json()["queries"]
+            assert (listed["question"], listed["user_id"]) == ("Who?", "user-42")
+            cleared = identified.delete("/api/history", headers=other).json()
+            assert cleared == {"deleted": 1}
     finally:
         audit.removeHandler(handler)
         audit.setLevel(saved)
@@ -326,6 +333,10 @@ def test_a_refused_filter_is_reported_as_such(client: Any) -> None:
     history = client.get("/api/history").json()["queries"]
     # A filter to change: refused as asked, no error of the service.
     assert history[0]["outcome"] == "refused"
+    # The file keeps the error's text; the history does not list it.
+    (stored,) = client.app.state.console.store.queries(limit=1)
+    assert stored["error"] == events[-1]["message"]
+    assert "error" not in history[0]
 
 
 def test_strategies_mark_what_the_namespace_does_not_hold(client: Any) -> None:

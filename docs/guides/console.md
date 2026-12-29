@@ -422,10 +422,13 @@ The next question and job use the saved file.
   one (`providers.llm.api_key`, `aws.opensearch.password`) can be viewed
   as fields with the secret masked, but not saved from the console: move it
   to its environment variable (`UKR__PROVIDERS__LLM__API_KEY`) first.
-- **Questions:** the dashboard's store keeps each question's text, strategy,
-  timing, usage and cost, and the names of the steps a partial answer was
-  given without (no reason, index or error text), never the answer or its
-  sources.
+- **Questions:** the dashboard's store keeps each question's text and
+  namespace, who asked it (with `--trusted-identity-header`), its strategy,
+  timing, usage and cost, the error text of one that failed (it can name a
+  store's address or an index), and the names of the steps a partial answer
+  was given without, never the answer or its sources. Everyone signed in to
+  the console can list the questions of all of them (`GET /api/history`,
+  without the error texts) and clear them.
 
 ## Security
 
@@ -514,8 +517,10 @@ npm run build
 
 ## Limits
 
-- One user on one host: no accounts, no access control between users, no
-  history shared between browsers.
+- One user on one host: no accounts and no access control between users. A
+  conversation stays in the page that asked it, but its questions are
+  recorded with everyone else's ([What it reads and
+  writes](#what-it-reads-and-writes)).
 - The Graph page draws the best-connected entities of a large graph
   (`graph.visualization.interactive.max_nodes`, 600 by default, the cap of
   `run-visualization`'s interactive page too); the others are found by name
