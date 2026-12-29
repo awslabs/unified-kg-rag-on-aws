@@ -95,8 +95,19 @@ test("ask, follow the trail into the graph, visit every page", async ({ page, ba
   await page.locator(".question-toggle").first().click();
   await expect(page.locator(".answers-side .answer-card")).toHaveCount(3);
 
-  // The theme: chosen in the shell, kept across a reload, back to the system's.
+  // Settings: an edit made after a review takes the Save button with it.
   await page.goto("/settings");
+  await page.getByRole("tab", { name: "YAML" }).click();
+  const yaml = page.getByRole("textbox", { name: "YAML" });
+  const file = await yaml.inputValue();
+  const saveButton = page.getByRole("button", { name: /^Save / });
+  await yaml.fill(`${file}# one\n`);
+  await page.getByRole("button", { name: "Review changes" }).first().click();
+  await expect(saveButton).toBeEnabled();
+  await yaml.fill(`${file}# two\n`);
+  await expect(saveButton).toBeHidden();
+
+  // The theme: chosen in the shell, kept across a reload, back to the system's.
   const theme = page.getByRole("group", { name: "Theme" });
   await theme.getByRole("button", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
