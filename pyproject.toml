@@ -206,7 +206,9 @@ mcp = [
 local = [
     "httpx>=0.28.1",
     "langchain-ollama>=1.0.0,<2.0.0",
-    "langchain-openai>=1.1.14,<2.0.0",
+    # 1.8.4 gives a stream that fails in an error event an error class of its
+    # own, which the adapter retries by.
+    "langchain-openai>=1.8.4,<2.0.0",
     "openai>=2.45.0,<4",
     "snowballstemmer>=2.2",
     "tiktoken>=0.12.0",
@@ -573,7 +575,7 @@ dev = [
     # The OpenAI-compatible adapter of the [local] extra (the Ollama one is
     # in test), for their offline tests (the rest of the extra is heavy; the
     # cross-encoder tests fake it).
-    "langchain-openai>=1.1.14,<2.0.0",
+    "langchain-openai>=1.8.4,<2.0.0",
     "moto[dynamodb,s3]>=5.2.2",
     "mypy>=2.3.0",
     # In-memory span exporter for the observability tests (the [otel] extra
