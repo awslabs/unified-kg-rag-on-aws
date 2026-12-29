@@ -496,16 +496,11 @@ def _snowball_stem(algorithm: str) -> Callable[[str], str] | None:
     return stem
 
 
-def _stemming_analyzer(
-    algorithm: str, normalize: Callable[[str], str] | None = None
-) -> Analyzer:
-    """``standard`` with each word stemmed by Snowball's ``algorithm``,
-    after ``normalize`` (the text before tokenizing)."""
+def _stemming_analyzer(algorithm: str) -> Analyzer:
+    """``standard`` with each word stemmed by Snowball's ``algorithm``."""
 
     def analyzer(text: str) -> list[str]:
         stem = _snowball_stem(algorithm)
-        if normalize is not None:
-            text = normalize(text)
         if stem is None:
             return _tokens(text, lambda word: word)
         return _tokens(text, lambda word: stem(word) if len(word) > 2 else word)

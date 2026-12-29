@@ -3334,27 +3334,13 @@ class OpenSearchIndexer(VectorIndexer):
         alias_prefix: str,
         suffix: str | None,
         fields: list[str],
-        *,
-        page_size: int | None = None,
-        exclude: dict[str, Any] | None = None,
-        vector_fields: Collection[str] = (),
     ) -> list[dict[str, Any]]:
         """Every document of ``suffix``'s live ``alias_prefix`` index (only
-        ``fields``), in id order, a page at a time (at most ``page_size``,
-        the index's window otherwise); without the documents ``exclude``
-        (a ``must_not`` clause) matches. ``[]`` without a live index. Each
-        of ``vector_fields`` is read as a float32 array, a page at a time:
-        as parsed (a list of float objects) a 1,024-dimension vector takes
-        about 32 KiB, eight times its array."""
+        ``fields``), in id order; ``[]`` without a live index."""
         return [
             source
             for page in self._scan_pages(
-                alias_prefix,
-                suffix,
-                {"includes": ["id", *fields]},
-                page_size=page_size,
-                exclude=exclude,
-                vector_fields=vector_fields,
+                alias_prefix, suffix, {"includes": ["id", *fields]}
             )
             for source in page
         ]
@@ -3370,9 +3356,14 @@ class OpenSearchIndexer(VectorIndexer):
         vector_fields: Collection[str] = (),
         where: dict[str, Any] | None = None,
     ) -> Iterator[list[dict[str, Any]]]:
-        """The pages :meth:`_scan` reads, each read once the one before it
-        is consumed; ``source_filter`` is the search's ``_source``, and
-        ``where`` (a filter clause), if given, the documents read."""
+        """The documents of ``suffix``'s live ``alias_prefix`` index in id
+        order, a page at a time (at most ``page_size``, the index's window
+        otherwise), each read once the one before it is consumed.
+        ``source_filter`` is the search's ``_source``, ``where`` (a filter
+        clause), if given, the documents read, and ``exclude`` (a
+        ``must_not`` clause) the ones left out. Each of ``vector_fields`` is
+        read as a float32 array: as parsed (a list of float objects) a
+        1,024-dimension vector takes about 32 KiB, eight times its array."""
         alias_name = self._get_name(alias_prefix, suffix)
         index_name = self._live_index(alias_name)
         if not index_name:

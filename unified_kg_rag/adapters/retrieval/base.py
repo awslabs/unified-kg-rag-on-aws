@@ -1138,14 +1138,13 @@ class BaseSearchStrategy(ABC):
         query: SearchQuery,
         *,
         ceiling: int,
-        reserve_tokens: int = 0,
         answer_context: int | None = None,
         call_tokens: int = 0,
     ) -> int:
         """The context each of ``calls`` calls of ``prompt_class`` on
         ``query`` may read: ``ceiling``, or under the query's input-token
         limit (``search.query_max_input_tokens``) an even share of what it
-        leaves after ``reserve_tokens``, the answer's call
+        leaves after the answer's call
         (``_answer_reserve`` of ``answer_context``) and each call's own
         input besides its context (``_call_tokens`` of ``call_tokens``), at
         least ``_min_context_tokens``. The calls' contexts are cut to it,
@@ -1153,7 +1152,7 @@ class BaseSearchStrategy(ABC):
         left = usage.remaining().input_tokens
         if left is None or calls <= 0:
             return ceiling
-        room = left - reserve_tokens - self._answer_reserve(query, answer_context)
+        room = left - self._answer_reserve(query, answer_context)
         share = room // calls - self._call_tokens(prompt_class, query, call_tokens)
         return max(self._min_context_tokens, min(ceiling, share))
 
@@ -1560,17 +1559,13 @@ class BaseSearchStrategy(ABC):
         return out
 
     async def _cite_report_findings(
-        self,
-        query: SearchQuery,
-        results: list[RetrievalResult],
-        *,
-        failures: list[Exception] | None = None,
+        self, query: SearchQuery, results: list[RetrievalResult]
     ) -> list[RetrievalResult]:
         """``results`` with each community report's findings lineage read
         (``_findings_lineages``) and set (``_with_findings_lineages``)."""
         if not any(r.retriever_type == SectionType.COMMUNITY.value for r in results):
             return results
-        lineages = await self._findings_lineages(query, results, failures=failures)
+        lineages = await self._findings_lineages(query, results)
         return self._with_findings_lineages(results, lineages) if lineages else results
 
     async def _ids_passing(

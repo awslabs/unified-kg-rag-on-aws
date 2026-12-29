@@ -25,6 +25,7 @@ import json
 import pytest
 
 from tests.fixtures.fakes.gremlin import RecordingTraversal
+from unified_kg_rag.adapters.storage import neptune_indexer
 from unified_kg_rag.adapters.storage.neptune_codec import (
     community_properties,
     item_properties,
@@ -670,6 +671,10 @@ class _ClearTraversal:
         return [self._dropped.pop(0)]
 
 
+# A full batch of a drop.
+_FULL = neptune_indexer._DELETE_BATCH_SIZE
+
+
 def _clearing(indexer, dropped: list[int], initial: int | None = None):
     fake = _ClearTraversal(dropped, initial)
     indexer.neptune_client.g = fake
@@ -685,43 +690,41 @@ def test_clearing_an_empty_label_sends_one_drop(indexer) -> None:
 
 
 def test_clearing_stops_after_a_short_batch(indexer) -> None:
-    fake = _clearing(indexer, dropped=[5, 5, 2])
-    indexer._clear_existing_data_by_label("MyLabel", batch_size=5)
+    fake = _clearing(indexer, dropped=[_FULL, _FULL, 2])
+    indexer._clear_existing_data_by_label("MyLabel")
     # One count up front, then one bounded drop per request, each scoped to
     # the label, no recount.
     assert fake.counts == 1
     assert fake.drops == 3
-    assert fake.limits == [5, 5, 5]
+    assert fake.limits == [_FULL] * 3
     assert set(fake.labels) == {"MyLabel"}
 
 
 def test_clearing_stops_after_an_empty_batch(indexer) -> None:
-    fake = _clearing(indexer, dropped=[5, 0])
-    indexer._clear_existing_data_by_label("MyLabel", batch_size=5)
+    fake = _clearing(indexer, dropped=[_FULL, 0])
+    indexer._clear_existing_data_by_label("MyLabel")
     assert fake.drops == 2
 
 
 def test_clearing_allows_vertices_added_meanwhile(indexer) -> None:
-    # 10 counted, 15 dropped (writers added some): within the slack.
-    fake = _clearing(indexer, dropped=[5, 5, 5, 0], initial=10)
-    indexer._clear_existing_data_by_label("MyLabel", batch_size=5)
+    # Two batches counted, three dropped (writers added some): within the slack.
+    fake = _clearing(indexer, dropped=[_FULL] * 3 + [0], initial=2 * _FULL)
+    indexer._clear_existing_data_by_label("MyLabel")
     assert fake.drops == 4
 
 
 def test_clearing_fails_instead_of_looping_forever(indexer) -> None:
-    from unified_kg_rag.adapters.storage import neptune_indexer
     from unified_kg_rag.shared import AWSServiceError
 
     # Every request reports a full batch: the passes stop at the bound.
-    fake = _clearing(indexer, dropped=[5] * 100, initial=10)
+    fake = _clearing(indexer, dropped=[_FULL] * 100, initial=2 * _FULL)
     with pytest.raises(AWSServiceError, match="did not finish"):
-        indexer._clear_existing_data_by_label("MyLabel", batch_size=5)
+        indexer._clear_existing_data_by_label("MyLabel")
     assert fake.drops == 2 + neptune_indexer._EXTRA_DELETE_PASSES
 
 
 def test_clear_raises_the_failure(indexer, monkeypatch) -> None:
     # Raised, not reported as False: the caller needs the reason.
-    from unified_kg_rag.adapters.storage import neptune_indexer
     from unified_kg_rag.shared import AWSServiceError
 
     monkeypatch.setattr(neptune_indexer, "_sleep", lambda _s: None)
@@ -806,7 +809,6 @@ def test_read_entity_names_retries_after_a_lost_connection(indexer) -> None:
 def test_read_entity_names_raises_on_a_failed_read(indexer, monkeypatch) -> None:
     # [] would read as "no stored names": the fuzzy cross-run merge would be
     # skipped silently and the incremental graph would differ from a full build.
-    from unified_kg_rag.adapters.storage import neptune_indexer
     from unified_kg_rag.shared import AWSServiceError
 
     monkeypatch.setattr(neptune_indexer, "_sleep", lambda _s: None)
