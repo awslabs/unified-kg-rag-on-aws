@@ -255,10 +255,6 @@ class ObservabilityStack(Stack):
         super().__init__(scope, construct_id, **kwargs)
         self.config = config
         self.storage = storage
-        # The doc-status table as this stack reads it (an import of it by
-        # name on an upgraded 0.2.3 deployment): one construct for the
-        # alarms and the dashboard.
-        self._doc_status_table = storage.doc_status_table_for(self)
         self.compute = orchestration.compute
         self.ingestion_task_definition = orchestration.task_definition
         self._alarm_action = cw_actions.SnsAction(orchestration.alarm_topic)
@@ -646,7 +642,7 @@ class ObservabilityStack(Stack):
     ) -> tuple[list[cw.IWidget], list[cw.IWidget], list[cw.IWidget]]:
         """The OpenSearch, Neptune and DynamoDB widgets of the dashboard."""
         domain = self.storage.opensearch_domain
-        table = self._doc_status_table
+        table = self.storage.doc_status_table
         five = Duration.minutes(5)
 
         def search(name: str, statistic: str = "Maximum") -> cw.Metric:
@@ -990,7 +986,7 @@ class ObservabilityStack(Stack):
 
     def _add_store_health_alarms(self) -> None:
         domain = self.storage.opensearch_domain
-        table = self._doc_status_table
+        table = self.storage.doc_status_table
         _alarm = self._alarm
 
         # OpenSearch: a red cluster means at least one primary shard is

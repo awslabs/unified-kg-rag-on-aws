@@ -224,7 +224,6 @@ did-you-mean hint.
 | `opensearch_nori_package` | `false` | Associate the AWS-provided `analysis-nori` plugin package of the domain's engine version (a custom resource; associating and dissociating are blue/green deployments), so the domain has the `nori` analyzer. Re-run once with `indexing.reset: true` afterwards ([Korean with Nori](../docs/operations.md#korean-with-nori)) |
 | `opensearch_korean_analyzer` | `cjk_script_split` (`nori` with `opensearch_nori_package`) | Analyzer of Korean text (`UKR__INDEXING__OPENSEARCH__LANGUAGE_ANALYZERS__KO`). `cjk_script_split` is the built-in `cjk` with Hangul split from adjacent Latin letters and digits ("AWS를": `aws`, `를`), defined by the indexer in each index; `nori` needs the Nori package (`opensearch_nori_package`, or associated by hand); a change needs one `indexing.reset: true` run. It applies only where the config names Korean: the chunk text with `processing.translation.source_language: ko`, and the graph indexes too when translation is off. The stack sets no source language, so a Korean corpus under the image defaults (`en`) is analyzed `english` ("AWS를" stays one token): set `source_language: ko` in `docker/config.yaml` before building the image, or `UKR__PROCESSING__TRANSLATION__SOURCE_LANGUAGE=ko` in a task's environment, before the first run (later, one `indexing.reset: true` run) ([Korean with Nori](../docs/operations.md#korean-with-nori)) |
 | `doc_status_table` | `graphrag-doc-status-v2` (dev) / `<env>-graphrag-doc-status-v2` | Doc-status table (`UKR__AWS__DYNAMODB__TABLE_NAME`); changing it creates a new, empty registry |
-| `legacy_doc_status_table` | — | Only for the deploy that upgrades a 0.2.3 stack set: its registry table (`graphrag-doc-status` in dev, `<env>-graphrag-doc-status` otherwise, or the `doc_status_table` it set). The storage stack keeps exporting that table's ARN and name, which the 0.2.3 compute and observability stacks import, while it replaces the table; deploy once more without it (CHANGELOG *Upgrading*) |
 | `cache_bucket_name` | — | Reuse an S3 cache bucket |
 | `corpus_bucket_name` | — | A bucket the corpus (or an evaluation dataset) is read from: both task roles get read access and, in `private` mode, the S3 endpoint allows it. Keep it in the deployment's region: in `private` mode the S3 gateway endpoint serves same-region buckets only and there is no other route out. Its objects may be encrypted with SSE-S3 or the AWS managed `aws/s3` key; the roles get no `kms:Decrypt` for a customer managed key (add it to the key policy, or the reads are denied) |
 
@@ -287,12 +286,7 @@ snapshot on a new domain. Before that deploy, stop ingestion, take a manual
 snapshot, run the eligibility check and check that `cdk diff GraphRagStorage`
 changes only `EngineVersion`
 ([Upgrading OpenSearch](../docs/operations.md#upgrading-opensearch)); to
-postpone it, set `OPENSEARCH_VERSION` back to `OPENSEARCH_2_13` first. **A
-domain the 0.2.3 stack created lacks the policy**, and a deploy that adds it
-while changing the engine version can replace the domain with an empty one:
-pin `OPENSEARCH_2_13` for the deploys that upgrade the stack, then put back
-`OPENSEARCH_2_19` and upgrade as above (the CHANGELOG's
-[0.3.0 Upgrading](../CHANGELOG.md#030---2026-11-14), steps 6-9).
+postpone it, set `OPENSEARCH_VERSION` back to `OPENSEARCH_2_13` first.
 
 **The Neptune engine version is not pinned.** A new cluster starts on
 Neptune's default engine version at creation; pinning one now would change the

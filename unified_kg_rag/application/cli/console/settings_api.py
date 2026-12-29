@@ -395,8 +395,7 @@ def validate(
 
     The deprecated keys it sets (loaded into their replacements) and the
     removed ones (ignored) are listed apart, each with the warning the
-    loader logs (``message``), so the page words them in its language; a
-    moved key fails the load, an error naming its replacement."""
+    loader logs (``message``), so the page words them in its language."""
     errors: list[str] = []
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)

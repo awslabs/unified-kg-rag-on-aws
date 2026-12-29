@@ -29,9 +29,8 @@ the keys most deployments set.
   The defaults a run never compared are listed in
   [Defaults no run compared](#defaults-no-run-compared).
 - **Unknown keys** fail the load (`--allow-unknown-keys` turns that into a
-  warning). Keys that moved are refused with their new place; see
-  [Moved keys](#moved-keys). Removed keys load with a warning and are
-  ignored; see [Removed keys](#removed-keys).
+  warning). Removed keys load with a warning and are ignored; see
+  [Removed keys](#removed-keys).
 
 ## Contents
 
@@ -53,7 +52,6 @@ the keys most deployments set.
 - [`mcp`](#mcp)
 - [Long defaults](#long-defaults)
 - [Defaults no run compared](#defaults-no-run-compared)
-- [Moved keys](#moved-keys)
 - [Deprecated keys](#deprecated-keys)
 - [Removed keys](#removed-keys)
 
@@ -1362,72 +1360,6 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `search.token_manager.type_budgets.query_result` | `0.25` | unmeasured |
 | `search.citations.lineage_units` | `10` | unmeasured |
 | `memory.max_history_tokens` | `4000` | unmeasured |
-
-## Moved keys
-
-These keys are refused at load with the key that replaced them.
-
-| Former key | Now |
-|---|---|
-| `graph.analysis.centrality` | `graph.visualization.centrality` |
-| `aws.bedrock.default_model_id` | `models.default` |
-| `aws.bedrock.fast_model_id` | `models.fast` |
-| `providers.llm.default_model_id` | `models.default` |
-| `providers.llm.fast_model_id` | `models.fast` |
-| `fixing.fixing_model_id` | `models.roles.fixing` |
-| `processing.chunking.chunking_model_id` | `models.roles.chunking` |
-| `processing.translation.translation_model_id` | `models.roles.translation` |
-| `processing.graph_extraction.extraction_model_id` | `models.roles.graph_extraction` |
-| `processing.graph_extraction.description_summarization.summary_model_id` | `models.roles.description_summary` |
-| `processing.gleaning.graph_refinement_model_id` | `models.roles.gleaning` |
-| `processing.claim_extraction.extraction_model_id` | `models.roles.claim_extraction` |
-| `graph.community_detection.report_generation.report_generation_model_id` | `models.roles.community_report` |
-| `search.translation_model_id` | `models.roles.query_translation` |
-| `search.entity_extraction_model_id` | `models.roles.entity_extraction` |
-| `search.strategy_selection_model_id` | `models.roles.strategy_selection` |
-| `search.query_rewrite_model_id` | `models.roles.query_rewrite` |
-| `search.answer_generation_model_id` | `models.roles.answer_generation` |
-| `search.global_search.community_relevance_model_id` | `models.roles.community_relevance` |
-| `search.global_search.map_model_id` | `models.roles.global_map` |
-| `search.drift_search.primer_model_id` | `models.roles.drift_primer` |
-| `search.drift_search.action_model_id` | `models.roles.drift_action` |
-| `evaluation.evaluation_model_id` | `models.roles.evaluation` |
-| `providers.embedding.model_id` | `models.embedding.model_id` |
-| `providers.embedding.dimension` | `models.embedding.dimension` |
-| `indexing.opensearch.embedding_model_id` | `models.embedding.model_id` |
-| `indexing.opensearch.embedding_dimension` | `models.embedding.dimension` |
-| `evaluation.embedding_model_id` | `models.embedding.model_id` |
-| `providers.rerank.model_id` | `models.rerank` |
-| `aws.dynamodb.enabled` | `providers.doc_status.enabled` |
-| `search.reranking.rerank_model_id` | `models.rerank` |
-| `aws.bedrock.default_max_output_tokens` | `models.default_max_output_tokens` |
-| `processing.max_attempts` | `retry.ingestion_item.max_attempts` |
-| `aws.bedrock.transient_retry.max_attempts` | `retry.model.max_attempts` |
-| `aws.bedrock.transient_retry.base_delay_seconds` | `retry.model.base_delay_seconds` |
-| `aws.bedrock.transient_retry.max_delay_seconds` | `retry.model.max_delay_seconds` |
-| `aws.bedrock.transient_retry.max_total_seconds` | `retry.model.max_total_seconds` |
-| `providers.llm.max_attempts` | `retry.model_server.max_attempts` |
-| `providers.embedding.max_attempts` | `retry.model_server.max_attempts` |
-| `indexing.neptune.max_attempts` | `retry.graph_store.max_attempts` |
-| `indexing.neptune.retry_delay_seconds` | `retry.graph_store.base_delay_seconds` |
-| `search.store_max_attempts` | `retry.query_store.max_attempts` |
-| `evaluation.ragas_max_attempts` | `retry.judge_max_attempts` |
-| `processing.max_retries` | `retry.ingestion_item.max_attempts` |
-| `indexing.neptune.max_retries` | `retry.graph_store.max_attempts` |
-| `processing.chunk_concurrency` | `processing.max_concurrency` |
-| `processing.batch_size` | `processing.max_concurrency` |
-| `indexing.cross_run_fuzzy_merge` | `processing.fuzzy_entity_resolution` |
-| `indexing.neptune.max_hops` | `search.graph_expansion.max_hops` |
-| `indexing.neptune.max_results_per_hop` | `search.graph_expansion.max_results_per_hop` |
-| `indexing.neptune.entity_importance_source` | `search.graph_expansion.entity_importance_source` |
-| `indexing.neptune.traversal_fetch_multiplier` | `search.graph_expansion.traversal_fetch_multiplier` |
-| `indexing.neptune.deterministic_order` | `search.graph_expansion.deterministic_order` |
-
-Each takes the value of the key it replaces, except:
-
-- `processing.max_retries`: it had no effect; each model call made 5 attempts, the retry.ingestion_item.max_attempts default.
-- `indexing.neptune.max_retries`: it counted retries, so max_retries N is retry.graph_store.max_attempts N+1.
-- `processing.batch_size`: it counted the items of one batch, not calls in flight; max_concurrency caps the calls.
 
 ## Deprecated keys
 

@@ -104,7 +104,7 @@ def test_the_console_refuses_a_methodology_the_config_cannot_build() -> None:
 
 
 def test_a_section_refuses_a_key_it_does_not_define() -> None:
-    # The backstop under Config's walk (which names moved keys): a section
+    # The backstop under Config's walk (which names deprecated keys): a section
     # validated on its own refused no misspelled key.
     with pytest.raises(ValidationError, match="entity_frequency_treshold"):
         SearchConfig.model_validate({"local_search": {"entity_frequency_treshold": 5}})

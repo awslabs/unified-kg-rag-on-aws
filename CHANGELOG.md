@@ -1373,7 +1373,7 @@ stored is read again: follow *Upgrading* in order.
   `processing.batch_size` are `processing.max_concurrency`, one pool of in-flight calls, #296;
   `indexing.cross_run_fuzzy_merge` is `processing.fuzzy_entity_resolution`, #214), a removed key loads with a
   WARNING and is ignored: the generated [Moved
-  keys](docs/reference/configuration.md#moved-keys) and [Removed keys](docs/reference/configuration.md#removed-keys)
+  keys](https://github.com/awslabs/unified-kg-rag-on-aws/blob/v0.4.0/docs/reference/configuration.md#moved-keys) and [Removed keys](docs/reference/configuration.md#removed-keys)
   tables list them (#334, #344, #467, #468, #470, #577). [`config-template.yaml`](config-template.yaml) is a short
   starting file; every key is in the [configuration reference](docs/reference/configuration.md) (#468).
 - Models: the 0.2.3 per-stage `*_model_id` keys moved to one `models` section: the tiers `models.default` and

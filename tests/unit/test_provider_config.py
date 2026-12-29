@@ -163,54 +163,6 @@ def test_non_bedrock_llm_requires_a_default_model() -> None:
         Config(providers={"llm": {"kind": "ollama"}})
 
 
-@pytest.mark.parametrize(
-    ("data", "replacement"),
-    [
-        (
-            {"providers": {"llm": {"default_model_id": "m"}}},
-            "providers.llm.default_model_id -> models.default",
-        ),
-        (
-            {"aws": {"bedrock": {"fast_model_id": "m"}}},
-            "aws.bedrock.fast_model_id -> models.fast",
-        ),
-        (
-            {"search": {"answer_generation_model_id": "m"}},
-            "search.answer_generation_model_id -> models.roles.answer_generation",
-        ),
-        (
-            {"indexing": {"opensearch": {"embedding_dimension": 512}}},
-            "indexing.opensearch.embedding_dimension -> models.embedding.dimension",
-        ),
-        (
-            {"search": {"reranking": {"rerank_model_id": "m"}}},
-            "search.reranking.rerank_model_id -> models.rerank",
-        ),
-    ],
-)
-def test_a_removed_model_key_names_its_replacement(
-    data: dict, replacement: str
-) -> None:
-    # The settings used to be read only under their own provider, so a
-    # Bedrock config silently ignored providers.llm.default_model_id.
-    with pytest.raises(ValidationError, match=replacement):
-        Config(**data)
-
-
-def test_every_removed_model_key_is_refused() -> None:
-    from unified_kg_rag.domain.models.config import MOVED_KEYS
-
-    for old in MOVED_KEYS:
-        data: dict = {}
-        node = data
-        *parents, leaf = old.split(".")
-        for part in parents:
-            node = node.setdefault(part, {})
-        node[leaf] = "x"
-        with pytest.raises(ValidationError, match="settings moved"):
-            Config(**data)
-
-
 def test_settings_of_an_inactive_provider_are_reported() -> None:
     bedrock = Config(providers={"llm": {"temperature": 0.7, "base_url": "http://x"}})
     assert bedrock.inactive_provider_settings() == [
@@ -443,11 +395,9 @@ def test_preset_does_not_mutate_its_template() -> None:
 
 
 def test_one_switch_turns_the_registry_on() -> None:
-    # aws.dynamodb.enabled and providers.doc_status.enabled both did, the
-    # second winning when set; the first is now a moved key.
     assert Config().doc_status_enabled is False
     assert Config(providers={"doc_status": {"enabled": True}}).doc_status_enabled
-    with pytest.raises(ValueError, match="providers.doc_status.enabled"):
+    with pytest.raises(ValueError, match="aws.dynamodb.enabled"):
         Config(aws={"dynamodb": {"enabled": True}})
 
 

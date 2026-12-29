@@ -28,8 +28,7 @@ class CacheEntry(BaseModel):
         None,
         description=(
             "Where the cached data is stored, relative to the pipeline cache "
-            "directory that holds the index (absolute in entries written by "
-            "earlier versions; see resolve_local_path)"
+            "directory that holds the index (see resolve_local_path)"
         ),
     )
     file_size: int = Field(0, description="Size of cached file in bytes")
@@ -55,7 +54,7 @@ class CacheEntry(BaseModel):
 
         ``local_path`` is stored relative to the pipeline cache directory, so a
         cache directory that is moved or restored elsewhere still resolves.
-        An absolute path (an entry of an earlier release) is not read: a miss.
+        An absolute path is not read: a miss.
         """
         if self.local_path is None:
             return None

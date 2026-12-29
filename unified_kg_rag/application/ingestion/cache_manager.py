@@ -530,8 +530,7 @@ class CacheManager:
         """``data`` as the JSON text a cache file holds: compact UTF-8 (no
         indentation, no ASCII escapes): 1.2 to 1.6 times fewer bytes to write
         and hash than the indented form on English text (1.22 over a 10k-unit
-        synthetic corpus's cache), more where escapes multiplied them. Entries are verified against the hash of their
-        own text, so files an earlier release wrote indented still load.
+        synthetic corpus's cache), more where escapes multiplied them.
         Text UTF-8 cannot encode (a lone surrogate a decoder let through) is
         written with ASCII escapes instead."""
         text = json.dumps(data, ensure_ascii=False, default=self._json_default)

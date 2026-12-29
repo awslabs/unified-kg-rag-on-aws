@@ -15,13 +15,11 @@ from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
     DEPRECATED_KEYS,
-    MOVED_KEYS,
     REMOVED_KEYS,
     _warn_deprecated,
     deprecated_targets,
     merge_over,
     migrate_deprecated_keys,
-    moved_key_hint,
     nested_model,
     removed_key_warning,
     removed_keys,
@@ -186,14 +184,9 @@ def _env_path(name: str) -> tuple[str, ...] | None:
 
 
 def _unknown_variable(name: str) -> str:
-    """How an unknown variable ``name`` is reported: one naming a moved key
-    (``MOVED_KEYS``) or a nested ``index`` segment of an index setting names
-    the variable to set instead, one naming a key other sections take
-    (``subclass_keys``) names them."""
-    for old, new in MOVED_KEYS.items():
-        if name.upper() == env_var(old):
-            hint = moved_key_hint(old, env_var(new))
-            return f"environment variable {name} (moved: set {hint})"
+    """How an unknown variable ``name`` is reported: one with a nested
+    ``index`` segment of an index setting names the variable to set instead,
+    one naming a key other sections take (``subclass_keys``) names them."""
     for path in subclass_keys(Config):
         if name.upper() == env_var(path):
             return f"environment variable {name}{unknown_key_note(path, Config)}"
@@ -223,11 +216,8 @@ def _deprecated_variables(name: str) -> tuple[str, ...]:
 
 def _removed_path(name: str) -> str | None:
     """The removed key a ``UKR__`` variable sets, itself or under a removed
-    section (``REMOVED_KEYS``), if any. A moved key under a removed section
-    (``fixing.fixing_model_id``) is reported as moved instead."""
+    section (``REMOVED_KEYS``), if any."""
     upper = name.upper()
-    if any(upper == env_var(old) for old in MOVED_KEYS):
-        return None
     for path in REMOVED_KEYS:
         variable = env_var(path)
         if upper == variable or upper.startswith(f"{variable}__"):

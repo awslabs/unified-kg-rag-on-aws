@@ -164,8 +164,8 @@ BASE = "https://github.com/o/r/blob/v0.3.0/"
     ("given", "expected"),
     [
         (
-            "[ref](docs/reference/configuration.md#moved-keys)",
-            f"[ref]({BASE}docs/reference/configuration.md#moved-keys)",
+            "[ref](docs/reference/configuration.md#removed-keys)",
+            f"[ref]({BASE}docs/reference/configuration.md#removed-keys)",
         ),
         ("[t](./config-template.yaml)", f"[t]({BASE}config-template.yaml)"),
         ("[i](../../issues/1)", "[i](https://github.com/o/r/issues/1)"),

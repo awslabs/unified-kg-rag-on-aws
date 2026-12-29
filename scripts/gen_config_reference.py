@@ -31,8 +31,6 @@ from pydantic.fields import FieldInfo
 from unified_kg_rag.application.config import AWS_ENV_FALLBACKS, ENV_PREFIX
 from unified_kg_rag.domain.models.config import (
     DEPRECATED_KEYS,
-    MOVED_KEY_NOTES,
-    MOVED_KEYS,
     REMOVED_KEYS,
     Config,
     deprecated_targets,
@@ -81,9 +79,8 @@ the keys most deployments set.
   The defaults a run never compared are listed in
   [Defaults no run compared](#defaults-no-run-compared).
 - **Unknown keys** fail the load (`--allow-unknown-keys` turns that into a
-  warning). Keys that moved are refused with their new place; see
-  [Moved keys](#moved-keys). Removed keys load with a warning and are
-  ignored; see [Removed keys](#removed-keys).
+  warning). Removed keys load with a warning and are ignored; see
+  [Removed keys](#removed-keys).
 """
 
 
@@ -322,7 +319,6 @@ def render() -> str:
     lines += [
         "- [Long defaults](#long-defaults)",
         "- [Defaults no run compared](#defaults-no-run-compared)",
-        "- [Moved keys](#moved-keys)",
         "- [Deprecated keys](#deprecated-keys)",
         "- [Removed keys](#removed-keys)",
         "",
@@ -355,18 +351,6 @@ def render() -> str:
             f"| `{key}` | {default} | {_evidence_cell(info)} |"
             for key, default, info in uncompared
         ],
-        "",
-        "## Moved keys",
-        "",
-        "These keys are refused at load with the key that replaced them.",
-        "",
-        "| Former key | Now |",
-        "|---|---|",
-        *[f"| `{old}` | `{new}` |" for old, new in MOVED_KEYS.items()],
-        "",
-        "Each takes the value of the key it replaces, except:",
-        "",
-        *[f"- `{old}`: {_cell(note)}." for old, note in MOVED_KEY_NOTES.items()],
         "",
         "## Deprecated keys",
         "",

@@ -59,8 +59,6 @@ are usage errors (exit 2). Unknown keys are refused because a misspelled key
 silently keeps its default (`Config.model_validate` in Python refuses them
 too); `--allow-unknown-keys` (`allow_unknown_keys=True` for `get_config`) logs
 a WARNING per key and drops it instead.
-A moved key fails naming its replacement
-([Moved keys](../reference/configuration.md#moved-keys)).
 A setting that loads but does nothing is named in a WARNING: a provider
 setting the configured provider does not read (`providers.llm.temperature`
 with Bedrock models, the Bedrock model knobs with a local one,
