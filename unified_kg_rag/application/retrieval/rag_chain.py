@@ -76,7 +76,6 @@ from unified_kg_rag.adapters.retrieval.base import (
     answer_call_tokens,
     answer_prompt_class,
     current_ledger,
-    degradation_scope,
     failed_store_reads,
     note_query_translation,
     query_scope,
@@ -1088,17 +1087,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             answer=self._answer_generation_step
         )
 
-        def answer_or_filtered(
-            state: dict[str, Any], config: RunnableConfig
-        ) -> dict[str, Any]:
-            if self._context_filtered(state):
-                return self._filtered_answer(state)
-            try:
-                answered: dict[str, Any] = generate.invoke(state, config)
-            except LLMContentFilteredError:
-                return self._filtered_answer(state)
-            return self._checked_answer(answered)
-
         async def aanswer_or_filtered(
             state: dict[str, Any], config: RunnableConfig
         ) -> dict[str, Any]:
@@ -1117,9 +1105,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # context it read (ContextContentFilteredError): no answer call. A
         # response that holds no text, though it stopped as an answer, fails
         # the query (_checked_answer).
-        answer_step: Runnable[Any, Any] = RunnableLambda(
-            answer_or_filtered, afunc=aanswer_or_filtered
-        )
+        answer_step: Runnable[Any, Any] = RunnableLambda(aanswer_or_filtered)
         # Detects a declined answer (search.abstention) before the output
         # guardrail and the reported output see it.
         answer_step = answer_step | RunnableLambda(self._abstention_step)
@@ -1134,10 +1120,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             | RunnableLambda(self._format_output_step)
         )
 
-        self._search_chain: Runnable[Any, Any] = _Ledgered(
-            base_chain | RunnableLambda(self._format_search_output_step)
+        self._search_chain: Runnable[Any, Any] = base_chain | RunnableLambda(
+            self._format_search_output_step
         )
-        return _Ledgered(base_chain | rag_branch)
+        return base_chain | rag_branch
 
     async def _route_and_process_step(
         self, state: dict[str, Any], config: RunnableConfig | None = None
@@ -1688,8 +1674,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         # The instance itself is cached per loop and holds no per-query state.
         strategy_instance = self._get_strategy_instance(state["resolved_strategy"])
         # A backstop: every entry point (ainvoke/asearch/astream, auto's
-        # routing) has checked these keys already; this catches a caller
-        # driving the composed runnable directly.
+        # routing) has checked these keys already.
         if state.get("filters"):
             filter_validation.check_strategy_filter_keys(
                 self, state["filters"], state["resolved_strategy"]
@@ -1708,11 +1693,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         resolved_strategy: SearchStrategy = state["resolved_strategy"]
         # What the namespace holds (read when the query was admitted): a
         # strategy reads only those of its optional indexes it holds.
-        held = state.get("held_artifacts")
-        if held is None:
-            held = await methodology_check.namespace_artifacts(
-                self, state.get("namespace")
-            )
+        held = state["held_artifacts"]
         search_query = SearchQuery(
             query=processed.final_query,
             search_type=state.get("search_type") or self.config.search.search_type,
@@ -2103,10 +2084,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         return optimized
 
     def _context_building_step(self, state: dict[str, Any]) -> str:
-        optimized: OptimizedContext | None = state.get("optimized_context")
-        if optimized is None:
-            optimized = self._optimize_context(state)
-        return self.token_manager.build_context_string(optimized)
+        return self.token_manager.build_context_string(state["optimized_context"])
 
     def _answer_generation_step(self, state: dict[str, Any]) -> Runnable[Any, Any]:
         # Never ask the LLM to answer from an empty/placeholder context: retrieval
@@ -2134,7 +2112,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         )
         sink = _QUERY_EVENTS.get()
         if sink is None:
-            return _closing_responses_of(answer)
+            return answer
         if self._screen_outputs:
             # Streamed all the same (its first chunk bounded), but nothing
             # is shown before the output guardrail screened the whole
@@ -2205,11 +2183,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         context (``search.citations``), the graph query result's
         instruction when the context holds one (the structured strategy),
         then the ``search.abstention`` text ("" with all off)."""
-        optimized: OptimizedContext | None = state.get("optimized_context")
+        optimized: OptimizedContext = state["optimized_context"]
         abstention = self.config.search.abstention
         return answer_instructions(
-            cites=optimized is not None
-            and any(s.marker is not None for s in optimized.sections),
+            cites=any(s.marker is not None for s in optimized.sections),
             query_result=self._holds_query_result(state),
             mark=abstention.mode == "mark",
             insufficient=self._context_insufficient(state),
@@ -2219,13 +2196,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
     @staticmethod
     def _holds_query_result(state: dict[str, Any]) -> bool:
         """Whether the answer's context holds a graph query result."""
-        optimized: OptimizedContext | None = state.get("optimized_context")
-        if optimized is not None:
-            return any(
-                s.section_type is SectionType.QUERY_RESULT for s in optimized.sections
-            )
-        results = getattr(state.get("search_results"), "results", None) or []
-        return any(r.retriever_type == SectionType.QUERY_RESULT.value for r in results)
+        optimized: OptimizedContext = state["optimized_context"]
+        return any(
+            s.section_type is SectionType.QUERY_RESULT for s in optimized.sections
+        )
 
     def _reads_marker(self, state: dict[str, Any]) -> bool:
         """Whether this answer is checked for the [NO_ANSWER] token: the
@@ -2320,14 +2294,11 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         if self._context_is_empty(state):
             return None
         context = str(state.get("context") or "")
-        optimized: OptimizedContext | None = state.get("optimized_context")
         return GroundingContext(
             query=self._question(state),
             source=context,
-            ranked_sources=(
-                self.token_manager.ranked_section_lines(optimized)
-                if optimized is not None
-                else []
+            ranked_sources=self.token_manager.ranked_section_lines(
+                state["optimized_context"]
             ),
         )
 
@@ -2363,8 +2334,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
     def _context_citations(state: dict[str, Any]) -> list[Citation]:
         """One citation per numbered section of the answer context, in
         marker order (documents of graph sections not yet resolved)."""
-        optimized: OptimizedContext | None = state.get("optimized_context")
-        if optimized is None or GraphRAGChain._context_is_empty(state):
+        optimized: OptimizedContext = state["optimized_context"]
+        if GraphRAGChain._context_is_empty(state):
             return []
         entries = GraphRAGChain._section_sources(state, optimized)
         numbered = sorted(
@@ -2471,11 +2442,10 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         #
         # Sources are what the answer model actually SAW: the token budgeter's
         # selection, not every search result (sections cut for budget were never
-        # in the prompt). Without a selection in state (direct callers), fall
-        # back to reporting every result. Synthesized results (e.g. the global
-        # map-reduce summary) are LLM output the model may read, not retrieved
-        # evidence, so they are never reported as sources on either path.
-        optimized: OptimizedContext | None = state.get("optimized_context")
+        # in the prompt). Synthesized results (e.g. the global map-reduce
+        # summary) are LLM output the model may read, not retrieved evidence,
+        # so they are never reported as sources.
+        optimized: OptimizedContext = state["optimized_context"]
         sources = GraphRAGChain._reported_sources(state)
 
         metadata = {
@@ -2486,23 +2456,16 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             **({ROUTING_KEY: state[ROUTING_KEY]} if ROUTING_KEY in state else {}),
         }
         GraphRAGChain._report_degradation(state, metadata)
-        reason = state.get("abstention_reason")
-        if reason is None and GraphRAGChain._context_is_empty(state):
-            # The answer step returned the fixed no-context reply.
-            reason = GraphRAGChain._no_context_reason(state)
-        if reason is not None:
+        if (reason := state["abstention_reason"]) is not None:
             # A declined answer keeps its sources: the model saw them.
             metadata["abstained"] = True
             metadata[ABSTENTION_REASON_KEY] = reason
-        if optimized is not None:
-            metadata["context_sections_included"] = optimized.sections_included
-            metadata["context_sections_excluded"] = optimized.sections_excluded
-        cited = state.get("citations")
-        if cited is None:
-            # A streamed answer (and a direct caller): no lineage read.
-            cited = GraphRAGChain._context_citations(state)
-        cited, unknown = citations.mark_cited(cited, str(state.get("answer") or ""))
-        if unknown and optimized is not None and optimized.numbered:
+        metadata["context_sections_included"] = optimized.sections_included
+        metadata["context_sections_excluded"] = optimized.sections_excluded
+        cited, unknown = citations.mark_cited(
+            state["citations"], str(state.get("answer") or "")
+        )
+        if unknown and optimized.numbered:
             # Only an answer asked to cite has markers that can be wrong.
             metadata["unknown_citation_markers"] = unknown
 
@@ -2521,13 +2484,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         """The sources of ``state``'s answer: the sections the token
         budgeter selected (see ``_format_output_step``)."""
         sr: SearchResult = state["search_results"]
-        optimized: OptimizedContext | None = state.get("optimized_context")
-        if optimized is None:
-            return [
-                GraphRAGChain._source_entry(r, r.content, truncated=False)
-                for r in sr.results
-                if not GraphRAGChain._is_synthesized(r.metadata)
-            ]
+        optimized: OptimizedContext = state["optimized_context"]
         if GraphRAGChain._context_is_empty(state):
             # The answer step short-circuited: the model saw no context at all.
             return []
@@ -2541,9 +2498,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
     def _report_degradation(state: dict[str, Any], metadata: dict[str, Any]) -> None:
         """Set the query's degraded steps on ``metadata`` (its ledger's
         ``degraded``, ``degraded_error`` and ``citations_unresolved``,
-        ``DegradationLedger.metadata``), over the strategy's own. The
-        composed runnable opens a ledger when no query did
-        (:class:`_Ledgered`)."""
+        ``DegradationLedger.metadata``), over the strategy's own."""
         if (ledger := current_ledger()) is not None:
             metadata.update(ledger.metadata())
 
@@ -2601,7 +2556,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         sections: list[ContextSection],
         results: list[RetrievalResult],
         *,
-        entries: list[Source] | None = None,
+        entries: list[Source],
     ) -> list[Source]:
         """Map the budgeter's selected sections back to their results.
 
@@ -2611,8 +2566,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         are skipped (see ``_format_output_step``). ``entries``: each
         section's source, already built (``_section_sources``).
         """
-        if entries is None:
-            entries = [GraphRAGChain._section_source(s, results) for s in sections]
 
         def _rank(pair: tuple[ContextSection, Source]) -> int:
             index = pair[0].result_index
@@ -2839,7 +2792,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             rag_input, input_dict = await self._admit_query(input, deadline)
             if not search:
                 # A search makes no answer: its effort is never spent.
-                self._check_effort(rag_input)
+                self.check_effort(rag_input.effort)
             await self._check_question_fits(rag_input, search=search)
             self._apply_limits(deadline, rag_input)
         except Exception as e:
@@ -3850,10 +3803,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             "a shorter question, or put the text in the corpus and ask about it."
         )
 
-    def _check_effort(self, rag_input: RAGInput) -> None:
-        """:meth:`check_effort` of the query's ``effort``."""
-        self.check_effort(rag_input.effort)
-
     def check_effort(self, effort: EffortLevel | None) -> None:
         """Refuse an ``effort`` the answer model cannot apply, before any
         model call (:func:`check_answer_effort`). ``run-eval`` checks every
@@ -4319,47 +4268,6 @@ def _name_stopped_strategy(span: observability.SpanHandle, query: RAGInput) -> N
     (:func:`_stopped_strategy`), when there is one."""
     if (ran := _stopped_strategy(query)) is not None:
         span.set_attributes({"kg_rag.strategy": ran.value})
-
-
-class _Ledgered(Runnable[Any, Any]):
-    """The composed runnable ``inner`` with a degradation ledger of its own
-    when no query opened one (a caller driving ``GraphRAGChain.chain``
-    directly), so its steps record what they answered without where its
-    output reports it; within a query it records into the query's."""
-
-    def __init__(self, inner: Runnable[Any, Any]) -> None:
-        self.inner = inner
-
-    def invoke(
-        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
-    ) -> Any:
-        with self._ledger():
-            return self.inner.invoke(input, config, **kwargs)
-
-    async def ainvoke(
-        self, input: Any, config: RunnableConfig | None = None, **kwargs: Any
-    ) -> Any:
-        with self._ledger():
-            return await self.inner.ainvoke(input, config, **kwargs)
-
-    @staticmethod
-    def _ledger() -> AbstractContextManager[Any]:
-        return nullcontext() if current_ledger() is not None else degradation_scope()
-
-
-def _closing_responses_of(answer: Runnable[Any, Any]) -> Runnable[Any, Any]:
-    """``answer`` unstreamed, its model responses closed when its call ends,
-    however it ends (``shared.model_responses``): a chat client may stream
-    under ``ainvoke`` too (``ChatOllama`` does), and a cancellation that
-    lands between two chunks leaves its generators suspended, the response
-    open. A query closes them anyway (``_query``); this closes them for a
-    caller that drives :attr:`GraphRAGChain.chain` itself."""
-
-    async def run(state: dict[str, Any], config: RunnableConfig) -> Any:
-        async with closing_responses():
-            return await answer.ainvoke(state, config)
-
-    return RunnableLambda(answer.invoke, afunc=run)
 
 
 def _streamed_to(

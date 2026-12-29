@@ -31,6 +31,7 @@ from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from tests.fixtures.fakes.model_servers import FakeOllama
 from unified_kg_rag.adapters.aws.bedrock import BedrockLanguageModelFactory
 from unified_kg_rag.adapters.local.models import OllamaLanguageModelFactory
+from unified_kg_rag.adapters.retrieval.token_manager import OptimizedContext
 from unified_kg_rag.application.bootstrap import build_providers
 from unified_kg_rag.application.retrieval import query_processing
 from unified_kg_rag.application.retrieval.rag_chain import (
@@ -57,6 +58,9 @@ from unified_kg_rag.shared.utils.concurrency import discard
 pytestmark = pytest.mark.unit
 
 QUESTION = "What does the Vendor owe the Buyer?"
+_CONTEXT = OptimizedContext(
+    sections=[], total_tokens=5, sections_included=1, sections_excluded=0
+)
 _KEYWORDS = (
     '{"high_level_keywords": ["supply terms"], "low_level_keywords": ["Vendor"]}'
 )
@@ -640,9 +644,8 @@ async def test_an_auto_query_reserves_at_most_30k_output_tokens() -> None:
         state = await chain._route_and_process_step(
             {"query": QUESTION, "search_strategy": SearchStrategy.AUTO}
         )
-        answer = await chain._answer_generation_step(
-            {**state, "context": "The Vendor owes delivery."}
-        ).ainvoke({**state, "context": "The Vendor owes delivery."})
+        state |= {"context": "The Vendor owes delivery.", "optimized_context": _CONTEXT}
+        answer = await chain._answer_generation_step(state).ainvoke(state)
     finally:
         await chain.aclose()
     assert answer == "The Vendor owes delivery."
@@ -741,7 +744,12 @@ async def test_the_answer_step_uses_the_resolved_strategys_prompt() -> None:
     chain = _chain(config, factory)
     answers = {}
     for strategy in (SearchStrategy.GLOBAL, SearchStrategy.LOCAL):
-        state = {"query": QUESTION, "context": "facts", "resolved_strategy": strategy}
+        state = {
+            "query": QUESTION,
+            "context": "facts",
+            "optimized_context": _CONTEXT,
+            "resolved_strategy": strategy,
+        }
         answers[strategy] = await chain._answer_generation_step(state).ainvoke(state)
     assert answers == {
         SearchStrategy.GLOBAL: "long answer",

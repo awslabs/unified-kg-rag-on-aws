@@ -24,6 +24,7 @@ from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain, ProcessedQuery
 from unified_kg_rag.domain.models import (
     Config,
+    IndexArtifact,
     RetrievalResult,
     RetrieverRole,
     SearchQuery,
@@ -106,6 +107,7 @@ def _state(query: str, strategy: SearchStrategy, **extra: Any) -> dict[str, Any]
         "processed_query": ProcessedQuery(original_query=query, final_query=query),
         "top_k": extra.pop("top_k", 3),
         "retrieval_multiplier": extra.pop("retrieval_multiplier", 1),
+        "held_artifacts": {IndexArtifact.TEXT_UNITS},
         **extra,
     }
 
@@ -189,9 +191,8 @@ async def test_concurrent_queries_on_a_cached_strategy_are_isolated(
     assert {r.metadata["filters"]["document_id"][0] for r in second.results} == {"d-2"}
     assert first.metadata is not second.metadata
     for out in (first, second):
-        metadata = dict(out.query.metadata)
-        assert "text_units" in metadata.pop("held_artifacts")
-        assert metadata == {
+        assert out.query.metadata == {
+            "held_artifacts": ["text_units"],
             "search_strategy": strategy.value,
             "query_language": "English",
         }
