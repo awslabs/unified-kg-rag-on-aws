@@ -242,43 +242,9 @@ def _name_words(text: str, words: list[re.Match[str]]) -> set[int]:
     word ends the run: "Umbra Freight delivers the units to Kestrel Depot"
     holds two names, not one of eight words.
 
-    In a text written in these words (one stands outside the names), its
-    capitalised first word directly before an article is the sentence's
-    capital, not a name's ("List the Globex Sensors contracts signed in
-    東京"; "Alexander the Great 의 업적" stays a name), and the article it
-    governs is the sentence's word, no name's ("Show the Acme Robotics
-    orders for 서울": "the" is evidence). Any other name keeps its opening
-    article: an English phrase in a question of another script ("Seller 의
-    liability under the Agreement 한도는?", "공급사는 the Depot") is no
-    sentence of its words, and a lowercase command ("find the Umbra Freight
-    orders for 서울") reads as one too."""
-    names = _name_runs(text, words)
-    if len(names) < len(words) and _sentence_capital(text, words):
-        names = _name_runs(text, words, opens_none=0)
-        names.discard(1)
-    return names
-
-
-def _sentence_capital(text: str, words: list[re.Match[str]]) -> bool:
-    """Whether ``text`` opens on a capitalised word (no code) directly
-    before an article: a sentence's capital, as in "List the ..."."""
-    if len(words) < 2 or any(ch.isalpha() for ch in text[: words[0].start()]):
-        return False
-    first = words[0].group()
-    return (
-        first[0].isupper()
-        and not _is_code(first)
-        and first.lower() not in _FUNCTION_WORDS
-        and words[1].group().lower() in _ARTICLES
-        and _adjacent(text, words[0], words[1])
-    )
-
-
-def _name_runs(
-    text: str, words: list[re.Match[str]], opens_none: int | None = None
-) -> set[int]:
-    """The indexes of ``words`` in name runs (:func:`_name_words`), the
-    word at ``opens_none`` opening none."""
+    A command that governs a name ("List the Globex Sensors contracts signed
+    in 東京") reads as a name too: only a list of verbs would tell it from
+    "Alexander the Great"."""
     names: set[int] = set()
     run: list[int] = []
     gap: list[str] = []
@@ -298,7 +264,7 @@ def _name_runs(
         if not joined:
             close()
             gap.clear()
-            if i == opens_none or not _opens_name(text, words, i):
+            if not _opens_name(text, words, i):
                 continue
         if _is_name_word(word.group()):
             gap.clear()
