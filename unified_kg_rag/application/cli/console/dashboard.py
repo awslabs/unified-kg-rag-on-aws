@@ -316,11 +316,17 @@ def summarize(
             served_priced,
         ) in strategy_rows
     ]
-    unpriced = sorted(
+    jobs = list(jobs)
+    called = {
         model
         for model, counts in models
         if any(counts[name] for name in _PRICED_REQUESTS)
-        and price_of(config.models.prices, model) is None
+    }
+    # An ingestion's result names the models it had no price for.
+    for job in jobs:
+        called.update((job.get("result") or {}).get("unpriced_models") or ())
+    unpriced = sorted(
+        model for model in called if price_of(config.models.prices, model) is None
     )
     timeline = [
         {
