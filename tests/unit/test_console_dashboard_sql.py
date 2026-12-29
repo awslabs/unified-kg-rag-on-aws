@@ -25,21 +25,14 @@ from tests.fixtures import console_dashboard_reference as reference
 from unified_kg_rag.application.cli.console import ask, dashboard
 from unified_kg_rag.application.cli.console.store import ConsoleStore
 from unified_kg_rag.domain.models import Config
+from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
+from unified_kg_rag.domain.pricing import usage_cost_usd
 
 pytestmark = pytest.mark.unit
 
 _DAY = 86400.0
 _START = 1_700_000_000.0
-_COUNTERS = (
-    "llm_calls",
-    "input_tokens",
-    "output_tokens",
-    "cache_hits",
-    "failed_calls",
-    "rerank_calls",
-    "embedding_calls",
-    "embedding_input_tokens",
-)
+_COUNTERS = tuple(LLMUsageCounts.model_fields)
 _PRICED = Config.model_validate(
     {
         "models": {
@@ -238,6 +231,59 @@ def test_strategies_asked_as_often_are_listed_last_asked_first(tmp_path: Path) -
         _same(actual, expected)
     finally:
         store.close()
+
+
+def test_the_models_costs_add_up_to_the_questions(tmp_path: Path) -> None:
+    """Prompt-cache reads and writes at their own rates and a reranker's
+    search units: each model's row costs what its share of the question did."""
+    config = Config.model_validate(
+        {
+            "models": {
+                "prices": {
+                    "answer-model": {
+                        "input_per_million_tokens": 3,
+                        "output_per_million_tokens": 15,
+                        "cache_read_per_million_tokens": 0.3,
+                        "cache_write_per_million_tokens": 3.75,
+                        "cache_write_1h_per_million_tokens": 6,
+                    },
+                    "rerank-model": {"per_thousand_rerank_search_units": 2},
+                }
+            }
+        }
+    )
+    usage = LLMUsage(
+        by_model={
+            "answer-model": LLMUsageCounts(
+                llm_calls=2,
+                input_tokens=10_000,
+                output_tokens=200,
+                cache_read_input_tokens=6_000,
+                cache_write_input_tokens=3_000,
+                cache_write_1h_input_tokens=1_000,
+            ),
+            "rerank-model": LLMUsageCounts(rerank_calls=1, rerank_search_units=4),
+        }
+    )
+    cost, _ = usage_cost_usd(usage, config.models.prices)
+    row = {
+        "id": "a",
+        "created": _START,
+        "question": "q",
+        "requested_strategy": "local",
+        "strategy": "local",
+        "outcome": "answered",
+        "cost_usd": cost,
+        "usage": usage.model_dump(),
+    }
+    store = _store(tmp_path / "console.sqlite3", [row])
+    try:
+        view = dashboard.summarize(store, [], config, now=_START)
+    finally:
+        store.close()
+    costs = {model["model"]: model["cost_usd"] for model in view["models"]}
+    assert costs["rerank-model"] == pytest.approx(0.008)
+    assert sum(costs.values()) == pytest.approx(view["totals"]["cost_usd"])
 
 
 def test_an_empty_history_has_no_figures(tmp_path: Path) -> None:

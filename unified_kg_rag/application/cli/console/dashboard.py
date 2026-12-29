@@ -25,19 +25,9 @@ from unified_kg_rag.domain.retrieval.abstention import REASON_QUERY_LIMIT
 if TYPE_CHECKING:
     from unified_kg_rag.application.cli.console.store import ConsoleStore
 
-# The usage counters a role's and a model's rows sum (LLMUsageCounts): a
-# role's or a model's requests of each kind, so the embedding model's row
-# and cost read its own.
-_COUNTERS = (
-    "llm_calls",
-    "input_tokens",
-    "output_tokens",
-    "cache_hits",
-    "failed_calls",
-    "rerank_calls",
-    "embedding_calls",
-    "embedding_input_tokens",
-)
+# The usage counters a role's and a model's rows sum: every one, since a cost
+# reads the prompt-cache tokens and the rerank search units too.
+_COUNTERS = tuple(LLMUsageCounts.model_fields)
 # The counters of a request a price applies to: a model with one and no
 # price is named unpriced.
 _PRICED_REQUESTS = ("llm_calls", "rerank_calls", "embedding_calls")

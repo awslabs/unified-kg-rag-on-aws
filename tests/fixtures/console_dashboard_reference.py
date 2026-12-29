@@ -30,19 +30,8 @@ def quantile(values: Sequence[float], q: float) -> float | None:
     return float(np.quantile(values, q)) if values else None
 
 
-# The usage counters a role's and a model's rows sum (LLMUsageCounts): a
-# role's or a model's requests of each kind, so the embedding model's row
-# and cost read its own.
-_COUNTERS = (
-    "llm_calls",
-    "input_tokens",
-    "output_tokens",
-    "cache_hits",
-    "failed_calls",
-    "rerank_calls",
-    "embedding_calls",
-    "embedding_input_tokens",
-)
+# The usage counters a role's and a model's rows sum: every one.
+_COUNTERS = tuple(LLMUsageCounts.model_fields)
 # The counters of a request a price applies to: a model with one and no
 # price is named unpriced.
 _PRICED_REQUESTS = ("llm_calls", "rerank_calls", "embedding_calls")
