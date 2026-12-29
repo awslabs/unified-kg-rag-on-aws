@@ -566,7 +566,7 @@ _RERANK_MODEL_INFO: dict[str, RerankModelInfo] = {
 # the start of the names of its regions: a country's before the one it lies in.
 _PROFILE_REGIONS: dict[str, tuple[str, ...]] = {
     "jp": ("ap-northeast-1", "ap-northeast-3"),
-    "au": ("ap-southeast-2", "ap-southeast-4"),
+    "au": ("ap-southeast-2", "ap-southeast-4", "ap-southeast-6"),
     "in": ("ap-south-",),
     "apac": ("ap-",),
     "ca": ("ca-",),
