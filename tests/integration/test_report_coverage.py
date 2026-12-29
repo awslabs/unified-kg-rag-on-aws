@@ -35,6 +35,7 @@ from unified_kg_rag.application.storage.inspection import (
 )
 from unified_kg_rag.domain.ingestion.methodologies import missing_artifacts
 from unified_kg_rag.domain.models import SearchStrategy
+from unified_kg_rag.shared.exceptions import MethodologyNotIndexedError
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
 
@@ -130,6 +131,20 @@ def test_auto_leaves_global_out_while_no_note_is_in_a_report(
     assert out.metadata["routing"]["candidates"] == first.auto_routes
     assert out.search_results.search_strategy == "local"  # the router named global
     assert out.sources
+    # Where only global is allowed beside auto, the refusal does not send the
+    # reader to ingest the methodology the namespace holds.
+    chain = GraphRAGChain(
+        notes.config,
+        providers=notes.providers,
+        allowed_strategies=[SearchStrategy.AUTO, SearchStrategy.GLOBAL],
+    )
+    try:
+        with pytest.raises(MethodologyNotIndexedError) as refused:
+            chain.invoke(RAGInput(query="What do the notes cover?"))
+    finally:
+        chain.close()
+    assert "it could route to local, mix, iterative" in str(refused.value)
+    assert "methodology" not in str(refused.value)
     # Under a filter only the reports declare too.
     for filters in ({}, {"level": 0}):
         asked = notes.ask(SearchStrategy.GLOBAL, **filters)
