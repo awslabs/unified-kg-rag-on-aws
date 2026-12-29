@@ -28,8 +28,14 @@ or into the language it requests with `target_language`, exactly when it is
 written in another one: a Korean question on an English index is searched in
 English, and an English question after a ko→en ingest costs no translator
 call. The query's language is read from its script and, among Latin-script
-languages, its function words; a query they do not tell apart (a name or
+languages, its function words. A query in words several of these languages
+write ("Precio de la entrega": Spanish and French write "de" and "la") is
+translated unless the index is in one of them; one without any (a name or
 keywords: "Acme Corp", "GPT-4o") is searched as written, on any index.
+One that quotes a name with more such words than its own ("Compare Acme with
+Banco de la República") costs a translator call too, and one in a
+Latin-script language without a profile (Dutch, Polish) is translated only
+where it holds such words.
 A question in a script no profile writes (Greek, Khmer, Georgian, Bengali:
 its words tell no language) is translated when that script is not the index
 language's, as its script shows it is in another language: on an English

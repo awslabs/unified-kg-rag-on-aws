@@ -70,7 +70,7 @@ __all__ = [
     "TextEvidence",
     "decided_language",
     "dense_language",
-    "in_other_script",
+    "in_other_language",
     "language_in_script",
     "script_language",
     "text_evidence",
@@ -424,15 +424,21 @@ def language_in_script(
     if script == "dense":
         return dense_language(evidence.counts, fallback)
     if script in _WORDED:
-        written = _WORDED[script]
-        shared = _shared_elisions(written)
-        hits = {
-            p.code: sum(_signals(word, p, shared) for word in evidence.words)
-            for p in written
-        }
-        return _by_words(written, hits, list(evidence.words), fallback)
+        hits = _hits(evidence, script)
+        return _by_words(_WORDED[script], hits, list(evidence.words), fallback)
     written = [p for p in PROFILES.values() if p.script == script]
     return written[0].code if len(written) == 1 else None
+
+
+def _hits(evidence: TextEvidence, script: str) -> dict[LanguageCode, int]:
+    """How many of ``evidence``'s words each language of ``script`` writes
+    as its function words (:func:`_signals`)."""
+    written = _WORDED[script]
+    shared = _shared_elisions(written)
+    return {
+        p.code: sum(_signals(word, p, shared) for word in evidence.words)
+        for p in written
+    }
 
 
 def _unprofiled(code: LanguageCode | None) -> bool:
@@ -482,25 +488,32 @@ def decided_language(text: str, fallback: LanguageCode | str) -> LanguageCode | 
     return script_language(text_evidence([text]), _code(fallback))
 
 
-def in_other_script(text: str, language: LanguageCode | str) -> bool:
+def in_other_language(text: str, language: LanguageCode | str) -> bool:
     """Whether ``text`` (a query whose language :func:`decided_language`
-    does not tell) is written mostly in a script other than Latin that
-    ``language`` (the index language) is not written in: a Greek, Khmer or
-    Georgian question on an English index, which no profile writes, so its
-    words tell no language, yet it is plainly not in the index's. The dense
-    scripts count as one ("dense"), as :meth:`ScriptCounts.dominant` weighs
-    them. A Latin text (a name or keywords: "Acme Corp", "GPT-4o") is not,
-    and against a ``language`` without a profile, whose script is unknown,
-    no text is."""
+    does not tell) is in another language than ``language`` (the index
+    language) all the same: more of its words are function words of another
+    language than of ``language`` ("Por que a entrega atrasou?" is
+    Portuguese or Spanish, not English), or it is written mostly in a
+    script without function words that ``language`` is not written in (a
+    Greek, Khmer or Georgian question on an English index, which no profile
+    writes). The dense scripts count as one ("dense"), as
+    :meth:`ScriptCounts.dominant` weighs them. A Latin text without
+    function words (a name or keywords: "Acme Corp", "GPT-4o") is not, and
+    against a ``language`` without a profile, whose words and script are
+    unknown, no text is."""
     try:
         written = PROFILES.get(LanguageCode(language))
     except ValueError:
         written = None
-    script = None if written is None else written.script
-    if script is None:
+    if written is None or written.script is None:
         return False
-    group = "dense" if script_named(script).spacing is Spacing.DENSE else script
-    return text_evidence([text]).counts.dominant() not in (None, "latin", group)
+    evidence = text_evidence([text])
+    script = evidence.counts.dominant()
+    if script in _WORDED:
+        hits = _hits(evidence, script)
+        return max(hits.values()) > hits.get(written.code, 0)
+    dense = script_named(written.script).spacing is Spacing.DENSE
+    return script not in (None, "dense" if dense else written.script)
 
 
 def text_language(text: str, fallback: LanguageCode | str) -> LanguageCode:

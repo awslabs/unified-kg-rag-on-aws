@@ -17,7 +17,7 @@ PROFILE = LanguageProfile(
     function_words=frozenset(
         "les des qui quel quelle quels quelles comment combien pourquoi quand où "
         "quoi est sont était et avec du une dans pour dont ces cette au aux "
-        "elle ils leur lequel laquelle".split()
+        "elle ils leur lequel laquelle le la un il de en que".split()
     ),
     no_value_words=("inconnu", "inconnue", "aucun", "aucune"),
     articles=frozenset("le la les l un une des".split()),

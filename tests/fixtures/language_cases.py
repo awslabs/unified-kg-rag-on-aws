@@ -153,16 +153,6 @@ URL_LETTERS = (
     "A URL's letters count in the script totals, so a Cyrillic domain "
     "outweighs one Korean word (pre-existing; rv14 query low)."
 )
-ARTICLES_ONLY = (
-    'The one function word is Portuguese ("tem"); the Italian words are '
-    'articles ("il", "un"), which decide only between languages tied on '
-    "function words (rv13 query 4)."
-)
-ONE_SCRIPT_NAMES = (
-    "In a text of one script its capitalised words are not set apart as "
-    'names (German writes its nouns so), so the "of" of a quoted English '
-    "name ties the Italian words and the English index wins."
-)
 QUOTED_SENTENCE = (
     "A quoted German sentence holds more function words than the English "
     "words around it."
@@ -525,7 +515,6 @@ DETECTION: tuple[Case, ...] = (
         "it",
         "en",
         "rv11 probe",
-        Tradeoff("en", ONE_SCRIPT_NAMES),
     ),
     Case("¿Cuántos empleados tiene la empresa?", "es", "en", "rv11 probe"),
     Case("Quanti dipendenti ha l'azienda?", "it", "en", "rv11 probe"),
@@ -538,13 +527,7 @@ DETECTION: tuple[Case, ...] = (
         Tradeoff("it", SHARED_WORD),
     ),
     Case("Chi ha firmato il contratto con Acme?", "it", "en", "rv11 probe"),
-    Case(
-        "Il fornitore tem un contratto?",
-        "it",
-        "en",
-        "rv11 probe",
-        Tradeoff("pt", ARTICLES_ONLY),
-    ),
+    Case("Il fornitore tem un contratto?", "it", "en", "rv11 probe"),
     Case("Hay proveedores en Madrid?", "es", "en", "rv11 probe"),
     Case("Há fornecedores em Lisboa?", "pt", "en", "rv11 probe"),
     Case("Ci sono fornitori a Milano?", "it", "en", "rv11 probe"),
@@ -1337,6 +1320,23 @@ DETECTION: tuple[Case, ...] = (
         "en",
         "rv28 algo-ret",
         Tradeoff("en", NOUN_LED_FRAGMENT),
+    ),
+    # Told by words several of these languages write ("de", "que", "la").
+    Case("quien firma por Acme", "es", "en", "shared words"),
+    Case("Em que ano Tesla morreu?", "pt", "en", "shared words"),
+    Case("Quando scade il contratto?", "it", "en", "shared words"),
+    Case("Il en a livré un ?", "fr", "en", "shared words"),
+    Case("In welchem Jahr starb Tesla?", "de", "en", "shared words"),
+    Case("Đã ký hợp đồng chưa?", "vi", "en", "shared words"),
+    # Not by one a language without a profile writes as often: Indonesian
+    # "di" is no sign of Italian, nor Polish "na" and Czech "se" of Portuguese.
+    Case("Di mana pemasok itu?", "en", "en", "a language without a profile"),
+    Case("Ile dostaw jest na Śląsku?", "en", "en", "a language without a profile"),
+    Case(
+        "Kdy se podepsala smlouva a kdo ji podepsal?",
+        "en",
+        "en",
+        "a language without a profile",
     ),
 )
 

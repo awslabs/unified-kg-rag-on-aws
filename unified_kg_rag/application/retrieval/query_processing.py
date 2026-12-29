@@ -36,7 +36,7 @@ from unified_kg_rag.adapters.retrieval.strategy_registry import (
 )
 from unified_kg_rag.adapters.store_errors import is_fatal_retrieval_error
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
-from unified_kg_rag.domain.languages import decided_language, in_other_script
+from unified_kg_rag.domain.languages import decided_language, in_other_language
 from unified_kg_rag.domain.models import (
     Config,
     ModelPurpose,
@@ -138,20 +138,16 @@ def _query_language(
     the index was built in (``index_language``: the source language when
     the translation stage is disabled, the target language otherwise).
     The query is translated exactly when it is written in another language
-    (``decided_language``): a Korean question on an English index is
-    searched in English, an English one after a ko→en ingest costs no
-    translator call, and a query already in its language never meets the
-    failure mode where the translator answers about the request ("I notice
-    the text you...") instead of translating it. A query whose script and
-    words do not tell its language (a name or keywords: "Acme Corp",
-    "GPT-4o") is searched as written, whatever the index language: a
-    translation would only respell the name the units write. One in a
-    script no profile writes (Greek, Khmer, Georgian) tells no language by
-    its words, but its script is not the target's, so it is translated
-    (``in_other_script``): searched as written, its BM25 half found
-    nothing on an English index. It is the
-    translation's language only: the query's entities and keywords are
-    extracted in the index language whatever was requested
+    (``decided_language``, and ``in_other_language`` when which one is not
+    told): a Korean question on an English index is searched in English, an
+    English one after a ko→en ingest costs no translator call, and a query
+    already in its language never meets the failure mode where the
+    translator answers about the request ("I notice the text you...")
+    instead of translating it. A query in no language's words (a name or
+    keywords: "Acme Corp", "GPT-4o") is searched as written, whatever the
+    index language: a translation would only respell the name the units
+    write. It is the translation's language only: the query's entities and
+    keywords are extracted in the index language whatever was requested
     (``_extraction_language``).
     """
     indexed = index_language(chain.config)
@@ -159,7 +155,7 @@ def _query_language(
     language = language_name(target)
     written = decided_language(question, indexed)
     if written is None:
-        return language, not in_other_script(question, target)
+        return language, not in_other_language(question, target)
     return language, language_name(written) == language
 
 
