@@ -499,6 +499,25 @@ async def test_a_partial_answer_is_recorded_with_its_failed_steps(
     await service.close()
 
 
+@pytest.mark.parametrize(("status", "partial"), [("failed", 1), ("applied", 0)])
+async def test_an_answer_whose_rerank_call_failed_counts_as_partial(
+    tmp_path: Path, status: str, partial: int
+) -> None:
+    # The store kept the reranker's status and nothing read it: with every
+    # rerank call denied, the dashboard showed whole answers only.
+    store = ConsoleStore(tmp_path / "s.sqlite3")
+    rerank = {"status": status, "reason": None, "stages": []}
+    service = AskService(
+        Config, store, chain_factory=lambda _c: _Chain(_output(rerank=rerank))
+    )
+    await _drain(service, "q")
+    (row,) = store.queries()
+    assert (row["outcome"], row["rerank_status"]) == ("answered", status)
+    totals = summarize_rows([row], [], Config())["totals"]
+    assert (totals["answered"], totals["partial"]) == (1, partial)
+    await service.close()
+
+
 async def test_a_whole_answer_records_no_failed_step(tmp_path: Path) -> None:
     store = ConsoleStore(tmp_path / "s.sqlite3")
     skipped = [{"step": "drift_action", "reason": "query_limit: 2 of 3"}]

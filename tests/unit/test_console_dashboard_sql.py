@@ -130,6 +130,9 @@ def _history(seed: int, rows: int) -> list[dict[str, Any]]:
                 "failed_steps": rng.choice(
                     [[], [], [], ["retrieval"], ["global_map", "retrieval"]]
                 ),
+                "rerank_status": rng.choice(
+                    [None, "applied", "applied", "skipped", "unavailable", "failed"]
+                ),
                 "usage": _usage(rng),
             }
         )

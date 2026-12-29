@@ -596,7 +596,7 @@
   "dashboard.cancelled": "Canceladas",
   "dashboard.cancelledHint": "Canceladas conta as perguntas abandonadas antes da resposta (a página foi fechada, ou Parar): as chamadas ao modelo contam no custo e nas linhas por modelo e papel, não nos tempos nem nos tokens e no custo por pergunta de uma estratégia.",
   "dashboard.partial": "Respostas parciais",
-  "dashboard.partialHint": "Respostas parciais conta as perguntas em que um passo falhou (uma pesquisa num armazenamento, uma chamada ao modelo da estratégia) e que foram respondidas ou recusadas sem o seu resultado, como indicava o aviso da resposta; não contam como erros. Um passo ignorado para ficar dentro dos limites da consulta não conta.",
+  "dashboard.partialHint": "Respostas parciais conta as perguntas em que um passo falhou (uma pesquisa num armazenamento, uma chamada ao modelo da estratégia, a reclassificação) e que foram respondidas ou recusadas sem o seu resultado, como indicava cada resposta; não contam como erros. Um passo ignorado para ficar dentro dos limites da consulta não conta.",
   "dashboard.cost": "Custo",
   "dashboard.noPricesTitle": "Os custos precisam de preços",
   "dashboard.noPrices": "Adicione os preços dos modelos em models.prices nas Configurações para ver os custos em USD; até lá, o painel conta apenas tokens.",

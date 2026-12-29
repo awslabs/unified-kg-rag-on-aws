@@ -1548,29 +1548,36 @@ async def test_query_span_has_no_input_or_output_without_capture(
         assert not {"input.value", "output.value"} & set(_attrs(span))
 
 
-async def test_fusion_and_strategy_spans_carry_the_rerank_status(
-    tracing: Tracing,
-) -> None:
+class _Reranker:
+    """Keeps the order it is given, or fails its every call (``down``)."""
+
+    top_n = None
+
+    def __init__(self, down: bool) -> None:
+        self.down = down
+
+    def compress_documents(self, documents: Any, query: str) -> Any:
+        if self.down:
+            raise RuntimeError("rerank backend down")
+        return documents
+
+
+def _reranking_chain(reranker: _Reranker | None) -> GraphRAGChain:
+    """A chain whose rerank provider builds ``reranker`` (``None``: it could
+    not build one)."""
     from unittest.mock import MagicMock
 
     from unified_kg_rag.adapters.providers import Providers
-
-    class _FailingReranker:
-        top_n = None
-
-        def compress_documents(self, documents: Any, query: str) -> Any:
-            raise RuntimeError("rerank backend down")
 
     class _RerankFactory:
         kind = "fake"
 
         def get_model(self, model_id: Any, **kwargs: Any) -> Any:
-            return _FailingReranker()
+            return reranker
 
         def get_model_info(self, model_id: Any) -> None:
             return None
 
-    exporter = tracing()
     config = Config()
     chain = GraphRAGChain(
         config=config,
@@ -1587,14 +1594,16 @@ async def test_fusion_and_strategy_spans_carry_the_rerank_status(
         memory_manager=_FakeMemoryManager(),  # type: ignore[arg-type]
     )
     chain.token_manager.count_tokens = lambda text: len((text or "").split())
+    return chain
+
+
+async def test_fusion_and_strategy_spans_carry_the_rerank_status(
+    tracing: Tracing,
+) -> None:
+    exporter = tracing()
+    chain = _reranking_chain(_Reranker(down=True))
     try:
-        await chain.ainvoke(
-            RAGInput(
-                query="What does Vendor supply?",
-                search_strategy=SearchStrategy.SIMPLE,
-                enable_query_processing=False,
-            )
-        )
+        await chain.ainvoke(_SIMPLE_QUERY)
     finally:
         await chain.aclose()
 
@@ -1602,6 +1611,55 @@ async def test_fusion_and_strategy_spans_carry_the_rerank_status(
     assert _attrs(_one(exporter, "kg_rag.strategy"))["kg_rag.rerank_status"] == (
         "failed"
     )
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["invoke", "stream"])
+@pytest.mark.parametrize(
+    ("reranker", "status", "degraded"),
+    [
+        (_Reranker(down=True), "failed", True),
+        (_Reranker(down=False), "applied", False),
+        # The local preset's, on an install without its extra: no call was
+        # made, so no query of such an install reads as degraded.
+        (None, "unavailable", False),
+    ],
+    ids=["failed", "applied", "unavailable"],
+)
+async def test_a_failed_rerank_call_degrades_the_query_in_every_record_of_it(
+    tracing: Tracing,
+    monkeypatch: pytest.MonkeyPatch,
+    streamed: bool,
+    reranker: _Reranker | None,
+    status: str,
+    degraded: bool,
+) -> None:
+    # A denied bedrock:Rerank left every answer on the fused order, and the
+    # metric, the span and the audit record all said the query was whole.
+    from unified_kg_rag.application.retrieval import query_audit
+    from unified_kg_rag.shared import metrics
+
+    records: list[Any] = []
+    monkeypatch.setattr(query_audit, "audit_enabled", lambda: True)
+    monkeypatch.setattr(query_audit, "emit", records.append)
+    exporter = tracing()
+    chain = _reranking_chain(reranker)
+    sink = _RecordingSink()
+    chain.providers.metrics_sink = sink
+    try:
+        if streamed:
+            *_, result = [event async for event in chain.aquery_events(_SIMPLE_QUERY)]
+            metadata = result.output.metadata
+        else:
+            metadata = (await chain.ainvoke(_SIMPLE_QUERY)).metadata
+    finally:
+        await chain.aclose()
+    assert metadata["rerank"]["status"] == status
+    ((_, values, _),) = sink.emitted
+    assert values[metrics.QUERY_DEGRADED_METRIC] == float(degraded)
+    assert values[metrics.QUERY_FAILED_METRIC] == 0.0
+    assert _attrs(_one(exporter, "kg_rag.query"))["kg_rag.degraded"] is degraded
+    (record,) = records
+    assert record.degraded is degraded
 
 
 async def test_a_degraded_strategy_marks_its_span_with_the_error_type(

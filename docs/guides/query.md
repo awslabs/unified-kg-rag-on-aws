@@ -160,6 +160,13 @@ and `hybrid`) and `reason`.
 - A Bedrock permission or region problem shows as `failed` at the first
   query, not `unavailable`. `search.reranking.required: true` fails such
   queries with `RerankModelError` instead of answering from the fused order.
+- Without `required`, a query whose rerank call `failed` counts as answered
+  without a step: in the `query_degraded` metric
+  ([runbook](../operations.md#alarms)), as `degraded` in its span and audit
+  record, and as a partial answer on the console's dashboard.
+  `metadata.degraded` does not list it. An `unavailable` reranker made no
+  call and does not count: the local preset's is, on an install without the
+  `cross-encoder` extra.
 
 ## Query deadline
 

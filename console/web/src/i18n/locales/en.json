@@ -574,7 +574,7 @@
   "dashboard.cancelled": "Cancelled",
   "dashboard.cancelledHint": "Cancelled counts the questions left before their answer (the page closed, or Stop): their model calls count in the cost and the model and role rows, not in the times or a strategy's tokens and cost per question.",
   "dashboard.partial": "Partial answers",
-  "dashboard.partialHint": "Partial answers counts the questions answered or declined after a step failed (a store search, a model call of the strategy), so without its result, as the answer's notice said; they are not counted in Errors. A step skipped to stay within the query's limits does not count.",
+  "dashboard.partialHint": "Partial answers counts the questions answered or declined after a step failed (a store search, a model call of the strategy, the reranking), so without its result, as each answer showed; they are not counted in Errors. A step skipped to stay within the query's limits does not count.",
   "dashboard.cost": "Cost",
   "dashboard.noPricesTitle": "Costs need prices",
   "dashboard.noPrices": "Add the models' prices under models.prices in Settings to see costs in USD; until then the dashboard counts tokens only.",
