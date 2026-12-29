@@ -1515,7 +1515,9 @@ def test_module_scopes_are_keyed_by_the_name_they_bind() -> None:
 # nothing: code near the concept that is not a copy), ``missed: why`` (a
 # form it does not see yet) or ``flagged: why`` (a false positive it still
 # reports). A guard that starts seeing a missed form, or stops flagging a
-# clean one, fails here until the header says so.
+# clean one, fails here until the header says so. Each file is the only one
+# to fail when some part of its guard's finder is gone (a call it names, a
+# condition, a folder of ``within``).
 _GUARD_COPIES = Path(__file__).parents[1] / "fixtures" / "guard_copies"
 _HEADER = re.compile(
     r"# guard: (?P<guard>G\d+)\n# as: (?P<path>\S+)\n"
