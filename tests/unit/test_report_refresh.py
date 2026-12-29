@@ -248,6 +248,43 @@ def test_outdated_reports_are_written_again_from_what_remains() -> None:
     assert vertices[("default", "c2")].attributes is None
 
 
+class _CountedId(str):
+    """An entity id that counts how often it is compared with another."""
+
+    compared = 0
+    __hash__ = str.__hash__
+
+    def __eq__(self, other: object) -> bool:
+        _CountedId.compared += 1
+        return str.__eq__(self, other)
+
+
+def test_a_members_lineage_is_read_without_comparing_it_to_every_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Regression: each member's id was looked up in the list of the members'
+    # ids: seconds once a community held some 20,000 of them.
+    config = _config()
+    graph, vector = _stores(config)
+    names = [f"Vendor {i}" for i in range(100)]
+    graph.upsert_entities([_entity(n, [f"u-{n}"], ["c1"]) for n in names])
+    refresh = _refresh(config, graph, vector, _Reports())
+    read = refresh._members
+
+    def counted(*args: Any) -> Any:
+        members, built = read(*args)
+        return [e.model_copy(update={"id": _CountedId(e.id)}) for e in members], built
+
+    monkeypatch.setattr(refresh, "_members", counted)
+    monkeypatch.setattr(_CountedId, "compared", 0)
+    refresh("default", _OUTDATED, {"acme", *(n.lower() for n in names)})
+
+    reports = {r.community_id: r for r in vector.read_community_reports(_OUTDATED)}
+    assert reports["c1"].text_unit_ids == sorted(["t2", *(f"u-{n}" for n in names)])
+    # A few lookups each, not one per other member.
+    assert _CountedId.compared < 10 * len(names)
+
+
 def test_a_written_report_reads_what_a_full_build_would() -> None:
     # The convergence law: the input a refreshed report is asked with is the
     # one a full build's detector packs for the same community over the

@@ -263,17 +263,9 @@ class ReportRefresh:
         members, graph = read
         current: dict[str, tuple[list[str], list[str]]] = {}
         for community_id, leaves in sorted(hierarchy.leaves.items()):
-            entity_ids = sorted(
-                e.id for e in members if set(e.community_ids or ()) & leaves
-            )
-            units = sorted(
-                {
-                    u
-                    for e in members
-                    if e.id in entity_ids
-                    for u in e.text_unit_ids or ()
-                }
-            )
+            under = [e for e in members if set(e.community_ids or ()) & leaves]
+            entity_ids = sorted(e.id for e in under)
+            units = sorted({u for e in under for u in e.text_unit_ids or ()})
             current[community_id] = (entity_ids, units)
         # Deleted: no member is left. Before any place is read: a parent
         # written again here no longer lists them as its children.
