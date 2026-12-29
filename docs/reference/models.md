@@ -41,7 +41,9 @@ provider any model name is accepted (see
 [Local mode](../guides/local-mode.md)). `models.embedding.model_id` accepts
 `amazon.titan-embed-text-v2:0`, `amazon.titan-embed-text-v1`,
 `cohere.embed-v4:0`, `cohere.embed-english-v3` or
-`cohere.embed-multilingual-v3`; `models.rerank` accepts
+`cohere.embed-multilingual-v3` (for a corpus indexed in another language than
+English, see [Embedding model](../guides/multilingual.md#embedding-model));
+`models.rerank` accepts
 `cohere.rerank-v3-5:0` or `amazon.rerank-v1:0`. Any other id fails config
 validation. The embedding dimension is written into the OpenSearch vector
 mappings and checked against the model's record, so an unknown model has no

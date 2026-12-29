@@ -89,7 +89,9 @@ defaults; a model you configure replaces the one in its row):
 - **Region.** Every Bedrock call goes to `aws.bedrock.region_name`
   (default: `aws.region_name`, `us-west-2`, which offers all five). Where
   rerank models are missing (for example `ap-northeast-2`), point it at a
-  region that has them or set `providers.rerank.kind: none`; a private
+  region that has them or set `providers.rerank.kind: none` (with a corpus
+  indexed in another language than English, choose the
+  [embedding model](../guides/multilingual.md#embedding-model) too); a private
   VPC whose only Bedrock route is its VPC endpoint must keep its own region.
 - **Inference profiles.** Claude Sonnet 5.5 and Haiku 5.5 are invocable only
   through a cross-region inference profile: keep

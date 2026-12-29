@@ -173,6 +173,27 @@ BM25는 단어가 일치해야 하므로 번역문만으로는 질문과 같은 
   한자·가나와 나눔). `-c opensearch_nori_package=true`로 배포하면 패키지를 연결하고
   `ko`를 `nori`에 매핑합니다([Nori로 한국어 분석하기](../operations.md#korean-with-nori), 영문).
 
+## 임베딩 모델
+
+기본 임베딩 모델(`amazon.titan-embed-text-v2:0`)은 영어에 최적화되어 있습니다. 다른 언어로
+색인한 코퍼스에서는 이 모델의 벡터가 맞는 텍스트 단위를 1위에 올리는 비율이 더 낮습니다.
+스페인어와 독일어에서는 조금, 태국어와 그리스어에서는 크게 낮고, 태국어·그리스어·한국어에서는
+하이브리드 검색이 키워드 검색만 쓸 때보다 나아지지 않았습니다. `cohere.embed-v4:0`은 두 모델을
+함께 측정한 모든 언어에서 점수가 더 높았습니다
+([언어별 임베딩 모델](../concepts/defaults-and-evidence.md#embedding-model-by-language), 영문).
+기본 재순위화 모델을 거친 뒤에는 두 모델의 차이가 없었으므로(태국어로 측정), 이 선택은
+재순위화를 끈 경우(`providers.rerank.kind: none`)에 가장 중요합니다. 영어로 번역한 코퍼스에는
+필요하지 않습니다. 첫 색인 전에 정하세요.
+
+```yaml
+models:
+  embedding:
+    model_id: "cohere.embed-v4:0"
+```
+
+나중에 바꾸면 `indexing.reset: true`로 한 번 실행해야 합니다. 다시 색인할 수 없는 인덱스에서는
+`search.hybrid.lexical_weight`를 높였을 때 측정한 언어 대부분에서 차이가 일부 줄었습니다(같은 문서).
+
 ## 청크 크기
 
 청크 크기는 기본값으로 토큰 수를 셉니다(`processing.chunking.length_unit: tokens`).
