@@ -1072,21 +1072,22 @@ td > .link-button:only-child {
 
 /* A row of figure cards: a small label over a large value. */
 .stat-row {
-  display: grid;
-  /* The seven tiles share one row at 1280 px. */
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-4);
 }
-/* Between a phone and 1280 px the seven tiles take two even rows (4 + 3), where
-   the fitted columns left one tile alone on the second. */
+/* Between a phone and 1280 px the seven tiles take two rows (4 + 3), where the
+   fitted ones left one tile alone on the second. */
 @media (min-width: 700px) and (max-width: 1279px) {
-  .stat-row {
-    grid-template-columns: repeat(4, 1fr);
+  .stat-row > .stat {
+    flex-basis: 22%;
   }
 }
 /* A figure is a boxed result on the pad: a rule above its label, the value
  * in the data face inside the double rule. */
 .stat {
+  /* The seven tiles share one row at 1280 px; one grows to its figure. */
+  flex: 1 1 140px;
   display: grid;
   /* A label that wraps pushes no figure down: the figures share a line. */
   grid-template-rows: 1fr auto;
@@ -1120,7 +1121,7 @@ td > .link-button:only-child {
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .progress {

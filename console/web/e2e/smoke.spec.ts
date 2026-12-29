@@ -490,7 +490,8 @@ test("the dashboard counts partial answers apart from the errors", async ({ page
       const body = (await response.json()) as { totals: Record<string, unknown>; strategies: Record<string, unknown>[] };
       served.totals = body.totals;
       served.strategies = body.strategies;
-      body.totals = { ...body.totals, partial: 2 };
+      // Every tile the page can show, so each is at its narrowest.
+      body.totals = { ...body.totals, partial: 2, limited: 1, blocked: 1, cancelled: 1, cost_usd: 12345.678 };
       body.strategies = body.strategies.map((row, i) => ({ ...row, partial: i === 0 ? 2 : 0 }));
       await route.fulfill({ response, json: body });
     },
@@ -509,6 +510,10 @@ test("the dashboard counts partial answers apart from the errors", async ({ page
   for (const row of served.strategies ?? []) expect(Object.keys(row)).toContain("partial");
   const tile = page.locator(".stat", { hasText: "Partial answers" });
   await expect(tile).toContainText("2");
+  // Regression: the cost broke in the middle of its digits in a narrow tile.
+  const cost = page.locator(".stat-value", { hasText: "$12,345.68" });
+  const [costHeight, height] = [await cost.boundingBox(), await tile.locator(".stat-value").boundingBox()].map((box) => box?.height);
+  expect(costHeight).toBeCloseTo(height ?? 0, 0);
   await expect(page.getByText(/Partial answers counts the questions answered or declined after a step failed .*, so without its result/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await settleNav(page);
