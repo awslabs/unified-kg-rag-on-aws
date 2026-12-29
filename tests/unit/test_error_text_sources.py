@@ -821,3 +821,28 @@ def test_a_package_module_run_as_main_logs_through_the_filter(tmp_path: Path) ->
         setup_logging(Config())
     (line,) = [json.loads(line) for line in stream.getvalue().splitlines()]
     assert line["event"] == "Serving namespace 'default'"
+
+
+@pytest.mark.parametrize(
+    ("code", "named"),
+    [
+        (400, "BadRequestError, HTTP 400"),
+        ("unknown_parameter", "BadRequestError unknown_parameter, HTTP 400"),
+    ],
+)
+def test_a_model_server_s_status_is_named_once(code: object, named: str) -> None:
+    # vLLM sends the HTTP status as the error's code, which openai 3 turns
+    # into text: it read as "BadRequestError 400, HTTP 400".
+    openai = pytest.importorskip("openai")
+    import httpx
+
+    from unified_kg_rag.shared.utils import error_name
+
+    error = openai.BadRequestError(
+        "refused",
+        response=httpx.Response(
+            400, request=httpx.Request("POST", "http://localhost/v1")
+        ),
+        body={"message": "refused", "code": code},
+    )
+    assert error_name(error) == named

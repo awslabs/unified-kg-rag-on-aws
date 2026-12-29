@@ -261,10 +261,11 @@ def error_code(error: BaseException) -> str:
     ``info``; its ``error`` alone may be the raw response body), the engine
     error a Gremlin server's JSON status message names (Neptune's
     ``ConcurrentModificationException``; the rest of it may quote the
-    query), an ``openai`` error's ``code`` (``rate_limit_exceeded``), the
-    result code SQLite names (``SQLITE_READONLY``); else
-    the error's type name. Each only when it is an identifier
-    (:data:`_CODE`): a ``code`` may be free text (``SystemExit``'s)."""
+    query), an ``openai`` error's ``code`` (``rate_limit_exceeded``; not the
+    HTTP status, which vLLM sends there), the result code SQLite names
+    (``SQLITE_READONLY``); else the error's type name. Each only when it is an
+    identifier (:data:`_CODE`): a ``code`` may be free text
+    (``SystemExit``'s)."""
     response = getattr(error, "response", None)
     if isinstance(response, dict) and (
         code := as_error_code((response.get("Error") or {}).get("Code"))
@@ -276,7 +277,8 @@ def error_code(error: BaseException) -> str:
     if isinstance(info, dict) and isinstance(info.get("error"), dict):
         if kind := as_error_code(info["error"].get("type")):
             return kind
-    if code := as_error_code(getattr(error, "code", None)):
+    code = as_error_code(getattr(error, "code", None))
+    if code and code != str(http_status(error)):
         return code
     if code := as_error_code(getattr(error, "sqlite_errorname", None)):
         return code
