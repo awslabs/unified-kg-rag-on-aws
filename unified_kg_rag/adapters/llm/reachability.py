@@ -71,10 +71,6 @@ _CONNECT_ERROR_NAMES = frozenset(
 # ReadTimeout, the OpenAI client's APITimeoutError, botocore's and urllib3's
 # ReadTimeoutError (a Bedrock call's, or its stream's).
 _READ_TIMEOUT_NAMES = frozenset({"ReadTimeout", "ReadTimeoutError", "APITimeoutError"})
-# A request that waited past its timeout for a free connection of its
-# client's pool (httpx's PoolTimeout, as is or inside APITimeoutError): it
-# was never sent.
-_POOL_TIMEOUT_NAME = "PoolTimeout"
 # botocore's error of a service that answered (a Bedrock ClientError, an
 # event stream's EventStreamError): raised as botocore raised it.
 _SERVICE_ERROR_NAME = "ClientError"
@@ -255,29 +251,19 @@ def named_model_error(
     or botocore's ``ChecksumMismatch`` of a Bedrock stream) as a
     :class:`LanguageModelError`; any other (the package's own, a store's,
     botocore's ``ClientError``) as is. A timeout's names the setting that bounds it, as the package's
-    own text: a surface then says the model timed out (or that its call
-    waited for a free connection), not that the call failed unexpectedly."""
+    own text: a surface then says the model timed out, not that the call
+    failed unexpectedly."""
     if is_unreachable_error(exc):
         return model_unreachable_error(exc, config)
     if isinstance(exc, GraphRAGException):
         return exc
-    pool = any(_POOL_TIMEOUT_NAME in class_names(cause) for cause in causes(exc))
-    if pool or class_names(exc) & _READ_TIMEOUT_NAMES:
-        timeout = (
-            f"(search.model_timeout_seconds, "
-            f"{config.search.model_timeout_seconds:g} s; a local server's "
-            f"providers.llm.timeout_seconds when lower)"
-        )
+    if class_names(exc) & _READ_TIMEOUT_NAMES:
         timed_out = LanguageModelError(
-            f"A language model call timed out ({type(exc).__name__}): "
-            + (
-                "it waited for a free connection of its client's pool past "
-                f"its timeout {timeout}, so its request was never sent: more "
-                "calls were in flight than the pool holds."
-                if pool
-                else "the model server sent nothing within a query's read "
-                f"timeout {timeout}."
-            )
+            f"A language model call timed out ({type(exc).__name__}): the model "
+            "server sent nothing within a query's read timeout "
+            "(search.model_timeout_seconds, "
+            f"{config.search.model_timeout_seconds:g} s; a local server's "
+            "providers.llm.timeout_seconds when lower)."
         )
         timed_out.own_text = True
         timed_out.__cause__ = exc

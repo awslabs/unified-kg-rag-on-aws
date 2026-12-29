@@ -71,12 +71,8 @@ def import_optional(module: str, kind: str, extra: str = "local") -> Any:
         ) from e
 
 
-# httpx's default connection limit; only keep-alive is turned off.
-_MAX_CONNECTIONS = 100
-
-
 def _no_keepalive_limits() -> Any:
-    """``httpx.Limits`` that keep no idle connection for reuse.
+    """``httpx.Limits`` that keep no idle connection for reuse and cap none.
 
     A pooled keep-alive connection belongs to the event loop that opened it,
     and nothing closes it once that loop is closed (``asyncio.run`` closes its
@@ -84,9 +80,16 @@ def _no_keepalive_limits() -> Any:
     sockets behind. Without keep-alive each connection closes on its own loop
     when its response is read, so a loop's client holds no socket afterwards.
     A model answers far slower than a connection opens.
+
+    No cap on the connections: httpcore's pool keeps the one of a call
+    cancelled between its connect and its request, so a cap would count
+    those too, until every later call waits for a connection that never
+    comes. What bounds them is the calls in flight: ``search.max_concurrency``
+    a query, times the queries at once (``mcp.max_concurrent_calls``;
+    ``processing.max_concurrency`` in an evaluation).
     """
     httpx = importlib.import_module("httpx")
-    return httpx.Limits(max_connections=_MAX_CONNECTIONS, max_keepalive_connections=0)
+    return httpx.Limits(max_keepalive_connections=0)
 
 
 @functools.cache
