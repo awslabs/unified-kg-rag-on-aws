@@ -38,6 +38,7 @@ covers "Café", "Dang" "Đặng": ``shared.utils.scripts.without_latin_accents``
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from difflib import SequenceMatcher
 from typing import Literal
@@ -47,6 +48,8 @@ from unified_kg_rag.domain.languages.legal_forms import latin_legal_form
 from unified_kg_rag.domain.models import RetrievalResult, SearchType
 from unified_kg_rag.shared.utils import entity_key
 from unified_kg_rag.shared.utils.scripts import (
+    DENSE_SCRIPT_LETTERS,
+    SPACELESS_SCRIPT_LETTERS,
     count_graphemes,
     fold_letter_variants,
     has_unspaced_script,
@@ -133,9 +136,10 @@ def focus_names_anything(
     """Whether an entity focus names anything: some ``focus`` name is a
     stored entity among its own hits ``per_focus`` (:func:`exact_links`),
     is written in the query ``text`` (every term of it a term of ``text``,
-    as :func:`covers` compares terms), or holds its own top hit's whole
-    name (:func:`_holds_name`: a name the model made explicit, "New York
-    City" for the stored "New York", 東京都 for 東京, neither written in the
+    as :func:`covers` compares terms, or the name as it stands,
+    :func:`_written_in`), or holds its own top hit's whole name
+    (:func:`_holds_name`: a name the model made explicit, "New York City"
+    for the stored "New York", 東京都 for 東京, neither written in the
     query).
 
     A model asked for a query's entities answers a placeholder ("none",
@@ -164,7 +168,7 @@ def focus_names_anything(
 def _grounded(name: str, hits: Sequence[RetrievalResult], text: str) -> bool:
     """Whether the focus ``name`` is grounded (:func:`focus_names_anything`)
     by its own ranked ``hits`` or the query ``text``."""
-    if exact_links(name, hits) or covers(text, name):
+    if exact_links(name, hits) or covers(text, name) or _written_in(text, name):
         return True
     top = hit_name(hits[0]) if hits else ""
     return bool(top) and _holds_name(name, top)
@@ -175,6 +179,25 @@ def _name_words(name: str) -> list[str]:
     reads them (its legal forms and Latin accents left out)."""
     written = (w for w in link_key(name).split() if latin_legal_form(w) is None)
     return words(without_latin_accents(" ".join(written)))
+
+
+# A letter or digit of a script that spaces its words. Between two of them a
+# word goes on: "5조" is not written in "15조", nor "A사" in "LGA사".
+_SPACED = rf"[^\W_{DENSE_SCRIPT_LETTERS}{SPACELESS_SCRIPT_LETTERS}]"
+_WORD_EDGE = rf"(?:(?<!{_SPACED})|(?!{_SPACED}))"
+
+
+def _written_in(text: str, name: str) -> bool:
+    """Whether ``text`` writes ``name``, one with a letter of a script
+    written without spaces, as it stands, whatever word it is part of there:
+    "제5조" in "제5조의". Its terms do not tell: one letter beside a digit or
+    a Latin letter makes no bigram, and the next word takes it into one
+    ("조의"). A name of one letter is no part of a longer word (金 of 金正恩,
+    :func:`_holds_name`)."""
+    written, whole = (" ".join(_name_words(t)) for t in (text, name))
+    if not has_unspaced_script(whole) or count_graphemes(whole) == 1:
+        return False
+    return re.search(_WORD_EDGE + re.escape(whole) + _WORD_EDGE, written) is not None
 
 
 def _holds_name(name: str, part: str) -> bool:
