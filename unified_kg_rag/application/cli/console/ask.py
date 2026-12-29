@@ -327,6 +327,15 @@ class AskService:
             assert self._config is not None
             return self._chain, self._config
 
+    async def tracing_off(self) -> None:
+        """Take down the tracer a chain installed: a chain of a config with
+        tracing off leaves it as it is. A build from the replaced config ends
+        first, or it would install the tracer again; the last export waits
+        for the collector, so it runs off the loop."""
+        async with self._lock:
+            pass
+        await asyncio.to_thread(observability.uninstall)
+
     def reset(self) -> None:
         """Build the chain again at the next question (the config was
         saved, or an ingestion changed the index); the replaced chain is

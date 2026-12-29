@@ -17,9 +17,12 @@ import json
 import logging
 import os
 import shutil
+import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,6 +30,7 @@ import yaml
 
 from tests.fixtures.console_demo import load, requires_console
 from tests.fixtures.graph_exports import write_export
+from unified_kg_rag.shared import observability
 from unified_kg_rag.shared.exceptions import StoreConnectionError
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, requires_console]
@@ -1140,6 +1144,41 @@ def test_settings_show_validate_diff_and_save_the_file(
         headers=HEADERS,
     )
     assert invalid.status_code == 400
+
+
+def test_tracing_switched_off_stops_at_once_and_holds_no_other_request(
+    client: Any, workspace: Path, restore_config: None
+) -> None:
+    """The tracer a chain installed goes with the save. Its shutdown waits
+    here until the test has another request's answer, as it waits for a
+    collector that accepts and never answers."""
+    path = workspace / "config.yaml"
+    off = path.read_text()
+    path.write_text(off + "observability:\n  enabled: true\n")
+    client.app.state.console.reload()
+    stopping, answered = threading.Event(), threading.Event()
+    waited: list[bool] = []
+
+    def shutdown() -> None:
+        stopping.set()
+        waited.append(answered.wait(10))
+
+    observability.install(SimpleNamespace(shutdown=shutdown))  # type: ignore[arg-type]
+    body = {"text": off, "base_sha": client.get("/api/config").json()["sha"]}
+    try:
+        with ThreadPoolExecutor(1) as pool:
+            save = pool.submit(
+                client.post, "/api/config/save", json=body, headers=HEADERS
+            )
+            assert stopping.wait(10)
+            assert not observability.is_enabled()
+            assert client.get("/api/status").status_code == 200
+            answered.set()
+            assert save.result().status_code == 200
+    finally:
+        answered.set()
+        observability.uninstall()
+    assert waited == [True], "the status request waited for the tracer"
 
 
 def test_secrets_are_never_written_or_shown(

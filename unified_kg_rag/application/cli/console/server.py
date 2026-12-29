@@ -1165,6 +1165,9 @@ def create_app(
             confirm_directories=body.confirm_directories,
         )
         state.reload()
+        config = state.try_config()
+        if config is not None and not config.observability.enabled:
+            await state.ask.tracing_off()
         return result
 
     @app.get("/api/namespace/methodologies")
