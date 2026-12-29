@@ -274,9 +274,7 @@ def _remap_ids(ids: list[str] | None, id_remap: dict[str, str]) -> list[str]:
     return list(dict.fromkeys(id_remap.get(i, i) for i in ids or []))
 
 
-def _remap_claims(
-    claims: list[Claim], id_remap_by_suffix: dict[str, dict[str, str]]
-) -> list[Claim]:
+def _remap_claims(claims: list[Claim], remap: dict[str, str]) -> list[Claim]:
     """Point claims' subjects/objects at the entity ids the merge kept.
 
     A claim's id derives from its subject and object entity ids
@@ -285,33 +283,26 @@ def _remap_claims(
     so ``merge_claims`` folds the two instead of storing a duplicate. Delta
     claims that now share an id are merged.
     """
-    by_key: dict[tuple[str, str], Claim] = {}
+    by_id: dict[str, Claim] = {}
     for claim in claims:
-        suffix = BaseIndexer.get_suffix(claim)
-        remap = id_remap_by_suffix.get(suffix, {})
-        if remap:
-            claim = with_entity_ids(claim, remap)
-            claim_id = resolved_claim_id(claim)
-            if claim_id != claim.id:
-                claim = claim.model_copy(
-                    update={"id": claim_id, "short_id": claim_id[:8]}
-                )
-        key = (suffix, claim.id)
-        if key in by_key:
-            claim = merge_claims([by_key[key]], [claim])[0]
-        by_key[key] = claim
-    return list(by_key.values())
+        claim = with_entity_ids(claim, remap)
+        claim_id = resolved_claim_id(claim)
+        if claim_id != claim.id:
+            claim = claim.model_copy(update={"id": claim_id, "short_id": claim_id[:8]})
+        if claim_id in by_id:
+            claim = merge_claims([by_id[claim_id]], [claim])[0]
+        by_id[claim_id] = claim
+    return list(by_id.values())
 
 
 def _remap_report_findings(
-    reports: list[CommunityReport], id_remap_by_suffix: dict[str, dict[str, str]]
+    reports: list[CommunityReport], remap: dict[str, str]
 ) -> list[CommunityReport]:
     """Point the record ids the reports' findings cite at the ids the
     cross-run merge kept."""
     remapped = []
     for report in reports:
-        remap = id_remap_by_suffix.get(BaseIndexer.get_suffix(report), {})
-        if remap and report.findings:
+        if report.findings:
             report = report.model_copy(
                 update={
                     "findings": [
@@ -334,41 +325,27 @@ def _remap_report_findings(
 def _remap_references(
     communities: list[Community] | None,
     claims: list[Claim] | None,
-    id_remap_by_suffix: dict[str, dict[str, str]],
-    community_reports: list[CommunityReport] | None = None,
+    remap: dict[str, str],
+    community_reports: list[CommunityReport] | None,
 ) -> tuple[list[Community] | None, list[Claim] | None, list[CommunityReport] | None]:
     """Point communities' members, claims' subjects/objects and the records
     community reports' findings cite at the ids the cross-run merge kept, so
     none references an id that is never written."""
-    if not id_remap_by_suffix:
+    if not remap:
         return communities, claims, community_reports
-    if community_reports is not None:
-        community_reports = _remap_report_findings(
-            community_reports, id_remap_by_suffix
-        )
-    remapped_communities = None
-    if communities is not None:
-        remapped_communities = []
-        for community in communities:
-            remap = id_remap_by_suffix.get(BaseIndexer.get_suffix(community), {})
-            remapped_communities.append(
-                community.model_copy(
-                    update={
-                        "entity_ids": _remap_ids(community.entity_ids, remap),
-                        "relationship_ids": _remap_ids(
-                            community.relationship_ids, remap
-                        ),
-                    }
-                )
-                if remap
-                else community
-            )
-    if claims is None:
-        return remapped_communities, None, community_reports
     return (
-        remapped_communities,
-        _remap_claims(claims, id_remap_by_suffix),
-        community_reports,
+        communities
+        and [
+            community.model_copy(
+                update={
+                    "entity_ids": _remap_ids(community.entity_ids, remap),
+                    "relationship_ids": _remap_ids(community.relationship_ids, remap),
+                }
+            )
+            for community in communities
+        ],
+        claims and _remap_claims(claims, remap),
+        community_reports and _remap_report_findings(community_reports, remap),
     )
 
 
@@ -876,26 +853,13 @@ class IncrementalIndexer:
         check_write_fence()
         # The items an earlier commit's stores rejected are written again
         # with this delta (see IndexingManager.read_pending_writes).
-        suffixes = {
-            self.suffix,
-            *(
-                BaseIndexer.get_suffix(item)
-                for group in (
-                    text_units,
-                    entities,
-                    relationships,
-                    communities,
-                    community_reports,
-                    claims,
-                )
-                for item in group or []
-            ),
-        }
-        noted = self.indexing_manager.read_pending_writes(suffixes, text_units or ())
+        noted = self.indexing_manager.read_pending_writes(
+            {self.suffix}, text_units or ()
+        )
         # The items an earlier run's strip noted for a commit that did not
         # run: this one does not extend them and, once its writes succeed,
         # deletes the note, delta or none (as the unkilled run's commit).
-        self._read_stripped_notes(suffixes)
+        self._read_stripped_notes()
         if noted:
             entities, relationships, claims, communities, community_reports = (
                 self.indexing_manager.join_pending_writes(
@@ -916,7 +880,10 @@ class IncrementalIndexer:
             )
             entities, relationships = merged.entities, merged.relationships
             communities, claims, community_reports = _remap_references(
-                communities, claims, merged.id_remap_by_suffix, community_reports
+                communities,
+                claims,
+                merged.id_remap_by_suffix.get(self.suffix, {}),
+                community_reports,
             )
             claims = self.indexing_manager.merge_with_stored_claims(
                 claims, text_units or ()
@@ -1028,26 +995,25 @@ class IncrementalIndexer:
             self.indexing_manager.collect_extraction_records()
         return results
 
-    def _read_stripped_notes(self, suffixes: Collection[str]) -> None:
-        """Read the stored stripped-summary note of each of ``suffixes``
+    def _read_stripped_notes(self) -> None:
+        """Read the stored stripped-summary note
         (``IndexingManager.read_stripped_summaries``), which the commit's
         :meth:`IndexingManager.clear_stripped_summaries` then deletes. A
         note that cannot be read is kept for a later run (whose merge reads
         it again before it extends anything)."""
-        for suffix in sorted(suffixes):
-            try:
-                self.indexing_manager.read_stripped_summaries(suffix)
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - kept for a later run
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Reading the stripped-summary note of '%s' failed (%s): "
-                    "it is kept for the next run",
-                    suffix,
-                    error=e,
-                )
+        try:
+            self.indexing_manager.read_stripped_summaries(self.suffix)
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - kept for a later run
+            log_error(
+                logger,
+                logging.WARNING,
+                "Reading the stripped-summary note of '%s' failed (%s): "
+                "it is kept for the next run",
+                self.suffix,
+                error=e,
+            )
 
     def _merge_outdated_notes(self) -> dict[str, set[str]]:
         """Merge, per suffix the run touches, the stored outdated-report

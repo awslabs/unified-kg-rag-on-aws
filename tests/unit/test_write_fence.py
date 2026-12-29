@@ -1019,7 +1019,9 @@ def test_a_lost_lease_is_not_swallowed_by_the_record_cleanup(
     lost = NamespaceLeaseError("lost")
     if phase == "retain":
         mocker.patch.object(vector, "retain_extraction_records", side_effect=lost)
-        call = lambda: manager._retain_extraction_records([], ["default"])  # noqa: E731
+        call = lambda: manager._retain_extraction_records(  # noqa: E731
+            "default", [], [], ()
+        )
     else:
         manager._removed_record_keys["default"] = {"k"}
         mocker.patch.object(vector, "find_documents", side_effect=lost)

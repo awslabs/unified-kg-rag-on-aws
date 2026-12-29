@@ -331,20 +331,6 @@ def test_log_completion_summary_handles_empty_results(caplog) -> None:
 # --- _discover_suffixes --------------------------------------------------
 
 
-def test_discover_suffixes_empty_returns_empty() -> None:
-    from unified_kg_rag.application.storage.indexing_manager import IndexingManager
-
-    assert IndexingManager._discover_suffixes(None) == []
-    assert IndexingManager._discover_suffixes([]) == []
-
-
-def test_discover_suffixes_defaults_when_no_attributes() -> None:
-    from unified_kg_rag.application.storage.indexing_manager import IndexingManager
-
-    units = [TextUnit(id="t1", text="a"), TextUnit(id="t2", text="b")]
-    assert IndexingManager._discover_suffixes(units) == ["default"]
-
-
 # --- build_relationship_vector_index toggle (GraphRAG-only deployments) ------
 
 
@@ -436,6 +422,23 @@ def test_a_rebuild_whose_graph_write_failed_keeps_the_previous_graph(
 
     assert graph.sweeps == [False]
     assert graph.ids("entities") == {"old"}
+
+
+def test_a_full_build_of_nothing_keeps_what_is_stored(manager) -> None:
+    # The indexing stage alone, under a pipeline id without results: it has
+    # nothing to replace the namespace with.
+    mgr, graph, vector, _ = manager
+    mgr.index_all_data(
+        text_units=[TextUnit(id="t1", text="a")], entities=[Entity(id="e1", name="V")]
+    )
+    vector.write_extraction_records({"k": {"v": 1}})
+    stored = graph.ids("entities"), vector.ids("text_units")
+    assert stored == ({"e1"}, {"t1"})
+
+    assert mgr.index_all_data(text_units=[], entities=[]) == {}
+
+    assert (graph.ids("entities"), vector.ids("text_units")) == stored
+    assert vector.read_extraction_records(["k"]) == {"k": {"v": 1}}
 
 
 def test_a_rebuild_that_raised_keeps_the_previous_graph(mocker) -> None:

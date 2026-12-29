@@ -60,6 +60,7 @@ from unified_kg_rag.domain.models import (
     Relationship,
     TextUnit,
 )
+from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 from unified_kg_rag.ports.indexer import (
     BaseIndexer,
     GraphIndexer,
@@ -337,12 +338,6 @@ class IndexingManager:
             grouped.setdefault(BaseIndexer.get_suffix(item), []).append(item)
         return grouped
 
-    @staticmethod
-    def _discover_suffixes(items: list[Any] | None) -> list[str]:
-        if not items:
-            return []
-        return list({BaseIndexer.get_suffix(item) for item in items})
-
     def initialize(self) -> None:
         """Prepare both stores for writes; a store's error propagates."""
         self.vector_indexer.initialize()
@@ -357,31 +352,21 @@ class IndexingManager:
         community_reports: list[CommunityReport] | None = None,
         claims: list[Claim] | None = None,
     ) -> dict[str, IndexingStats]:
-        """Replace the stored artifacts of the run's suffixes (full build).
+        """Replace the stored artifacts of the run's namespace (full build).
 
-        Every index type is rebuilt for every suffix the run's artifacts carry,
-        including a type the run has none of (no claims, no reports): its index
-        is emptied rather than left serving a previous run's items.
+        Every index type is rebuilt, including a type the run has none of (no
+        claims, no reports): its index is emptied rather than left serving a
+        previous run's items. A run that built nothing at all (the indexing
+        stage alone, under a pipeline id without results) replaces nothing.
         """
-        suffixes = self._discover_suffixes(
-            [
-                *(text_units or []),
-                *(entities or []),
-                *(relationships or []),
-                *(communities or []),
-                *(community_reports or []),
-                *(claims or []),
-            ]
+        built = (
+            *(text_units, entities, relationships),
+            *(communities, community_reports, claims),
         )
-        results = self._write_artifacts(
-            text_units,
-            entities,
-            relationships,
-            communities,
-            community_reports,
-            claims,
-            suffixes=suffixes,
-        )
+        if not any(built):
+            return {}
+        suffix = resolve_namespace(self.config, None)
+        results = self._write_artifacts(*built, suffixes=[suffix])
         written = results.get("vector_text_units")
         if written is not None and not written.failed_items:
             # The rebuild prunes only the kinds of record it produces: the
@@ -390,141 +375,113 @@ class IndexingManager:
             # however many narrower resets came between. A run that builds
             # nothing from the records (raptor only) keeps every one.
             building = artifacts_to_build(self.config)
-            if building & RECORD_BACKED_ARTIFACTS:
-                keep_all, unbuilt = self._unbuilt_record_keys(suffixes, building)
-            else:
-                keep_all, unbuilt = set(suffixes), {}
-            self._retain_extraction_records(
-                text_units or [],
-                suffixes,
-                community_reports or [],
-                keep_all=keep_all,
-                also_named=unbuilt,
+            unbuilt = (
+                self._unbuilt_record_keys(suffix, building)
+                if building & RECORD_BACKED_ARTIFACTS
+                else None
             )
+            if unbuilt is not None:
+                self._retain_extraction_records(
+                    suffix, text_units or [], community_reports or [], unbuilt
+                )
             # The summaries of text the rebuild no longer holds go: a summary
             # tree, if any, is written again by the summary_tree stage. A
             # rebuild without raptor deletes the tree whole, as it replaces
             # the indices of the other artifacts it no longer builds.
-            units = self._group_by_suffix(text_units or [])
-            keeps_tree = IndexArtifact.SUMMARY_TREE in artifacts_to_build(self.config)
-            for suffix in sorted(suffixes):
-                summaries = (
-                    self.vector_indexer.delete_summary_nodes_outside(
-                        [unit.id for unit in units.get(suffix, [])], suffix
-                    )
-                    if keeps_tree
-                    else self.vector_indexer.delete_summary_tree(suffix)
+            summaries = (
+                self.vector_indexer.delete_summary_nodes_outside(
+                    [unit.id for unit in text_units or []], suffix
                 )
-                if summaries.total_items or summaries.failed_items:
-                    results[f"vector_summary_nodes_{suffix}"] = summaries
+                if IndexArtifact.SUMMARY_TREE in building
+                else self.vector_indexer.delete_summary_tree(suffix)
+            )
+            if summaries.total_items or summaries.failed_items:
+                results[f"vector_summary_nodes_{suffix}"] = summaries
         return results
 
     def _unbuilt_record_keys(
-        self, suffixes: list[str], building: Collection[IndexArtifact]
-    ) -> tuple[set[str], dict[str, set[str]]]:
-        """The suffixes to keep every extraction record of, and by suffix
-        the keys of the stored records of the kinds a run that builds
+        self, suffix: str, building: Collection[IndexArtifact]
+    ) -> set[str] | None:
+        """The keys of the stored records of the kinds a run that builds
         ``building`` does not produce: community-report answers without
         ``COMMUNITY_REPORTS``, claim records without ``CLAIMS``, under the
-        settings this config would store them with (claims on). A store that
-        cannot list its keys, or whose read fails, keeps every record of the
-        suffix (records cost space only)."""
+        settings this config would store them with (claims on). ``None``, keep
+        every record, for a store that cannot list its keys or whose read
+        fails (records cost space only)."""
         prefixes = unbuilt_record_prefixes(self.config, building)
-        keep_all: set[str] = set()
-        unbuilt: dict[str, set[str]] = {}
         if not prefixes:
-            return keep_all, unbuilt
-        for suffix in suffixes:
-            try:
-                keys = self.vector_indexer.extraction_record_keys(
-                    prefixes, suffix=suffix
-                )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - garbage only costs space
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Listing the extraction records of '%s' the rebuild does not "
-                    "build from failed; every record stays: %s",
-                    suffix,
-                    error=e,
-                )
-                keys = None
-            if keys is None:
-                keep_all.add(suffix)
-                continue
-            unbuilt[suffix] = keys
-            if keys:
-                logger.info(
-                    "Kept %d extraction records of '%s' of what the rebuild does "
-                    "not build (%s): a run that builds it again reuses them",
-                    len(keys),
-                    suffix,
-                    ", ".join(
-                        sorted(
-                            a.value
-                            for a in (
-                                IndexArtifact.COMMUNITY_REPORTS,
-                                IndexArtifact.CLAIMS,
-                            )
-                            if a not in building
-                        )
-                    ),
-                )
-        return keep_all, unbuilt
+            return set()
+        try:
+            keys = self.vector_indexer.extraction_record_keys(prefixes, suffix=suffix)
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - garbage only costs space
+            log_error(
+                logger,
+                logging.WARNING,
+                "Listing the extraction records of '%s' the rebuild does not "
+                "build from failed; every record stays: %s",
+                suffix,
+                error=e,
+            )
+            return None
+        if keys:
+            logger.info(
+                "Kept %d extraction records of '%s' of what the rebuild does "
+                "not build (%s): a run that builds it again reuses them",
+                len(keys),
+                suffix,
+                ", ".join(
+                    sorted(
+                        a.value
+                        for a in (IndexArtifact.COMMUNITY_REPORTS, IndexArtifact.CLAIMS)
+                        if a not in building
+                    )
+                ),
+            )
+        return keys
 
     def _retain_extraction_records(
         self,
+        suffix: str,
         text_units: list[TextUnit],
-        suffixes: list[str],
-        community_reports: Sequence[CommunityReport] = (),
-        keep_all: Collection[str] = (),
-        also_named: Mapping[str, Collection[str]] | None = None,
+        community_reports: Sequence[CommunityReport],
+        also_named: Collection[str],
     ) -> None:
-        """Keep, per rebuilt suffix, only the extraction records its stored
-        text units and community reports name (``REPORT_RECORD_ATTRIBUTE``):
-        the records of other extraction settings, and of texts no stored
-        unit holds any more (deleted or edited documents), go, but the keys
-        ``also_named`` lists by suffix. The suffixes of ``keep_all`` keep
-        every record. Best-effort: a failure keeps the
-        records, which cost space only.
+        """Keep only the extraction records the stored text units and
+        community reports name (``REPORT_RECORD_ATTRIBUTE``): the records of
+        other extraction settings, and of texts no stored unit holds any more
+        (deleted or edited documents), go, but the keys of ``also_named``.
+        Best-effort: a failure keeps the records, which cost space only.
         """
-        named: dict[str, set[str]] = {suffix: set() for suffix in suffixes}
+        keys = set(also_named)
         for unit in text_units:
-            named.setdefault(BaseIndexer.get_suffix(unit), set()).update(
-                record_keys(unit).values()
-            )
+            keys.update(record_keys(unit).values())
         for report in community_reports:
             key = (report.attributes or {}).get(REPORT_RECORD_ATTRIBUTE)
             if isinstance(key, str):
-                named.setdefault(BaseIndexer.get_suffix(report), set()).add(key)
-        for suffix, extra in (also_named or {}).items():
-            named.setdefault(suffix, set()).update(extra)
-        for suffix, keys in sorted(named.items()):
-            if suffix in keep_all:
-                continue
-            try:
-                kept = self.vector_indexer.retain_extraction_records(
-                    sorted(keys), suffix=suffix
-                )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:  # noqa: BLE001 - garbage only costs space
-                log_error(
-                    logger,
-                    logging.WARNING,
-                    "Dropping the extraction records of '%s' its text units no "
-                    "longer name failed; they stay until the next full build: %s",
-                    suffix,
-                    error=e,
-                )
-                continue
-            logger.info(
-                "Kept %d extraction records of '%s' (the ones its text units name)",
-                kept.successful_items,
-                suffix,
+                keys.add(key)
+        try:
+            kept = self.vector_indexer.retain_extraction_records(
+                sorted(keys), suffix=suffix
             )
+        except NamespaceLeaseError:
+            raise
+        except Exception as e:  # noqa: BLE001 - garbage only costs space
+            log_error(
+                logger,
+                logging.WARNING,
+                "Dropping the extraction records of '%s' its text units no "
+                "longer name failed; they stay until the next full build: %s",
+                suffix,
+                error=e,
+            )
+            return
+        logger.info(
+            "Kept %d extraction records of '%s' (the ones its text units name)",
+            kept.successful_items,
+            suffix,
+        )
 
     def index_delta(
         self,

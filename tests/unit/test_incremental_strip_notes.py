@@ -1,7 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 """The commit reads the stripped-summary note (``stripped-summaries``) of
-every namespace its delta writes, and deletes it once its writes succeed; a
+its namespace, and deletes it once its writes succeed; a
 note it cannot read is kept for a later run. The note names the items an
 earlier run's removal stripped for a commit that never ran: a commit that
 did not read it would extend them (a summary of a summary) and leave the
@@ -21,45 +21,22 @@ from unified_kg_rag.domain.models import TextUnit
 
 pytestmark = pytest.mark.unit
 
-_TENANT = "tenant-b"
 
-
-def _noted(harness: IncrementalRun) -> IncrementalIndexer:
-    """A strip note in ``_TENANT`` (not the run's own namespace), and the
-    indexer of a run whose commit writes there."""
-    harness.vector.write_extraction_records(
-        {STRIPPED_SUMMARIES: {"ids": ["e-stripped"]}}, suffix=_TENANT
-    )
-    return IncrementalIndexer(harness.store, harness.manager)
-
-
-def _tenant_unit() -> TextUnit:
-    # A text unit alone: the merge, which reads the notes of the namespaces
-    # its entities are in, reads none here.
-    return TextUnit(
-        id="t-tenant",
-        text="Vendor supplies widgets.",
-        attributes={"index": _TENANT},
-    )
-
-
-def _note(harness: IncrementalRun) -> Any:
-    return harness.vector.read_extraction_records(
-        [STRIPPED_SUMMARIES], suffix=_TENANT
-    ).get(STRIPPED_SUMMARIES)
-
-
-def test_a_commit_reads_and_clears_the_strip_note_of_each_namespace_it_writes() -> None:
-    # Reading only the run's own namespace's note left this one,
-    # and the next commit there extended the stripped items.
+def test_a_commit_reads_and_clears_the_strip_note_of_its_namespace() -> None:
     harness = IncrementalRun()
-    inc = _noted(harness)
-    assert inc.suffix != _TENANT
+    inc = IncrementalIndexer(harness.store, harness.manager)
+    harness.vector.write_extraction_records(
+        {STRIPPED_SUMMARIES: {"ids": ["e-stripped"]}}, suffix=inc.suffix
+    )
+    # A text unit alone: the merge, which reads the note too, reads none here.
+    unit = TextUnit(id="t-1", text="Vendor supplies widgets.")
 
-    results = inc.commit([], {}, text_units=[_tenant_unit()])
+    results = inc.commit([], {}, text_units=[unit])
 
     assert not any(stats.failed_items for stats in results.values())
-    assert _note(harness) is None
+    assert not harness.vector.read_extraction_records(
+        [STRIPPED_SUMMARIES], suffix=inc.suffix
+    )
 
 
 def test_a_strip_note_the_commit_cannot_read_is_kept(caplog) -> None:
