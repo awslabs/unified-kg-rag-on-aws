@@ -345,7 +345,9 @@ names them:
   directory '...' could not be read`), and `files_failed` counts each once, a
   folder too. An unread pre-parsed file, or one in an unread folder, may record
   any source path, so, as with a file that is not JSON, the run deletes no
-  document keyed by one. A full build (the registry off, or `indexing.reset`)
+  document keyed by one. An unread source file beside pre-parsed ones is named
+  too, but such a run does not read it: it counts as no failed file and keeps
+  no document. A full build (the registry off, or `indexing.reset`)
   replaces the index with the files it reads, so it stops before it writes
   instead. Give the run's user the permission, fix the mount, rename the file,
   or take it out of the source directory.

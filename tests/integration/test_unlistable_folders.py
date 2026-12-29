@@ -300,6 +300,32 @@ def test_a_file_that_cannot_be_read_costs_itself_alone(
     assert corpus.held()[key] != first[key]
 
 
+@pytest.mark.parametrize("raw", ["locked", "misnamed", "in a locked folder"])
+def test_an_unread_file_beside_the_pre_parsed_ones_holds_no_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    # The sources lie beside the JSON files that record them. The run does not
+    # read them, so what it cannot read of them keeps no removed document; a
+    # folder it cannot list may hold a JSON file.
+    corpus = _Corpus(tmp_path, RECORDED)
+    corpus.write(TEXTS)
+    corpus.completed("first")
+    later = {name: text for name, text in TEXTS.items() if name != "b"}
+    corpus.write({**later, "a": "Acme Inc and Depot trade cash 7."})
+    source = corpus.source / "a.pdf"
+    source.write_bytes(b"%PDF-1.4")
+    scans = corpus.source / "scans.pdf"
+    scans.mkdir()
+    if raw == "misnamed":
+        not_utf8("계약", ".pdf", corpus.source)
+    locked = [source] if raw == "locked" else []
+    folders = [scans] if raw == "in a locked folder" else []
+    with unreadable(monkeypatch, *locked), unlistable(monkeypatch, *folders):
+        context = corpus.completed("away")
+    assert context.failed_source_files == list(map(str, folders))
+    assert _delta(context) == (0, 1, int(not folders))
+
+
 @pytest.mark.parametrize("keyed", [PARSED, OWN_PATH])
 def test_one_pipeline_id_sees_the_folder_go_and_come_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keyed: str

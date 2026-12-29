@@ -11,6 +11,7 @@ Everything runs against real files written under tmp_path.
 from __future__ import annotations
 
 import json
+import os
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,7 @@ from unified_kg_rag.adapters.ingestion.loader import (
 )
 from unified_kg_rag.domain.models import Document
 from unified_kg_rag.shared.exceptions import ConfigurationError
+from unified_kg_rag.shared.utils.files import FileListing
 
 pytestmark = pytest.mark.unit
 
@@ -201,6 +203,24 @@ def test_a_folder_it_cannot_list_may_hold_any_document(
     # Read again, it leaves nothing behind.
     assert [d.document_id for d in loader.load()] == ["id-b"]
     assert loader.failed_files == [] and loader.recorded_paths == {}
+
+
+@pytest.mark.skipif(
+    os.name != "posix" or os.geteuid() == 0, reason="root enters any folder"
+)
+def test_what_cannot_be_looked_at_may_hold_a_pre_parsed_file(tmp_path: Path) -> None:
+    (tmp_path / "a.pdf").touch()
+    (tmp_path / "scans.pdf").mkdir()
+    (tmp_path / "closed" / "mount").mkdir(parents=True)
+    names = ["a.pdf", "b.JSON", "closed/mount", "\\xb0\\xe8.pdf", "scans.pdf"]
+    loader = DirectoryLoader(tmp_path)
+    (tmp_path / "closed").chmod(0o444)
+    try:
+        loader.discover_files(FileListing([], dict.fromkeys(names, "unread")))
+    finally:
+        (tmp_path / "closed").chmod(0o755)
+    held = ["b.JSON", "closed/mount", "scans.pdf"]
+    assert loader.unread == [str(tmp_path / name) for name in held]
 
 
 @pytest.mark.parametrize(
