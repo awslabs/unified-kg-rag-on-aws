@@ -105,6 +105,8 @@ run-eval --data-path bench/musique/eval_data.json --namespace musique --split te
 
 - Read the test half once, for the setting the tune half chose; choosing
   again after reading it turns it into a second tune half.
+- Samples of the same benchmark overlap, whatever their size or seed: confirm
+  on the half you did not tune on, and drop questions you tuned on.
 - On the full MuSiQue-Ans dev set the rule puts 1,300 questions in the
   tune half and 1,117 in the test half (544 groups, the largest 58), and
   no test question shares a sub-question id with a tune question (983 of
