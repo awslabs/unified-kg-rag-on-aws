@@ -250,6 +250,8 @@ ALLOWED: dict[str, str] = {
         "application/cli/console/server.py:MAX_UPLOAD_FILES",
         "application/cli/mcp_tools.py:MAX_FILTER_KEYS",
         "domain/models/retrieval.py:MAX_SERVED_TOP_K",
+        # The rows a CSV file's separator is told from.
+        "adapters/ingestion/file_loaders.py:_SAMPLED_ROWS",
         # The different words a legacy file's code page is told from.
         "domain/languages/code_pages.py:_MOST_WORDS",
         "domain/models/config/_seed.py:SEED_MAX_BYTES",

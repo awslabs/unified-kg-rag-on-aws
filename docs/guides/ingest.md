@@ -338,7 +338,9 @@ requests count in neither.
   as failed. If detection picks a neighbouring encoding (it can for a file of
   a few words, or in an old DOS or Mac page), set
   `processing.document_parsing.encoding`: the next run parses again the files
-  that are not UTF-8 (a UTF-8 file keeps its record).
+  that are not UTF-8 (a UTF-8 file keeps its record). A `.csv` file is split
+  at the separator its rows use: the comma, `;`, a tab or `|`, or the one
+  that a first line such as `sep=;` names.
 - **Multilingual:** see [Multilingual corpora](./multilingual.md).
 - **Heterogeneous domains:** tune `entity_types` to the union of the domains,
   or give each its own [namespace](../concepts/scopes-and-namespaces.md#namespace).

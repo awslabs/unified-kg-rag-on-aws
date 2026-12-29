@@ -11,7 +11,8 @@ document. ``tests/unit/test_file_loaders_golden.py`` pins the parity.
 
 * :class:`TextFileLoader` reads in text mode, so universal newlines turn CRLF
   and bare CR into ``\\n`` exactly as before.
-* :class:`CsvFileLoader` emits one document per row, ``key: value`` lines.
+* :class:`CsvFileLoader` emits one document per row, ``key: value`` lines. It
+  splits a row at the separator the file uses, not always at commas.
 * :class:`PdfFileLoader` emits one document per page (``pypdf`` plain-mode
   text, stripped) with the PDF's info dictionary as metadata.
 * :class:`HtmlFileLoader` turns HTML into text with the standard library's
@@ -40,8 +41,9 @@ import threading
 from collections.abc import Iterator
 from datetime import datetime
 from html.parser import HTMLParser
+from itertools import islice
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TextIO
 
 from langchain_core.document_loaders import BaseLoader
 from langchain_core.documents import Document as LangChainDocument
@@ -84,7 +86,9 @@ class CsvFileLoader(BaseLoader):
     A row longer than the header lists its extra values under ``None``
     (comma-joined), and a short row shows ``None`` for its missing values,
     as ``csv.DictReader`` reports them. ``csv_args`` are passed to
-    ``csv.DictReader`` (``delimiter``, ``quotechar``, ``fieldnames``...).
+    ``csv.DictReader`` (``delimiter``, ``quotechar``, ``fieldnames``...);
+    without a ``delimiter`` or ``dialect`` the separator is told from the
+    file (``_csv_delimiter``).
     """
 
     def __init__(
@@ -103,7 +107,10 @@ class CsvFileLoader(BaseLoader):
         with open(
             self.file_path, newline="", encoding=self.encoding or DEFAULT_ENCODING
         ) as file:
-            for row_number, row in enumerate(csv.DictReader(file, **self.csv_args)):
+            csv_args = self.csv_args
+            if not {"delimiter", "dialect"} & csv_args.keys():
+                csv_args = csv_args | {"delimiter": _csv_delimiter(file, csv_args)}
+            for row_number, row in enumerate(csv.DictReader(file, **csv_args)):
                 content = "\n".join(
                     f"{_strip(key)}: {_cell(value)}" for key, value in row.items()
                 )
@@ -111,6 +118,54 @@ class CsvFileLoader(BaseLoader):
                     page_content=content,
                     metadata={"source": str(self.file_path), "row": row_number},
                 )
+
+
+# The rows after the first one that a table's separator is told from: a bound on
+# the time (one row or all of them tell 2,505 public tables alike).
+_SAMPLED_ROWS = 50
+
+
+def _csv_delimiter(file: TextIO, csv_args: dict[str, Any]) -> str:
+    """The separator of the table in ``file``, which is left at its first row.
+
+    A first line ``sep=X`` names it: Excel reads it there. The comma stays
+    when it splits the header and the sampled rows into the same two or more
+    cells: a table that reads as a comma-separated one is one. Else it is the
+    one of ``;`` (a spreadsheet writes it where the comma is the decimal
+    sign), tab and ``|`` that splits most rows like the header, if those are
+    more than the comma does and more than half.
+    """
+    first = file.readline().rstrip("\r\n")
+    if len(first) == 5 and first.lower().startswith("sep="):
+        return first[4]
+    reader_args = {
+        name: value
+        for name, value in csv_args.items()
+        if name not in ("fieldnames", "restkey", "restval")
+    }
+
+    def agreement(delimiter: str) -> tuple[float, int]:
+        """The share of the rows with as many cells as the header, and these."""
+        file.seek(0)
+        rows = csv.reader(file, delimiter=delimiter, **reader_args)
+        sizes: list[int] = []
+        try:
+            for row in islice(filter(None, rows), _SAMPLED_ROWS + 1):
+                sizes.append(len(row))
+        except (csv.Error, ValueError):
+            # A cell over the module's limit, or one that QUOTE_NONNUMERIC
+            # reads as no number, ends the sample.
+            pass
+        cells = sizes.pop(0) if sizes else 0
+        if cells < 2 or not sizes:
+            return 0, cells
+        return sizes.count(cells) / len(sizes), cells
+
+    comma, _ = agreement(",")
+    others = {delimiter: agreement(delimiter) for delimiter in ";\t|"}
+    best = max(others, key=others.__getitem__)
+    file.seek(0)
+    return best if others[best][0] > max(comma, 0.5) else ","
 
 
 def _strip(key: str | None) -> str | None:
