@@ -2726,6 +2726,9 @@ class TestStopsInTheLoop:
         import time
 
         async def run() -> int:
+            # From here main()'s handler is installed: a stop before it, on
+            # a paused runner, ended the test process.
+            threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGTERM)).start()
             await asyncio.sleep(60)
             return 0
 
@@ -2733,7 +2736,6 @@ class TestStopsInTheLoop:
         def main() -> int:
             return asyncio.run(stoppable(run()))
 
-        threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGTERM)).start()
         started = time.monotonic()
         with pytest.raises(SystemExit) as exc:
             main()
