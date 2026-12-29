@@ -1747,7 +1747,8 @@ constants, by where they act:
   documents, a sample of fewer than `_MIN_TOKENS` (10) tokens decides
   nothing, a corpus with under `_MINORITY` (0.2) of its text in the
   configured language's script is warned of, and a script decides the
-  language over `_MAJORITY` (0.5) of it; a `_SCRIPT_SHARE` (0.1) of Hangul or
+  language over `_MAJORITY` (0.5) of it; the check names a language only when
+  its words are `_FUNCTION_WORDS` (0.1) of the sample's; a `_SCRIPT_SHARE` (0.1) of Hangul or
   Kana makes a text Korean or Japanese, and a text of at least
   `_SHOUTED_WORDS` (3) capitalised words is read as shouted.
 - `run-prompt-tuning` (`tuner.py`): evidence spans of about

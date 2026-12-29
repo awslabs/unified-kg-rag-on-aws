@@ -396,6 +396,7 @@ ALLOWED: dict[str, str] = {
         "domain/languages/corpus.py:_MIN_TOKENS",
         "domain/languages/corpus.py:_MINORITY",
         "domain/languages/corpus.py:_MAJORITY",
+        "domain/languages/corpus.py:_FUNCTION_WORDS",
         "domain/languages/detection.py:_SCRIPT_SHARE",
         "domain/languages/detection.py:_SHOUTED_WORDS",
         "domain/retrieval/abstention.py:MARKER_LOOKAHEAD",

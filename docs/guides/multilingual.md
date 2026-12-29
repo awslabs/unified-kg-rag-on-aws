@@ -174,7 +174,8 @@ unit holds any more are deleted by the next full build
   is an English (Latin) one; the sample reads as the language of the
   script most documents are in, so one Korean document among English ones
   does not make it Korean. Languages of one script are told apart by their
-  function words; the run goes on.
+  function words; where these are few (a language without a profile, a table
+  of names), the warning names no language. The run goes on.
 - **Unicode.** Text and queries are NFC-normalized, so decomposed Hangul (NFD)
   matches its composed form. A query is also searched (lexically and by its
   embedding) without the invisible format characters inside it (a zero-width
