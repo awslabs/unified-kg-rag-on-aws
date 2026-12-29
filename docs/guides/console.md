@@ -425,7 +425,8 @@ The next question and job use the saved file.
   one (`providers.llm.api_key`, `aws.opensearch.password`) can be viewed
   as fields with the secret masked, but not saved from the console: move it
   to its environment variable (`UKR__PROVIDERS__LLM__API_KEY`) first.
-- **Questions:** the dashboard's store keeps each question's text and
+- **Questions:** the dashboard's store keeps each question's text as asked,
+  one the [guardrail](./guardrail.md) blocked or masked included, and its
   namespace, who asked it (with `--trusted-identity-header`), its strategy,
   timing, usage and cost, the error text of one that failed (it can name a
   store's address or an index), and the names of the steps a partial answer

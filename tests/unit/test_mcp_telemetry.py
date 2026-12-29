@@ -6,6 +6,7 @@ the dev group)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import Any
 
@@ -50,6 +51,40 @@ async def test_the_tool_span_captures_arguments_only_when_allowed() -> None:
         assert captured["query"] == "Where is account [REDACTED] stored?"
     finally:
         observability.uninstall()
+
+
+async def test_the_tool_span_leaves_a_screened_question_to_the_query_span() -> None:
+    """The guardrail may block or mask it, and the tool's span starts before
+    the chain asks: only the chain's own span has the question, screened."""
+    from tests.unit.test_mcp_tools import FakeChain
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    configure_observability(
+        ObservabilityConfig(enabled=True, capture_content=True),
+        tracer_provider=provider,
+    )
+    chain = FakeChain()
+    chain.guard = object()
+    tools = _tools(chain)
+    try:
+        await tools.search("Write to ann@example.com")
+        await tools.answer("Write to ann@example.com")
+        with contextlib.suppress(Exception):
+            await tools.get_entity(name="Acme")
+    finally:
+        observability.uninstall()
+    inputs = {
+        dict(s.attributes or {})["mcp.tool.name"]: dict(s.attributes or {}).get(
+            "input.value"
+        )
+        for s in exporter.get_finished_spans()
+        if s.name == "kg_rag.mcp.tool"
+    }
+    assert inputs["kg_search"] is None and inputs["kg_answer"] is None
+    # No guardrail screens a graph tool's name.
+    assert "Acme" in inputs["kg_get_entity"]
 
 
 async def test_the_tool_span_names_the_namespace_it_reads() -> None:
