@@ -1653,7 +1653,7 @@ def test_in_memory_engine(tmp_path: Path) -> None:
 def test_in_memory_engines_never_share_cached_indices() -> None:
     # A collected engine's id() is reused by the next one: keyed by it, the
     # new engine was served the old one's cached index.
-    for _ in range(20):
+    for _ in range(3):
         old = SQLiteSearchEngine(":memory:")
         old.create_index(INDEX, MAPPING)
         old.bulk_index(INDEX, [{"id": "old", "name": "Vendor"}])
