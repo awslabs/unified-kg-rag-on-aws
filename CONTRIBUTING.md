@@ -252,6 +252,11 @@ hand, together where they must match:
 - The Trivy image the `docker` jobs scan with (`aquasec/trivy`, tag and digest, in `quality.yml`).
 - The gitleaks image, `zricethezav/gitleaks@sha256:…` in the `gitleaks` job of `security.yml` and in the command
   above (the same digest in both).
+- The Hugging Face commit of the local preset's reranker, `LOCAL_RERANK_REVISION` in
+  `unified_kg_rag/domain/models/provider_config.py`, together with the preset's `models.rerank` (a new model needs its
+  own commit). Before moving it, load the model once at the new commit into an empty cache, and check that the load
+  fetched only `model.safetensors` for the weights and only configuration and tokenizer files for the rest. Moving it
+  also needs an `upgrading` fragment that tells users who run offline to download the new commit first.
 
 The weekly [`pin-freshness`](./.github/workflows/pin-freshness.yml) workflow runs `scripts/check_pins.py`, which
 compares the base image, uv, apt, ADOT, CDK CLI and Trivy pins with upstream (a base index whose amd64 and arm64

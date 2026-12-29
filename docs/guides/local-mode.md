@@ -46,7 +46,10 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   the configured one, and a query compares the model and dimension the index
   was built with against those it embeds with.
 - **Reranking.** The cross-encoder downloads its model from Hugging Face on
-  the first query. Without the `cross-encoder` extra (`uv sync --inexact --extra local --extra
+  the first query, at the commit that `providers.rerank.revision` names: the
+  preset sets the commit of its own model, and another `models.rerank` without
+  a `revision` loads from its repository's default branch. Without the
+  `cross-encoder` extra (`uv sync --inexact --extra local --extra
   cross-encoder`; it pulls in PyTorch), or with `kind: none`, queries
   keep the fused order, logged once and reported as
   `metadata.rerank.status` `unavailable` (`disabled` for `kind: none`).
