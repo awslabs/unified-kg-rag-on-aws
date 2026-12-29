@@ -5016,7 +5016,9 @@ console = [
     { name = "uvicorn" },
 ]
 cross-encoder = [
-    { name = "sentence-transformers" },
+    { name = "sentence-transformers", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "torch", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
+    { name = "transformers", marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
 ]
 docx = [
     { name = "python-docx" },
@@ -5137,11 +5139,13 @@ requires-dist = [
     { name = "ragas", marker = "extra == 'eval'", specifier = ">=0.4.4,<0.5.0" },
     { name = "rdflib", marker = "extra == 'ontology'", specifier = ">=7.6.0,<8" },
     { name = "rich", specifier = ">=14.3.3,<16.0.0" },
-    { name = "sentence-transformers", marker = "extra == 'cross-encoder'", specifier = ">=5.1.0" },
+    { name = "sentence-transformers", marker = "(platform_machine != 'x86_64' and extra == 'cross-encoder') or (sys_platform != 'darwin' and extra == 'cross-encoder')", specifier = ">=5.6.0" },
     { name = "snowballstemmer", marker = "extra == 'local'", specifier = ">=2.2" },
     { name = "structlog", specifier = ">=25.4.0" },
     { name = "tiktoken", marker = "extra == 'local'", specifier = ">=0.12.0" },
+    { name = "torch", marker = "(platform_machine != 'x86_64' and extra == 'cross-encoder') or (sys_platform != 'darwin' and extra == 'cross-encoder')", specifier = ">=2.13.0" },
     { name = "tqdm", specifier = ">=4.70.0" },
+    { name = "transformers", marker = "(platform_machine != 'x86_64' and extra == 'cross-encoder') or (sys_platform != 'darwin' and extra == 'cross-encoder')", specifier = ">=5.25.0" },
     { name = "unstructured", extras = ["md"], marker = "extra == 'unstructured'", specifier = ">=0.27.37" },
     { name = "uvicorn", marker = "extra == 'console'", specifier = ">=0.35.0" },
 ]

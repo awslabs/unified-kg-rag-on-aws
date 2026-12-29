@@ -86,6 +86,30 @@ The `eval` extra requires Ragas 0.4.4 or later (`>=0.4.4`), which fixes the
 Ragas multimodal SSRF
 ([GHSA-95ww-475f-pr4f](https://github.com/advisories/GHSA-95ww-475f-pr4f)).
 
+The `cross-encoder` extra requires sentence-transformers 5.6.0, transformers
+5.25.0 and PyTorch 2.13.0 or later. Each floor is the first release that
+fixes all of that package's advisories with a patched release in the GitHub
+Advisory Database (read on 2026-12-28). These advisories include code
+execution while a model loads, even with `trust_remote_code=False`
+([GHSA-jhr6-gm9c-rqjv](https://github.com/advisories/GHSA-jhr6-gm9c-rqjv),
+[GHSA-fgcw-684q-jj6r](https://github.com/advisories/GHSA-fgcw-684q-jj6r)),
+or from an untrusted checkpoint file
+([GHSA-63cw-57p8-fm3p](https://github.com/advisories/GHSA-63cw-57p8-fm3p)).
+The transformers floor is the release that fixes
+[GHSA-p9cj-vqc4-6qf6](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6),
+an advisory about the `transformers serve` command, which the package does
+not run. Four more GitHub-reviewed advisories against these packages list no
+patched release. The affected releases that they name go up to transformers
+5.8.1 and PyTorch 2.6.0. Both are below these floors, so the list that
+follows does not track these four advisories. The package does not import
+transformers or PyTorch. The extra declares them so that a pip install of
+the extra upgrades older releases that are already installed. PyPI's newest
+PyTorch for an Intel Mac (macOS x86_64) is 2.2.2, and transformers 5.25.0
+already turns it off. So on an Intel Mac the extra installs nothing, and
+these floors do not apply there. PyPI's wheels of PyTorch 2.13.0 and later
+need macOS 14 or later on an Apple Silicon Mac, and glibc 2.28 or later on
+Linux, so the extra needs them too.
+
 The following upstream advisory currently has no patched release identified
 in the GitHub Advisory Database and remains open for tracking:
 
