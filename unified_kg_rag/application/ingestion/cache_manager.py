@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
@@ -117,9 +117,7 @@ class CacheManager:
     def _iter_chunks(self, entry: CacheEntry, pipeline_id: str) -> Iterator[str]:
         """Yield a chunked entry's chunk files in order, each hash-verified.
 
-        Every chunk file is checked to exist before the first is yielded, so a
-        caller that stops early (``max_items``) still never treats an entry
-        with a missing chunk as a hit.
+        Every chunk file is checked to exist before the first is yielded.
 
         Raises:
             _CorruptCacheEntry: The chunk count is invalid, or a chunk file is
@@ -208,8 +206,6 @@ class CacheManager:
         cache_key: str,
         pipeline_id: str,
         data_type: type[T] | None = None,
-        chunk_filter: Callable[..., Any] | None = None,
-        max_items: int | None = None,
     ) -> T | list[T] | Any | None:
         try:
             index = self.load_cache_index(pipeline_id)
@@ -231,9 +227,7 @@ class CacheManager:
 
             try:
                 if entry.metadata.get("is_chunked", False):
-                    data = self._load_chunked_data(
-                        entry, pipeline_id, data_type, chunk_filter, max_items
-                    )
+                    data = self._load_chunked_data(entry, pipeline_id, data_type)
                 else:
                     data = self._load_single_file_data(entry, pipeline_id, data_type)
             except _CorruptCacheEntry as e:
@@ -276,8 +270,6 @@ class CacheManager:
         entry: CacheEntry,
         pipeline_id: str,
         data_type: type[T] | None = None,
-        chunk_filter: Callable[..., Any] | None = None,
-        max_items: int | None = None,
     ) -> list[Any]:
         """Load a chunked entry; any bad chunk makes the whole entry a miss.
 
@@ -288,28 +280,20 @@ class CacheManager:
         """
         chunk_count = entry.metadata.get("chunk_count", 0)
         all_data: list[Any] = []
-        items_loaded = 0
 
         for i, content in enumerate(self._iter_chunks(entry, pipeline_id)):
-            if max_items and items_loaded >= max_items:
-                break
             try:
                 chunk_data = json.loads(content)
-                if chunk_filter:
-                    chunk_data = [item for item in chunk_data if chunk_filter(item)]
-                if max_items:
-                    chunk_data = chunk_data[: max_items - items_loaded]
-                if data_type and chunk_data:
+                if data_type:
                     chunk_data = [data_type.model_validate(item) for item in chunk_data]
             except Exception as e:
                 raise _CorruptCacheEntry(
                     f"chunk {i} could not be loaded: {error_name(e)}"
                 ) from e
             all_data.extend(chunk_data)
-            items_loaded += len(chunk_data)
 
         if chunk_count > 1:
-            logger.debug("Loaded %s items from %s chunks", items_loaded, chunk_count)
+            logger.debug("Loaded %s items from %s chunks", len(all_data), chunk_count)
 
         return all_data
 
