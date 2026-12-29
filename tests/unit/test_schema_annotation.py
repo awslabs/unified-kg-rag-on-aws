@@ -614,7 +614,7 @@ def _index(incremental: IncrementalIndexer, delta: DocumentDelta = _EXISTING) ->
     due, then the pass."""
     due = annotations_due(incremental, delta)
     if due:
-        reannotate_on_schema_change(incremental, [])
+        reannotate_on_schema_change(incremental)
     return due
 
 
@@ -654,7 +654,7 @@ def test_a_changed_digest_marks_the_namespace_then_records_the_pass() -> None:
     # Marked before the run writes anything; recorded once rewritten.
     assert annotations_due(incremental, _EXISTING)
     assert store.get_annotation_digest(_NAMESPACE) == REANNOTATING_DIGEST
-    reannotate_on_schema_change(incremental, [])
+    reannotate_on_schema_change(incremental)
     assert _stored(vector, graph) == _ANNOTATED
     assert store.get_annotation_digest(_NAMESPACE) == _digest(config)
 
@@ -875,7 +875,7 @@ def test_a_lost_registry_is_no_proof_the_stores_are_empty(held_by: str) -> None:
     incremental = _incremental(config, vector, graph, store)
     assert annotations_due(incremental, new)
     assert store.get_annotation_digest(_NAMESPACE) == REANNOTATING_DIGEST
-    reannotate_on_schema_change(incremental, [])
+    reannotate_on_schema_change(incremental)
     assert store.get_annotation_digest(_NAMESPACE) == _digest(config)
     if held_by == "graph":
         assert _stored(vector, graph)[:2] == _ANNOTATED[:2]
@@ -997,7 +997,7 @@ def test_a_lost_lease_after_the_pass_keeps_the_namespace_marked() -> None:
     incremental = _incremental(config, vector, graph, store)
     assert annotations_due(incremental, _EXISTING)
     with _lease_lost(), pytest.raises(NamespaceLeaseError):
-        reannotate_on_schema_change(incremental, [])
+        reannotate_on_schema_change(incremental)
     assert store.get_annotation_digest(_NAMESPACE) == REANNOTATING_DIGEST
 
 
@@ -1024,7 +1024,7 @@ def test_a_marked_namespace_with_only_new_documents_is_read() -> None:
     reads = _reads(vector, graph)
     incremental = _incremental(config, vector, graph, store)
     assert annotations_due(incremental, DocumentDelta(new=["ns#new"]))
-    reannotate_on_schema_change(incremental, [])
+    reannotate_on_schema_change(incremental)
     assert reads
     assert store.get_annotation_digest(_NAMESPACE) == _digest(config)
 

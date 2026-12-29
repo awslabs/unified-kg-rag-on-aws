@@ -331,8 +331,8 @@ class DocumentDelta(BaseModel):
         default=None,
         description="Distinct suffixes of the ``unchanged`` documents' "
         "records, sorted, when the registry read them "
-        "(``StoredDocument.suffix``); ``None`` when it did not, and a run "
-        "that needs them reads the records",
+        "(``StoredDocument.suffix``); ``None`` when it did not. No stage "
+        "reads it: a run writes one suffix",
     )
     quarantined: list[str] = Field(
         default_factory=list,

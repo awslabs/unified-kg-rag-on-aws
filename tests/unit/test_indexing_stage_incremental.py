@@ -300,11 +300,12 @@ def test_the_commit_is_told_what_interrupted_runs_left_half_written(mocker) -> N
     }
 
 
-def test_suffix_is_taken_from_first_text_unit(mocker) -> None:
+def test_the_runs_suffix_is_the_configured_namespace(mocker) -> None:
     store = FakeDocStatusStore()
     _seed_registry(store, suffix="tenant1")
     manager = _RecordingManager()
     stage = _stage(mocker, store, manager)
+    manager.config.processing.document_parsing.namespace = "tenant1"
     text_units, entities = _delta_inputs(attributes={"index": "tenant1"})
     ctx = _context(_full_delta(), [_document("run-changed", _CHANGED)])
 
@@ -332,6 +333,7 @@ def test_embedding_mismatch_stops_the_run_before_any_write(mocker) -> None:
 
     manager.vector_indexer = SimpleNamespace(check_index_settings=mismatch)
     stage = _stage(mocker, store, manager)
+    manager.config.processing.document_parsing.namespace = "tenant1"
     text_units, entities = _delta_inputs(attributes={"index": "tenant1"})
     ctx = _context(_full_delta(), [_document("run-changed", _CHANGED)])
 
@@ -648,7 +650,7 @@ def test_delta_run_reports_its_community_drift(mocker) -> None:
         (DocumentDelta(new=["x"]), "full"),
     ],
 )
-def test_records_the_build_on_each_written_suffix(
+def test_records_the_build_on_the_runs_suffix(
     mocker, delta: DocumentDelta | None, mode: str
 ) -> None:
     manager = _RecordingManager()
@@ -658,14 +660,14 @@ def test_records_the_build_on_each_written_suffix(
     )
     stage = _stage(mocker, FakeDocStatusStore(), manager)
     text_units = [
-        TextUnit(id="t1", text="a", document_ids=["d1"], attributes={"index": "t1x"}),
+        TextUnit(id="t1", text="a", document_ids=["d1"]),
         TextUnit(id="t2", text="b", document_ids=["d1", "d2"]),
     ]
 
     stage._record_build(_context(delta, []), text_units)
 
-    assert [suffix for _, suffix in recorded] == ["default", "t1x"]
-    record = recorded[0][0]
+    ((record, suffix),) = recorded
+    assert suffix == "default"
     assert (record.pipeline_id, record.mode, record.documents) == ("pid", mode, 2)
     assert record.extraction_fingerprint == extraction_fingerprint(stage.config)
 
@@ -736,16 +738,12 @@ def test_a_run_starts_with_no_state_left_from_an_earlier_one(mocker) -> None:
     assert order[:2] == ["reset", "index"]
 
 
-def test_a_run_with_no_change_narrows_every_suffix_its_documents_hold(
-    mocker,
-) -> None:
-    # A no-change run under fewer methodologies narrowed only the configured
-    # suffix's build record: a document indexed under its own index value
-    # kept its suffix serving strategies whose artifacts no run maintains.
+def test_a_run_with_no_change_narrows_its_build_record(mocker) -> None:
+    # A no-change run under fewer methodologies writes no record of its own:
+    # the stored one stops naming the artifacts no run maintains.
     from tests.fixtures.fakes.stores import FakeVectorStore
     from unified_kg_rag.domain.models import IndexBuildRecord, Methodology
 
-    store = FakeDocStatusStore()
     vectors = FakeVectorStore()
     manager = _RecordingManager()
     manager.vector_indexer = vectors
@@ -757,74 +755,15 @@ def test_a_run_with_no_change_narrows_every_suffix_its_documents_hold(
         documents=1,
         extraction_fingerprint=extraction_fingerprint(config),
     ).with_artifacts(ps.artifacts_to_build(config))
-    for suffix in ("default", "tenant-b"):
-        vectors.record_build(held, suffix)
-    own = compute_doc_id("own.json", "tenant-b", "/corpus")
-    store.put(
-        DocStatusRecord(
-            doc_id=own,
-            file_path="own.json",
-            content_hash="h",
-            status=DocStatus.PROCESSED,
-            suffix="tenant-b",
-            updated_at="2026-01-01T00:00:00+00:00",
-        )
-    )
+    vectors.record_build(held, "default")
     mocker.patch.object(ps, "IndexingManager", return_value=manager)
-    stage = ps.IndexingStage(config=config, doc_status=store)
+    stage = ps.IndexingStage(config=config, doc_status=FakeDocStatusStore())
     config.indexing.methodologies = [Methodology.LIGHTRAG]
 
-    stage._record_removed_artifacts([], DocumentDelta(unchanged=[own]))
+    stage._record_removed_artifacts()
 
-    for suffix in ("default", "tenant-b"):
-        record = vectors.read_build_record(suffix)
-        assert record is not None and "graphrag" not in record["methodologies"]
-
-
-def test_a_run_with_no_change_reads_the_suffixes_from_the_diff(mocker) -> None:
-    # The diff reads every unchanged document's suffix: the narrowing finds
-    # the suffixes without reading the registry records again.
-    from tests.fixtures.fakes.stores import FakeVectorStore
-    from unified_kg_rag.domain.models import IndexBuildRecord, Methodology
-
-    store = FakeDocStatusStore()
-    vectors = FakeVectorStore()
-    manager = _RecordingManager()
-    manager.vector_indexer = vectors
-    config = Config()
-    held = IndexBuildRecord(
-        pipeline_id="run-1",
-        mode="full",
-        built_at=datetime(2026, 1, 1),
-        documents=1,
-        extraction_fingerprint=extraction_fingerprint(config),
-    ).with_artifacts(ps.artifacts_to_build(config))
-    for suffix in ("default", "tenant-b"):
-        vectors.record_build(held, suffix)
-    own = compute_doc_id("own.json", "tenant-b", "/corpus")
-    store.put(
-        DocStatusRecord(
-            doc_id=own,
-            file_path="own.json",
-            content_hash="h",
-            status=DocStatus.PROCESSED,
-            suffix="tenant-b",
-            updated_at="2026-01-01T00:00:00+00:00",
-        )
-    )
-    delta = store.diff({own: "h"})
-    assert delta.unchanged_suffixes == ["tenant-b"]
-    mocker.patch.object(ps, "IndexingManager", return_value=manager)
-    stage = ps.IndexingStage(config=config, doc_status=store)
-    config.indexing.methodologies = [Methodology.LIGHTRAG]
-    reads = mocker.spy(store, "get_many")
-
-    stage._record_removed_artifacts([], delta)
-
-    assert reads.call_count == 0
-    for suffix in ("default", "tenant-b"):
-        record = vectors.read_build_record(suffix)
-        assert record is not None and "graphrag" not in record["methodologies"]
+    record = vectors.read_build_record("default")
+    assert record is not None and "graphrag" not in record["methodologies"]
 
 
 @pytest.mark.parametrize(

@@ -63,15 +63,21 @@ class _Keepless(_Indexer):
     read_extraction_records = VectorIndexer.read_extraction_records  # type: ignore[assignment]
 
 
-def _unit(unit_id: str, suffix: str) -> TextUnit:
+def _unit(unit_id: str) -> TextUnit:
     return TextUnit(
         id=unit_id,
         text="t",
         attributes={
-            Constants.INDEX.value: suffix,
             RECORD_KEYS_ATTRIBUTE: {"graph": f"g-{unit_id}", "claims": f"c-{unit_id}"},
         },
     )
+
+
+def _reset_config() -> Config:
+    config = Config()
+    config.indexing.reset = True
+    config.processing.document_parsing.namespace = "x"
+    return config
 
 
 def _rewind(
@@ -83,7 +89,7 @@ def _rewind(
     monkeypatch.setattr(resume_module, "_with_record_keys", lambda _c, _x, u: u)
     pipeline = object.__new__(DataIngestionPipeline)
     pipeline.stages = [SimpleNamespace(name=name) for name in _ORDER]  # type: ignore[misc]
-    pipeline.config = SimpleNamespace(indexing=SimpleNamespace(reset=True))  # type: ignore[assignment]
+    pipeline.config = _reset_config()
     pipeline.providers = SimpleNamespace(build_vector_indexer=lambda: indexer)  # type: ignore[assignment]
     context = SimpleNamespace(translated_units=None, text_units=units)
     rewound = pipeline._rewind_on_missing_records(
@@ -97,24 +103,24 @@ def _to(stage: str) -> tuple[str, list[str]]:
     return stage, _DONE[: _DONE.index(stage)]
 
 
-_UNITS = [_unit("u0", "x"), _unit("u1", "y")]
-_ALL = {"x": {"g-u0", "c-u0"}, "y": {"g-u1", "c-u1"}}
+_UNITS = [_unit("u0"), _unit("u1")]
+_ALL = {"g-u0", "c-u0", "g-u1", "c-u1"}
 
 
 def test_records_still_stored_keep_the_start(monkeypatch) -> None:
-    # Each suffix's records are read from its own store: read from another,
-    # every record looked gone and the resume ran every stage again.
-    assert _rewind(monkeypatch, _Indexer(_ALL), _UNITS) is None
+    # They are read from the run's namespace: read from another, every record
+    # looked gone and the resume ran every stage again.
+    assert _rewind(monkeypatch, _Indexer({"x": _ALL}), _UNITS) is None
 
 
 def test_gone_claim_records_rewind_to_claim_extraction(monkeypatch) -> None:
-    stored = {**_ALL, "y": {"g-u1"}}
+    stored = {"x": _ALL - {"c-u1"}}
     assert _rewind(monkeypatch, _Indexer(stored), _UNITS) == _to("claim_extraction")
 
 
 def test_gone_graph_records_rewind_to_graph_extraction(monkeypatch) -> None:
     # Graph records are stored at graph_resolution but extracted before it.
-    stored = {**_ALL, "x": {"c-u0"}}
+    stored = {"x": _ALL - {"g-u0"}}
     assert _rewind(monkeypatch, _Indexer(stored), _UNITS) == _to("graph_extraction")
 
 
@@ -127,8 +133,8 @@ def test_a_start_before_the_gone_records_stage_is_not_moved_forward(
     monkeypatch.setattr(resume_module, "_with_record_keys", lambda _c, _x, u: u)
     pipeline = object.__new__(DataIngestionPipeline)
     pipeline.stages = [SimpleNamespace(name=name) for name in _ORDER]  # type: ignore[misc]
-    pipeline.config = SimpleNamespace(indexing=SimpleNamespace(reset=True))  # type: ignore[assignment]
-    indexer = _Indexer({**_ALL, "y": {"g-u1"}})
+    pipeline.config = _reset_config()
+    indexer = _Indexer({"x": _ALL - {"c-u1"}})
     pipeline.providers = SimpleNamespace(build_vector_indexer=lambda: indexer)  # type: ignore[assignment]
     context = SimpleNamespace(translated_units=None, text_units=_UNITS)
     start = "graph_resolution"

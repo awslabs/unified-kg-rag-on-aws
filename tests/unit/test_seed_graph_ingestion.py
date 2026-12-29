@@ -1369,8 +1369,8 @@ def _evidence(
     mocker, graph: Any, *, reset: bool = False
 ) -> tuple[Any, PipelineContext, Any]:
     """A community stage of an incremental run (``reset``: a reset's) whose
-    graph store is ``graph``, and the run's context: Vendor (default suffix)
-    and Harbor (suffix ``other``), each stated by the seed alone."""
+    graph store is ``graph``, and the run's context: Vendor and Harbor, each
+    stated by the seed alone."""
     config = Config()
     config.indexing.reset = reset
     # No detector (it would build the report model): only the stored reads.
@@ -1387,7 +1387,6 @@ def _evidence(
             id="harbor",
             name="Harbor",
             text_unit_ids=[SEED_UNIT],
-            attributes={"index": "other"},
         ),
     ]
     return stage, context, providers
@@ -1423,7 +1422,6 @@ def _stored_graph() -> FakeGraphStore:
                 name="Harbor",
                 description="Harbor docks.",
                 text_unit_ids=["u2"],
-                attributes={"index": "other"},
             ),
         ]
     )
@@ -1438,16 +1436,15 @@ def _read(stage: Any, context: PipelineContext) -> tuple[Any, dict[str, Any]]:
     }
 
 
-def test_stored_members_are_read_in_their_own_suffix(mocker) -> None:
+def test_stored_members_are_read_in_the_runs_suffix(mocker) -> None:
     stage, context, _ = _evidence(mocker, _stored_graph())
     assert _read(stage, context) == (
         {"c-vendor", "c-harbor"},
         {"vendor": "Vendor sells.", "harbor": "Harbor docks."},
     )
     stored = stage._evidenced_by_stored_members(context, _communities())
-    # Tagged with the suffix they were read from, as the indexing groups
-    # the summaries made of them.
-    assert ps.BaseIndexer.get_suffix(stored.backed["harbor"]) == "other"
+    # Tagged with it, as the indexing groups the summaries made of them.
+    assert stored.backed["harbor"].attributes["index"] == "default"
 
 
 def test_only_the_backed_members_community_is_evidenced(mocker) -> None:
@@ -1460,7 +1457,6 @@ def test_only_the_backed_members_community_is_evidenced(mocker) -> None:
                 id="harbor",
                 name="Harbor",
                 text_unit_ids=[SEED_UNIT],
-                attributes={"index": "other"},
             ),
         ]
     )
@@ -1863,7 +1859,6 @@ def test_an_unattributed_member_reads_its_stored_type_and_description(
                 type="LOCATION",
                 description="Harbor docks.",
                 text_unit_ids=[SEED_UNIT],
-                attributes={"index": "other"},
             ),
         ]
     )
