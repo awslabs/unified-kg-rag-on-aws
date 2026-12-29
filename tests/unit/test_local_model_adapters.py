@@ -551,31 +551,31 @@ class _DroppedEvents(httpx.AsyncByteStream, httpx.SyncByteStream):
     """An SSE body that sends ``events`` and then fails with ``error``."""
 
     def __init__(
-        self, events: list[dict[str, Any]], error: type[httpx.TransportError]
+        self, events: list[dict[str, Any]], error: type[httpx.TransportError] | None
     ) -> None:
         self.events = [f"data: {json.dumps(e)}\n\n".encode() for e in events]
         self.error = error
 
     def __iter__(self) -> Any:
         yield from self.events
-        raise self.error("peer closed connection")
+        if self.error is not None:
+            raise self.error("peer closed connection")
 
     async def __aiter__(self) -> Any:
-        for event in self.events:
+        for event in self:
             yield event
-        raise self.error("peer closed connection")
 
 
 class _DroppingStreamServer:
     """An OpenAI-compatible server whose first stream sends ``first`` (delta
-    payloads), then fails with ``error``; later streams answer ``reply`` in
-    full."""
+    payloads), then fails with ``error`` (``None``: the server says so in an
+    error event); later streams answer ``reply`` in full."""
 
     def __init__(
         self,
         first: list[dict[str, Any]],
         reply: str = "Vendor ships.",
-        error: type[httpx.TransportError] = httpx.RemoteProtocolError,
+        error: type[httpx.TransportError] | None = httpx.RemoteProtocolError,
     ) -> None:
         self.first = first
         self.reply = reply
@@ -597,6 +597,8 @@ class _DroppingStreamServer:
         headers = {"content-type": "text/event-stream"}
         if self.calls == 1:
             events = [self._event(delta) for delta in self.first]
+            if self.error is None:
+                events.append({"error": {"message": "busy", "type": "server_error"}})
             return httpx.Response(
                 200, headers=headers, stream=_DroppedEvents(events, self.error)
             )
@@ -622,13 +624,15 @@ class _DroppingStreamServer:
     ids=["no-event", "empty-start", "reasoning"],
 )
 @pytest.mark.parametrize(
-    "error", [httpx.RemoteProtocolError, httpx.ReadTimeout], ids=lambda e: e.__name__
+    "error",
+    [httpx.RemoteProtocolError, httpx.ReadTimeout, None],
+    ids=["dropped", "read-timeout", "error-event"],
 )
-async def test_openai_compatible_stream_dropped_before_output_is_retried(
-    first: list[dict[str, Any]], error: type[httpx.TransportError]
+async def test_openai_compatible_stream_failed_before_output_is_retried(
+    first: list[dict[str, Any]], error: type[httpx.TransportError] | None
 ) -> None:
-    # rv44 query low: the OpenAI client retries a call only until its
-    # response starts, so a stream dropped after that (before any answer
+    # The OpenAI client retries a call only until its
+    # response starts, so a stream that failed after that (before any answer
     # text) failed the query, though its ainvoke was retried by the client.
     server = _DroppingStreamServer(first, error=error)
     factory = OpenAICompatibleLanguageModelFactory(
@@ -640,14 +644,21 @@ async def test_openai_compatible_stream_dropped_before_output_is_retried(
 
 
 @pytest.mark.usefixtures("no_backoff")
-async def test_openai_compatible_stream_dropped_after_text_is_not_retried() -> None:
-    server = _DroppingStreamServer([{"role": "assistant", "content": "PARTIAL "}])
+@pytest.mark.parametrize(
+    "error", [httpx.RemoteProtocolError, None], ids=["dropped", "error-event"]
+)
+async def test_openai_compatible_stream_failed_after_text_is_not_retried(
+    error: type[httpx.TransportError] | None,
+) -> None:
+    server = _DroppingStreamServer(
+        [{"role": "assistant", "content": "PARTIAL "}], error=error
+    )
     factory = OpenAICompatibleLanguageModelFactory(
         _config("openai_compatible"), transport=httpx.MockTransport(server)
     )
     chunks: list[str] = []
-    # httpx's own error from openai 2, its APIConnectionError from openai 3.
-    with pytest.raises((httpx.RemoteProtocolError, openai.APIConnectionError)) as e:
+    # httpx's own error from openai 2, the client's APIError otherwise.
+    with pytest.raises((httpx.RemoteProtocolError, openai.APIError)) as e:
         async for chunk in _query_chain(factory).astream(_ANSWER_INPUT):
             chunks.append(chunk)
     named = named_model_error(e.value, factory.config)
