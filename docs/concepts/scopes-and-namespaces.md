@@ -30,7 +30,8 @@ document's `ignored_metadata` metadata and names the file in a WARNING.
 One run writes one namespace: it resolves entities and clusters communities
 over all its documents. A pre-parsed `Document` JSON (a run without
 `document_parsing`) is written to the run's namespace too. When its `index`
-metadata names another one, the run stops before any model call (exit 2) and
+metadata names another one (read as text, so a number is a name too, and so
+is every item of a list), the run stops before any model call (exit 2) and
 names the file and both namespaces: run the files of each namespace from a
 directory of their own with that `--namespace`, or remove `index` from the
 metadata of those that belong to this run's.

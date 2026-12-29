@@ -64,6 +64,11 @@ def _stored(corpus: _PreParsedCorpus) -> dict[str, set[str]]:
         ("incremental", ["tenant-b"]),
         # The default namespace is another one, too.
         ("incremental", "default"),
+        # Read as text, whatever JSON type the name has: a tenant's id.
+        ("first", 1002),
+        ("incremental", 0),
+        # Every name of a list, not its first alone.
+        ("incremental", ["tenant-a", "tenant-b"]),
     ],
 )
 def test_a_document_of_another_namespace_stops_the_run(
@@ -82,8 +87,8 @@ def test_a_document_of_another_namespace_stops_the_run(
     files = {"a.json": own, "sub/b.json": _document(corpus, "b", named)}
     message = e2e._errors(corpus.run(files, pipeline_id, PipelineStageStatus.FAILED))
 
-    value = named[0] if isinstance(named, list) else named
-    assert f"sub/b.json ({value!r})" in message and "a.json (" not in message
+    value = named[-1] if isinstance(named, list) else named
+    assert f"sub/b.json ({str(value)!r})" in message and "a.json (" not in message
     assert "'tenant-a'" in message and "--namespace" in message
     assert (_stored(corpus), len(corpus.server.chat_models)) == before
 
@@ -115,6 +120,17 @@ def test_a_document_that_names_no_namespace_is_the_runs(
 
     corpus.run({"a.json": files["a.json"]}, "gone")
     assert _stored(corpus) == {"tenant-a": {"Acme Inc", "Depot", "Harbor"}}
+
+
+def test_a_number_that_is_the_runs_namespace_names_it(tmp_path: Path) -> None:
+    corpus = _PreParsedCorpus(tmp_path, under_root=False)
+    corpus.config.processing.document_parsing.namespace = "1001"
+    files = {
+        "a.json": _document(corpus, "a", 1001),
+        "b.json": _document(corpus, "b", ["1001"]),
+    }
+    corpus.run(files, "first")
+    assert _stored(corpus) == {"1001": EVERY_ENTITY}
 
 
 def test_a_run_without_a_configured_namespace_takes_the_default_ones_name(
