@@ -4,10 +4,9 @@
 
 Consumes the previously-unused ``EvaluationGroundTruth.expected_entities`` and
 ``expected_relationships`` fields. For each query it measures how many of the
-expected graph artifacts the generated answer actually surfaces (whole-word
-match after SQuAD normalization, shared with the answer-match evaluator via
-``text_matching.phrase_in_text``; Korean particles tolerated; substring match
-for single-word CJK phrases), reporting
+expected graph artifacts the generated answer actually surfaces (as a phrase,
+by the answer-match evaluator's reader: ``text_matching.phrase_in_text``),
+reporting
 coverage (= recall) — a deterministic, LLM-free
 signal complementing the LangChain/RAGAS text-similarity scores. Precision/F1 are
 deliberately NOT reported: they would require enumerating every entity in a

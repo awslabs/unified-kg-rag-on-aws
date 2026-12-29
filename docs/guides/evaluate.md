@@ -114,43 +114,18 @@ A JSON array of objects. Only `question` is required; `expected_entities` /
 - Per-item `metadata` (e.g. `search_strategy`) overrides the CLI defaults for
   that question. `id` may also be given as `query_id`.
 - `metadata.answer_type` says how `answer_match` reads a structured gold:
-  `number` matches when the answer's first line writes the gold anywhere
-  (digits, number words, Korean and Han numerals before a counter: `세
-  곳`, `三社`, `两万亿元` (2×10¹²: 亿 after 万 multiplies it), a Chinese decimal that ends its number before 万 or 億, in an answer in any language as every Han
-  numeral: `一点五万元`, `十点五万元`, not `一点一万二千元`, which is 12,000, and the financial forms in a well-formed sum only:
-  `壹拾万元`, `金壱萬円`, `叁佰圆整`, not `大陆人` or `大陆元首`; 兆 is 10¹² where it can close an amount, before a
-  counter, a numeral, kana, punctuation or the end (`3兆円`, `新台币3兆元`, `3兆美元`, `1兆2000億円`), and before
-  another Han or Latin letter the prefix mega, so the number is the digits before it (`5兆瓦` is 5, `2.4兆赫` 2.4),
-  except in a Japanese answer, where 兆 is never mega (`3兆回` is 3×10¹²); with no number before it, 兆 is a letter of
-  a word and leads no number (`预兆三个` and `前兆三件` are 3); Korean 조 (10¹²) and 경 (10¹⁶) multiply as 억 does
-  before a space, a unit or a particle (`3조 원`, `1.5조원`, `3조에`) and before another Hangul letter start a word, so
-  the number is the digits before it (`3조각` and `3경기` are 3), and the article `제3조` is no number; a number written
-  in digits ends in them or its multiplier, so the first letter of the next word is no digit of it (`3만 이상` is
-  30,000, `8万兩` 80,000); list
-  enumerators, citation markers and ordinals are no numbers), a gold of 0 when it states there is none and writes no number
+  `number` matches when the answer's first line writes the gold anywhere, as
+  digits, in words or in Korean or Han numerals before a counter (`세 곳`,
+  `三社`), and a gold of 0 when it states there is none and writes no number
   the question does not (which number is the count is the LLM judges' to
-  read), `set` needs every one of
-  `metadata.answer_items` (a list of strings) in the answer in any layout,
-  and with `metadata.answer_candidates` (the names the answer picks from)
-  no other candidate in the part that answers (the extracted span, or the
-  first line and the list right after it, so a later `Delta is fourth` is
-  no pick); `metadata.decline_is_correct:
-  true` scores a decline as the right answer (a question about something
-  the data does not hold). `prepare-benchmark structural` writes them
-  ([Evaluation output: answer_match](../reference/evaluation-output.md#answer_match)).
-  Known limits of the Han numerals: a 兆 ending the line is 10¹² (`带宽为100兆`, 100 Mbps, reads 10¹⁴) and one
-  before a word that is no unit the prefix (`3兆的预算` reads 3) in an answer that is not Japanese; 亿亿 is not read (`一亿二千万亿元` reads
-  220,000,000); 조 before a particle is 10¹² where it counts groups too (`2조로 나눴다` reads 2×10¹²); a space joins two amounts (`5万 3亿元` reads 5.0003×10¹², `2만 억원` 2×10¹²); and a run of financial
-  forms with a decimal point is no sum, so a bare 万 left after it reads 10,000 (`壹点伍万元`).
-  Digits glued to Thai, Lao or Khmer text, to an Arabic or Indic word after them or to a Hebrew, Arabic or Amharic
-  proclitic before them are numbers too (`มีพนักงาน42คน`, `1964లో`, `ב-1990`), and a minus glued to a word of Chinese, Japanese or Thai is the number's sign (`增长率为-3.2%`,
-  `気温は-5°C`), in a name too: the gold 19 does not match `新冠-19`. Korean writes a space before a sign, so a dash
-  glued to Hangul is a hyphen (`코로나-19` states 19), and a sign after a space or at the start is kept (`-3억 원`).
-  A dash between two numbers that write the same unit is a range (`2020年-2021年`, `3억-5억 원`), and so is one before a
-  larger unit of the same measure (`2020年1月1日-2022年12月31日`, `6个月-1年`). So is one after a number's `%`, `°` or
-  currency sign (`5%-10%`), and a tilde is always one (`3~5명` states 3 and 5). A punctuation mark separates two words
-  or numbers with or without a space (`iOS、Android`, `42，2024年`), but one written inside a word does not: `US/Canada`
-  is one word, so list it whole or as an alias.
+  read). `set` needs every one of `metadata.answer_items` (a list of strings)
+  in the answer in any layout, and with `metadata.answer_candidates` (the
+  names the answer picks from) no other candidate in the part that answers
+  (the extracted span, or the first line and the list right after it).
+  `metadata.decline_is_correct: true` scores a decline as the right answer (a
+  question about something the data does not hold). `prepare-benchmark
+  structural` writes them. What is read and what is not:
+  [What counts as a match](../reference/evaluation-output.md#what-counts-as-a-match).
 - Mark a question the corpus cannot answer with
   `"metadata": {"answerable": false}`: no evaluator grades it; it counts only
   in `abstention_statistics`

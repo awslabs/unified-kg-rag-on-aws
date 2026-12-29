@@ -38,6 +38,7 @@ from unified_kg_rag.shared.utils import first_names
 from .answer_match_evaluator import (
     CONTAINS_READS,
     CONTAINS_READS_KEY,
+    SCRIPT_AWARE_TOKENS,
     SPAN_EFFORT_KEY,
     SPAN_MODEL_KEY,
     SPAN_PROMPT_KEY,
@@ -305,8 +306,8 @@ def dataset_dense_script(
     manifests: Sequence[tuple[str, dict[str, Any] | None]],
 ) -> bool | None:
     """Whether the runs' dataset holds text the token-F1 tokenizations read
-    differently (``text_matching.tokenized_by_script``: Han, Hangul, Kana,
-    Thai, Hebrew, Arabic, ...), as their
+    differently up to 0.4.0 (``text_matching.tokenized_by_script``: Han,
+    Hangul, Kana, Thai, Hebrew, Arabic, ...), as their
     manifests record it (``dataset.dense_script``): ``True`` if one does,
     ``False`` if every one that records it says not, ``None`` when none
     records it (saved before it was recorded)."""
@@ -336,9 +337,9 @@ def check_answer_scoring(
     warnings for runs that do not record it. ``manifests`` are ``(label,
     run manifest)`` pairs.
 
-    The tokenizations differ only on the text of some scripts
-    (``text_matching.tokenized_by_script``: Han, Hangul, Kana, Thai,
-    Hebrew, Arabic, ...), so
+    The tokenizations before ``SCRIPT_AWARE_TOKENS`` differ only on the text
+    of some scripts (``text_matching.tokenized_by_script``: Han, Hangul,
+    Kana, Thai, Hebrew, Arabic, ...), so between runs of those
     ``token_f1_tokens`` is left out of the comparison when the dataset
     holds none: ``dense_script`` (the caller's dataset), else what the
     manifests record (``dataset_dense_script``); unknown, it is compared.
@@ -364,7 +365,11 @@ def check_answer_scoring(
         and sc.get("answer_span") == "extracted"
         and SPAN_MODEL_KEY not in sc
     ]
-    drop = {TOKENS_KEY} if dense_script is False else set()
+    reads_alike = dense_script is False and not any(
+        isinstance(sc, dict) and sc.get(TOKENS_KEY) == SCRIPT_AWARE_TOKENS
+        for _, sc in scorings
+    )
+    drop = {TOKENS_KEY} if reads_alike else set()
     if span_unrecorded and len(span_unrecorded) < len(extracted):
         drop |= {SPAN_MODEL_KEY, SPAN_EFFORT_KEY}
     if any(SPAN_PROMPT_KEY not in sc for sc in extracted):
@@ -420,8 +425,8 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
         else None
     )
     contains = keys is None or CONTAINS_READS_KEY in keys
-    # A first line read by an earlier rule ("full", "first_line" and
-    # "first_line_v2" runs read one) is also the span exact_match and
+    # A first line read by an earlier rule (every run before
+    # ``CONTAINS_READS``) is also the span exact_match and
     # token_f1 score under a first_line or extracted answer_span (its
     # fallback): a run of either beside one of now differs on those too.
     first_line_rules = {
@@ -441,8 +446,8 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
             "one that records token_f1_tokens 'whitespace' under "
             "answer_normalization 'default' was scored before token F1 "
             "tokenized Chinese, Japanese and Korean by character",
-            "one that records 'script_aware' before it dropped only Korean "
-            "particles of their closed class",
+            "one that records 'script_aware' or 'script_aware_v2' by the "
+            "answer reader of 0.4.0 and earlier",
         ]
     if contains:
         history += [
@@ -452,9 +457,9 @@ def _scoring_mismatch(scorings: list[Any], listed: str) -> str:
             "line (a bold title, 'Answer:') with the line after it and kept "
             "the line break before a support line opening with a citation "
             "marker",
-            "one that records 'first_line_v2' before an emphasized sentence "
-            "('**It was in 1997.**') was read as the answer, not as a lead-in "
-            "joined with the line after it",
+            "one that records 'first_line_v2' or 'first_line_v3' by the answer "
+            "reader of 0.4.0 and earlier (other numbers, units and phrases "
+            "match now)",
         ]
     return (
         f"the runs scored {metrics} with different answer_scoring settings "

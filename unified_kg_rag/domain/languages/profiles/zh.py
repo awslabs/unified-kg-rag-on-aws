@@ -51,45 +51,6 @@ PROFILE = LanguageProfile(
     no_value_words=("不明", "未知", "不详", "不詳", "无", "無"),
     open_date_words=("未定", "待定", "现在", "現在", "至今", "进行中", "進行中"),
     date_units=("年", "月", "日"),
-    measure_units=(
-        # Time: a length ("小时") before the point of its size ("时"), which
-        # no range from the point ends in ("1月1日-5天"), and a century with
-        # the year ("20世纪-50年代").
-        (
-            ("秒钟", "秒鐘"),
-            ("秒",),
-            ("分钟", "分鐘"),
-            ("分",),
-            ("小时", "小時"),
-            ("时", "時", "点", "點", "点钟", "點鐘"),
-            ("天",),
-            ("日", "号", "號"),
-            ("周", "週", "星期"),
-            ("个月", "個月"),
-            ("月",),
-            ("季度", "季"),
-            ("年", "世纪", "世紀"),
-        ),
-        (("秒",), ("分",), ("度",)),
-        (
-            ("毫米", "公釐"),
-            ("厘米", "公分"),
-            ("米", "公尺"),
-            ("公里", "千米"),
-        ),
-        (
-            ("平方米", "平方公尺"),
-            ("公顷", "公頃"),
-            ("平方公里", "平方千米"),
-        ),
-        (
-            ("毫克",),
-            ("克", "公克"),
-            ("公斤", "千克"),
-            ("吨", "噸", "公吨", "公噸"),
-        ),
-        (("毫升",), ("升", "公升")),
-    ),
     weekday_words=tuple(
         f"{prefix}{day}"
         for prefix in ("星期", "周", "週")
@@ -123,48 +84,23 @@ PROFILE = LanguageProfile(
         # Two before a counter ("两家", "兩個").
         "两": 2,
         "兩": 2,
-        # The forms of a sum in words (大写: "壹拾万元").
-        "壹": 1,
-        "贰": 2,
-        "貳": 2,
-        "叁": 3,
-        "參": 3,
-        "肆": 4,
-        "伍": 5,
-        "陆": 6,
-        "陸": 6,
-        "柒": 7,
-        "捌": 8,
-        "玖": 9,
     },
     numeral_multipliers={
         "十": 10,
-        "拾": 10,
         "百": 100,
-        "佰": 100,
         "千": 1000,
-        "仟": 1000,
         "万": 10**4,
         "萬": 10**4,
         "亿": 10**8,
         "億": 10**8,
-        # 10^12 in Taiwan ("新台币3兆元"); before a unit, the prefix mega
-        # ("5兆瓦", 5 MW).
+        # 10^12 in Taiwan ("新台币3兆元").
         "兆": 10**12,
     },
-    prefix_multipliers=frozenset("兆"),
     # And a sum of money ("三千万元").
     counters=("家", "个", "個", "件", "人", "名", "台", "元"),
-    # 大写 is read in a sum only: "陆" is also land ("大陆人"), "伍" a
-    # file of soldiers ("队伍"), "拾" to tidy ("收拾"). A sum is of 元 or
-    # its 大写 form 圆 ("叁佰圆整"), which counts nothing else ("圆满").
-    # 圓, 块 and 日元 are no sum's counters: Japanese, read alike, writes
-    # 圓 for a whole area ("関東一圓"), 块 is also a piece ("大陆块",
-    # "一块儿") and 日 closes a date ("十五日元宵节").
+    # The forms of a sum in words (大写: "壹拾万元"), which are letters of
+    # other words too ("大陆").
     sum_numerals=frozenset("壹贰貳叁參肆伍陆陸柒捌玖拾佰仟"),
-    currency_counters=("元", "圆"),
-    # "一点五万元" (15,000).
-    numeral_decimal_points=frozenset("点點"),
     polarity_words={
         "是": "yes",
         "是的": "yes",

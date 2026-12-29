@@ -137,23 +137,6 @@ PROFILE = LanguageProfile(
     number_tens=_oblique(_TENS),
     zero_words=("ни одного", "ни одной", "ни один", "ни одна", "ни одно"),
     absence_phrases=("нет",),
-    # Masculine, feminine and neuter.
-    ordinal_words=frozenset(
-        f"{stem}{ending}"
-        for stem, endings in (
-            ("перв", ("ый", "ая", "ое")),
-            ("втор", ("ой", "ая", "ое")),
-            ("трет", ("ий", "ья", "ье")),
-            ("четвёрт", ("ый", "ая", "ое")),
-            ("четверт", ("ый", "ая", "ое")),
-            ("пят", ("ый", "ая", "ое")),
-            ("шест", ("ой", "ая", "ое")),
-            ("седьм", ("ой", "ая", "ое")),
-            ("восьм", ("ой", "ая", "ое")),
-            ("девят", ("ый", "ая", "ое")),
-        )
-        for ending in endings
-    ),
     # The forms a count takes them in ("одна тысяча", "три тысячи", "пять
     # тысяч").
     number_scales={

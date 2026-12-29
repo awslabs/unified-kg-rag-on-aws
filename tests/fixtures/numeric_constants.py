@@ -270,8 +270,8 @@ ALLOWED: dict[str, str] = {
         "domain/models/seed_graph.py:MAX_TYPE_CHARS",
         "domain/retrieval/citations.py:MAX_RANGE",
         "domain/retrieval/source_fields.py:MAX_FILTER_KEY_LENGTH",
-        # The numerals a sum of money may hold; a longer run is none.
-        "evaluation/text_matching.py:_LONGEST_SUM",
+        # The digits a number may hold; a longer run is an identifier.
+        "evaluation/text_matching.py:_MAX_DIGITS",
     ),
     "domain/ingestion/base_resolver.py:LSH_RECALL_AT_THRESHOLD": (
         "recall target: the share of name pairs at the threshold the LSH index "
@@ -400,7 +400,6 @@ ALLOWED: dict[str, str] = {
         "evaluation/assertion_evaluator.py:PASS_THRESHOLD",
         "evaluation/comparison.py:CLOSED_BOOK_KNOWN_SHARE",
         "evaluation/benchmarks/autoq.py:CLAIM_BATCH",
-        "evaluation/text_matching.py:_MAX_KOREAN_SUFFIX",
         "shared/utils/model_output.py:_LABEL_WORDS",
         "adapters/aws/bedrock.py:BedrockLanguageModelFactory.DEFAULT_TOP_K",
         "adapters/aws/bedrock.py:BedrockLanguageModelFactory.DEFAULT_THINKING_BUDGET_TOKENS",

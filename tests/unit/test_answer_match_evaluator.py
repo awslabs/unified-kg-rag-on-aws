@@ -19,7 +19,6 @@ from unified_kg_rag.evaluation import (
     AnswerMatchEvaluator,
     EvaluationManager,
     answer_match_evaluator,
-    text_matching,
 )
 from unified_kg_rag.evaluation.answer_match_evaluator import (
     answer_aliases,
@@ -27,8 +26,6 @@ from unified_kg_rag.evaluation.answer_match_evaluator import (
     exact_match,
     first_answer_block,
     first_answer_line,
-    normalize_answer,
-    number_matches,
     token_f1,
 )
 from unified_kg_rag.shared import EvaluationException
@@ -48,111 +45,6 @@ def test_answer_aliases_read_a_string_or_a_list_of_strings() -> None:
 
 
 class TestNormalization:
-    def test_squad_normalization(self) -> None:
-        assert normalize_answer("The  Vendor, Inc.!") == "vendor inc"
-
-    def test_unicode_punctuation_removed(self) -> None:
-        assert normalize_answer("「공급사」는…") == "공급사는"
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference"),
-        [
-            ("1,000", "1000"),  # punctuation deleted, not replaced by a space
-            ("USD 1,000.", "usd 1000"),
-            ("\uff11\uff10\uff10\uff10", "1000"),  # fullwidth digits (NFKC)
-            # The decimal digits of every script read as ASCII, as the
-            # number rule reads them (NFKC folds only the fullwidth ones).
-            ("\u0661\u0668\u0661\u0665", "1815"),  # Arabic-Indic
-            ("\u06f1\u06f8\u06f1\u06f5", "1815"),  # Extended Arabic-Indic
-            ("\u09e7\u09ee\u09e7\u09eb", "1815"),  # Bengali
-            ("\u0967\u096e\u0967\u096b", "1815"),  # Devanagari
-            ("Vendor\u2019s", "Vendors"),
-            ("the U.S.", "US"),
-            ("2,000", "2000"),
-            ("a 5-year term", "5 year term"),
-            ("3.5%", "3.5 %"),
-            # An em-dash or horizontal bar is punctuation, never a minus.
-            ("\u20145", "5"),
-            ("\u20155", "5"),
-        ],
-    )
-    def test_squad_equivalences(self, prediction: str, reference: str) -> None:
-        assert exact_match(prediction, reference) == 1.0
-
-    @pytest.mark.parametrize(
-        ("answer", "language"),
-        [
-            ("La population est de 3 500 habitants.", "fr"),
-            ("La population est de 3\u202f500 habitants.", "fr"),
-            ("Население 3\u00a0500 человек.", "ru"),
-        ],
-    )
-    def test_space_grouped_number_matches(self, answer: str, language: str) -> None:
-        assert number_matches(answer, "3500", language) == 1.0
-
-    def test_digit_group_space_is_a_thousands_separator(self) -> None:
-        # As "3,500" is: exact match, token F1 and the phrase match read
-        # "3\u202f500" as one token.
-        assert exact_match("3\u202f500", "3500") == 1.0
-        assert answer_contains("Il y a 3\u00a0500 habitants.", "3500", "fr") == 1.0
-        # A plain space separates two numbers there; the metrics read it as
-        # a separator too (TestEvaluator).
-        assert exact_match("3 500", "3500") == 0.0
-
-    @pytest.mark.parametrize(
-        ("answer", "language"),
-        [
-            (
-                "\u0622\u062f\u0627 \u0644\u0627\u0648\u0644\u06cc\u0633 \u062f\u0631 \u0633\u0627\u0644 \u06f1\u06f8\u06f1\u06f5 \u0628\u0647 \u062f\u0646\u06cc\u0627 \u0622\u0645\u062f.",
-                "fa",
-            ),
-            (
-                "\u0985\u09cd\u09af\u09be\u09a1\u09be \u09e7\u09ee\u09e7\u09eb \u09b8\u09be\u09b2\u09c7 \u099c\u09a8\u09cd\u09ae\u0997\u09cd\u09b0\u09b9\u09a3 \u0995\u09b0\u09c7\u09a8\u0964",
-                "bn",
-            ),
-        ],
-        ids=["persian", "bengali"],
-    )
-    def test_native_digit_answer_contains_ascii_gold(
-        self, answer: str, language: str
-    ) -> None:
-        # A correct answer written in its script's digits contains the
-        # ASCII gold year, as number_matches already reads it.
-        assert answer_contains(answer, "1815", language) == 1.0
-
-    @pytest.mark.parametrize(
-        ("text", "normalized"),
-        [
-            ("3.5 days", "3.5 days"),  # decimal point kept: 3.5 is not 35
-            ("1,000,000.", "1000000"),  # thousands separators dropped
-            ("1,5", "1,5"),  # a decimal comma is kept
-            ("C++ and C#!", "c++ and c#"),
-            ("#1 vendor", "1 vendor"),
-            ("A", "a"),  # only articles: kept rather than emptied
-            ("The.", "the"),
-        ],
-    )
-    def test_meaningful_punctuation_kept(self, text: str, normalized: str) -> None:
-        assert normalize_answer(text) == normalized
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference"),
-        [
-            ("about 1.5 million users", "15 million"),
-            ("The rate is 3.5.", "35 percent"),
-            ("Written in C++.", "C"),
-            ("The balance is -5.", "5"),
-            ("A rate of 3.5% applies.", "3.5 million"),
-            ("A rate of 3.5% applies.", "35%"),
-            ("From 1990-1995.", "19901995"),
-            ("금액은 3억이다.", "3"),
-        ],
-    )
-    def test_different_numbers_and_names_not_contained(
-        self, prediction: str, reference: str
-    ) -> None:
-        assert answer_contains(prediction, reference) == 0.0
-        assert exact_match(prediction, reference) == 0.0
 
     @pytest.mark.parametrize(
         ("prediction", "reference", "expected"),
@@ -284,93 +176,6 @@ class TestNormalization:
     ) -> None:
         assert answer_contains(prediction, reference) == expected
 
-    def test_korean_number_with_a_unit_is_contained(self) -> None:
-        assert answer_contains("계약은 2024년에 체결되었다", "2024") == 1.0
-        assert answer_contains("계약 금액은 3억 원이다", "3") == 0.0
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference", "language"),
-        [
-            ("에베레스트산의 높이는 8,848.86m입니다.", "8,848.86", "ko"),
-            ("높이는 8848m", "8848", "ko"),
-            ("약 130테라와트이다.", "130", "ko"),
-            ("6,591세제곱킬로미터입니다", "6,591", "ko"),
-            ("1912년(6월 23일)에 태어났다", "1912", "ko"),
-            ("It is 130TW.", "130", None),
-            ("It is 5km long.", "5", None),
-            ("The area is 12 km² in all.", "12", None),
-            ("A 64GB card.", "64", None),
-            ("It is 5m tall.", "5", None),
-            ("A 3GHz chip.", "3", None),
-            ("Rated 500MW.", "500", None),
-            ("A 5Mb file.", "5", None),
-            ("It took 20ms.", "20", None),
-            ("It is 25°C.", "25", None),
-            ("The Vendor ships 5m of cable.", "5", None),
-        ],
-    )
-    def test_a_number_written_with_a_unit_keeps_its_value(
-        self, prediction: str, reference: str, language: str | None
-    ) -> None:
-        # A unit symbol or a Korean unit word attached to the number, or a
-        # bracket after a unit, does not hide the gold number.
-        assert answer_contains(prediction, reference, language) == 1.0
-        assert (
-            answer_match_evaluator.number_matches(prediction, reference, language)
-            == 1.0
-        )
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference", "language"),
-        [
-            ("금액은 3억 원", "3", "ko"),
-            ("금액은 5천만 원", "5", "ko"),
-            ("The 3rd vendor", "3", None),
-            ("It was 5k.", "5", None),
-            ("It was 5bn.", "5", None),
-            ("in the 1990s", "1990", None),
-            ("It is 5kmh.", "5", None),
-            ("It is 3.5km.", "3", None),
-            ("Zortal13 Holdings", "13", None),
-            ("1912년", "19", "ko"),
-            # Unit symbols are case-sensitive, as the SI defines
-            # them: "M", "G" are prefixes only, so these are millions and a
-            # network generation, and "Ms" after a number millions.
-            ("About 5M people live there.", "5", None),
-            ("The 4G network", "4", None),
-            ("The budget was 3Ms.", "3", None),
-            ("It is 5KM long.", "5", None),
-            # A sum of money's letters are its magnitude, never a unit.
-            ("The deal was worth $5m.", "5", None),
-            ("The company was sold for £5m.", "5", None),
-            ("Vendor paid €5m in fees.", "5", None),
-        ],
-    )
-    def test_a_suffix_that_is_no_unit_still_hides_the_number(
-        self, prediction: str, reference: str, language: str | None
-    ) -> None:
-        # Magnitudes, ordinals, decades and letter runs that are no whole
-        # unit symbol change the value or are another word.
-        assert answer_contains(prediction, reference, language) == 0.0
-        assert (
-            answer_match_evaluator.number_matches(prediction, reference, language)
-            == 0.0
-        )
-
-    def test_range_is_two_numbers(self) -> None:
-        assert token_f1("1990-1995", "1990 1995") == 1.0
-        assert answer_contains("It ran from 1990-1995.", "1995") == 1.0
-
-    def test_answer_contains_korean_particle(self) -> None:
-        assert (
-            answer_contains("공급사의 본사는 서울은 아니고 부산입니다.", "부산") == 1.0
-        )
-        assert answer_contains("본사는 서울 특별시에 있습니다.", "서울 특별시") == 1.0
-        assert answer_contains("본사는 부산에 있습니다.", "서울") == 0.0
-
-    def test_articles_only_as_whole_words(self) -> None:
-        assert normalize_answer("Theater an Arena") == "theater arena"
-
     def test_exact_match_ignores_case_articles_punctuation(self) -> None:
         assert exact_match("the Buyer.", "Buyer") == 1.0
         assert exact_match("Buyer Ltd", "Buyer") == 0.0
@@ -386,93 +191,26 @@ class TestNormalization:
 
 
 class TestScriptAwareTokenF1:
-    """Regression: tokens were whitespace words, so a Chinese or Japanese
-    answer was one token (F1 0 unless exact) and a Korean word with a
-    particle never matched its gold word."""
-
     @pytest.mark.parametrize(
         ("prediction", "reference", "expected"),
         [
-            # 3 of 5 characters / 3 of 3: P 0.6, R 1.
+            # 3 of 5 letters against 3 of 3.
             ("東京都です。", "東京都", 0.75),
-            ("北京市是中国的首都", "北京市", 0.5),
-            # "서울은" counts as "서울"; then 2 of 10 syllables.
-            ("서울은 한국의 수도입니다.", "서울", 2 * 0.2 / 1.2),
-            ("서울은", "서울", 1.0),
+            ("서울은", "서울", 0.8),
             ("2024年に締結", "2024年", 2 * 0.4 / 1.4),
-            ("대금은 3억 원입니다", "3억 원", 2 * 0.5 / 1.5),
             ("東京", "大阪", 0.0),
             ("The capital is Tokyo.", "Tokyo", 0.5),
         ],
     )
-    def test_dense_scripts_score_by_character(
+    def test_scripts_without_spaces_score_by_letter(
         self, prediction: str, reference: str, expected: float
     ) -> None:
+        # Whitespace words would be whole clauses there: 0 unless exact.
         assert token_f1(prediction, reference) == pytest.approx(expected)
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference", "expected"),
-        [
-            # Particles and copula endings of the closed class, alone or
-            # in a run, cost nothing.
-            ("서울은", "서울", 1.0),
-            ("서울에서는", "서울", 1.0),
-            ("서울입니다", "서울", 1.0),
-            ("서울이었다", "서울", 1.0),
-            ("2024년에", "2024년", 1.0),
-            ("3명이", "3명", 1.0),
-            # Other Hangul after a gold word is another word: 2 of 5 letters.
-            ("서울대학교", "서울", 2 * 0.4 / 1.4),
-            ("서울특별시", "서울", 2 * 0.4 / 1.4),
-            ("이순신장군", "이순신", 2 * 0.6 / 1.6),
-            ("부산시청", "부산", 2 * 0.5 / 1.5),
-            ("김철수", "김", 2 * (1 / 3) / (4 / 3)),
-        ],
-    )
-    def test_only_korean_particles_are_dropped(
-        self, prediction: str, reference: str, expected: float
-    ) -> None:
-        """Regression: any one to three Hangul syllables after a gold word
-        were dropped as a particle, so "서울대학교" scored 1.0 against
-        "서울"."""
-        assert token_f1(prediction, reference) == pytest.approx(expected)
-
-    @pytest.mark.parametrize(
-        ("prediction", "reference", "expected"),
-        [
-            # Thai writes no spaces: a letter (or vowel sign) is a token,
-            # 7 of 14 here (whitespace tokens scored 0).
-            ("อยู่ที่กรุงเทพ", "กรุงเทพ", 2 * 0.5 / 1.5),
-            ("กรุงเทพ", "กรุงเทพ", 1.0),
-            # Character F1: two letters shared, 2 of 9 against 2 of 7.
-            ("เชียงใหม่", "กรุงเทพ", 0.25),
-            # Hebrew, Arabic and Amharic proclitics on a gold word cost nothing.
-            ("בירושלים", "ירושלים", 1.0),
-            ("וירושלים בירה", "ירושלים", 2 * 0.5 / 1.5),
-            ("وبيروت", "بيروت", 1.0),
-            ("بالقاهرة", "القاهرة", 1.0),
-            ("በ1964", "1964", 1.0),
-            ("የአሜሪካ", "አሜሪካ", 1.0),
-            # Other letters before a gold word are another word.
-            ("אירושלים", "ירושלים", 0.0),
-        ],
-    )
-    def test_spaceless_scripts_and_proclitics(
-        self, prediction: str, reference: str, expected: float
-    ) -> None:
-        """Regression (rv23 eval 2): a Thai answer was one whitespace token,
-        and a Hebrew or Arabic word with a prefixed particle another word,
-        so a correct answer scored 0."""
-        assert token_f1(prediction, reference) == pytest.approx(expected)
-
-    def test_containment_stays_lenient(self) -> None:
-        # answer_contains (recall-style) keeps the wider rule.
-        assert answer_contains("서울특별시에 있다", "서울") == 1.0
 
     def test_the_official_normalizations_keep_whitespace_tokens(
         self, config: Config
     ) -> None:
-        assert token_f1("東京都です", "東京都", script_aware=False) == 0.0
         config.evaluation.answer_normalization = "official_squad"
         report = _report(config, "東京都です", "東京都", {})
         values = {m.metric_type.value: m.value for m in report.metrics}
@@ -482,197 +220,10 @@ class TestScriptAwareTokenF1:
         report = _report(config, "東京都です", "東京都", {})
         values = {m.metric_type.value: m.value for m in report.metrics}
         assert values["token_f1"] == pytest.approx(2 * 0.6 / 1.6)
-        assert report.metadata["token_f1_tokens"] == "script_aware_v2"
+        assert report.metadata["token_f1_tokens"] == "script_aware_v3"
 
 
 class TestLanguageNormalization:
-    @pytest.mark.parametrize(
-        ("language", "text", "normalized"),
-        [
-            ("de", "Der Rhein", "rhein"),
-            ("de", "eines Lieferanten", "lieferanten"),
-            ("es", "Los Andes", "andes"),
-            ("fr", "L'accord de la Banque", "accord de banque"),
-            ("fr", "l\u2019usine", "usine"),
-            ("it", "Gli Stati e l'Europa", "stati e europa"),
-            ("it", "un'altra fabbrica", "altra fabbrica"),
-            # Regression (rv8 surfaces M2): every elision is split, only the
-            # articles are dropped ("près d'Avignon" read "davignon").
-            ("fr", "près d'Avignon", "près d avignon"),
-            ("fr", "jusqu'à Lyon", "jusqu à lyon"),
-            ("it", "dell'accordo", "dell accordo"),
-            ("it", "nell'Italia", "nell italia"),
-            # French elides no "un".
-            ("fr", "un'usine", "unusine"),
-            ("pt", "Os Estados e a Vendedora", "estados e vendedora"),
-            # English articles go in every language; only articles stay.
-            ("de", "The Beatles", "beatles"),
-            ("fr", "La", "la"),
-        ],
-    )
-    def test_the_answers_language_drops_its_articles(
-        self, language: str, text: str, normalized: str
-    ) -> None:
-        assert normalize_answer(text, language) == normalized
-
-    @pytest.mark.parametrize("language", [None, "en", "ko", "ja", "zh", "ru"])
-    def test_other_languages_drop_english_articles_only(
-        self, language: str | None
-    ) -> None:
-        # "die" is no English article, "l'" no elision outside fr/it.
-        assert normalize_answer("Die Hard and the l'Oreal", language) == (
-            "die hard and loreal"
-        )
-        assert normalize_answer("서울의 The Shilla", language) == "서울의 shilla"
-
-    def test_containment_reads_the_language(self) -> None:
-        assert answer_contains("Er fließt durch Rhein und Main.", "der Rhein", "de")
-        assert not answer_contains("Er fließt durch Rhein.", "der Rhein")
-
-    @pytest.mark.parametrize(
-        ("language", "answer", "number"),
-        [
-            ("de", "Drei Lieferanten liefern.", 3),
-            ("de", "Zwölf.", 12),
-            ("fr", "Trois fournisseurs.", 3),
-            ("es", "Dos proveedores.", 2),
-            ("it", "Quattro fornitori.", 4),
-            ("pt", "Três fornecedores e duas fábricas.", 3),
-            ("pt", "Duas fábricas.", 2),
-            ("ru", "Три поставщика.", 3),
-            ("ru", "Двенадцать заводов.", 12),
-            # The article forms of one are no count: the digits count.
-            ("fr", "Un fournisseur sur 4.", 4),
-            ("de", "Eine Fabrik mit 7 Hallen.", 7),
-            # Regression (rv9 query M1): a compound read as its first or
-            # last word ("Vingt-quatre" 4, "Zwei Millionen" 2).
-            ("fr", "Vingt-quatre unités.", 24),
-            ("fr", "Vingt et un fournisseurs.", 21),
-            ("fr", "Quatre-vingt-dix-sept fournisseurs.", 97),
-            ("fr", "Trois cents unités.", 300),
-            ("pt", "Vinte e quatro unidades.", 24),
-            ("pt", "Duzentos e trinta e dois.", 232),
-            ("es", "Treinta y dos proveedores.", 32),
-            ("es", "Veinticuatro proveedores.", 24),
-            ("es", "Dos mil millones.", 2_000_000_000),
-            ("de", "Zwei Millionen Euro.", 2_000_000),
-            ("de", "Vierundzwanzig Hallen.", 24),
-            ("de", "Einundzwanzig Hallen.", 21),
-            ("it", "Duecentotrentadue unità.", 232),
-            ("it", "Ventotto fornitori.", 28),
-            ("ru", "Двадцать одна единица.", 21),
-            ("ru", "Три тысячи единиц.", 3000),
-            ("ru", "Двести тридцать два.", 232),
-        ],
-    )
-    def test_number_words_of_the_language_count(
-        self, language: str, answer: str, number: int
-    ) -> None:
-        assert answer_match_evaluator.number_matches(answer, str(number), language)
-        # Not read as English.
-        if not any(ch.isdigit() for ch in answer):
-            assert not answer_match_evaluator.number_matches(answer, str(number))
-
-    @pytest.mark.parametrize(
-        ("language", "answer", "number"),
-        [
-            # Regression (rv10 query M1): English "no" read as 0 in every
-            # language, before the language's own number.
-            ("pt", "No total, são três fornecedores.", 3),
-            ("pt", "No contrato, a Acme tem 3 fornecedores.", 3),
-            ("es", "Según el informe, que no detalla fechas, hay 3 proveedores.", 3),
-            ("es", "No uno sino tres proveedores.", 3),
-            # Each language's own words for none.
-            ("fr", "Aucun fournisseur.", 0),
-            ("de", "Kein Lieferant.", 0),
-            ("de", "Acme hat keine Lieferanten.", 0),
-            ("es", "Ningún proveedor.", 0),
-            ("pt", "Nenhum fornecedor.", 0),
-            ("it", "Nessun fornitore.", 0),
-            ("ru", "Ни одного поставщика.", 0),
-            # Regression (rv11 query M4): each language's "there is none",
-            # read as English's "not ... any" is.
-            ("es", "No hay proveedores.", 0),
-            ("es", "Acme no tiene proveedores.", 0),
-            ("pt", "Não há fornecedores.", 0),
-            ("it", "Non ci sono fornitori.", 0),
-            ("fr", "Il n'y a pas de fournisseur.", 0),
-            ("fr", "Il n\u2019y a pas d\u2019usine.", 0),
-            ("ru", "Поставщиков нет.", 0),
-            ("ru", "У Acme нет поставщиков.", 0),
-            ("en", "Acme doesn't have any vendors.", 0),
-            ("en", "Acme does not supply any buyers.", 0),
-            # A yes/no word beside the count.
-            ("ru", "Нет, у Acme три поставщика.", 3),
-            ("ru", "**Нет**. Три поставщика.", 3),
-            ("es", "Tiene tres proveedores; no hay más.", 3),
-            # A year beside the count (rv11 query low).
-            ("ko", "2019부터 3곳", 3),
-            ("ko", "2019 이후 3곳", 3),
-            ("ja", "2019以降、3社", 3),
-            ("zh", "从2019到现在有3家", 3),
-            # A year, the whole of a partitive and "one of them" beside the
-            # count in the language's own words (rv10 query M7).
-            ("de", "Seit 2019 drei Lieferanten.", 3),
-            ("fr", "Depuis 2019, trois fournisseurs.", 3),
-            ("es", "En 2019 firmó con tres proveedores.", 3),
-            ("es", "En marzo de 2019 firmó con tres proveedores.", 3),
-            ("pt", "Desde 2019, dois fornecedores.", 2),
-            ("it", "Nel 2019 tre fornitori.", 3),
-            ("ru", "В 2019 году три поставщика.", 3),
-            ("es", "De los tres proveedores, solo dos firmaron.", 2),
-            ("pt", "Dos três fornecedores, só dois assinaram.", 2),
-            ("it", "Dei tre fornitori, solo due hanno firmato.", 2),
-            ("ru", "Один из них подписал; всего три поставщика.", 3),
-            # Low: Italian joins a number with "e", French writes
-            # quatre-vingts with a space too.
-            ("it", "Mille e cinquecento unità.", 1500),
-            ("fr", "Quatre vingts fournisseurs.", 80),
-            ("fr", "Quatre vingt dix fournisseurs.", 90),
-        ],
-    )
-    def test_the_languages_own_words_state_the_number(
-        self, language: str, answer: str, number: int
-    ) -> None:
-        assert answer_match_evaluator.number_matches(answer, str(number), language)
-
-    @pytest.mark.parametrize(
-        ("language", "answer"),
-        [
-            ("fr", "deux trois"),
-            ("de", "zwei und drei"),
-            ("es", "un proveedor"),
-            # Low (rv10 query): only German writes the ones before the tens.
-            ("fr", "deux vingt"),
-            ("es", "tres veinte"),
-            ("ru", "два двадцать"),
-            # Ordinals: their tens state no number.
-            ("fr", "Il est arrivé vingt-troisième."),
-            ("ru", "двадцать первый"),
-            ("en", "the twenty-first vendor"),
-        ],
-    )
-    def test_words_that_state_no_number(self, language: str, answer: str) -> None:
-        assert text_matching.stated_numbers(answer, language) == frozenset()
-
-    @pytest.mark.parametrize(
-        ("language", "answer", "numbers"),
-        [
-            # Every number is read, a partitive's whole and "one of them"
-            # too: which one is the count is the LLM judges' to read.
-            ("de", "Von den drei Lieferanten hat nur einer unterschrieben.", {3}),
-            ("ru", "один из них", {1}),
-            ("en", "Three vendors supply it. Two of them are local.", {2, 3}),
-            ("es", "En 2019 firmó con tres proveedores.", {2019, 3}),
-            # A word for none holds no number of its own.
-            ("ru", "Нет, ни одного.", {0}),
-            ("ru", "Ни один поставщик.", {0}),
-        ],
-    )
-    def test_every_number_stated(
-        self, language: str, answer: str, numbers: set[int]
-    ) -> None:
-        assert text_matching.stated_numbers(answer, language) == numbers
 
     def test_the_evaluator_normalizes_in_the_questions_language(
         self, config: Config
@@ -764,17 +315,6 @@ class TestEvaluator:
     ) -> None:
         report = _report(config, answer, gold, metadata)
         assert set(_values(report).values()) == {1.0}
-
-    def test_digits_grouped_by_a_plain_space_are_two_numbers_too(
-        self, config: Config
-    ) -> None:
-        # The reading that scores higher counts, so none scores lower.
-        report = _report(config, "Room 12 500 seats", "Room 12", {})
-        assert _values(report)["token_f1"] == pytest.approx(2 / 3)
-        # The official script compares the texts as they are.
-        config.evaluation.answer_normalization = "official_squad"
-        report = _report(config, "12500", "12 500", {})
-        assert _values(report)["exact_match"] == 0.0
 
     def test_long_answer_contains_gold(self, config: Config) -> None:
         report = _report(
@@ -1183,7 +723,7 @@ class TestContainsReadsTheAnswerProper:
     def test_the_manifest_records_it(self, config: Config) -> None:
         assert answer_match_evaluator.answer_scoring(config)[
             "answer_contains_reads"
-        ] == ("first_line_v3")
+        ] == ("first_line_v4")
 
 
 class TestHotpotQARule:
@@ -1252,135 +792,6 @@ def test_a_number_gold_of_several_numbers_is_matched_as_a_phrase() -> None:
         answer_match_evaluator.number_matches("Acme has 3 (as of 2024).", gold) == 1.0
     )
     assert answer_match_evaluator.number_matches("Two suppliers.", "2 or 3") == 0.0
-
-
-@pytest.mark.parametrize(
-    ("language", "answer", "gold", "question", "score"),
-    [
-        # Regression (rv35 index M1): a word holding a form of a sum in
-        # words (陆, 参) is no number, so a gold of 0 is matched and another
-        # gold is not.
-        ("zh", "没有大陆人参加。", "0", "有多少家公司参加？", 1.0),
-        ("ja", "持参人は一人もいません。", "0", "何人が参加しましたか？", 1.0),
-        ("ja", "古参社員はいません。", "0", "何人ですか？", 1.0),
-        ("ja", "古参社員が担当。", "3", None, 0.0),
-        ("zh", "陆家嘴", "6", None, 0.0),
-        # Regression (rv36 matching M1): nor is one before an ordinary
-        # amount or a word that a currency counter starts.
-        ("ja", "人参二百円、玉ねぎ百円です。", "200", "人参はいくらですか？", 1.0),
-        ("ja", "会費は新参三千円、古参五千円です。", "3000", None, 1.0),
-        ("zh", "每支参赛队伍五千元奖金。", "5000", "每支队伍多少奖金？", 1.0),
-        ("zh", "海參五千元一公斤。", "5000", None, 1.0),
-        ("zh", "没有，大陆元首未出席。", "0", "有几位元首出席？", 1.0),
-        ("ja", "古参円熟の職人はいません。", "0", "何人いますか？", 1.0),
-        # A sum in words still states its number.
-        ("zh", "合同金额为人民币壹拾万元整。", "100000", None, 1.0),
-        ("ja", "代金は金参拾萬円とする。", "300000", None, 1.0),
-    ],
-)
-def test_a_word_holding_a_sum_form_states_no_number(
-    language: str, answer: str, gold: str, question: str | None, score: float
-) -> None:
-    assert (
-        answer_match_evaluator.number_matches(answer, gold, language, question) == score
-    )
-
-
-@pytest.mark.parametrize(
-    ("answer", "gold", "question", "score"),
-    [
-        # Regression (rv37 matching M1): NFKC folds a Chinese comma to
-        # ",", which hid the number after it as a digit group's.
-        ("是的，五家供应商。", "5", None, 1.0),
-        ("据报道，三千元。", "3000", None, 1.0),
-        ("据报道，三千元。", "1000", None, 0.0),
-        ("截至2023年，十二家公司", "12", None, 1.0),
-        # A gold of 0 with a count of its own after the comma.
-        ("没有，三家都未参与。", "0", "有几家公司参与？", 0.0),
-        ("并非没有，三家公司参与。", "0", "有几家公司参与？", 0.0),
-        # Regression (rv38 matching M3): after a digit and a comma too.
-        ("排名第3，五家公司并列。", "5", None, 1.0),
-        ("价格为3，五千元。", "1000", None, 0.0),
-    ],
-)
-def test_a_number_after_a_chinese_comma_is_read(
-    answer: str, gold: str, question: str | None, score: float
-) -> None:
-    assert answer_match_evaluator.number_matches(answer, gold, "zh", question) == score
-
-
-@pytest.mark.parametrize(
-    ("answer", "gold", "language"),
-    [
-        # Regression (rv38 matching M1): a decimal times 억, 億 or 亿 read
-        # in binary floating point missed the exact gold.
-        ("2023년 매출은 1.1억원입니다.", "110000000", "ko"),
-        ("계약 금액은 2.3억 원입니다.", "230000000", "ko"),
-        ("売上高は4.1億円です。", "410000000", "ja"),
-        ("予算は8.2兆円です。", "8200000000000", "ja"),
-        ("合同金额为2.3亿元。", "230000000", "zh"),
-        ("投资额为两点三亿元。", "230000000", "zh"),
-        ("共有1.11万家企业。", "11100", "zh"),
-        ("The contract is worth 2.3亿元.", "230000000", "en"),
-        # A gold written so reads the same.
-        ("合同金额为2.3亿元。", "2.3亿元", "zh"),
-    ],
-)
-def test_a_decimal_amount_matches_its_exact_gold(
-    answer: str, gold: str, language: str
-) -> None:
-    assert answer_match_evaluator.number_matches(answer, gold, language, None) == 1.0
-
-
-@pytest.mark.parametrize(
-    ("question", "answer", "gold", "contains"),
-    [
-        # Digits glued to text written without spaces are a number, as the
-        # phrase rule reads them on the same answer.
-        ("มีพนักงานกี่คน", "บริษัทมีพนักงาน42คน", "42", 1.0),
-        ("มีสาขากี่แห่ง", "มีสาขา3แห่ง", "3", 1.0),
-        ("ລາຄາເທົ່າໃດ", "ລາຄາ500ກີບ", "500", 1.0),
-        ("តម្លៃប៉ុន្មាន", "តម្លៃ500រៀល", "500", 1.0),
-        # So are digits after a word of Hebrew or Arabic proclitics,
-        # hyphenated or glued.
-        ("מתי נוסדה החברה?", "החברה נוסדה ב-1990.", "1990", 1.0),
-        ("כמה מקומות יש?", "יש ב5 מקומות", "5", 1.0),
-        ("كم موقعا؟", "و5 مواقع", "5", 1.0),
-        # A number inside a word is none.
-        ("What is it?", "It is COVID-19.", "19", 0.0),
-        ("What is it?", "It is Zortal13.", "13", 0.0),
-        # A magnitude keeps its sign, in the answer and in the gold.
-        ("순이익은 얼마인가?", "순이익은 -3억 원이다.", "3억 원", 0.0),
-        ("순이익은 얼마인가?", "순이익은 3억 원이다.", "-3억 원", 0.0),
-        ("순이익은 얼마인가?", "순이익은 -3억 원이다.", "-3억 원", 1.0),
-        ("利润是多少？", "利润为-12亿元。", "12亿元", 0.0),
-        ("利润是多少？", "利润为12亿元。", "-12亿元", 0.0),
-        ("利润是多少？", "利润为-12亿元。", "-12亿元", 1.0),
-        ("損益はいくらですか？", "損益は-3億円です。", "3億円", 0.0),
-        ("損益はいくらですか？", "損益は−3億円です。", "-3億円", 1.0),
-        # A minus glued to the word before it is a sign; a dash between two
-        # numbers with their units a range.
-        ("增长率是多少？", "增长率为-3.2%。", "-3.2", 1.0),
-        ("增长率是多少？", "增长率为-3.2%。", "3.2", 0.0),
-        ("금액은 얼마인가?", "금액은 3억-5억 원이다.", "5억 원", 1.0),
-        ("期间是哪几年？", "期间为2020年-2021年。", "2021", 1.0),
-        # Korean writes a space before a sign: a dash glued to Hangul joins
-        # the word, a spaced one is a sign.
-        ("아리랑 위성은 몇 호인가?", "아리랑-3호입니다.", "3", 1.0),
-        ("기온은 몇 도인가?", "기온은 -5°C이다.", "-5", 1.0),
-        ("기온은 몇 도인가?", "기온은 -5°C이다.", "5", 0.0),
-    ],
-)
-def test_a_number_item_reads_glued_and_signed_numbers(
-    config: Config, question: str, answer: str, gold: str, contains: float
-) -> None:
-    report = _report(config, answer, gold, {"answer_type": "number"}, question)
-    assert _values(report)["answer_contains"] == contains
-
-
-def test_answer_contains_reads_through_a_possessive() -> None:
-    assert answer_contains("Depot's crew stores the widgets.", "Depot") == 1.0
-    assert answer_contains("Depots store the widgets.", "Depot") == 0.0
 
 
 _SET = {

@@ -140,25 +140,27 @@ choices:
   beside a wrong answer still matches (reading a comprehensive answer whole
   would bring the support back). A lead-in is joined, not skipped, so an
   opening `**Yes.**` keeps its polarity. The manifest records the rule
-  (`answer_contains_reads`: `first_line_v3`), so a run saved when
-  containment read the whole answer (`full`) or an earlier first line
-  (`first_line`, which stopped at a lead-in and ran on into a support line
-  opening with a marker; `first_line_v2`, which joined an emphasized
-  sentence with the line after it) is not compared with one of now.
-- **A number item is read by one small rule.** `answer_type: number` asks
-  whether the answer's first line (or extracted span) states the gold: a
-  gold other than 0 when the line writes it anywhere, a gold of 0 when it
-  states there is none and writes no number the question does not
-  (`text_matching.states_number`). Picking the count among the line's
-  numbers (the first one, then rules for conditions, comparatives,
-  clauses, years, partitives and the question's numbers) was rejected:
-  each rule moved other answers, and the count kept regressing in other
-  languages. The rule reads only what is
-  language-independent apart from number words and words for none, and
-  over-counts by design (a gold written as a condition matches); telling a
-  count from a condition is the LLM judges' job in the same run. The exact
-  rule and its limits are in
-  [evaluation output](../reference/evaluation-output.md#answer_match).
+  (`answer_contains_reads`), so a run saved when containment read the whole
+  answer, an earlier first line or by an earlier reader is not compared with
+  one of now.
+- **One reader scores every answer.** `evaluation/text_matching.py` turns a
+  text into tokens by Unicode properties and the language profile's words,
+  and containment, exact match, token F1 and number answers all read those
+  tokens. It replaced a matcher of about 70 patterns, most of them written
+  for a single case, that scored no better on held-out data: on 26,855 public
+  golds in their own passages (17 sets, 16 languages) the reader misses 156,
+  the matcher missed 234, and on 34,508 English model answers with human
+  labels they agree with the label on 84.5% and 84.4%. A new rule must show its effect
+  on such data, not on the case that asked for it. What it reads and what it
+  leaves out: [evaluation output](../reference/evaluation-output.md#what-counts-as-a-match).
+- **A number item asks whether the line states the gold**
+  (`text_matching.states_number`): a gold other than 0 when the line writes
+  it anywhere, a gold of 0 when it states there is none and writes no number
+  the question does not. Picking the count among the line's numbers was
+  rejected: each rule moved other answers, and the count kept regressing in
+  other languages. It over-counts by design (a gold written as a condition
+  matches); telling a count from a condition is the LLM judges' job in the
+  same run.
 - **Run manifest.** Ingestion records an `IndexBuildRecord` (pipeline id,
   mode, build time, documents, extraction fingerprint and settings, package
   version, community counters) in the vector index mappings' `_meta` (`BuildRecordStore.record_build`),

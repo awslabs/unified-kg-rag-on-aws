@@ -547,11 +547,11 @@ def ascii_digits(text: str) -> str:
     return text if text.isascii() else _RE_DIGIT.sub(_ascii_digit, text)
 
 
-def match_fold(text: str, *, keep_case: bool = False) -> str:
+def match_fold(text: str) -> str:
     """``text`` as every side compares it: the invisible format characters
     dropped (a soft hyphen, a zero-width space, direction marks:
-    ``INVISIBLE_FORMAT_CHARS``), NFKC, casefolded (unless ``keep_case``;
-    "Straße" is "STRASSE", a final sigma a sigma) and normalized again, the
+    ``INVISIBLE_FORMAT_CHARS``), NFKC, casefolded
+    ("Straße" is "STRASSE", a final sigma a sigma) and normalized again, the
     decimal digits of every script read as ASCII (:func:`ascii_digits`), and
     the marks a script writes at will dropped (Arabic short vowels and
     tatweel, Hebrew points: ``drop_optional_marks``). :func:`entity_key`
@@ -563,7 +563,7 @@ def match_fold(text: str, *, keep_case: bool = False) -> str:
     "İZMİR", "İzmir" and "Izmir" are one, as Lucene's lowercase reads them;
     the dotless "ı" stays its own letter. A folded text folds to itself, in
     NFC ("İ" and an acute accent fold as "Í" does)."""
-    return drop_optional_marks(_fold_case_and_digits(text, keep_case=keep_case))
+    return drop_optional_marks(_fold_case_and_digits(text))
 
 
 # A combining dot above after a soft-dotted letter (i, j), whose own dot it
@@ -572,19 +572,18 @@ def match_fold(text: str, *, keep_case: bool = False) -> str:
 _REDUNDANT_DOT = re.compile("(?<=[ij])\u0307+")
 
 
-def _fold_case_and_digits(text: str, *, keep_case: bool = False) -> str:
+def _fold_case_and_digits(text: str) -> str:
     """:func:`match_fold` but the optional marks (kept)."""
     folded = unicodedata.normalize("NFKC", text.translate(_DROP_INVISIBLE))
-    if not keep_case:
-        # Normalized again after casefolding, which can leave a decomposed
-        # sequence ("ß" + U+0301 folds to "ss" + U+0301), and after the
-        # redundant dot is dropped from the decomposed form, which can leave
-        # one too ("İ" + U+0301 folds to "i" + U+0301, as "Í" to "í"): the
-        # fold is idempotent.
-        folded = folded.casefold()
-        if "\u0307" in folded:
-            folded = _REDUNDANT_DOT.sub("", unicodedata.normalize("NFD", folded))
-        folded = unicodedata.normalize("NFKC", folded)
+    # Normalized again after casefolding, which can leave a decomposed
+    # sequence ("ß" + U+0301 folds to "ss" + U+0301), and after the
+    # redundant dot is dropped from the decomposed form, which can leave
+    # one too ("İ" + U+0301 folds to "i" + U+0301, as "Í" to "í"): the
+    # fold is idempotent.
+    folded = folded.casefold()
+    if "\u0307" in folded:
+        folded = _REDUNDANT_DOT.sub("", unicodedata.normalize("NFD", folded))
+    folded = unicodedata.normalize("NFKC", folded)
     return ascii_digits(folded)
 
 

@@ -65,7 +65,7 @@ PROFILE = LanguageProfile(
         },
         "tré": 3,
     },
-    # Written as one word ("duecentotrentadue").
+    # A number glued into one word ("duecentotrentadue") is not read.
     number_tens={
         "venti": 20,
         "trenta": 30,
@@ -86,7 +86,7 @@ PROFILE = LanguageProfile(
         "miliardi": 10**9,
     },
     compound_ones=("un", "uno", "una"),
-    # "e" joins the parts of a written number ("mille e cinquecento").
+    # "e" joins the parts of a written number ("mille e due").
     number_conjunctions=("e",),
     zero_words=("nessun", "nessuno", "nessuna"),
     absence_phrases=(

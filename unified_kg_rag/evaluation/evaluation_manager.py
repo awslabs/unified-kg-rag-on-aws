@@ -1590,7 +1590,7 @@ class EvaluationManager:
         queries: list[EvaluationQuery], ground_truths: list[EvaluationGroundTruth]
     ) -> bool:
         """Whether a question, a gold answer or an answer alias holds text
-        script-aware token F1 tokenizes otherwise than whitespace does
+        the token-F1 tokenizations of saved runs read differently
         (``text_matching.tokenized_by_script``: Han, Hangul, Kana, Thai and
         the other scripts written without spaces, Hebrew and Arabic)."""
         texts: list[str] = [q.question for q in queries]

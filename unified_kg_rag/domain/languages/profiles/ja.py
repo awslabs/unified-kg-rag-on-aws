@@ -34,36 +34,6 @@ PROFILE = LanguageProfile(
     ),
     open_date_words=("未定", "現在", "進行中"),
     date_units=("年", "月", "日"),
-    measure_units=(
-        # Time: a length ("か月") before the point of its size ("月"), which
-        # no range from the point ends in, and a century with the year
-        # ("8世紀-1349年").
-        (
-            ("秒", "秒間"),
-            ("分", "分間"),
-            ("時", "時間"),
-            ("日", "日間"),
-            ("週", "週間"),
-            tuple(
-                f"{counter}月{span}"
-                for counter in ("か", "カ", "ヶ", "ヵ", "ケ", "箇")
-                for span in ("", "間")
-            ),
-            ("月",),
-            ("四半期",),
-            ("年", "年間", "世紀"),
-        ),
-        (("秒",), ("分",), ("度",)),
-        (
-            ("ミリ", "ミリメートル"),
-            ("センチ", "センチメートル"),
-            ("メートル",),
-            ("キロ", "キロメートル"),
-        ),
-        (("平方メートル",), ("ヘクタール",), ("平方キロ", "平方キロメートル")),
-        (("ミリグラム",), ("グラム",), ("キロ", "キログラム"), ("トン",)),
-        (("ミリリットル",), ("リットル",)),
-    ),
     # The weekday's character, with or without 曜 or 曜日.
     weekday_words=tuple(
         f"{day}{suffix}" for day in "月火水木金土日" for suffix in ("", "曜", "曜日")
@@ -99,14 +69,9 @@ PROFILE = LanguageProfile(
         "七": 7,
         "八": 8,
         "九": 9,
-        # The forms of a sum in words (大字: "金壱萬円").
-        "壱": 1,
-        "弐": 2,
-        "参": 3,
     },
     numeral_multipliers={
         "十": 10,
-        "拾": 10,
         "百": 100,
         "千": 1000,
         "万": 10**4,
@@ -129,15 +94,9 @@ PROFILE = LanguageProfile(
         # A sum of money ("一億円").
         "円",
     ),
-    # 大字 is read in a sum only: "参" is also to go or join ("古参社員",
-    # "持参人"), "拾" to pick up ("拾う"). 萬 is the older form of 万.
+    # The forms of a sum in words (大字: "金壱萬円"), which are letters of
+    # other words too ("古参", "拾う").
     sum_numerals=frozenset("壱弐参拾"),
-    currency_counters=("円",),
-    # No numeral_decimal_points: "一・五万円" may be 15,000, but "・" also
-    # joins a range ("二・三日", two or three days; "三・四万円"). The Han
-    # numerals are read with every Han profile's forms, so Chinese 点 is
-    # a decimal point in Japanese text too: "一点五万円" is 15,000, even
-    # where 一点 counts one work at 50,000 yen.
     polarity_words={"はい": "yes", "いいえ": "no"},
     quote_pairs=(("「", "」"), ("『", "』")),
     chars_per_token={CLAUDE_TOKENIZER: 1.03},

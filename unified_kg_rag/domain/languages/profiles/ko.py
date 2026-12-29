@@ -42,9 +42,8 @@ PROFILE = LanguageProfile(
         "(재)",
         "재단법인",
     ),
-    # Native numerals, in the form they take before a counter ("세 곳",
-    # "두 군데", "스무 개사") or alone ("셋"), ones and tens apart: 열세 is
-    # 13. A native numeral counts only before a counter, since "네" alone is
+    # Native numerals, ones and tens apart ("세 곳", "스무 개사"; 열세 is
+    # 13). A native numeral counts only before a counter, since "네" alone is
     # also "yes" and "세" a word of its own.
     counter_numerals={
         "한": 1,
@@ -63,18 +62,7 @@ PROFILE = LanguageProfile(
         "아홉": 9,
     },
     number_tens={"열": 10, "스물": 20, "스무": 20, "서른": 30, "마흔": 40},
-    standalone_numerals={
-        "하나": 1,
-        "둘": 2,
-        "셋": 3,
-        "넷": 4,
-        "다섯": 5,
-        "여섯": 6,
-        "일곱": 7,
-        "여덟": 8,
-        "아홉": 9,
-    },
-    # Sino-Korean numerals ("십이 대", "만 이천 명").
+    # Sino-Korean numerals ("십이 대", "만이천 명").
     multiplier_numerals=dict(zip("일이삼사오육칠팔구", range(1, 10), strict=True)),
     numeral_multipliers={
         "십": 10,
@@ -83,12 +71,7 @@ PROFILE = LanguageProfile(
         "만": 10**4,
         "억": 10**8,
         "조": 10**12,
-        "경": 10**16,
     },
-    # 조 and 경 also start other words after a number ("3조각", three
-    # pieces; "3경기", three matches): before a Hangul letter they multiply
-    # only where a unit or particle follows ("3조 원", "3조원", "3조에").
-    prefix_multipliers=frozenset("조경"),
     counters=("개사", "군데", "가지", "곳", "개", "명", "건", "회", "번", "대"),
     polarity_words={
         "예": "yes",

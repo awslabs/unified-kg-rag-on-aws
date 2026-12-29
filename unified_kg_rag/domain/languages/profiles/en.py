@@ -62,9 +62,6 @@ PROFILE = LanguageProfile(
     zero_words=("none", "no"),
     absence_phrases=("not … any", "-n't … any"),
     number_conjunctions=("and",),
-    ordinal_words=frozenset(
-        "first second third fourth fifth sixth seventh eighth ninth".split()
-    ),
     open_date_words=("tbd", "ongoing", "present"),
     # strptime reads the English month names itself.
     legal_forms={
