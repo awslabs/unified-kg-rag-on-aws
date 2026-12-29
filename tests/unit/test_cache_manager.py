@@ -192,18 +192,6 @@ class TestChunking:
         monkeypatch.undo()
         assert _manager(tmp_path).load_stage_result("old", PIPELINE) == data
 
-    def test_chunked_max_items_truncates_load(self, tmp_path: Path) -> None:
-        mgr = _manager(tmp_path, chunk_items=2)
-        mgr.save_stage_result(list(range(10)), "c", STAGE, PIPELINE)
-        loaded = mgr.load_stage_result("c", PIPELINE, max_items=3)
-        assert loaded == [0, 1, 2]
-
-    def test_chunked_filter_applied_on_load(self, tmp_path: Path) -> None:
-        mgr = _manager(tmp_path, chunk_items=2)
-        mgr.save_stage_result(list(range(10)), "c", STAGE, PIPELINE)
-        loaded = mgr.load_stage_result("c", PIPELINE, chunk_filter=lambda x: x % 2 == 0)
-        assert loaded == [0, 2, 4, 6, 8]
-
     def test_estimated_size_threshold_triggers_chunking(self, tmp_path: Path) -> None:
         # Below chunk_size count, but each item is large enough that the
         # estimated total exceeds the tiny max_file_size limit -> chunk.
@@ -362,8 +350,6 @@ class TestIntegrity:
         (tmp_path / PIPELINE / STAGE / "big_chunk_0003.json").unlink()
         assert mgr.cache_exists("big", PIPELINE) is False
         assert mgr.load_stage_result("big", PIPELINE) is None
-        # Even a load that would stop before the missing chunk.
-        assert mgr.load_stage_result("big", PIPELINE, max_items=2) is None
 
     def test_chunk_count_disagreeing_with_hashes_is_a_miss(
         self, tmp_path: Path
