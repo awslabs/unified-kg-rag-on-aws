@@ -230,6 +230,36 @@ def test_a_file_that_is_no_document_records_what_its_json_names(
     assert loader.recorded_paths == {str(bad): recorded}
 
 
+@pytest.mark.parametrize(
+    ("content", "why"),
+    [
+        (
+            {"id": "a", "text": "Acme supplies parts."},
+            "document_id: Field required; file_name: Field required; "
+            "file_path: Field required",
+        ),
+        (
+            {
+                "document_id": "a",
+                "file_name": "a.pdf",
+                "file_path": "a.pdf",
+                "page_content": ["Acme supplies parts."],
+            },
+            "page_content: Input should be a valid string",
+        ),
+    ],
+)
+def test_a_document_that_is_not_valid_says_which_field(
+    tmp_path: Path, content: object, why: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(content), encoding="utf-8")
+    assert DirectoryLoader(tmp_path).load() == []
+    # The fields and why, never what the file holds.
+    assert f"Failed to load document '{bad}': {why}" in caplog.messages
+    assert "Acme" not in caplog.text
+
+
 # --------------------------------------------------------------------------- #
 # Deduplication (MinHash + Jaccard, real ProcessPoolExecutor)
 # --------------------------------------------------------------------------- #

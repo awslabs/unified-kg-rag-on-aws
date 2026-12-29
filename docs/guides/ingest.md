@@ -26,7 +26,9 @@ In run order; `--enabled-stages` / `--resume-from-stage` take the **names**
    With the doc-status registry on, only the files whose bytes or parser
    changed since they were indexed are parsed.
 2. **`document_loading`**: the run's corpus (MinHash dedup, incremental
-   filter); without `document_parsing`, pre-parsed `Document` `.json` files.
+   filter); without `document_parsing`, pre-parsed `Document` `.json` files,
+   each an object with `document_id`, `file_name`, `file_path` (all required)
+   and the text as `page_content`.
 3. **`text_chunking`**: text units (`processing.chunking`).
 4. **`translation`** (optional): to `target_language`; a no-op when source
    equals target and there are no extra targets.
