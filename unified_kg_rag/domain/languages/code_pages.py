@@ -10,6 +10,10 @@ Windows-1252 and "ń" in Windows-1250, either looks clean, and the first page
 of its list is its answer ("Espańa"). Alphabets tell them apart, so the page
 of a Latin text is chosen here: the one in which the words of the whole text
 are written in the alphabet of one language, but for the names from others.
+Nor does it know a table of full-width digits and brackets for a clean text:
+such an East Asian text it finds binary, or reads as the rare characters of
+another page. The page is then the one in whose national character set the
+text is written.
 """
 
 import codecs
@@ -17,6 +21,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from contextlib import suppress
 from itertools import pairwise
 from operator import itemgetter
 from string import ascii_lowercase
@@ -159,6 +164,22 @@ _UNIT = re.compile(rb"[0-9] ?[\xb0\xb5\xba][A-Za-z]")
 # one text in a hundred with such names is misread.
 _NAME_WEIGHT = 0.7
 
+# The two-byte pages, each with the national character set it extends (JIS X
+# 0208, KS X 1001, GB 2312; Big5 is its own).
+_BASE_SETS = {
+    "cp932": "iso2022_jp",
+    "euc_jp": "iso2022_jp",
+    "cp949": "iso2022_kr",
+    "gb18030": "gb2312",
+    "big5": "big5",
+}
+# The share of its characters a text has in the set of its page, and the one
+# below which a reading holds the rare additions of the wrong page. Neither
+# is a fine one: on 8,920 public texts 0.7 to 0.95 and 0.3 to 0.8 read alike,
+# but for nine.
+_WRITTEN = 0.9
+_MISREAD = 0.5
+
 # A letter of another script than Latin: next to another one, and next to an
 # ASCII letter.
 _OTHER_LETTER = rf"(?=[^\W\d_])[^{letter_class('latin')}]"
@@ -175,7 +196,7 @@ def detect_encoding(data: bytes) -> str | None:
 
     best = from_bytes(data).best()
     if best is None:
-        return None
+        return _two_byte_page(data)
     text = str(best)
     if _is_declared(data, text, best.encoding):
         return best.encoding
@@ -183,7 +204,11 @@ def detect_encoding(data: bytes) -> str | None:
     # Windows page that reads every word.
     listed = best.encoding in _PAGES
     if not listed and not _may_be_latin(data, text, best.encoding):
-        return best.encoding
+        # A Thai text, one byte a letter, is in none of the sets.
+        misread = len(text) < len(data) and all(
+            _written_in(base, text) < _MISREAD for base in _BASE_SETS.values()
+        )
+        return (_two_byte_page(data) if misread else None) or best.encoding
     words = _words(data)
     readings = (
         ((fit, page in _WINDOWS_PAGES, language == best.language), page)
@@ -194,6 +219,31 @@ def detect_encoding(data: bytes) -> str | None:
     )
     _, page = max(readings, key=itemgetter(0), default=(None, best.encoding))
     return page
+
+
+def _written_in(base: str, text: str) -> float:
+    """The share of the characters of ``text`` beyond ASCII in the set
+    ``base``."""
+    chars = Counter(re.sub("[\0-\x7f]", "", text))
+    held = (count for char, count in chars.items() if char.encode(base, "ignore"))
+    return sum(held) / max(chars.total(), 1)
+
+
+def _two_byte_page(data: bytes) -> str | None:
+    """The two-byte page in whose set nearly all the characters it reads in
+    ``data`` lie; of several, the one charset-normalizer finds most like a
+    language."""
+    from charset_normalizer import from_bytes
+
+    pages = []
+    for page, base in _BASE_SETS.items():
+        with suppress(UnicodeDecodeError):
+            if _written_in(base, data.decode(page)) >= _WRITTEN:
+                pages.append(page)
+    if len(pages) < 2:
+        return pages[0] if pages else None
+    best = from_bytes(data, cp_isolation=pages, threshold=1).best()
+    return best.encoding if best else None
 
 
 def _is_declared(data: bytes, text: str, encoding: str) -> bool:
@@ -214,15 +264,14 @@ def _is_declared(data: bytes, text: str, encoding: str) -> bool:
 def _may_be_latin(data: bytes, text: str, encoding: str) -> bool:
     """Whether ``text``, what ``encoding`` reads in ``data``, may be a Latin
     text with a few bytes beyond ASCII. Its letters of another script then
-    stand alone, and one of a two-byte page took the ASCII letter after the
-    byte: "China’s" is "China𠏋" in Big5, "35°C" is "35蚓"."""
+    stand alone, and in a two-byte page each took the byte after it, mostly
+    an ASCII letter: "China’s" is "China𠏋" in Big5, "35°C" is "35蚓"."""
     # UTF-16 and EBCDIC hold no ASCII letter as such; every Latin page does.
     if b"Latin".decode(encoding, "replace") != "Latin" or _IN_OTHER_WORD.search(text):
         return False
-    if len(text) == len(data) or _UNIT.search(data):
-        return True
-    lone = _IN_LATIN_WORD.findall(text)
-    return bool(lone) and all(char.encode(encoding)[1:].isalpha() for char in lone)
+    return bool(
+        len(text) == len(data) or _UNIT.search(data) or _IN_LATIN_WORD.search(text)
+    )
 
 
 def _words(data: bytes) -> set[bytes]:
