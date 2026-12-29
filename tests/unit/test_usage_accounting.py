@@ -17,6 +17,7 @@ from langchain_core.outputs import ChatGeneration, LLMResult
 
 from tests.fixtures.botocore_backoff import stub_botocore_backoff
 from tests.fixtures.fakes.model_servers import FakeOllama, ModelRejects
+from tests.fixtures.held_timeouts import HANG_GUARD
 from unified_kg_rag.adapters.llm.response_cache import (
     CachingLLMFactory,
     LLMResponseCache,
@@ -372,12 +373,11 @@ def test_a_cancelled_worker_thread_call_is_counted() -> None:
     # thread, which a cancelled caller does not stop; LangChain reports no
     # end or error for it.
     import threading
-    import time
 
     from langchain_core.language_models.chat_models import BaseChatModel
     from langchain_core.outputs import ChatResult
 
-    finished = threading.Event()
+    sent, cancelled, finished = (threading.Event() for _ in range(3))
 
     class _ThreadedChat(BaseChatModel):
         @property
@@ -385,7 +385,8 @@ def test_a_cancelled_worker_thread_call_is_counted() -> None:
             return "threaded"
 
         def _generate(self, messages: Any, *a: Any, **k: Any) -> ChatResult:
-            time.sleep(0.2)
+            sent.set()
+            cancelled.wait(HANG_GUARD)
             finished.set()
             message = AIMessage(
                 content="a",
@@ -402,14 +403,15 @@ def test_a_cancelled_worker_thread_call_is_counted() -> None:
 
     async def _run() -> None:
         task = asyncio.ensure_future(model.ainvoke("what does the Vendor ship"))
-        await asyncio.sleep(0.05)
+        assert await asyncio.to_thread(sent.wait, HANG_GUARD)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
+        cancelled.set()
 
     with usage.usage_scope() as meter:
         asyncio.run(_run())
-    assert finished.wait(5)
+    assert finished.wait(HANG_GUARD)
     snapshot = meter.snapshot()
     assert (snapshot["llm_calls"], snapshot["estimated_calls"]) == (1, 1)
     assert 0 < snapshot["input_tokens"] < 500 and snapshot["output_tokens"] == 0

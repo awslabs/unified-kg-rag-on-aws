@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 
 from tests.fixtures.extras import requires_ontology
+from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.fixtures.ontology_models import EX, PROCURE_GOLDEN, procure_model
 from tests.fixtures.schema_annotation import schema_annotation_digest
 from tests.fixtures.url_credentials import userinfo_url
@@ -992,7 +993,7 @@ def _refused_fast(path: Path, message: str, **options: Any) -> None:
     with pytest.raises(SchemaSourceError, match=message):
         _load(path, **options)
     # Each shape took the parser minutes before it was refused up front.
-    assert time.monotonic() - started < 5
+    assert time.monotonic() - started < HANG_GUARD
 
 
 @requires_ontology
