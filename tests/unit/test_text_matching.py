@@ -80,6 +80,7 @@ def test_a_number_is_written_one_way(text: str, number: str) -> None:
         # dash makes a range, and Korean writes a space.
         ("气温为-5度", "气 温 为 -5 度"),
         ("3月-5月", "3 月 5 月"),
+        ("3時間-5時間", "3 時 間 5 時 間"),
         ("코로나-19", "코 로 나 19"),
         ("27.-29. Oktober", "27 29 oktober"),
     ],

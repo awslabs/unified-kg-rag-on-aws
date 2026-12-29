@@ -31,13 +31,19 @@ import unified_kg_rag.adapters.aws.opensearch as opensearch_mod
 import unified_kg_rag.application.ingestion.namespace_lease as lease_mod
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
+from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.fixtures.pool_tasks import slow_match, slow_minhash
 from unified_kg_rag.adapters.aws.opensearch import OpenSearchClient
+from unified_kg_rag.application.ingestion.incremental import (
+    IncrementalIndexer,
+    clear_registry_namespace,
+)
 from unified_kg_rag.application.ingestion.namespace_lease import NamespaceLease
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.storage.indexing_manager import IndexingManager
 from unified_kg_rag.domain.models import (
     Config,
+    DocStatusRecord,
     Entity,
     PipelineStageStatus,
     TextUnit,
@@ -55,12 +61,13 @@ pytestmark = pytest.mark.unit
 class _SlowStore(FakeDocStatusStore):
     """Lease renewals that follow ``plan``: a number takes the lease when
     sent (as DynamoDB does) and answers that many seconds later (or once
-    ``answer`` is set); ``None`` hangs until ``unreachable`` is set and then
-    fails, taking nothing."""
+    ``answer`` is set); ``None`` sets ``hanging``, hangs until
+    ``unreachable`` is set and then fails, taking nothing."""
 
     def __init__(self) -> None:
         super().__init__()
         self.plan: list[float | None] = []
+        self.hanging = threading.Event()
         self.unreachable = threading.Event()
         self.answer = threading.Event()
 
@@ -69,6 +76,7 @@ class _SlowStore(FakeDocStatusStore):
             return super().try_acquire_lease(namespace, owner, seconds)
         delay = self.plan[0]
         if delay is None:
+            self.hanging.set()
             self.unreachable.wait(30)
             raise RuntimeError("registry unreachable")
         held = super().try_acquire_lease(namespace, owner, seconds)
@@ -77,29 +85,38 @@ class _SlowStore(FakeDocStatusStore):
         return held
 
 
-def test_the_run_stops_writing_while_it_still_holds_the_lease() -> None:
+def test_the_run_stops_writing_while_it_still_holds_the_lease(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # Old behaviour: the renewal time was taken when a slow renewal answered,
     # and check_write_fence passed until a full term after that, so it still passed
     # once the store had expired the lease and another run could take it.
+    # The lease and the store read a clock the test moves; the heartbeat beats
+    # every 10 ms of the wall clock.
+    now = [1_000.0]
+    monkeypatch.setattr(lease_mod, "time", SimpleNamespace(time=lambda: now[0]))
+    monkeypatch.setattr(lease_mod, "_RENEWALS_PER_TERM", 6000)
     store = _SlowStore()
-    with NamespaceLease(store, "ns", 1.2) as lease:
-        # The next renewal answers 0.5 s late (before the run's own check
-        # would trip on the previous one); the registry is then gone.
-        store.plan = [0.5, None]
+    store.clock = lambda: now[0]
+    with NamespaceLease(store, "ns", 60) as lease:
+        # The next renewal answers 25 s after it was sent (before the run's
+        # own check would trip on the previous one); the registry is then gone.
+        store.plan = [HANG_GUARD, None]
         while store.plan != [None]:
             time.sleep(0.01)
         expiry = store.leases["ns"][1]
-        deadline = time.time() + 5
-        while time.time() < deadline:
+        now[0] += 25
+        store.answer.set()
+        assert store.hanging.wait(HANG_GUARD)
+        while now[0] < expiry + 60:
             try:
                 check_write_fence()
             except NamespaceLeaseError:
                 break
-            time.sleep(0.01)
-        stopped_at = time.time()
+            now[0] += 1
         # Stopped while the store still holds the lease: no other run can
         # have taken it.
-        assert stopped_at < expiry
+        assert now[0] < expiry
         assert not FakeDocStatusStore.try_acquire_lease(store, "ns", "intruder", 60)
         lease._stop.set()
         store.unreachable.set()
@@ -175,6 +192,27 @@ def test_a_lost_lease_stops_a_rebuild_before_its_sweep() -> None:
         remove_write_fence(token)
     assert sweeps == [False]
     assert "e-old" in graph.ids("entities")
+
+
+@pytest.mark.parametrize(("path", "allowed"), [("removal", 0), ("reset", 1)])
+def test_a_lost_lease_deletes_no_registry_record(path: str, allowed: int) -> None:
+    # The records are the new holder's by then: the run deletes those of the
+    # documents it removed after its last store write, a reset (once its first
+    # check passed) those it did not record.
+    store = FakeDocStatusStore()
+    store.put(DocStatusRecord(doc_id="ns#d1", content_hash="h1"))
+    indexer = IncrementalIndexer(store, MagicMock())
+    indexer._removed = (["ns#d1"], [], set())
+    token = _fenced(_Fence(allowed=allowed))
+    try:
+        with pytest.raises(NamespaceLeaseError):
+            if path == "removal":
+                indexer._settle_removed()
+            else:
+                clear_registry_namespace(lambda: store, "ns")
+    finally:
+        remove_write_fence(token)
+    assert store.get("ns#d1") is not None
 
 
 def test_a_lost_lease_stops_the_next_neptune_batch(mocker) -> None:
@@ -391,9 +429,7 @@ def _stopping_pipeline() -> DataIngestionPipeline:
     return pipe
 
 
-def test_a_stop_ends_the_indexing_phase_at_the_next_write(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_stop_ends_the_indexing_phase_at_the_next_write() -> None:
     # Old behaviour: the main thread's PipelineInterrupted waited in the
     # pool's exit for every task of the phase to finish (> the task's 120 s
     # stop timeout on a real phase), and the tasks kept writing.
@@ -408,13 +444,27 @@ def test_a_stop_ends_the_indexing_phase_at_the_next_write(
         vector_indexer=FakeVectorStore(opensearch_config=config.indexing.opensearch),
         graph_indexer=FakeGraphStore(),
     )
-    written: list[float] = []
+    written: list[int] = []
+    # The stop arrives while each of the three tasks sends its first request,
+    # which the store answers once the phase has ended.
+    main_thread = threading.main_thread().ident
+    assert main_thread is not None
+    sending = threading.Barrier(
+        3, action=lambda: signal.pthread_kill(main_thread, signal.SIGALRM)
+    )
+    phase_ended = threading.Event()
+    task_ended = threading.Semaphore(0)
 
     def write(items: list[int]) -> IndexingStats:
-        for _ in items:
-            check_write_fence()  # each store request checks the fence
-            time.sleep(0.2)
-            written.append(time.time())
+        try:
+            for item in items:
+                check_write_fence()  # each store request checks the fence
+                if item == 0:
+                    sending.wait(HANG_GUARD)
+                    phase_ended.wait(HANG_GUARD)
+                written.append(item)
+        finally:
+            task_ended.release()
         return IndexingStats(total_items=len(items), successful_items=len(items))
 
     pipe = _stopping_pipeline()
@@ -423,21 +473,18 @@ def test_a_stop_ends_the_indexing_phase_at_the_next_write(
     )
     token = install_write_fence(_StopFence(pipe))
     tasks = [IndexingTask(write, [list(range(20))], f"t{i}") for i in range(3)]
-    started = time.time()
     try:
-        signal.setitimer(signal.ITIMER_REAL, 0.5)
         with pytest.raises(PipelineInterrupted):
             manager._run_indexing_phase(tasks)
-        stopped = time.time()
-        time.sleep(0.5)
+        assert written == []  # it waited for no task
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
+        phase_ended.set()
         signal.signal(signal.SIGALRM, previous)
         remove_write_fence(token)
-    assert stopped - started < 1.5
-    # Each task finished at most the request it was sending.
-    assert len(written) <= 3 * 4
-    assert not [at for at in written if at > stopped + 0.3]
+    for _ in tasks:
+        assert task_ended.acquire(timeout=HANG_GUARD)
+    # Each task finished the request it was sending and sent no other.
+    assert written == [0, 0, 0]
 
 
 def test_the_stop_fence_lets_the_main_thread_unwind() -> None:

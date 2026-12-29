@@ -2100,17 +2100,21 @@ async def test_a_rejected_fetch_by_id_is_batched_by_the_limits_read_again(
 
 
 async def test_concurrent_rejected_searches_share_one_settings_read(
-    retriever, config
+    retriever, config, monkeypatch
 ) -> None:
     # Two searches rejected for the same index's limits: the first drops
     # the limits and reads them again; the second leaves that read in
     # flight alone and waits for it instead of starting another.
+    reading_again, both_wait = asyncio.Event(), asyncio.Event()
+
     class _Counting(_IdIndex):
         reads = 0
 
         async def aget_index_settings(self, index: str) -> dict[str, dict[str, Any]]:
             self.reads += 1
-            await asyncio.sleep(0.05)
+            if self.reads == 2:
+                reading_again.set()
+                await asyncio.wait_for(both_wait.wait(), HANG_GUARD)
             return await super().aget_index_settings(index)
 
         asked = 0
@@ -2119,7 +2123,8 @@ async def test_concurrent_rejected_searches_share_one_settings_read(
             # The second search is refused once the first has dropped the
             # limits and is reading them again.
             self.asked += 1
-            await asyncio.sleep(0.02 if self.asked == 2 else 0)
+            if self.asked == 2:
+                await asyncio.wait_for(reading_again.wait(), HANG_GUARD)
             return await super().asearch(index, body)
 
     ids = [f"t{n}" for n in range(10)]
@@ -2129,6 +2134,17 @@ async def test_concurrent_rejected_searches_share_one_settings_read(
         config.indexing.opensearch.text_units_index_prefix, None
     )
     await retriever._limits(alias)
+    limits, asked_for = type(retriever)._limits, []
+
+    async def noting(self: Any, name: str) -> Any:
+        # Each search asks once, and again after its refusal: at the fourth,
+        # both have dropped what they drop.
+        asked_for.append(name)
+        if len(asked_for) == 4:
+            both_wait.set()
+        return await limits(self, name)
+
+    monkeypatch.setattr(type(retriever), "_limits", noting)
     index.window = 5  # rebuilt under a smaller window
     found = await asyncio.gather(
         *(retriever.aretrieve(_fetch_by_id(config, ids)) for _ in range(2))
