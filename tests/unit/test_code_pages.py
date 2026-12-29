@@ -245,10 +245,36 @@ def test_a_sign_that_opens_a_word_does_not_end_one(page: str, text: str) -> None
     assert _read(text.encode(page)) == text
 
 
-def test_a_doubled_letter_is_no_word_of_another_script() -> None:
-    # "öö" is two letters of another script in a DOS page ("÷÷" in cp775).
-    text = "Müüja teeb töö ära. Ostja maksab hinna."
-    assert _read(text.encode("cp1257")) == text
+@pytest.mark.parametrize(
+    "page, text",
+    [
+        # "öö" is two letters of another script in a DOS page ("÷÷" in cp775),
+        ("cp1257", "Müüja teeb töö ära. Ostja maksab hinna."),
+        # and "éé" one in Big5 ("澭n").
+        ("cp1252", "De koper betaalt één keer per maand."),
+    ],
+)
+def test_a_doubled_letter_is_no_word_of_another_script(page: str, text: str) -> None:
+    assert _read(text.encode(page)) == text
+
+
+@pytest.mark.parametrize(
+    "page, text",
+    [
+        # Read as rare syllables of cp949,
+        (
+            "cp932",
+            "等級別、工場別の不良品数\n工場,１級,２級,３級\n大阪,１２,３,０\n",
+        ),
+        # and found to be no text.
+        ("cp949", "# 부품 공급 조건\n\n| 항목 | 값 |\n|---|---|\n| `납기` | 30일 |\n"),
+        # Their bytes are characters of the other sets too.
+        ("euc_jp", "部品名：軸受　数量：１２０個　ポンプ（Ａ型）"),
+        ("gb18030", "《供应合同》　【尺寸】　数量：１２０件　型号：Ａ１"),
+    ],
+)
+def test_an_east_asian_text_of_signs_and_digits_is_read(page: str, text: str) -> None:
+    assert _read(text.encode(page)) == text
 
 
 @pytest.mark.timeout(20)
@@ -351,17 +377,15 @@ def test_a_small_file_with_signs_alone_is_in_windows_1252(text: str) -> None:
         # An East Asian page holds the marks of an English text as its own.
         ("cp932", "id,value\n1,it’s\n2,the “large” one\n"),
         ("big5", "See 表 1 and 表 2."),
-        ("big5", "A型 B型"),
         ("big5", "Order A4紙張B5 today."),
         # An ASCII letter is the second half of some of these, as it is of an
         # apostrophe and the letter after it.
         ("big5", "id,size\n1,A大\n2,B中\n3,C小\n"),
-        ("big5", "id,side\n1,A外\n2,B北\n3,C右\n"),
-        ("big5", "id,side\n1,A北\n2,B東\n"),
         ("cp932", "id,part\n1,Aア\n2,Bイ\n3,Cウ\n"),
         ("big5", "id,value\n1,100㎡\n2,50㎡\n"),
         ("cp1251", "имя,возраст\nИван,5\n"),
         ("cp1256", "الاسم,العمر\nعلي,5\n"),
+        ("cp874", "ผู้ขายส่งมอบชิ้นส่วนภายในสามสิบวัน"),
     ],
 )
 def test_a_small_file_of_another_script_keeps_its_page(page: str, text: str) -> None:

@@ -362,8 +362,11 @@ ALLOWED: dict[str, str] = {
         # measured 300-name probe (its comment).
         "adapters/search_strategies/structured_search.py:_LINK_POOL_FACTOR",
         "adapters/search_strategies/structured_search.py:_LINK_POOL_MIN",
-        # A code page is told by names in other languages too (its comment).
+        # A code page is told by names in other languages too, and a two-byte
+        # one by its national set (their comments).
+        "domain/languages/code_pages.py:_MISREAD",
         "domain/languages/code_pages.py:_NAME_WEIGHT",
+        "domain/languages/code_pages.py:_WRITTEN",
         # The equal hybrid weights the seed_score_ratio scale is read at.
         "domain/retrieval/linking.py:SEED_RATIO_VECTOR_WEIGHT",
         # search.reranking.top_k's default, the value its one caller passes.
