@@ -1733,15 +1733,11 @@ class NeptuneIndexer(GraphIndexer):
         self._log_indexing_summary(f"{item_type_name.lower()}s", total_stats)
         return total_stats
 
-    def _clear_existing_data_by_label(
-        self, label: str, batch_size: int = _DELETE_BATCH_SIZE
-    ) -> None:
+    def _clear_existing_data_by_label(self, label: str) -> None:
         """Drop every vertex of ``label`` (see :meth:`_drop_in_batches`), and
         a vertex-id switch it was left in: empty, it takes either mode."""
         self._drop_in_batches(
-            lambda g: g.V().hasLabel(label),
-            f"vertices with label '{label}'",
-            batch_size,
+            lambda g: g.V().hasLabel(label), f"vertices with label '{label}'"
         )
         self._drop_vertex_id_switch(label)
         with self._labels_lock:
@@ -1752,9 +1748,9 @@ class NeptuneIndexer(GraphIndexer):
         self,
         select: Callable[[GraphTraversalSource], GraphTraversal],
         what: str,
-        batch_size: int = _DELETE_BATCH_SIZE,
     ) -> int:
-        """Drop the elements ``select`` yields, ``batch_size`` per request.
+        """Drop the elements ``select`` yields, in batches of
+        ``_DELETE_BATCH_SIZE`` per request.
 
         Bounded requests keep each drop's transaction small, and each request
         is retried like a write (a drop is safe to repeat). A request returns
@@ -1768,8 +1764,9 @@ class NeptuneIndexer(GraphIndexer):
         Raises:
             AWSServiceError: A request failed after its retries, or the
                 selection still reported full batches after
-                ``ceil(count / batch_size) + _EXTRA_DELETE_PASSES`` passes.
+                ``ceil(count / _DELETE_BATCH_SIZE) + _EXTRA_DELETE_PASSES`` passes.
         """
+        batch_size = _DELETE_BATCH_SIZE
         try:
             (initial,) = self._execute_with_retries(
                 lambda g: select(g).count(),

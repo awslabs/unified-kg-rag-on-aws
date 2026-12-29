@@ -383,11 +383,11 @@ def error_digest(error: BaseException) -> str:
     return f"{error_name(error)} ({text_digest(str(error))})"
 
 
-def error_locator(error: BaseException, *, frames: int = 4, depth: int = 4) -> str:
-    """Where an unexpected ``error`` came from, without its message: the type
-    chain along ``__cause__``/``__context__`` (outermost first; not the
+def error_locator(error: BaseException) -> str:
+    """Where an unexpected ``error`` came from, without its message: up to
+    four types along ``__cause__``/``__context__`` (outermost first; not the
     context a ``raise ... from None`` suppressed), each by :func:`error_name`
-    with its last ``frames`` ``file:line function`` frames (the package's
+    with its last four ``file:line function`` frames (the package's
     files by path from the package, others by their last two parts, never
     an absolute path). Frames are code
     locations (``traceback.extract_tb``), never the exception text, so it is
@@ -396,10 +396,10 @@ def error_locator(error: BaseException, *, frames: int = 4, depth: int = 4) -> s
     parts: list[str] = []
     seen: set[int] = set()
     current: BaseException | None = error
-    while current is not None and id(current) not in seen and len(parts) < depth:
+    while current is not None and id(current) not in seen and len(parts) < 4:
         seen.add(id(current))
         located = []
-        for frame in traceback.extract_tb(current.__traceback__)[-frames:]:
+        for frame in traceback.extract_tb(current.__traceback__)[-4:]:
             path = Path(frame.filename).parts
             keep = (
                 path[path.index("unified_kg_rag") :]
@@ -424,10 +424,8 @@ def ensure_list(data: Any, inner_key: str | None = None) -> list[Any]:
     return data
 
 
-def generate_stable_id(
-    content: str, namespace_key: str = "unified-kg-rag-on-aws"
-) -> str:
-    namespace = uuid.uuid5(uuid.NAMESPACE_DNS, namespace_key)
+def generate_stable_id(content: str) -> str:
+    namespace = uuid.uuid5(uuid.NAMESPACE_DNS, "unified-kg-rag-on-aws")
     return str(uuid.uuid5(namespace, content))
 
 

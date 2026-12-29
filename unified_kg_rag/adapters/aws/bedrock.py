@@ -1693,10 +1693,7 @@ def _is_session_of_role(session_arn: str, role_arn: str) -> bool:
 
 
 def get_assumed_role_boto_session(
-    boto_session: boto3.Session,
-    assumed_role_arn: str | None = None,
-    role_session_name: str = DEFAULT_ROLE_SESSION_NAME,
-    duration_seconds: int = 3600,
+    boto_session: boto3.Session, assumed_role_arn: str | None = None
 ) -> boto3.Session:
     if assumed_role_arn is None:
         return boto_session
@@ -1723,13 +1720,13 @@ def get_assumed_role_boto_session(
     logger.info(
         "Using aws-assume-role-lib to assume role: '%s' with session name: '%s'",
         assumed_role_arn,
-        role_session_name,
+        DEFAULT_ROLE_SESSION_NAME,
     )
     return assume_role(
         boto_session,
         assumed_role_arn,
-        RoleSessionName=role_session_name,
-        DurationSeconds=duration_seconds,
+        RoleSessionName=DEFAULT_ROLE_SESSION_NAME,
+        DurationSeconds=3600,
     )
 
 

@@ -238,17 +238,10 @@ class ProgressLogger:
     an operator sees in the logs.
     """
 
-    def __init__(
-        self,
-        task_name: str,
-        total: int,
-        step_fraction: float = 0.1,
-        interval_seconds: float = 60.0,
-    ) -> None:
+    def __init__(self, task_name: str, total: int) -> None:
         self.task_name = task_name
         self.total = total
-        self.step = max(1, math.ceil(total * step_fraction))
-        self.interval_seconds = interval_seconds
+        self.step = max(1, math.ceil(total * 0.1))
         self.done = 0
         self._next_mark = self.step
         self._start = self._last = time.monotonic()
@@ -256,7 +249,7 @@ class ProgressLogger:
     def update(self, n: int = 1) -> None:
         self.done += n
         now = time.monotonic()
-        if self.done < self._next_mark and now - self._last < self.interval_seconds:
+        if self.done < self._next_mark and now - self._last < 60.0:
             return
         self._last = now
         self._next_mark = (self.done // self.step + 1) * self.step

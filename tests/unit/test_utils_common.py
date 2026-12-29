@@ -181,13 +181,11 @@ class TestParseLlmJson:
 
 class TestGenerateStableId:
     def test_is_deterministic(self) -> None:
-        assert generate_stable_id("content") == generate_stable_id("content")
+        # The id itself: what an index holds is found by it.
+        assert generate_stable_id("content") == "e0ce9c1f-077d-5d56-af24-726700484d09"
 
     def test_differs_by_content(self) -> None:
         assert generate_stable_id("a") != generate_stable_id("b")
-
-    def test_differs_by_namespace(self) -> None:
-        assert generate_stable_id("x", "ns1") != generate_stable_id("x", "ns2")
 
 
 class TestCgroupCpuQuota:
