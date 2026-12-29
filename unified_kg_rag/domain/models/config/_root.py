@@ -255,8 +255,21 @@ class Config(_AssignmentChecked):
         data = self.as_input()
         if overlay:
             data = merge_over(data, _plain(dict(overlay)))
-        for dotted, value in (changes or {}).items():
-            model: type[BaseModel] | None = type(self)
+        return type(self).model_validate(self.with_keys(data, changes or {}))
+
+    @classmethod
+    def with_keys(
+        cls, data: dict[str, Any], changes: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """A copy of the config input ``data`` with each dotted key of
+        ``changes`` set.
+
+        Raises:
+            ValueError: A key names no setting.
+        """
+        data = copy.deepcopy(data)
+        for dotted, value in changes.items():
+            model: type[BaseModel] | None = cls
             node = data
             parts = dotted.split(".")
             for depth, part in enumerate(parts):
@@ -278,7 +291,7 @@ class Config(_AssignmentChecked):
                     child = _plain(child) if isinstance(child, BaseModel) else {}
                     node[part] = child
                 node = child
-        return type(self).model_validate(data)
+        return data
 
     @model_validator(mode="after")
     def _check_models(self) -> "Config":

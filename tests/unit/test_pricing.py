@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from unified_kg_rag.application.config import get_config
 from unified_kg_rag.domain.models import Config, LLMUsage
 from unified_kg_rag.domain.models import config as config_package
 from unified_kg_rag.domain.models.config import _root as root_module
@@ -247,3 +248,21 @@ def test_a_price_names_at_least_one_rate() -> None:
     )
     with pytest.raises(ValueError, match="embedding_per_million_tokens"):
         ModelPrice()
+
+
+def test_a_variable_changes_one_price_of_the_deprecated_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The variable's mapping is written whole, so it starts from the file's.
+    path = tmp_path / "config.yaml"
+    price = "{input_per_million_tokens: 1.0, output_per_million_tokens: 2.0}"
+    path.write_text(
+        f"evaluation:\n  prices:\n    served: {price}\n    judge: {price}\n", "utf-8"
+    )
+    monkeypatch.setenv(
+        "UKR__MODELS__PRICES__SERVED",
+        '{"input_per_million_tokens": 3.0, "output_per_million_tokens": 4.0}',
+    )
+    prices = get_config(path).models.prices
+    assert prices["served"].input_per_million_tokens == 3.0
+    assert prices["judge"].input_per_million_tokens == 1.0

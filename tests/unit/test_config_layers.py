@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Config layer precedence: defaults < backend preset < file < env < CLI flags.
 
-The CLI provider flags rebuild the loaded config from what it was built from
-(``with_provider_overrides``); every environment override must survive that
-rebuild, on the path all five CLIs share (``get_config`` then
-``apply_provider_arguments``). AWS-free: nothing is built.
+The layers are merged and validated once, together, on the path every CLI
+shares (``ConfigLoader`` with the keys of ``provider_changes``): every
+environment override must survive the flags. AWS-free: nothing is built.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ from unified_kg_rag.application.cli import (
     run_prompt_tuning,
     run_rag_chain,
 )
-from unified_kg_rag.application.cli.provider_args import apply_provider_arguments
+from unified_kg_rag.application.cli.provider_args import provider_changes
 from unified_kg_rag.application.config import AWS_ENV_FALLBACKS, ConfigLoader, _env_path
 from unified_kg_rag.domain.models import Backend, Config
 
@@ -141,8 +140,9 @@ def _get(config: Config, path: tuple[str, ...]) -> Any:
     return value.get_secret_value() if isinstance(value, SecretStr) else value
 
 
-def _load(config_path: Path | None) -> Config:
-    return ConfigLoader(config_path).load_config()
+def _load(config_path: Path | None, args: argparse.Namespace | None = None) -> Config:
+    flags = None if args is None else provider_changes(args)
+    return ConfigLoader(config_path, flags=flags).load_config()
 
 
 @pytest.fixture
@@ -178,7 +178,7 @@ def test_task_env_survives_rerank_provider_none_on_the_image_config(
     args = build().parse_args(
         [*required, "--config-path", str(_IMAGE_CONFIG), "--rerank-provider", "none"]
     )
-    config = apply_provider_arguments(_load(Path(args.config_path)), args)
+    config = _load(Path(args.config_path), args)
     assert config.providers.rerank.kind == "none"
     for var in _TASK_ENV:
         assert _get(config, _path(var)) == _SAMPLES[var][1], var
@@ -198,7 +198,7 @@ def test_env_survives_backend_aws_without_a_config_file(
         monkeypatch.setenv(var, _SAMPLES[var][0])
     build, required = _PARSERS[cli]
     args = build().parse_args([*required, "--backend", "aws"])
-    config = apply_provider_arguments(_load(None), args)
+    config = _load(None, args)
     assert config.aws.neptune.endpoint == "neptune.example.internal"
     assert config.aws.opensearch.endpoint == "opensearch.example.internal"
     assert config.logging.level == "DEBUG"
@@ -222,7 +222,7 @@ def test_each_env_override_survives_every_flag_combination(
     loaded = _load(path)
     assert _get(loaded, _path(env_var)) == expected
     for args in _flag_namespaces():
-        config = apply_provider_arguments(loaded, args)
+        config = _load(path, args)
         assert _get(config, _path(env_var)) == expected, args
 
 
@@ -248,7 +248,7 @@ def test_env_wins_over_the_file(
     path.write_text("aws:\n  neptune:\n    endpoint: file.example\n", "utf-8")
     monkeypatch.setenv("UKR__AWS__NEPTUNE__ENDPOINT", "env.example")
     args = argparse.Namespace(rerank_provider="none")
-    config = apply_provider_arguments(_load(path), args)
+    config = _load(path, args)
     assert config.aws.neptune.endpoint == "env.example"
 
 
@@ -256,7 +256,7 @@ def test_env_wins_over_the_backend_preset(monkeypatch: pytest.MonkeyPatch) -> No
     # The local preset points aws.neptune at localhost; the variable wins,
     # whether the preset comes from the file or from --backend local.
     monkeypatch.setenv("UKR__AWS__NEPTUNE__ENDPOINT", "env.example")
-    config = apply_provider_arguments(_load(None), argparse.Namespace(backend="local"))
+    config = _load(None, argparse.Namespace(backend="local"))
     assert config.backend is Backend.LOCAL
     assert config.aws.neptune.endpoint == "env.example"
     assert config.aws.neptune.port == 8182  # the rest of the preset applies
@@ -266,9 +266,7 @@ def test_backend_switch_strips_the_preset_but_keeps_the_env(
     local_file: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("UKR__AWS__OPENSEARCH__ENDPOINT", "env.example")
-    config = apply_provider_arguments(
-        _load(local_file), argparse.Namespace(backend="aws")
-    )
+    config = _load(local_file, argparse.Namespace(backend="aws"))
     assert config.providers.graph.kind == "neptune"
     assert config.aws.neptune.endpoint is None  # the preset's localhost is gone
     assert config.aws.opensearch.endpoint == "env.example"
@@ -282,14 +280,10 @@ def test_cli_flag_wins_over_env_for_the_same_field(
     loaded = _load(None)
     assert loaded.providers.llm.base_url == "http://env.test/v1"
 
-    flagged = apply_provider_arguments(
-        loaded, argparse.Namespace(model_base_url="http://cli.test/v1")
-    )
+    flagged = _load(None, argparse.Namespace(model_base_url="http://cli.test/v1"))
     assert flagged.providers.llm.base_url == "http://cli.test/v1"
 
-    other_flag = apply_provider_arguments(
-        loaded, argparse.Namespace(rerank_provider="none")
-    )
+    other_flag = _load(None, argparse.Namespace(rerank_provider="none"))
     assert other_flag.providers.llm.base_url == "http://env.test/v1"
 
 
@@ -299,7 +293,7 @@ def test_env_value_is_validated_with_the_rest_of_the_config(
     # Applied before validation, a username from the environment keeps the
     # local preset's anonymous access off, as the same key in the file does.
     monkeypatch.setenv("UKR__AWS__OPENSEARCH__USERNAME", "example-user")
-    config = apply_provider_arguments(_load(None), argparse.Namespace(backend="local"))
+    config = _load(None, argparse.Namespace(backend="local"))
     assert config.aws.opensearch.username == "example-user"
     assert config.aws.opensearch.allow_anonymous is False
 
@@ -319,7 +313,7 @@ def test_backend_switch_keeps_a_file_value_equal_to_the_preset(
         "providers:\n  graph:\n    kind: sqlite\n",
         "utf-8",
     )
-    config = apply_provider_arguments(_load(path), argparse.Namespace(backend="aws"))
+    config = _load(path, argparse.Namespace(backend="aws"))
     assert config.backend is Backend.AWS
     assert config.processing.max_concurrency == 20
     assert config.providers.graph.kind == "sqlite"
@@ -334,8 +328,8 @@ def test_a_change_made_to_the_object_survives_the_provider_flags() -> None:
     config = Config()
     config.search.reranking.top_k = 7
     config.processing.chunking.max_chunk_size = 3000
-    rebuilt = apply_provider_arguments(
-        config, argparse.Namespace(rerank_provider="none", backend="local")
+    rebuilt = config.updated(
+        provider_changes(argparse.Namespace(rerank_provider="none", backend="local"))
     )
     assert rebuilt.providers.rerank.kind == "none"
     assert rebuilt.search.reranking.top_k == 7

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -193,3 +194,79 @@ def test_invalid_environment_override_is_not_cached(
             loader.load_config()
         assert "UKR__LOGGING__LEVEL" in str(exc.value)
         assert "s3cr3t-value" not in str(exc.value)
+
+
+# Valid under ``backend: local`` alone: Bedrock serves no such model.
+_LOCAL_MODELS = (
+    "models:\n"
+    "  embedding: {model_id: nomic-embed-text, dimension: 768}\n"
+    "  rerank: BAAI/bge-reranker-v2-m3\n"
+)
+
+
+@pytest.mark.parametrize("layer", ["flag", "variable"])
+@pytest.mark.parametrize("cli", list(_CLIS))
+def test_a_file_valid_under_another_layer_loads(
+    cli: str,
+    layer: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(_LOCAL_MODELS, encoding="utf-8")
+    main, args = _CLIS[cli]
+    if layer == "flag":
+        args = [*args, "--backend", "local"]
+    else:
+        monkeypatch.setenv("UKR__BACKEND", "local")
+    argv = [cli, *args, "--config-path", str(config_path), "--show-config"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 0, capsys.readouterr().err
+    assert "nomic-embed-text" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("file", "variables", "flags", "expected"),
+    [
+        # The file alone brings it, whatever the other layers set.
+        (
+            "retry: {model: {max_attempts: 0}}\n",
+            {"UKR__BACKEND": "local"},
+            {},
+            ("retry.model.max_attempts", "(in '"),
+        ),
+        # A file that needs the flag beside it is not what is wrong.
+        (
+            _LOCAL_MODELS,
+            {"UKR__LOGGING__LEVEL": "DEBUG"},
+            {"backend": "local", "models.embedding.dimension": -1},
+            ("Invalid provider settings: ", "models.embedding.dimension"),
+        ),
+        (
+            _LOCAL_MODELS,
+            {"UKR__BACKEND": "local", "UKR__PROVIDERS__EMBEDDING__KIND": "bedrock"},
+            {},
+            ("nomic-embed-text", "UKR__PROVIDERS__EMBEDDING__KIND"),
+        ),
+    ],
+    ids=["file", "flag", "variable"],
+)
+def test_an_error_names_the_layer_that_brings_it(
+    file: str,
+    variables: dict[str, str],
+    flags: dict[str, Any],
+    expected: tuple[str, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(file, encoding="utf-8")
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigurationError) as raised:
+        ConfigLoader(config_path, flags=flags).load_config()
+    message = str(raised.value)
+    assert all(part in message for part in expected), message

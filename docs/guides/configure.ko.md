@@ -26,9 +26,8 @@ cp config-template.yaml config.yaml
 3. **YAML 파일**. 값이 딕셔너리인 키(예: `logging.library_levels`)는 기본 딕셔너리와
    병합되지 않고 통째로 대체됩니다.
 4. **환경 변수**([아래](#환경-변수로-덮어쓰기)).
-5. **공급자 플래그**(`--backend`, `--llm-provider` 등)는 마지막에 적용됩니다. 설정을
-   파일과 환경 변수가 지정한 값으로 다시 만들므로, `--backend`를 바꾸면 이전 프리셋이
-   채운 값만 사라지고 사용자가 지정한 값은 남습니다.
+5. **공급자 플래그**(`--backend`, `--llm-provider` 등). `--backend`를 바꾸면 이전
+   프리셋이 채운 값만 사라지고 사용자가 지정한 값은 남습니다.
 
 명령이 어떤 설정으로 실행될지 보려면 그 명령에 `--show-config`를 붙입니다(공급자 플래그를 받는
 모든 CLI). 비밀값을 가린 실제 설정을 출력하고 실행하지 않은 채 종료 코드 0으로 끝납니다.
@@ -44,7 +43,8 @@ run-ingestion --config-path config.yaml --show-config --origin
 # search.reranking.top_k = 7  (env UKR__SEARCH__RERANKING__TOP_K)
 ```
 
-파일은 읽을 때 검증합니다. 타입이나 값이 틀린 경우(`Configuration validation error: ...`. 숫자
+모든 계층은 합친 뒤 함께 검증하므로, 파일에는 로컬 임베딩 모델만 적고 `backend: local`은
+플래그나 환경 변수로 줄 수 있습니다. 오류는 그 원인이 된 계층을 알려 줍니다. 타입이나 값이 틀린 경우(`Configuration validation error: ...`. 숫자
 설정은 유한한 값이어야 하므로 `.inf`, `.nan`과 `UKR__` 변수의 `inf`는 거부하며, 선택 한도를
 없애려면 `null`을 씁니다),
 올바른 YAML이 아닌 파일, 존재하지 않는 `--config-path` 파일, 알 수 없는 키(파일이나

@@ -146,7 +146,7 @@ from ._prompts import (
     CustomPromptConfig,
     _warn_missing_output_tags,
 )
-from ._root import Config, PipelineConfig
+from ._root import Config, PipelineConfig, _warn_deprecated
 from ._runtime import (
     CacheConfig,
     LLMResponseCacheConfig,
@@ -177,6 +177,7 @@ from ._strategies import (
 )
 
 __all__ = [
+    "_warn_deprecated",
     "_warn_missing_output_tags",
     "_warn_retired_bucket",
     "_warn_seed_floor_inert",

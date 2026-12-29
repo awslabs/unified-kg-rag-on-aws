@@ -20,10 +20,8 @@ from typing import Any, NoReturn
 import yaml
 
 from unified_kg_rag.application.cli.conventions import print_json, usage_error
-from unified_kg_rag.application.config import (
-    ConfigLoader,
-    warn_ineffective_settings,
-)
+from unified_kg_rag.application.cli.provider_args import provider_changes
+from unified_kg_rag.application.config import ConfigLoader
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.shared.exceptions import ConfigurationError, ErrorClass
 
@@ -77,18 +75,13 @@ def add_config_arguments(
 
 def load_cli_config(args: argparse.Namespace) -> Config:
     """The configuration ``args`` names (``--config-path``,
-    ``--allow-unknown-keys``) with its provider flags applied
-    (:func:`~unified_kg_rag.application.cli.provider_args.apply_provider_arguments`);
-    call it inside :func:`exit_on_config_error`.
+    ``--allow-unknown-keys``) under its provider flags; call it inside
+    :func:`exit_on_config_error`.
 
-    The settings nothing reads are warned of once the flags are applied: a
-    ``base_url`` the file sets is read under ``--backend local``, not ignored.
     The plugins are loaded first (``application.plugins``), so a kind or a
     format a plugin registers is known to every step of the run.
     """
-    # Imported here: the provider flags' module loads the composition root,
-    # which --help and a refused command line do not need.
-    from unified_kg_rag.application.cli.provider_args import apply_provider_arguments
+    # Imported here: --help and a refused command line do not need it.
     from unified_kg_rag.application.plugins import load_plugins
 
     load_plugins()
@@ -97,11 +90,9 @@ def load_cli_config(args: argparse.Namespace) -> Config:
     loader = ConfigLoader(
         Path(path) if path else None,
         allow_unknown_keys=getattr(args, "allow_unknown_keys", False),
-        warn_ineffective=False,
+        flags=provider_changes(args),
     )
-    loaded = loader.load_config()
-    config = apply_provider_arguments(loaded, args)
-    warn_ineffective_settings(config)
+    config = loader.load_config()
     if getattr(args, "show_config", False):
         show_config(config, args, loader.file_data)
     return config
@@ -117,7 +108,6 @@ def show_config(
     are masked. The JSON document is the CLIs' one shape (``print_json``:
     ``version``, then the settings, ``status`` and ``exit_code``)."""
     from unified_kg_rag.application.cli.console.settings_api import masked
-    from unified_kg_rag.application.cli.provider_args import flag_keys
     from unified_kg_rag.application.config import config_origins
 
     as_json = getattr(args, "output_format", None) == "json"
@@ -126,7 +116,7 @@ def show_config(
             config,
             file_data=file_data,
             config_path=getattr(args, "config_path", None),
-            flag_keys=flag_keys(args),
+            flag_keys=provider_changes(args),
         )
         shown = masked(_nested(settings))
         rows = [(key, _at(shown, key), origin) for key, _, origin in settings]

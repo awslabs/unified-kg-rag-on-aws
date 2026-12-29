@@ -23,7 +23,6 @@ from unified_kg_rag.adapters.schema_sources import (
 from unified_kg_rag.adapters.schema_sources import registry as schema_registry
 from unified_kg_rag.application.bootstrap import (
     resolve_extraction_schema,
-    with_provider_overrides,
 )
 from unified_kg_rag.application.config import ConfigLoader
 from unified_kg_rag.domain.ingestion.cache_keys import (
@@ -293,7 +292,7 @@ def test_the_loaded_config_keeps_its_input(tmp_path: Path) -> None:
     path = _write(tmp_path / "schema.yaml", _SCHEMA_YAML)
     config = _file_config(path, max_entities_per_chunk=7)
     resolved = resolve_extraction_schema(config)
-    rebuilt = with_provider_overrides(resolved, backend="local", llm_model_id="m")
+    rebuilt = resolved.updated({"backend": "local", "models.default": "m"})
     extraction = rebuilt.processing.graph_extraction
     assert extraction.relationship_types == (
         resolved.processing.graph_extraction.relationship_types

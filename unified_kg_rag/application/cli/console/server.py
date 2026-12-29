@@ -72,14 +72,11 @@ from unified_kg_rag.application.cli.console.settings_api import (
 from unified_kg_rag.application.cli.console.store import ConsoleStore
 from unified_kg_rag.application.cli.conventions import host_without_port, is_loopback
 from unified_kg_rag.application.cli.provider_args import (
-    apply_provider_arguments,
     parse_provider_flags,
+    provider_changes,
 )
 from unified_kg_rag.application.cli.trusted_identity import TrustedIdentity
-from unified_kg_rag.application.config import (
-    ConfigLoader,
-    warn_ineffective_settings,
-)
+from unified_kg_rag.application.config import ConfigLoader
 from unified_kg_rag.application.plugins import load_plugins
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
 from unified_kg_rag.domain.ingestion.visualization_data import (
@@ -307,7 +304,13 @@ class ConsoleState:
         self, options: ConsoleOptions, *, chain_factory: ChainFactory | None = None
     ) -> None:
         self.options = options
-        self.settings_file = SettingsFile(options.config_path, self._overridden)
+        # run-console's own provider flags and --namespace, as run-rag's.
+        self._flags = provider_changes(
+            parse_provider_flags(list(options.provider_flags))
+        )
+        if options.namespace:
+            self._flags["processing.document_parsing.namespace"] = options.namespace
+        self.settings_file = SettingsFile(options.config_path, self._flags)
         self._config: Config | None = None
         self.config_error: str | None = None
         options.console_directory.mkdir(parents=True, exist_ok=True)
@@ -376,35 +379,12 @@ class ConsoleState:
             # a file type or a kind one registers is known to every page
             # (a plugin that cannot be loaded is the config error shown).
             load_plugins()
-            # The settings nothing reads are judged with the flags applied,
-            # as the CLIs judge them (load_cli_config).
-            self._config = self._overridden(
-                ConfigLoader(
-                    self.options.config_path,
-                    allow_unknown_keys=self.options.allow_unknown_keys,
-                    warn_ineffective=False,
-                ).load_config()
-            )
-            warn_ineffective_settings(self._config)
+            self._config = ConfigLoader(
+                self.options.config_path,
+                allow_unknown_keys=self.options.allow_unknown_keys,
+                flags=self._flags,
+            ).load_config()
         return self._config
-
-    def _overridden(self, config: Config) -> Config:
-        """``config`` with run-console's provider flags and ``--namespace``
-        applied, as run-rag applies its own.
-
-        Raises:
-            ConfigurationError: A value the configuration refuses.
-        """
-        options = self.options
-        if options.provider_flags:
-            args = parse_provider_flags(list(options.provider_flags))
-            args.config_path = options.config_path
-            config = apply_provider_arguments(config, args)
-        if options.namespace:
-            config = config.updated(
-                {"processing.document_parsing.namespace": options.namespace}
-            )
-        return config
 
     def try_config(self) -> Config | None:
         try:

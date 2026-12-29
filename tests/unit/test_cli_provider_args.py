@@ -22,7 +22,8 @@ from unified_kg_rag.application.cli import (
     run_rag_chain,
     run_visualization,
 )
-from unified_kg_rag.application.cli.provider_args import apply_provider_arguments
+from unified_kg_rag.application.cli.config_args import load_cli_config
+from unified_kg_rag.application.cli.provider_args import provider_changes
 from unified_kg_rag.domain.models import Backend, Config, ModelRole
 
 pytestmark = pytest.mark.unit
@@ -68,7 +69,7 @@ def test_every_cli_accepts_the_provider_flags(cli: str) -> None:
             "http://model-server.test/v1",
         ]
     )
-    config = apply_provider_arguments(Config(), args)
+    config = Config().updated(provider_changes(args))
     assert config.backend is Backend.LOCAL
     assert config.providers.llm.kind == "openai_compatible"
     assert config.providers.llm.base_url == "http://model-server.test/v1"
@@ -84,9 +85,7 @@ def test_every_cli_accepts_the_provider_flags(cli: str) -> None:
 @pytest.mark.parametrize("cli", sorted(_PARSERS))
 def test_without_flags_the_config_is_unchanged(cli: str) -> None:
     build, required = _PARSERS[cli]
-    args = build().parse_args(required)
-    config = Config()
-    assert apply_provider_arguments(config, args) is config
+    assert provider_changes(build().parse_args(required)) == {}
 
 
 def test_backend_choices_are_validated() -> None:
@@ -114,8 +113,6 @@ def test_backend_local_flag_resolves_the_registry_against_the_config_file(
     # An aws config file switched to local by the flag: the SQLite registry
     # path the preset brings in is relative, and must not follow the working
     # directory (a run started elsewhere would read an empty registry).
-    from unified_kg_rag.application.config import get_config
-
     config_dir = tmp_path / "project"
     config_dir.mkdir()
     path = config_dir / "config.yaml"
@@ -125,7 +122,7 @@ def test_backend_local_flag_resolves_the_registry_against_the_config_file(
     monkeypatch.chdir(elsewhere)
     args = argparse.Namespace(backend="local", config_path=str(path))
 
-    config = apply_provider_arguments(get_config(path), args)
+    config = load_cli_config(args)
 
     providers = config.providers
     for section in (providers.doc_status, providers.graph, providers.vector):
