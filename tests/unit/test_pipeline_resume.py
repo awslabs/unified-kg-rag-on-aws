@@ -17,6 +17,7 @@ from unified_kg_rag.application.ingestion.pipeline_manager import (
     PipelineResumeManager,
     PipelineStateManager,
 )
+from unified_kg_rag.application.ingestion.resume import prepare_context_for_resume
 from unified_kg_rag.domain.models import (
     PipelineContext,
     PipelineStageResult,
@@ -178,7 +179,7 @@ def test_save_metadata_in_memory_result_wins_for_same_stage(tmp_path) -> None:
 
 def test_prepare_context_for_resume_keeps_upstream_in_narrow_phase() -> None:
     # Defense-in-depth for the same bug: when the Index phase narrows self.stages
-    # to just ["indexing"], _prepare_context_for_resume must judge upstream-ness
+    # to just ["indexing"], prepare_context_for_resume must judge upstream-ness
     # against the CANONICAL order, not the narrow window, or it wipes everything.
     from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
@@ -197,7 +198,7 @@ def test_prepare_context_for_resume_keeps_upstream_in_narrow_phase() -> None:
         _ORDER = DataIngestionPipeline._ORDER
         _before = DataIngestionPipeline._before
 
-    DataIngestionPipeline._prepare_context_for_resume(_Stub(), ctx, "indexing")
+    prepare_context_for_resume(_Stub(), ctx, "indexing")
 
     names = [r.stage_name for r in ctx.stage_results]
     assert names == [
@@ -225,7 +226,7 @@ def test_prepare_context_for_resume_drops_results_at_or_after_start() -> None:
         _before = DataIngestionPipeline._before
 
     # Resuming at graph_extraction keeps only strictly-upstream results.
-    DataIngestionPipeline._prepare_context_for_resume(_Stub(), ctx, "graph_extraction")
+    prepare_context_for_resume(_Stub(), ctx, "graph_extraction")
     assert [r.stage_name for r in ctx.stage_results] == ["document_parsing"]
 
 

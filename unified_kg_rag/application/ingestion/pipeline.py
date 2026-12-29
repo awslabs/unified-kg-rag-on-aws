@@ -142,7 +142,6 @@ from unified_kg_rag.domain.models import (
     ModelPurpose,
     PipelineConfig,
     PipelineContext,
-    PipelineMetrics,
     PipelineStageResult,
     PipelineStageStatus,
     PipelineStageType,
@@ -1408,8 +1407,8 @@ class DataIngestionPipeline:
                     pipeline_id,
                     resume_stage or "auto-detect",
                 )
-                context, start_stage_name = self._prepare_resume(
-                    pipeline_id, resume_stage
+                context, start_stage_name = resume.prepare_resume(
+                    self, pipeline_id, resume_stage
                 )
                 self._open_resumed_attempts(context, start_stage_name)
             else:
@@ -2216,67 +2215,6 @@ class DataIngestionPipeline:
             )
             raise
 
-    def _prepare_resume(
-        self, pipeline_id: str, resume_from_stage: str | None
-    ) -> tuple[PipelineContext, str | None]:
-        """Restore a pipeline id's context and the stage its resume starts at
-        (``resume.prepare_resume``)."""
-        return resume.prepare_resume(self, pipeline_id, resume_from_stage)
-
-    def _rewind_to_unrun_stage(
-        self, start_stage_name: str, completed_stages: list[str]
-    ) -> tuple[str, list[str]]:
-        """``resume.rewind_to_unrun_stage``."""
-        return resume.rewind_to_unrun_stage(self, start_stage_name, completed_stages)
-
-    def _rewind_to_failed_stage(
-        self,
-        context: PipelineContext,
-        start_stage_name: str | None,
-        completed_stages: list[str],
-        *,
-        explicit: bool = False,
-        rerun: bool = False,
-    ) -> tuple[str, list[str]] | None:
-        """``resume.rewind_to_failed_stage``."""
-        return resume.rewind_to_failed_stage(
-            self,
-            context,
-            start_stage_name,
-            completed_stages,
-            explicit=explicit,
-            rerun=rerun,
-        )
-
-    def _rewind_on_missing_records(
-        self,
-        context: PipelineContext,
-        start_stage_name: str | None,
-        completed_stages: list[str],
-    ) -> tuple[str, list[str]] | None:
-        """``resume.rewind_on_missing_records``."""
-        return resume.rewind_on_missing_records(
-            self, context, start_stage_name, completed_stages
-        )
-
-    def _drop_unrun_failures(
-        self, context: PipelineContext, start_stage_name: str | None
-    ) -> None:
-        """``resume.drop_unrun_failures``."""
-        resume.drop_unrun_failures(self, context, start_stage_name)
-
-    def _delta_is_stale(
-        self, context: PipelineContext, start_stage_name: str | None
-    ) -> bool:
-        """``resume.delta_is_stale``."""
-        return resume.delta_is_stale(self, context, start_stage_name)
-
-    def _prepare_context_for_resume(
-        self, context: PipelineContext, start_stage_name: str
-    ) -> None:
-        """``resume.prepare_context_for_resume``."""
-        resume.prepare_context_for_resume(self, context, start_stage_name)
-
     def _prepare_new_run(
         self, source_directory: Path, pipeline_id: str, resume_from_stage: str | None
     ) -> tuple[PipelineContext, str | None]:
@@ -2366,7 +2304,7 @@ class DataIngestionPipeline:
                         self, context, stage.name
                     )
                     raise
-                self._emit_stage_metrics(context, stage.name)
+                pipeline_metrics.emit_stage_metrics(self, context, stage.name)
                 with self._checkpoint_write():
                     if self.llm_response_cache is not None:
                         self.llm_response_cache.flush()
@@ -3113,8 +3051,8 @@ class DataIngestionPipeline:
         context.end_time = datetime.now()
         total_duration = time.time() - start_time
         context.duration_seconds = total_duration
-        context.global_metrics = self._create_pipeline_metrics(context)
-        self._emit_metrics(context.global_metrics, context.pipeline_id)
+        context.global_metrics = pipeline_metrics.create_pipeline_metrics(self, context)
+        pipeline_metrics.emit_metrics(self, context.global_metrics, context.pipeline_id)
 
         failed_stages = [
             r for r in context.stage_results if r.status == PipelineStageStatus.FAILED
@@ -3206,24 +3144,6 @@ class DataIngestionPipeline:
             "; ".join(stages),
             retry,
         )
-
-    def _create_pipeline_metrics(self, context: PipelineContext) -> PipelineMetrics:
-        """``pipeline_metrics.create_pipeline_metrics``."""
-        return pipeline_metrics.create_pipeline_metrics(self, context)
-
-    def _emit_metrics(
-        self,
-        metrics: PipelineMetrics,
-        pipeline_id: str,
-        stage_name: str | None = None,
-        extra: dict[str, float] | None = None,
-    ) -> None:
-        """``pipeline_metrics.emit_metrics``."""
-        pipeline_metrics.emit_metrics(self, metrics, pipeline_id, stage_name, extra)
-
-    def _emit_stage_metrics(self, context: PipelineContext, stage_name: str) -> None:
-        """``pipeline_metrics.emit_stage_metrics``."""
-        pipeline_metrics.emit_stage_metrics(self, context, stage_name)
 
     def verify_pipeline_metadata(self, pipeline_id: str) -> bool:
         logger.info("Verifying pipeline metadata for: %s", pipeline_id)

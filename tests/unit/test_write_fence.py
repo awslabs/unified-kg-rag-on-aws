@@ -34,6 +34,7 @@ from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from tests.fixtures.held_timeouts import HANG_GUARD
 from tests.fixtures.pool_tasks import slow_match, slow_minhash
 from unified_kg_rag.adapters.aws.opensearch import OpenSearchClient
+from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.incremental import (
     IncrementalIndexer,
     clear_registry_namespace,
@@ -655,7 +656,7 @@ def test_a_lost_lease_stops_the_run_at_the_next_stage(mocker, s3: bool) -> None:
         side_effect=lambda stage, context: executed.append(stage.name)
         or SimpleNamespace(status=None),
     )
-    mocker.patch.object(pipe, "_emit_stage_metrics")
+    mocker.patch.object(pipeline_metrics, "emit_stage_metrics")
     mocker.patch.object(pipe, "_check_index_creation")
     mocker.patch.object(pipe, "_should_stop_pipeline", return_value=False)
     mocker.patch.object(pipe, "_start_index", return_value=0)
@@ -1176,7 +1177,7 @@ def test_a_stage_start_does_not_wait_for_the_takeover(
         side_effect=lambda stage, context: executed.append(stage.name)
         or SimpleNamespace(status=None),
     )
-    mocker.patch.object(pipe, "_emit_stage_metrics")
+    mocker.patch.object(pipeline_metrics, "emit_stage_metrics")
     mocker.patch.object(pipe, "_check_index_creation")
     mocker.patch.object(pipe, "_should_stop_pipeline", return_value=False)
     mocker.patch.object(pipe, "_start_index", return_value=0)

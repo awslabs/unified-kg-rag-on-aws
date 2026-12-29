@@ -22,6 +22,7 @@ from boto3.exceptions import S3UploadFailedError
 from moto import mock_aws
 
 from unified_kg_rag.adapters.aws.s3_cache import S3CacheManager
+from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.pipeline import PipelineContext, PipelineStageStatus
@@ -248,8 +249,8 @@ def test_upload_failure_after_stages_logs_summary_then_raises(
 ) -> None:
     pipe = _pipeline_with_failing_sync(tmp_path, mocker)
     pipe.state_manager = mocker.MagicMock()
-    mocker.patch.object(pipe, "_create_pipeline_metrics")
-    mocker.patch.object(pipe, "_emit_metrics")
+    mocker.patch.object(pipeline_metrics, "create_pipeline_metrics")
+    mocker.patch.object(pipeline_metrics, "emit_metrics")
     context = PipelineContext(
         pipeline_id="pid",
         config={},
@@ -301,8 +302,8 @@ def test_a_stop_while_the_final_metadata_is_saved_waits_for_it(
     pipe = _pipeline_with_failing_sync(tmp_path, mocker)
     pipe.pipeline_config.s3_sync_enabled = False
     pipe.state_manager = mocker.MagicMock()
-    mocker.patch.object(pipe, "_create_pipeline_metrics")
-    mocker.patch.object(pipe, "_emit_metrics")
+    mocker.patch.object(pipeline_metrics, "create_pipeline_metrics")
+    mocker.patch.object(pipeline_metrics, "emit_metrics")
     saved: list[str] = []
 
     def save(context):  # type: ignore[no-untyped-def]

@@ -5,8 +5,7 @@ pipeline's metrics sink after each stage and when the run ends, and the
 summary logged at its end.
 
 The functions that read the pipeline (its cache manager, enabled stages
-and metrics sink) take the ``DataIngestionPipeline``, which keeps a
-delegating method for each of them.
+and metrics sink) take the ``DataIngestionPipeline``.
 """
 
 from __future__ import annotations
@@ -306,11 +305,12 @@ def emit_stage_metrics(
 ) -> None:
     """Emit what ``stage_name`` completes, right after it ran."""
     try:
-        metrics = pipeline._create_pipeline_metrics(context)
+        metrics = create_pipeline_metrics(pipeline, context)
     except Exception as e:  # noqa: BLE001 - metrics never break a run
         log_error(logger, logging.WARNING, "Metrics emission failed: %s", error=e)
         return
-    pipeline._emit_metrics(
+    emit_metrics(
+        pipeline,
         metrics,
         context.pipeline_id,
         stage_name,

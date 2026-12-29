@@ -444,7 +444,7 @@ class ObservabilityStack(Stack):
                 left=[sm.metric_time()],
             ),
         )
-        # Metric names must match what pipeline._emit_metrics actually emits
+        # Metric names must match what pipeline_metrics.emit_metrics actually emits
         # (the PipelineMetrics scalar field names), or the widgets render empty.
         extracted_metrics = [
             self._emf(name)

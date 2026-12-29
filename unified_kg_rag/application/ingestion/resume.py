@@ -7,7 +7,7 @@
 when the restored stages cannot stand for this run (see its table). The
 functions take the ``DataIngestionPipeline`` they plan the resume of: it
 holds the enabled stages, the managers, the doc-status registry and the
-config they read, and it keeps a delegating method for each public one.
+config they read.
 """
 
 from __future__ import annotations
@@ -107,8 +107,8 @@ def prepare_resume(
             )
         )
         if resume_from_stage is None:
-            start_stage_name, completed_stages = pipeline._rewind_to_unrun_stage(
-                start_stage_name, completed_stages
+            start_stage_name, completed_stages = rewind_to_unrun_stage(
+                pipeline, start_stage_name, completed_stages
             )
             start_stage_name, completed_stages = _rewind_on_extraction_change(
                 pipeline, pipeline_id, start_stage_name, completed_stages
@@ -129,7 +129,8 @@ def prepare_resume(
                 start_stage_name,
             )
             start_stage_name = indexing
-        rewound = pipeline._rewind_to_failed_stage(
+        rewound = rewind_to_failed_stage(
+            pipeline,
             context,
             start_stage_name,
             completed_stages,
@@ -142,15 +143,15 @@ def prepare_resume(
             context = pipeline.resume_manager.restore_pipeline_context(
                 pipeline_id, completed_stages
             )
-        rewound = pipeline._rewind_on_missing_records(
-            context, start_stage_name, completed_stages
+        rewound = rewind_on_missing_records(
+            pipeline, context, start_stage_name, completed_stages
         )
         if rewound is not None:
             start_stage_name, completed_stages = rewound
             context = pipeline.resume_manager.restore_pipeline_context(
                 pipeline_id, completed_stages
             )
-        if pipeline._delta_is_stale(context, start_stage_name):
+        if delta_is_stale(pipeline, context, start_stage_name):
             start_stage_name, completed_stages = _rewind_to_loading(
                 pipeline, start_stage_name, completed_stages, _STALE_DELTA
             )
@@ -158,8 +159,8 @@ def prepare_resume(
                 pipeline_id, completed_stages
             )
 
-        pipeline._drop_unrun_failures(context, start_stage_name)
-        pipeline._prepare_context_for_resume(context, start_stage_name)
+        drop_unrun_failures(pipeline, context, start_stage_name)
+        prepare_context_for_resume(pipeline, context, start_stage_name)
         # What an earlier run recorded is not this run's.
         context.recorded_failed_doc_ids = []
         context.retrying_doc_ids = []

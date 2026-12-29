@@ -31,6 +31,7 @@ from unified_kg_rag.application.cli.run_ingestion_pipeline import (
     IngestionPipelineRunner,
     _document_failures,
 )
+from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion import pipeline_stages as ps
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.domain.models import (
@@ -213,7 +214,7 @@ def test_a_run_that_fails_with_an_error_closes_its_attempts(
             raise RuntimeError("metrics sink broken")
 
     with monkeypatch.context() as patch:
-        patch.setattr(DataIngestionPipeline, "_emit_stage_metrics", broken)
+        patch.setattr(pipeline_metrics, "emit_stage_metrics", broken)
         with pytest.raises(PipelineExecutionError):
             harness.run("ingest-1", monkeypatch)
     records = all_records(harness.store)

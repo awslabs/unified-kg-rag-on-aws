@@ -13,7 +13,12 @@ from __future__ import annotations
 
 import pytest
 
+from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.application.ingestion.pipeline_metrics import (
+    emit_metrics,
+    emit_stage_metrics,
+)
 from unified_kg_rag.domain.models import Config, PipelineMetrics
 
 pytestmark = pytest.mark.unit
@@ -37,7 +42,7 @@ def _emit(metrics: PipelineMetrics) -> dict:
     pipe, sink = _stage_pipeline(*stages)
     emitted: dict = {}
     for stage in [*stages, None]:
-        pipe._emit_metrics(metrics, "pid", stage)
+        emit_metrics(pipe, metrics, "pid", stage)
         emitted.update(sink.metrics)
     return emitted
 
@@ -139,15 +144,15 @@ def test_a_stage_emits_the_metrics_it_completes_as_it_finishes() -> None:
     # Emitted right after the stage: a run stopped or timed out later still
     # reports it. Counts several stages produce wait for the last enabled one.
     pipe, sink = _stage_pipeline("graph_extraction", "gleaning", "indexing")
-    pipe._emit_metrics(_metrics(), "pid", "graph_extraction")
+    emit_metrics(pipe, _metrics(), "pid", "graph_extraction")
     assert "total_entities_extracted" not in sink.metrics  # gleaning finishes it
     assert sink.metrics["duration_graph_extraction_seconds"] == 1.0
     assert "total_extraction_failures" in sink.metrics
 
-    pipe._emit_metrics(_metrics(), "pid", "gleaning")
+    emit_metrics(pipe, _metrics(), "pid", "gleaning")
     assert sink.metrics["total_entities_extracted"] == 10
 
-    pipe._emit_metrics(_metrics(), "pid", "indexing")
+    emit_metrics(pipe, _metrics(), "pid", "indexing")
     assert sink.metrics["total_items_indexed"] == 30
     assert sink.metrics["duration_indexing_seconds"] == 2.5
     for name in ("total_duration_seconds", "total_documents_processed"):
@@ -156,7 +161,7 @@ def test_a_stage_emits_the_metrics_it_completes_as_it_finishes() -> None:
 
 def test_with_gleaning_off_extraction_completes_the_entity_count() -> None:
     pipe, sink = _stage_pipeline("graph_extraction", "indexing")
-    pipe._emit_metrics(_metrics(), "pid", "graph_extraction")
+    emit_metrics(pipe, _metrics(), "pid", "graph_extraction")
     assert sink.metrics["total_entities_extracted"] == 10
 
 
@@ -164,7 +169,7 @@ def test_the_run_end_emits_only_the_run_metrics() -> None:
     # The stage metrics went out as their stages finished; a resumed run
     # restores the others and must not report their counts again.
     pipe, sink = _stage_pipeline("graph_extraction", "indexing")
-    pipe._emit_metrics(_metrics(), "pid")
+    emit_metrics(pipe, _metrics(), "pid")
     assert sink.metrics["total_duration_seconds"] == 1.0
     for name in (
         "total_documents_processed",
@@ -180,7 +185,7 @@ def test_the_metrics_name_the_namespace_the_run_wrote() -> None:
     # per namespace (tenant) in Logs Insights.
     pipe, sink = _stage_pipeline("indexing")
     pipe.config.processing.document_parsing.namespace = "tenant-a"
-    pipe._emit_metrics(_metrics(), "pid")
+    emit_metrics(pipe, _metrics(), "pid")
     assert sink.dimensions == {"pipeline_id": "pid", "namespace": "tenant-a"}
 
 
@@ -288,10 +293,12 @@ def test_stage_usage_is_emitted_flat_and_only_for_model_stages(mocker) -> None:
         context.stage_results.append(result)
     # A model-free stage (no call, no hit) creates no usage series.
     context.stage_results[0].metrics["llm_usage"]["cache_hits"] = 0
-    mocker.patch.object(pipe, "_create_pipeline_metrics", return_value=_metrics())
-    pipe._emit_stage_metrics(context, "document_parsing")
+    mocker.patch.object(
+        pipeline_metrics, "create_pipeline_metrics", return_value=_metrics()
+    )
+    emit_stage_metrics(pipe, context, "document_parsing")
     assert not [name for name in sink.metrics if name.startswith("llm_")]
-    pipe._emit_stage_metrics(context, "graph_extraction")
+    emit_stage_metrics(pipe, context, "graph_extraction")
     assert sink.metrics["llm_calls_graph_extraction"] == 4
     assert sink.metrics["llm_input_tokens_graph_extraction"] == 400
     assert sink.metrics["llm_output_tokens_graph_extraction"] == 28
@@ -415,7 +422,9 @@ def test_a_stop_emits_an_interrupted_stage_s_usage_only(mocker) -> None:
 
     pipe = _usage_pipeline(mocker)
     sink = pipe.metrics_sink
-    mocker.patch.object(pipe, "_create_pipeline_metrics", return_value=_metrics())
+    mocker.patch.object(
+        pipeline_metrics, "create_pipeline_metrics", return_value=_metrics()
+    )
     context = _context()
     result = pipe._run_stage(_stage("graph_extraction", 4), context)
     context.stage_results.append(result)
