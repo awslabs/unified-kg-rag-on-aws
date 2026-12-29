@@ -530,6 +530,58 @@ def test_describe_exits_before_the_stores_without_the_extra(
     assert "run-describe: error:" in err and "uv sync --inexact --extra local" in err
 
 
+@pytest.mark.parametrize(
+    ("argv", "opensearch", "missing"),
+    [
+        ([], None, "aws.opensearch.endpoint (env UKR__AWS__OPENSEARCH__ENDPOINT)"),
+        (
+            ["--entity", "Depot"],
+            None,
+            "aws.opensearch.endpoint (env UKR__AWS__OPENSEARCH__ENDPOINT)",
+        ),
+        # Only a walk from the entity needs the graph store.
+        (
+            ["--entity", "Depot", "--max-hops", "1"],
+            "o",
+            "aws.neptune.endpoint (env UKR__AWS__NEPTUNE__ENDPOINT)",
+        ),
+        ([], "o", None),
+        (["--entity", "Depot"], "o", None),
+        (["--output-path", "graph.jsonl"], "o", None),
+    ],
+)
+def test_describe_names_the_endpoint_it_needs_before_the_stores(
+    mocker,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    argv: list[str],
+    opensearch: str | None,
+    missing: str | None,
+) -> None:
+    # It said "OpenSearch endpoint is not configured.", without the key or
+    # the variable the other commands name.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["run-describe", *argv])
+    config = _config(opensearch=opensearch)
+    mocker.patch.object(run_describe, "load_cli_config", return_value=config)
+
+    class _StoresRead(Exception):
+        pass
+
+    for name in ("describe_namespace", "_lookup"):
+        mocker.patch.object(run_describe, name, side_effect=_StoresRead)
+    with pytest.raises(SystemExit) as exc:
+        code = run_describe.main()
+        raise SystemExit(code)
+    err = " ".join(capsys.readouterr().err.split())
+    if missing is None:
+        assert exc.value.code == 1 and "Missing endpoint" not in err  # it read them
+        return
+    assert exc.value.code == 2
+    assert f"Missing endpoint configuration for run-describe: {missing}." in err
+
+
 def _rdf_seeded_config() -> Config:
     return Config.model_validate(
         {
