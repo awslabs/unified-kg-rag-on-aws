@@ -23,7 +23,8 @@ import asyncio
 import logging
 import sys
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+from typing import TYPE_CHECKING, Any
 
 from unified_kg_rag.application.bootstrap import build_providers
 from unified_kg_rag.application.cli.config_args import (
@@ -48,11 +49,7 @@ from unified_kg_rag.application.cli.conventions import (
 )
 from unified_kg_rag.application.cli.display import console, markup_safe
 from unified_kg_rag.application.cli.help_text import doc_epilog
-from unified_kg_rag.application.cli.mcp_tools import (
-    EntityToolResult,
-    KnowledgeGraphTools,
-    NeighborsToolResult,
-)
+from unified_kg_rag.application.cli.lazy import lazy_names
 from unified_kg_rag.application.cli.preflight import missing_extras_error
 from unified_kg_rag.application.cli.provider_args import (
     add_provider_arguments,
@@ -62,7 +59,6 @@ from unified_kg_rag.application.cli.query_args import (
     positive_int,
 )
 from unified_kg_rag.application.config import load_cli_dotenv
-from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 from unified_kg_rag.application.storage.inspection import (
     EXPORT_FORMATS,
     NamespaceDescription,
@@ -76,7 +72,34 @@ from unified_kg_rag.shared import ConfigurationError, get_logger
 from unified_kg_rag.shared.exceptions import IndexNotFoundError, classify
 from unified_kg_rag.shared.logging import log_error
 
+if TYPE_CHECKING:
+    from unified_kg_rag.application.cli.mcp_tools import (
+        EntityToolResult,
+        KnowledgeGraphTools,
+        NeighborsToolResult,
+    )
+    from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
+
 logger = get_logger(__name__)
+
+
+def _chain_module() -> ModuleType:
+    from unified_kg_rag.application.retrieval import rag_chain
+
+    return rag_chain
+
+
+def _tools_module() -> ModuleType:
+    from unified_kg_rag.application.cli import mcp_tools
+
+    return mcp_tools
+
+
+# Imported on first use (--entity): --help, a refused command line and a
+# description of the namespace load no chain.
+__getattr__, _load_lookup = lazy_names(
+    globals(), {"GraphRAGChain": _chain_module, "KnowledgeGraphTools": _tools_module}
+)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -190,6 +213,7 @@ async def lookup_entity(
     MCP tools: ``kg_get_entity``'s result, or with ``max_hops``
     ``kg_neighbors``'.  An id is tried first; a value that is no entity's id
     is a name (exact, else the closest names)."""
+    _load_lookup()
     tools = KnowledgeGraphTools(chain, namespace=namespace)
     by_id = await tools.get_entity(entity_id=entity, limit=1)
     key = "entity_id" if by_id.match == "id" and by_id.records else "name"
@@ -225,6 +249,7 @@ def _print_lookup(result: EntityToolResult | NeighborsToolResult) -> None:
 
 
 async def _lookup(config: Any, args: argparse.Namespace) -> Any:
+    _load_lookup()
     chain = GraphRAGChain(config=config, providers=build_providers(config))
     try:
         return await lookup_entity(

@@ -2609,7 +2609,7 @@ def test_a_valid_namespace_is_kept() -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "module", ["run_evaluation", "prepare_benchmark", "run_rag_chain"]
+    "module", ["run_evaluation", "prepare_benchmark", "run_rag_chain", "run_describe"]
 )
 def test_help_loads_no_chain_or_evaluation_manager(module: str) -> None:
     # --help took ~3 s for run-eval and prepare-benchmark: the module

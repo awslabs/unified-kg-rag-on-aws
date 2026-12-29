@@ -778,10 +778,11 @@ def test_help_loads_neither_the_chain_nor_the_pipeline() -> None:
     script = (
         "import sys\n"
         "from unified_kg_rag.application.cli import (\n"
-        "    run_ingestion_pipeline, run_prompt_tuning, run_rag_chain)\n"
+        "    run_describe, run_ingestion_pipeline, run_prompt_tuning, run_rag_chain)\n"
         "run_rag_chain.CommandLineInterface._setup_arguments().format_help()\n"
         "run_ingestion_pipeline.CommandLineInterface._setup_arguments().format_help()\n"
         "run_prompt_tuning._build_parser().format_help()\n"
+        "run_describe._build_parser().format_help()\n"
         "heavy = ['unified_kg_rag.application.retrieval.rag_chain',\n"
         "         'unified_kg_rag.application.ingestion.pipeline',\n"
         "         'unified_kg_rag.application.prompts.tuner', 'langchain_core']\n"

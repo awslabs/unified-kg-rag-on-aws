@@ -8,6 +8,7 @@ X" had to run an MCP server."""
 
 from __future__ import annotations
 
+import json
 import sys
 
 import pytest
@@ -54,6 +55,28 @@ async def test_without_max_hops_prints_what_kg_get_entity_returns(
         assert missing.match in {"search", "none"}
     finally:
         await chain.aclose()
+
+
+def test_the_command_loads_the_chain_only_to_look_an_entity_up(
+    index: Index, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # As in a process of its own: neither name is bound before --entity asks.
+    for name in ("GraphRAGChain", "KnowledgeGraphTools"):
+        monkeypatch.delitem(vars(run_describe), name, raising=False)
+    monkeypatch.setattr(run_describe, "load_cli_config", lambda _args: index.config)
+    monkeypatch.setattr(
+        run_describe, "build_providers", lambda _config: index.providers
+    )
+    command = ["run-describe", "--output-format", "json"]
+    monkeypatch.setattr(sys, "argv", command)
+    assert run_describe.main() == 0
+    assert json.loads(capsys.readouterr().out)["exists"] is True
+    assert "GraphRAGChain" not in vars(run_describe)
+    monkeypatch.setattr(sys, "argv", [*command, "--entity", "Depot"])
+    assert run_describe.main() == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["match"] == "name"
+    assert [record["name"] for record in found["records"]] == ["Depot"]
 
 
 @pytest.mark.parametrize(
