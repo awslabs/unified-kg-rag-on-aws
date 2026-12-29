@@ -71,7 +71,7 @@ Insights (the `IngestionTaskMemory` alarm fires at 90%) before a large run:
 The memory per unit grows with what extraction returns for it, so the
 table holds for the entities and relationships a real model finds in a
 unit, not for a corpus that extracts densely. A dense build peaked at about
-470 KiB per unit, four to five times the plan: about 6 KiB per raw
+470 KiB per short unit, the top of the plan: about 6 KiB per raw
 extracted entity or relationship
 ([Defaults and evidence](./concepts/defaults-and-evidence.md#ingestion-memory-and-run-time)).
 For a corpus of many named entities per unit (catalogues, tables, logs),
@@ -1177,8 +1177,8 @@ deployed stack:
 A renamed configuration key, CLI flag or Python name keeps working for one
 minor release as a deprecated alias, with a WARNING (or a
 `DeprecationWarning`) that names its replacement, and is removed in the next
-one: the names the coming release deprecates are removed in 0.5.0, as
-*Deprecated* in the changelog lists them
+one: the names deprecated now are removed in 0.5.0, as *Deprecated* in the
+changelog lists them
 ([deprecation policy](../CONTRIBUTING.md#deprecating-a-public-name)). Move
 them when step 3 warns, so the release that removes them needs no change.
 

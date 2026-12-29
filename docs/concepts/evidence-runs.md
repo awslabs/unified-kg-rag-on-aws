@@ -1181,7 +1181,10 @@ queries) the p99 query took 47 s and the slowest 61 s, in all.
 repeats, one `run-eval` at a time), DRIFT with the concise answer took 147 s
 at p95; with the comprehensive answer 168 s at p95 and 178 s at most, 2 s
 inside the 180 s deadline. A second evaluation running at the same time pushed
-20 of 50 comprehensive DRIFT answers past it.
+20 of 50 comprehensive DRIFT answers past it. In the run of [Sensemaking
+strategies](#sensemaking-strategies) the same questions and answer style took
+63 s at p95; what made the difference was not recorded, so plan by the slower
+run.
 
 ## Graph page size
 

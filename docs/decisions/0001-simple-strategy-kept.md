@@ -18,5 +18,5 @@ the MuSiQue set, the sensemaking set and a claim-lookup corpus; deprecate it
 unfixed strategy, and the lookups it may serve best (claims, identifiers)
 were never measured.
 
-**Evidence.** [Sensemaking strategies](../concepts/defaults-and-evidence.md#sensemaking-strategies);
-[Design §6.1](../design/retrieval-graphrag-lightrag.md#61-graphrag-methodology-adapterssearch_strategies).
+**See also.** [Design
+§6.1](../design/retrieval-graphrag-lightrag.md#61-graphrag-methodology-adapterssearch_strategies).

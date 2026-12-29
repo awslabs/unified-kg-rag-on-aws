@@ -28,7 +28,7 @@ run-rag --query "..." --mode search --output-format json --config-path config.ya
 run-rag --query "How many vendors supply buyers in Norland?" \
   --search-strategy structured --config-path config.yaml
 
-# HippoRAG 2 PageRank (opt-in; auto never routes to it)
+# HippoRAG 2 PageRank (auto does not route to it by default)
 run-rag --query "Where was the founder of the company that acquired X born?" \
   --search-strategy ppr --config-path config.yaml
 
@@ -134,8 +134,8 @@ the cost of `local`, with answers and retrieval no different from
 `local`'s within about 7 points on 205 multi-hop MuSiQue questions
 (gleaning off)
 ([evidence](../concepts/defaults-and-evidence.md#the-ppr-strategy)).
-`auto` never picks it until a measurement shows where it wins: select it
-explicitly. `local` orders its text units the same way by default
+`auto` picks it only when you add it to `search.auto_routable_strategies`:
+select it explicitly. `local` orders its text units the same way by default
 (`search.local_search.text_unit_ranking: ppr`; `support` orders them by
 how many expanded entities cite each); DRIFT's follow-up local searches keep `support`
 (`search.drift_search.text_unit_ranking`), unmeasured with `ppr`. See [Retrieval](../concepts/retrieval.md) and
@@ -454,8 +454,7 @@ rewrite reads the earlier answers without their markers.
 
 - `run-rag` prints the cited sources under the answer; `--output-format
   json` includes every citation.
-- PDF passages carry their pages; text ingested before this release has no
-  pages or relative paths until its documents are ingested again.
+- PDF passages carry their pages.
 - A streamed answer carries the same markers: read them from the chunks with
   `CitationMarkerScanner` (a marker split across chunks is held back until it
   closes). `astream` returns text only; the `QueryResult` of

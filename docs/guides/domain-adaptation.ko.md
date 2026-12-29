@@ -76,8 +76,8 @@ run-prompt-tuning --source-directory ./source --output-path tuned_prompts.yaml -
 ## 사용자 정의 프롬프트
 
 `custom_prompts` 아래에서 프롬프트의 `*_system` / `*_human` 텍스트를 재정의합니다(기본값
-`null`이면 `unified_kg_rag/domain/prompts/`의 내장 프롬프트를 씀. 재정의 키가 없는
-프롬프트 다섯 개는 이 문서 끝에 나옴). 필요한 것만 재정의하고 나머지는 `null`로 두세요.
+`null`이면 `unified_kg_rag/domain/prompts/`의 내장 프롬프트를 씀. 프롬프트 세 개는
+[재정의할 수 없음](#재정의할-수-없는-프롬프트)). 필요한 것만 재정의하고 나머지는 `null`로 두세요.
 `{braces}` 안의 변수는 프레임워크가 채우므로 그대로 두세요.
 
 ```yaml

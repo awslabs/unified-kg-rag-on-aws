@@ -27,7 +27,7 @@ run-rag --query "..." --mode search --output-format json --config-path config.ya
 run-rag --query "Norland의 구매처에 공급하는 벤더는 몇 곳입니까?" \
   --search-strategy structured --config-path config.yaml
 
-# HippoRAG 2 PageRank (opt-in; auto never routes to it)
+# HippoRAG 2 PageRank (auto does not route to it by default)
 run-rag --query "Where was the founder of the company that acquired X born?" \
   --search-strategy ppr --config-path config.yaml
 
@@ -109,7 +109,7 @@ run-rag --query "..." --verbose --filters attr_category:research type:person \
 `ppr_seed_text_units`, `ppr_facts`)에는 `search.fusion.fusion_weights`를 쓸 수 있습니다.
 비용과 지연 시간이 적은 선택지입니다. 비용은 `local`의 절반 정도이고, 최근 측정에서 다중 홉
 질문 205개(gleaning 끔)에서 답변과 검색 결과는 `local`과 약 7점 안에서 차이가 없었습니다([근거](../concepts/defaults-and-evidence.md#the-ppr-strategy), 영문).
-어디서 나은지 측정으로 보이기 전까지 `auto`는 이 전략을 고르지 않으므로 직접 지정하세요. `local`은
+`auto`는 `search.auto_routable_strategies`에 넣었을 때만 이 전략을 고르므로 직접 지정하세요. `local`은
 기본값으로 같은 방식으로 텍스트 단위 순서를 정합니다(`search.local_search.text_unit_ranking: ppr`.
 `support`는 각 단위를 인용하는 확장 엔티티 수로 정함). DRIFT의 후속 local 검색은 `support`를 유지합니다
 (`search.drift_search.text_unit_ranking`. `ppr`로는 측정하지 않음). [검색](../concepts/retrieval.ko.md)과
@@ -367,8 +367,7 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 
 - `run-rag`는 답변 아래에 인용한 출처를 출력하고, `--output-format json`은 모든 인용을
   담습니다.
-- PDF 본문 조각에는 페이지가 붙습니다. 이번 릴리스 전에 수집한 텍스트에는 문서를 다시
-  수집하기 전까지 페이지와 상대 경로가 없습니다.
+- PDF 본문 조각에는 페이지가 붙습니다.
 - 스트리밍 답변에도 같은 표식이 들어 있습니다. `CitationMarkerScanner`로 청크에서 읽으면
   청크 경계에서 잘린 표식은 닫힐 때까지 보류합니다. `astream`은 텍스트만 돌려주고,
   `aquery_events`의 `QueryResult`와 `ainvoke`는 인용까지 돌려줍니다.

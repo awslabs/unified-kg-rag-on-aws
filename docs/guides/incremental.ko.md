@@ -185,8 +185,8 @@ re-clustering: 24 incremental runs since the last full clustering
 16.3x (max_community_growth: 1.5). ...
 ```
 
-`community_growth_ratio`와 `runs_since_clustering` 지표에도 같은 수가 담깁니다(실행한
-네임스페이스 중 가장 큰 값이며, 카운터를 기록하지 않은 실행은 `0`). `null`이면 그 임곗값을
+`community_growth_ratio`와 `runs_since_clustering` 지표에도 같은 수가 담깁니다(카운터를
+기록하지 않은 실행은 `0`). `null`이면 그 임곗값을
 끕니다. `on_drift_recommendation: true`이면 실행의 `community_rebuild_recommended`가 1일
 때도 이 권고를 냅니다. `communities_now`는 매번 다시 센 수이므로, 죽은 실행을 재개하거나
 새 파이프라인 ID로 다시 실행한 뒤에도 맞습니다. 빌드 레코드에 카운터가 없는 네임스페이스는
@@ -366,7 +366,8 @@ deletes N of the M documents ...; continue?`). 일부만 동기화된 S3, 만료
 
 텍스트 단위 하나라도 번역, 추출, 글리닝, 주장 추출에 실패했거나, 그 문서를 포함한 기본
 수준 커뮤니티의 리포트가 생성되지 않았거나, `--continue-on-error` 실행에서 산출물 단계가
-비정상 종료했거나, 텍스트 단위 하나를 쓰는 데 실패했거나, 텍스트 단위의 추출 레코드를
+비정상 종료했거나, 텍스트 단위 하나를 쓰는 데 실패했거나(임베딩 모델이나 저장소가 그
+내용 때문에 거부했으면 아래 한도에 셉니다. 모델에 비해 너무 긴 청크가 그 예), 텍스트 단위의 추출 레코드를
 저장하지 못한 문서는 `FAILED`로 기록됩니다. 저장소가 엔티티, 관계, 주장, 리포트 쓰기를
 거부해도 문서는 실패하지 않습니다. 다음 실행이 아무것도 다시 추출하지 않고 그 항목을 다시
 씁니다. 이 기록(note)조차 쓰지 못했을 때만 그 항목을 담은 문서가 실패하며, 실행이 처리하지

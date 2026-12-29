@@ -22,7 +22,11 @@ import pytest
 
 from tests.fixtures.changelog import read as read_changelog
 from tests.fixtures.docs_check import REPO_ROOT, check_docs
-from unified_kg_rag.domain.models.config import PipelineStageType, SearchConfig
+from unified_kg_rag.domain.models.config import (
+    ROLE_TIERS,
+    PipelineStageType,
+    SearchConfig,
+)
 from unified_kg_rag.domain.models.methodology import Methodology
 from unified_kg_rag.domain.models.retrieval import SearchStrategy
 
@@ -223,6 +227,17 @@ def test_the_stage_list_names_every_stage_in_order(page: str, heading_id: str) -
     section = text.split(f'<a id="{heading_id}"></a>', 1)[1].split("\n## ", 2)[1]
     listed = re.findall(r"^\d+\. \*\*`(\w+)`\*\*", section, flags=re.M)
     assert listed == STAGES
+
+
+def test_the_models_page_lists_every_role_under_its_tier() -> None:
+    text = (REPO_ROOT / "docs/reference/models.md").read_text(encoding="utf-8")
+    listed = {
+        tier: set(re.findall(r"`([a-z_]+)`", row))
+        for tier, row in re.findall(r"^\| `(default|fast)` \| (.+) \|$", text, re.M)
+    }
+    for role, tier in ROLE_TIERS.items():
+        assert role.value in listed[tier], f"{role.value} is not in the {tier} row"
+        assert role.value not in listed["fast" if tier == "default" else "default"]
 
 
 def test_the_design_stage_table_has_a_row_per_stage() -> None:

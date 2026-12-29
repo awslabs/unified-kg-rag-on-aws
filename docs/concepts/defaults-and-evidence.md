@@ -44,7 +44,7 @@ corpus, answered by Claude models on Amazon Bedrock.
 | `search.abstention.mode`, `.on_insufficient` | `off`, `hedge` | `mark` loses 12 points of EM for 8 of decline recall; `abstain` declines answerable questions ([Declines and abstention](#declines-and-abstention)) |
 | `search.global_search.evidence_tokens` | 4000 | -41% cost a query, no consistent quality difference ([Global evidence cap](#global-evidence-cap)) |
 | `search.global_search.max_map_reduce_tokens` | 12000 | Keeps every ranked point, as upstream; 8,000 dropped some in 6 of 50 queries ([Global reduce budget](#global-reduce-budget)) |
-| `search.global_search.use_dynamic_selection` | `false` | +65% cost, and 24 of 50 queries timed out ([decision 0011](../decisions/0011-dynamic-community-selection-off.md)) |
+| `search.global_search.use_dynamic_selection` | `false` | +65% cost, and 24 of 50 queries timed out in a slow run ([decision 0011](../decisions/0011-dynamic-community-selection-off.md)) |
 | `search.local_search.text_unit_ranking` | `ppr` | `answer_contains` (first line) +12.1 [+5.3, +18.9] and recall@5 +8.2 [+2.8, +13.5] on 103 questions not used for the choice ([Local PPR ranking](#local-ppr-ranking)) |
 | `search.local_search.report_selection` | `similarity` | `membership`: EM -4.0, token F1 -4.1, both significant ([Local report selection](#local-report-selection)) |
 | `search.local_search.entity_frequency_threshold` | 20 | Without the cut recall@5 -1.75 [-3.12, -0.50] ([Retrieval switches](#retrieval-switches)) |
@@ -215,12 +215,15 @@ community at its `community_level` cut instead, which was not measured.
 
 ### Retrieval switches
 
-Five retrieval switches were compared with their defaults, and none was better
+Six retrieval switches were compared with their defaults, and none was better
 on the answers:
 
 - **`search.local_search.entity_frequency_threshold`** (20) stays for its
   retrieval: without it recall@5 -1.75 [-3.12, -0.50] and supporting
   paragraphs in the context -2.42 [-3.96, -1.04] (in sample, no record).
+- **`search.local_search.seed_score_ratio`** (0.6): no value from 0 to 1 moved
+  recall@5 by more than 0.3 points (416 questions in four languages, retrieval
+  only, without the reranker, 2026-12-29).
 - **LightRAG's chunks**: no cut per side before the rerank, and chunks picked
   from upstream's merged, token-truncated lists, both n.s.
 - **Relationships embedded** as upstream LightRAG does (source, target and
@@ -261,7 +264,10 @@ sides of every hybrid search. Retrieval only, 70 MuSiQue questions:
   [-32.2, -18.8] adjusted (`mix`) and 9.7 (`ppr`), all significant, for a
   saving of about $0.002 and 0.3 to 0.6 s a query.
 - **Limits.** Every answer estimate is negative too, but none is significant
-  (`mix`: `answer_contains` -2.75 [-6.5, +0.5] adjusted).
+  (`mix`: `answer_contains` -2.75 [-6.5, +0.5] adjusted). The loss is not all
+  the reranker's: LightRAG's own retrieval, without one and with the question as
+  its keywords, reaches recall@5 0.699 on 70 of these questions, and `mix` with
+  it 0.718, so much of `mix`'s loss is its fusion order.
 
 ### Lexical fuzziness
 
@@ -619,18 +625,18 @@ them](./evidence-runs.md#departures-from-upstream-with-no-run)):
 
 ## Limits of the evidence
 
-- **One corpus, one model family.** Every answer measurement ran on MuSiQue
-  and Claude models. A default that was n.s. here may matter on your corpus.
+- **One corpus, one model family.** The answers were measured on MuSiQue, once
+  also on 300 Korean, Japanese and Chinese questions ([A ppr
+  base](#a-ppr-base)), and with Claude models only. A default that was n.s.
+  here may matter on your corpus.
 - **In sample.** The defaults chosen by a significant difference report their
   gain on the questions they were chosen on; only `text_unit_ranking: ppr` was
   measured again on others. The best of several arms also carries the noise
   that favoured it, so expect smaller gains. To choose without this bias, tune
   on one half of a benchmark and report on the other ([Tune and test
   halves](../guides/benchmarks.md#tune-and-test-halves)).
-- **No records.** The saved answers behind the evidence cap, the citation
-  defaults of `global` and `drift`, report selection, the frequency cut,
-  `hedge` and gleaning are not kept, and their numbers are the only evidence
-  of those defaults.
+- **No records.** The saved answers of the runs before 2026-11-22 are not kept,
+  so their numbers are the only evidence of the defaults they decided.
 - **The model knows the corpus.** Without any context the answer model names
   the gold answer for up to 44% of the MuSiQue questions, so absolute scores
   overstate what retrieval adds. Read the paired differences.

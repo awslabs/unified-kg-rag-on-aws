@@ -580,7 +580,7 @@ file is relative to the `lightrag/` package):
 | An edge keyed by its sorted endpoint pair | typed, directed relationships | as GraphRAG's row above | design |
 | Fixed 1,200-token chunks with 100 tokens of overlap (`lightrag.py`) | the `intelligent` chunker by default | semantic boundaries | unmeasured |
 | No multi-hop traversal | opt-in graph expansion | upstream has none, so it is off by default | — |
-| Every chunk the polling picks for the entities and relationships joins one pool, the pool is reranked, then cut to `chunk_top_k` (`operate.py:5372-5381`, `utils.py:4363-4401`) | each side's chunks cut to `chunk_stream_top_k` (20) before the fusion and the rerank | bounded fusion streams | unmeasured: with a reranker a chunk of a lower-ranked item cannot reach the context |
+| Every chunk the polling picks for the entities and relationships joins one pool, the pool is reranked, then cut to `chunk_top_k` (`operate.py:5372-5381`, `utils.py:4363-4401`) | each side's chunks cut to `chunk_stream_top_k` (20) before the fusion and the rerank | bounded fusion streams | [measured](../concepts/evidence-runs.md#retrieval-switches): answers no different; `hybrid` had 1.9 points more of the supporting paragraphs without the cut |
 | The rerank's top `chunk_top_k` chunks are the context's | the rerank, then MMR (`diversity_lambda` 0.5) picks the 20 text slots | the hybrid scorer every strategy shares | [measured](../concepts/defaults-and-evidence.md#lightrag-chunk-picking-and-mmr-diversity): no difference |
 | One gleaning round (`DEFAULT_MAX_GLEANING` 1, `constants.py`) | three (shared with GraphRAG's extraction) | graph recall | [measured](../concepts/defaults-and-evidence.md#gleaning-rounds) |
 | Query modes `local`, `global` and `bypass` besides `hybrid`, `mix` and `naive` | not offered: `local` and `global` name GraphRAG's strategies here | one name per strategy | — |
@@ -758,8 +758,8 @@ a query to `mix`'s (about $0.013 at a full 30,000-token budget); latency adds on
 fast-model call per round plus a base search and a rerank. The answer is
 generated once. How often the controller stops early (KAG reports 84-98%
 stopping after its first round), and the measured cost and latency per
-query, are in [Defaults and
-evidence](../concepts/defaults-and-evidence.md#iterative-follow-up-rounds); a
+query, are in [Evidence
+runs](../concepts/evidence-runs.md#iterative-follow-up-rounds); a
 query's usage counts its rerank requests (`rerank_search_units`).
 
 **Fidelity: what the papers do and what we changed.** Neither IRCoT nor

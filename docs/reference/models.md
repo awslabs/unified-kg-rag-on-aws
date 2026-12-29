@@ -235,7 +235,7 @@ switches the pipeline; a `models.roles` entry (a model id, or `default` /
 
 | Tier | Roles |
 | --- | --- |
-| `default` | `fixing`, `graph_extraction`, `gleaning`, `claim_extraction`, `community_report`, `entity_extraction`, `answer_generation`, `graph_query` (the `structured` strategy's planner), `evaluation` (with a provider other than Bedrock; see below) |
+| `default` | `fixing`, `graph_extraction`, `gleaning`, `claim_extraction`, `community_report`, `summary_tree`, `entity_extraction`, `answer_generation`, `graph_query` (the `structured` strategy's planner), `evaluation` (with a provider other than Bedrock; see below) |
 | `fast` | `chunking`, `translation`, `description_summary`, `query_translation`, `strategy_selection`, `query_rewrite`, `community_relevance`, `global_map`, `drift_primer`, `drift_action`, `query_controller`, `answer_span`, `pairwise_overlap` (`run-eval --pairwise-mode differential`) |
 
 ```yaml
@@ -249,7 +249,7 @@ models:
 - **The judge is its own model.** On Bedrock an unset
   `models.roles.evaluation` is `anthropic.claude-opus-5-5`, not the
   default tier: an LLM judge favours its own answers
-  ([measurement and dated list prices](../concepts/defaults-and-evidence.md#the-evaluation-judge)).
+  ([measurement](../concepts/evidence-runs.md#the-evaluation-judge)).
   Opus 5.5 costs more per token than Sonnet 5.5, and only `run-eval`'s LLM
   judges call it. When the
   answer model is Opus 5.5 itself, the unset judge falls back to the default

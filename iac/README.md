@@ -693,7 +693,7 @@ cost is allocated with the stack's (the caller then also needs
 either store and has no DynamoDB access; do not run queries with the
 ingestion task definition. Add `"--metrics-sink","cloudwatch"` to the command
 to publish the query's latency, which the `QueryLatencyHigh` alarm and the
-dashboard read. `--suffix` selects a corpus by name only, so a
+dashboard read. `--namespace` selects a corpus by name only, so a
 serving layer must set it from the authenticated caller
 ([Query access and tenant isolation](../docs/operations.md#query-access-and-tenant-isolation)).
 

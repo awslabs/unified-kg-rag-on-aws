@@ -222,12 +222,11 @@ re-clustering: 24 incremental runs since the last full clustering
 16.3x (max_community_growth: 1.5). ...
 ```
 
-The `community_growth_ratio` and `runs_since_clustering` metrics carry the
-same numbers (the largest over the run's namespaces; `0` for a run that
-recorded no counters). `null` turns a threshold off;
-`on_drift_recommendation: true` also gives this recommendation when the run's
-`community_rebuild_recommended` is 1. Being a recount, `communities_now` stays
-right after a run that was killed and then resumed or re-run under a new
+The `community_growth_ratio` and `runs_since_clustering` metrics carry the same
+numbers (`0` for a run that recorded no counters). `null` turns a threshold
+off; `on_drift_recommendation: true` also gives this recommendation when the
+run's `community_rebuild_recommended` is 1. Being a recount, `communities_now`
+stays right after a run that was killed and then resumed or re-run under a new
 pipeline id. A namespace whose build record holds no counters gets none, and no
 recommendation, until its next full build.
 

@@ -266,13 +266,12 @@ class InteractiveGraphSettings(ConfigSection):
         description="Nodes a drawn graph keeps, the top-N by degree: this "
         "page's and the console's Graph page's (the rest are listed and found "
         "by search there); 0 or null disables the cap. The layout is "
-        "quadratic in them: 600 take about 1.4 s, 2000 about 15 s, on a "
+        "quadratic in them: 600 take about 1.7 s, 2000 about 15 s, on a "
         "sparse graph; a dense one takes longer (max_edges).",
         json_schema_extra=evidence(
             "operational",
-            "spring layout on one core: a scale-free graph 600 nodes 1.4 s, "
-            "1000 3.3 s, 2000 15.2 s; a dense one (density 0.11) 600 nodes "
-            "2.1-2.9 s (docs/concepts/defaults-and-evidence.md#graph-page-size)",
+            "spring layout on one core: 600 nodes take 1.7 s on a scale-free "
+            "graph, 2.1-2.9 s on a dense one (density 0.11) (docs/concepts/defaults-and-evidence.md#graph-page-size)",
         ),
     )
     max_edges: int | None = Field(

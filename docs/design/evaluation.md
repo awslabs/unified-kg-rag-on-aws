@@ -348,7 +348,7 @@ no model call.
 Why both slots: one split per pair, the baseline always Answer 1, favoured
 the candidate. On an A/A pair (x5, 2026-11-08: `simple` against an empty
 overlay of itself, sensemaking-50, two repeats) the candidate won
-comprehensiveness 0.645 (p 0.005) in that slot, 0.52 swapped, and 0.562
+comprehensiveness 0.645 (p 0.005) in that slot, 0.48 swapped, and 0.562
 [0.49, 0.635] averaged over both (a slot effect of +0.165); the slot moved
 the measured citations on/off effect by 0.125-0.215. The judge's own two
 orders do not remove it: the bias is in what the split lists as unique, and

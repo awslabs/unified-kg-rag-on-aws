@@ -95,8 +95,8 @@ defaults; a model you configure replaces the one in its row):
   indexed in another language than English, choose the
   [embedding model](../guides/multilingual.md#embedding-model) too); a private
   VPC whose only Bedrock route is its VPC endpoint must keep its own region.
-- **Inference profiles.** Claude Sonnet 5.5 and Haiku 5.5 are invocable only
-  through a cross-region inference profile: grant
+- **Inference profiles.** Most regions serve Claude Sonnet 5.5 and Haiku 5.5
+  only through a cross-region inference profile: grant
   `bedrock:ListInferenceProfiles` (if no profile resolves, model creation
   fails with a message that says what to change).
 - **Permissions.** See [IAM permissions](#iam-permissions); reranking needs a
@@ -144,6 +144,10 @@ aws:
 - **Embedding and reranking.** The default ones run in the region the call is
   sent to. `cohere.embed-v4:0` follows the setting where it has no on-demand
   throughput ([Model Catalog](../reference/models.md)).
+- **Guardrail.** One created with a guardrail profile is evaluated in any
+  region of its geography, whatever the setting is ([Cross-Region guardrail
+  inference](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-cross-region.html));
+  the one `iac/` creates has none.
 - **What it costs.** AWS prices a global profile about 10% below one of a
   geography and routes its calls over more regions. A region that serves a
   model itself bounds the throughput by its own capacity. Each of the three
@@ -174,6 +178,8 @@ aws:
 models:
   default: anthropic.claude-opus-5-5   # or anthropic.claude-sonnet-5
   fast: anthropic.claude-sonnet-5
+  roles:
+    evaluation: anthropic.claude-sonnet-5   # run-eval's judge, not the answer model
 providers:
   rerank:
     kind: none   # no Bedrock rerank model in either region

@@ -128,9 +128,8 @@ http://127.0.0.1:11613` (the chaos model server the console asks) with it:
 after each level, once its connections had 10 s to close, the report's
 `held_model_connections` counts those still open (the query clients keep no
 idle connection, so each is a model response a stopped query left open),
-and the gate fails on any. The error gate alone does not catch such a leak
-until it fills the model client's pool (100 connections): a console that
-held its cancelled queries' connections passed 140 questions at concurrency
+and the gate fails on any. The error gate alone does not catch such a leak: a
+console that held its cancelled queries' connections passed 140 questions at concurrency
 16 with no error while it held 76.
 
 ### Bulk ingestion throughput

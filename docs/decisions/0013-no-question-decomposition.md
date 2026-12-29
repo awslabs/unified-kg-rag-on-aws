@@ -14,5 +14,5 @@ built and measured beside it, was removed.
 **Evidence.** On 200 MuSiQue questions (2026-11-06, one repeat, both over
 `mix`), the decomposition against the loop: token F1 -0.6 and
 `answer_contains` -2.5, recall@5 +2.7, all n.s., for +$0.0009 a query at the
-same latency. The loop itself:
+same latency. The saved answers are not kept. The loop itself:
 [Iterative follow-up rounds](../concepts/defaults-and-evidence.md#iterative-follow-up-rounds).

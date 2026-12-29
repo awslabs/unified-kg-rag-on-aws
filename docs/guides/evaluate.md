@@ -436,13 +436,13 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
   efforts or ragas embedding models (an arm that changes
   `models.embedding`, `--baseline-results` or `--from-results` runs of
   other invocations) warns that its judged deltas measure the judges too.
-- The run manifest records each arm run's `arm` (name, overlay path and
-  sha256, namespace; a run saved before this release names it `suffix`) and `compared_runs`, so `--from-results` rebuilds the
-  same pairs. A comparison whose runs differ in whether their answers cite
-  (`search.citations`, resolved for each run's strategy, which the manifest
-  records as `citations.strategies`) warns that the answer prompt differs
-  too: `global` and `drift` do not cite by default, so they warn against
-  the other strategies unless the map sets them alike.
+- The run manifest records each arm run's `arm` (name, overlay path and sha256,
+  namespace; a run saved by 0.3.0 names it `suffix`) and `compared_runs`, so
+  `--from-results` rebuilds the same pairs. A comparison whose runs differ in
+  whether their answers cite (`search.citations`, resolved for each run's
+  strategy, which the manifest records as `citations.strategies`) warns that
+  the answer prompt differs too: `global` and `drift` do not cite by default,
+  so they warn against the other strategies unless the map sets them alike.
 - Likewise, a comparison whose runs answered with different answer prompts
   (`search.answer_prompt_style`, resolved for each run's strategy, which the
   manifest records as `answer_prompt_style`) warns that its deltas measure
@@ -486,12 +486,12 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
 
 ## Choosing settings on one half, reporting on the other
 
-Settings chosen on a dataset and reported on the same dataset look better
-than they are: picking the best of several runs also picks the noise that
-favoured it. `prepare-benchmark` labels every row with a half,
-`metadata.split` `tune` or `test` (the parity of the SHA-256 of its
-question id), and `--split` answers one half, so you choose on `tune` and
-report on `test`:
+Settings chosen on a dataset and reported on the same dataset look better than
+they are: picking the best of several runs also picks the noise that favoured
+it. `prepare-benchmark` labels every row with a half, `metadata.split` `tune`
+or `test` ([linked questions in the same
+half](./benchmarks.md#tune-and-test-halves)), and `--split` answers one half,
+so you choose on `tune` and report on `test`:
 
 ```bash
 run-eval --data-path bench/musique/eval_data.json --split tune \
@@ -566,7 +566,7 @@ changes a default until a measured experiment decides
      (`models.roles.pairwise_overlap`) for the statements both answers make
      and those only one makes, then judges the unique ones only. The split
      reads the answers in a slot order and a split model favours one slot
-     (an A/A pair won 0.645 with the candidate always second, 0.52
+     (an A/A pair won 0.645 with the candidate always second, 0.48
      swapped), so each pair is split both ways, each split judged in both
      orders, and the win rate averages the two; `slots` reports the win rate
      per slot and their difference (`slot_effect`, the "Split slot effect"

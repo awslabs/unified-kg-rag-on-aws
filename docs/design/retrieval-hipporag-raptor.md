@@ -48,7 +48,7 @@ answer-level result (§9.1) showed it better than the earlier order.
   chose its seeding (the PageRank adds to the passage hits beyond fusing
   them into `support`'s order, and seeding from the entities alone gains
   less), and answer runs against `support` made it the default
-  ([evidence](../concepts/defaults-and-evidence.md#local-ppr-ranking)). Its
+  ([evidence](../concepts/evidence-runs.md#local-ppr-ranking)). Its
   extra searches add CPU work in the querying process; with many concurrent
   queries in one process that work waits on the interpreter lock, which
   the embedded engine's id and exclusion lookups, the dense-script test and
@@ -129,7 +129,7 @@ answer-level result (§9.1) showed it better than the earlier order.
    other.
 
 **`local` ranking** is the variant the retrieval-only screen measured
-([evidence](../concepts/defaults-and-evidence.md#local-ppr-ranking);
+([evidence](../concepts/evidence-runs.md#local-ppr-ranking);
 `tests/unit/test_ppr_search.py` pins its ranking to the screen's prototype
 on a fixture). It builds the same graph from local's expanded entities
 (after its frequency filter, which keeps the seeds as nodes; past
@@ -270,7 +270,7 @@ at HippoRAG commit `d5c8329`. The deliberate differences:
 | PPR over the whole graph | over a bounded neighbourhood of the seeds (`max_hops` 2, `max_neighbourhood_entities` 100, `max_edges_per_vertex` 50) | a query reads a few store requests, not the corpus; the mass past `h` hops is at most `d^(h+1)` |
 | Recognition memory: an LLM filters the top facts | no filter | no query-time LLM call; the facts are the top relationships-index hits by kNN (next row), fused with the passage hits |
 | Facts by dense similarity to triple embeddings, min-max over all facts | the top relationships-index hits by kNN (`fact_search_type`, lexical or hybrid on request), scores relative to the best | the relationship descriptions are the facts this index holds; the top `fact_top_k` alone are searched |
-| Passage weights from a dense score of every passage | the top `passage_seed_top_k` hybrid hits, min-max over them (the last hit resets with 0) | a bounded search; hybrid like every strategy here. The parity tests give both sides every passage, so they check the weighting, not the cut to `passage_seed_top_k`; on synthetic graphs (300 passages) the cut, not the reset with 0, moved the top 5 (overlap 0.55 against the original's every-passage reset). Its effect on answers is unmeasured, as is a floor |
+| Passage weights from a dense score of every passage | the top `passage_seed_top_k` hybrid hits, min-max over them (the last hit resets with 0) | a bounded search; hybrid like every strategy here. The parity tests give both sides every passage, so they check the weighting, not the cut to `passage_seed_top_k`; on synthetic graphs (300 passages) the cut, not the reset with 0, moved the top 5 (overlap 0.55 against the original's every-passage reset). A floor is unmeasured |
 | PPR order alone ranks the passages | the PPR order and the passage hits are two fusion buckets, then the optional rerank | a hit takes its place even where an unrelated fact seeds the walk (no LLM filters the facts here); it costs multi-hop questions supporting passages ([measured](../concepts/defaults-and-evidence.md#the-ppr-strategy)). `fusion_weights: {ppr_seed_text_units: 0}` with `rerank: false` comes closest to the original's passage ranking (with the rerank on the weight changes nothing), though the context still holds the facts (next row) |
 | The answer reads passages only (`qa_top_k` 5) | the `ppr_facts` bucket's relationship descriptions reach the context beside the passages; `fact_top_k` is at least 1 and a `ppr_facts` weight of 0 keeps them, so no setting removes them | the facts are fused hits like every section here; unmeasured against passages only |
 | Synonymy edges between similar phrases | none | not a merge substitute: entity resolution (§4.2) joins only names with the same compact key, and similar names only with `processing.fuzzy_entity_resolution` (off by default), so near-synonyms stay separate entities linked only through shared passages; synonymy edges (kNN over entity name embeddings, upstream's rule) were measured and not built: no recall gain, and their false joins are numbers and dates ([decision 0010](../decisions/0010-no-synonymy-edges.md)) |
@@ -279,7 +279,7 @@ at HippoRAG commit `d5c8329`. The deliberate differences:
 | An entity's passages, and the specificity divisor of its reset weight, come from the passages' triples (`HippoRAG.py:1224-1228`, `:1257-1263`) | the entity's extracted `text_unit_ids`, relationship or not (`adapters/retrieval/ppr_ranking.py`, `domain/retrieval/ppr.py`) | the extraction records where each entity is named | unmeasured: changes the reset weights and the graph |
 | A passage is a whole input document (`preprocess_chunk_max_token_size` None, `utils/config_utils.py:113-116`) | a chunker text unit | one leaf set for every methodology | multi-chunk documents only |
 | Facts and passages are scored with separate instruction-prefixed query embeddings (`HippoRAG.py:1918-1920`, `:1955-1958`) | one plain query embedding | one embedding a query for every index | matters for instruction-tuned embedders only; unmeasured |
-| Every passage seeds (weighted by its dense score) | the top `passage_seed_top_k` (20) | a bounded search (row above) | unmeasured |
+| Every passage seeds (weighted by its dense score) | the top `passage_seed_top_k` (20) | a bounded search (row above) | [measured](../concepts/defaults-and-evidence.md#the-ppr-strategy): recall@5 no different at 10 and 50; answers unmeasured |
 | A passage links to every phrase it contains | to the reached entities citing it; a passage hit none cites has no edge | the neighbourhood is read from the seeds outward, not passage by passage |
 | (the `local` ranking) | its own seeding, `summed_seed_weights`, on raw search scores | the variant the retrieval screen measured |
 
@@ -635,8 +635,8 @@ measured default path).
 On the MuSiQue benchmark store (3,318 leaves, 0.37M tokens) the fast tier
 (`models.roles.summary_tree: fast`) built 603 nodes with one call each,
 reading about three times the corpus tokens; that run's tokens and cost
-are in [Defaults and
-evidence](../concepts/defaults-and-evidence.md#raptor-summary-tree). Estimated
+are in [Evidence
+runs](../concepts/evidence-runs.md#raptor-summary-tree). Estimated
 from those tokens at the [list prices](../concepts/evidence-runs.md#list-prices-used),
 the default tier (Sonnet 5.5) costs about 20 times the fast tier, more
 with reasoning tokens. A delta pays for the clusters whose children

@@ -347,7 +347,7 @@ class LocalSearchConfig(ConfigSection):
             "hit. The seeds share the expansion budget in proportion to their "
             "scores."
         ),
-        json_schema_extra=evidence("unmeasured"),
+        json_schema_extra=evidence("measured", "#retrieval-switches"),
     )
     report_selection: Literal["membership", "similarity"] = Field(
         default="similarity",
@@ -748,7 +748,7 @@ class PPRSearchConfig(ConfigSection):
             "in the ppr strategy they also form the ppr_seed_text_units fusion "
             "bucket. 0 = no passage seeds."
         ),
-        json_schema_extra=evidence("deviation", "HippoRAG 2 weights every passage"),
+        json_schema_extra=evidence("measured", "#the-ppr-strategy"),
     )
     passage_node_weight: float = Field(
         default=0.05,
@@ -794,7 +794,7 @@ class PPRSearchConfig(ConfigSection):
             "Depth of the ppr strategy's graph expansion around the seed "
             "entities (local's ranking uses local's own expansion)."
         ),
-        json_schema_extra=evidence("deviation", "HippoRAG 2 walks the whole graph"),
+        json_schema_extra=evidence("measured", "#the-ppr-strategy"),
     )
     max_neighbourhood_entities: int = Field(
         default=100,
@@ -805,7 +805,7 @@ class PPRSearchConfig(ConfigSection):
             "search.graph_expansion.traversal_fetch_multiplier and splits the "
             "budget across the seeds by fact score)."
         ),
-        json_schema_extra=evidence("deviation", "HippoRAG 2 walks every entity"),
+        json_schema_extra=evidence("measured", "#the-ppr-strategy"),
     )
     max_edges_per_vertex: int = Field(
         default=50,
@@ -814,7 +814,7 @@ class PPRSearchConfig(ConfigSection):
             "Relationships one entity contributes to the PageRank graph at "
             "most, the first by relationship id, so a hub cannot fill it."
         ),
-        json_schema_extra=evidence("deviation", "HippoRAG 2 keeps every edge"),
+        json_schema_extra=evidence("measured", "#the-ppr-strategy"),
     )
     entity_frequency_threshold: int = Field(
         default=20,
@@ -825,7 +825,7 @@ class PPRSearchConfig(ConfigSection):
             "passes its mass on through its relationships); local's ranking "
             "uses search.local_search.entity_frequency_threshold."
         ),
-        json_schema_extra=evidence("deviation", "HippoRAG 2 links every entity"),
+        json_schema_extra=evidence("measured", "#the-ppr-strategy"),
     )
     rerank: bool = Field(
         default=True,

@@ -28,4 +28,4 @@ instruction, n.s. Without it `global` answers were more direct, 0.637 [0.568,
 were n.s. for both. `drift` was judged on its first repeat only (50 pairs),
 so its intervals are wider; it was n.s. on every criterion, and its
 comprehensiveness slot effect was +0.230. `global` citation precision on
-MuSiQue was 0.1225 against 0.1222.
+MuSiQue was 0.1225 against 0.1222. The saved answers are not kept.

@@ -347,7 +347,9 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   ([감사 레코드](../reference/telemetry.md#audit-record)(영문)).
 - **텔레메트리.** [관측성](./observability.md)(영문)을 켜면 호출마다
   `kg_rag.mcp.tool` 스팬이 생깁니다. 인자는 `observability.capture_content`를 켰을 때만
-  `redact_patterns`를 적용한 뒤 기록합니다. 로그에는 질의 텍스트가 아니라 요약값(digest)만
+  `redact_patterns`를 적용한 뒤 기록합니다. [가드레일](./guardrail.md)(영문)을 설정했으면
+  `kg_search`와 `kg_answer`의 인자는 기록하지 않고, 검사를 거친 질문이 `kg_rag.query` 스팬에
+  남습니다. 로그에는 질의 텍스트가 아니라 요약값(digest)만
   남습니다. 저장소나 모델 오류는 엔드포인트 없이 오류 분류의 메시지로 호출자에게 전달되고(`[store_unreachable] A store
   this server reads could not be reached; retry later ...`, `model_unreachable`도 같고, 거부된 설정은
   `configuration`, 저장소 읽기가 실패한 뒤 컨텍스트를 찾지 못한 질의는 `[failure] A store read this query

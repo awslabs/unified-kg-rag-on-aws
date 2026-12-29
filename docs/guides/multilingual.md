@@ -238,15 +238,15 @@ unit holds any more are deleted by the next full build
 ## Embedding model
 
 The default embedding model (`amazon.titan-embed-text-v2:0`) is optimized for
-English. On a corpus indexed in another language its vectors put the right
-text unit first less often, slightly in Spanish and German and far less often
-in Thai and Greek; in Thai, Greek and Korean, hybrid search gained nothing
-over keywords alone. `cohere.embed-v4:0` scored higher in every language both
-were measured in
-([Embedding model by language](../concepts/defaults-and-evidence.md#embedding-model-by-language)).
-The default reranker evened the two out (measured in Thai), so the choice
-matters most without one (`providers.rerank.kind: none`), and a corpus
-translated into English does not need it. Choose before the first build:
+English. On a corpus indexed in another language its vectors put the right text
+unit first less often, slightly in Spanish and German and far less often in
+Thai and Greek; in Thai, Greek and Korean, hybrid search gained nothing over
+keywords alone. `cohere.embed-v4:0` scored higher in every language both were
+measured in ([Embedding model by
+language](../concepts/evidence-runs.md#embedding-model-by-language)). The
+default reranker evened the two out (measured in Thai), so the choice matters
+most without one (`providers.rerank.kind: none`), and a corpus translated into
+English does not need it. Choose before the first build:
 
 ```yaml
 models:
@@ -285,14 +285,15 @@ processing:
 Switching the unit re-chunks the corpus and re-extracts its documents (an
 incremental run re-extracts every document of the scope).
 
-The `text_chunking` stage warns in two cases, and neither stops the run:
-when the sizes count characters and the corpus's characters cost at least
-twice English text's estimated tokens (Han, Hangul, Kana, Thai, Greek,
-Hebrew, Devanagari, Arabic, and the other Indic, Southeast Asian, Caucasian
-and Ethiopic scripts, whose characters cost one to three tokens each:
-[token estimate](../concepts/defaults-and-evidence.md#token-estimate)), and when text units are estimated over the
-embedding model's input (the count and the longest), which embeds only the
-start of a longer one. Each names the size setting that made the units.
+The `text_chunking` stage warns in two cases, and neither stops the run: when
+the sizes count characters and the corpus's characters cost at least twice
+English text's estimated tokens (Han, Hangul, Kana, Thai, Greek, Hebrew,
+Devanagari, Arabic, and the other Indic, Southeast Asian, Caucasian and
+Ethiopic scripts, whose characters cost one to three tokens each: [token
+estimate](../concepts/evidence-runs.md#token-estimate)), and when text units
+are estimated over the embedding model's input (the count and the longest),
+which embeds only the start of a longer one. Each names the size setting that
+made the units.
 
 ## Evaluating Korean and CJK answers
 

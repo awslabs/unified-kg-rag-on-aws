@@ -449,7 +449,7 @@ strategies, the `auto` routable list, methodologies) against the code: a sentenc
 explicit `<a id>` the test reads. Keep a heading's
 text when other pages link its fragment, or update every link to it in the same pull request.
 
-**Generated docs.** Two reference pages are generated from the code. Edit the source, regenerate, and commit both (a
+**Generated docs.** Four reference pages are generated from the code. Edit the source, regenerate, and commit both (a
 unit test fails when a page is stale):
 
 - [docs/reference/configuration.md](./docs/reference/configuration.md): every configuration key has a user-facing

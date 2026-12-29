@@ -40,8 +40,9 @@ sufficiency fields:
 - `abstention_reason`: why: `no_context` (`no_reports` for `global` on a
   namespace without community reports, `no_relevant_report` when it read
   them and kept no key point, `query_limit` when the query's
-  limits left out the steps that would have found a context), `marker` or
-  `insufficient_context`; `null` for an answer.
+  limits left out the steps that would have found a context), `marker`,
+  `insufficient_context` or `content_filtered` (the model provider's content
+  filter or guardrail stopped the answer); `null` for an answer.
 - `context_sufficient`: `false` when the strategy flagged its own context
   insufficient (`iterative` does), `null` when the strategy did not judge it.
 - `insufficiency_reason`: the strategy's reason for that flag (for
@@ -908,10 +909,12 @@ What it does not read, by design; add an alias where a gold needs one:
 - A mark ends a token, so a part of a clock time, a score or a hyphenated
   name is found (`44` in `2:44`, `19` in `COVID-19`), and `U.S.` is not `US`.
 - Number words glued into one (`vierundzwanzig`, `duecentotrentadue`), French
-  seventies and nineties in words, amounts wholly in Hangul with a space, the
-  formal Chinese numerals (`壹拾万元`), and fractions (`3½`).
+  seventies and nineties in words, amounts wholly in Hangul with a space, and
+  fractions (`3½`).
+- Formal Chinese numerals may read as a wrong number (`壹拾万元`, 100,000, reads
+  as 10,000).
 - `1.234` in German or Spanish text is not 1234.
 
-A form missing here is a miss, not a case to add a rule for: the reader is
+A form the reader lacks is a limit, not a case to add a rule for: the reader is
 measured on public question sets
 ([design](../design/evaluation.md)), and a rule has to show its effect there.
