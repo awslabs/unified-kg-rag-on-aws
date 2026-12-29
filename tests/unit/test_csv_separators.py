@@ -104,6 +104,7 @@ def test_the_parser_reads_an_export_in_a_legacy_code_page(tmp_path: Path) -> Non
             "Remarks; open points: Paid late",
         ),
         ("note\nOk\nPaid, late; twice\n", "note: Ok"),
+        ("note\nPaid; late\nSent; open\n", "note: Paid; late"),
         (
             "Remarks; open points\nPaid late; call back\nSent\nOpen\n",
             "Remarks; open points: Paid late; call back",
@@ -138,6 +139,12 @@ def test_a_comma_table_and_a_single_column_stay_as_they_are(
         (
             "Nr;Options (A|B|C|D)\n1;see sheet 2\n2;1,5|2,5|3,5|4,5\n",
             "Nr: 1\nOptions (A|B|C|D): see sheet 2",
+        ),
+        # Rows that end in a separator, and a title above the table.
+        ("Nr;Amount\n1;5,5;\n2;6,5;\n", "Nr: 1\nAmount: 5,5\nNone: "),
+        (
+            "Terms;2026\nNr;Name;Amount\n1;Alder;5,5\n2;Berg;7,5\n",
+            "Terms: Nr\n2026: Name\nNone: Amount",
         ),
         # A short row and blank lines, which are no rows.
         ("Nr;Amount\n1\n2;5,5\n3;6,5\n", "Nr: 1\nAmount: None"),

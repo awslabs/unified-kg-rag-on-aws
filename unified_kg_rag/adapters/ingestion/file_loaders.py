@@ -38,6 +38,7 @@ import importlib
 import importlib.util
 import re
 import threading
+from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime
 from html.parser import HTMLParser
@@ -129,11 +130,12 @@ def _csv_delimiter(file: TextIO, csv_args: dict[str, Any]) -> str:
     """The separator of the table in ``file``, which is left at its first row.
 
     A first line ``sep=X`` names it: Excel reads it there. The comma stays
-    when it splits the header and the sampled rows into the same two or more
-    cells: a table that reads as a comma-separated one is one. Else it is the
-    one of ``;`` (a spreadsheet writes it where the comma is the decimal
-    sign), tab and ``|`` that splits most rows like the header, if those are
-    more than the comma does and more than half.
+    when it splits the first row and all the sampled ones into the same two or
+    more cells: a table that reads as a comma-separated one is one. Else it is
+    the one of ``;`` (a spreadsheet writes it where the comma is the decimal
+    sign), tab and ``|`` that splits the first row, and most rows alike, if
+    those are more than the comma does and more than half. The first row may
+    have fewer cells than they do: a title, or rows that end in a separator.
     """
     first = file.readline().rstrip("\r\n")
     if len(first) == 5 and first.lower().startswith("sep="):
@@ -145,7 +147,7 @@ def _csv_delimiter(file: TextIO, csv_args: dict[str, Any]) -> str:
     }
 
     def agreement(delimiter: str) -> tuple[float, int]:
-        """The share of the rows with as many cells as the header, and these."""
+        """The share of the rows with the most common number of cells, and it."""
         file.seek(0)
         rows = csv.reader(file, delimiter=delimiter, **reader_args)
         sizes: list[int] = []
@@ -156,10 +158,11 @@ def _csv_delimiter(file: TextIO, csv_args: dict[str, Any]) -> str:
             # A cell over the module's limit, or one that QUOTE_NONNUMERIC
             # reads as no number, ends the sample.
             pass
-        cells = sizes.pop(0) if sizes else 0
-        if cells < 2 or not sizes:
-            return 0, cells
-        return sizes.count(cells) / len(sizes), cells
+        if not sizes or sizes[0] < 2:
+            return 0, 0
+        split = Counter(size for size in sizes if size > 1)
+        cells, rows_alike = split.most_common(1)[0]
+        return rows_alike / len(sizes), cells
 
     comma, _ = agreement(",")
     others = {delimiter: agreement(delimiter) for delimiter in ";\t|"}
