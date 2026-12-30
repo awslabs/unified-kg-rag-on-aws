@@ -161,7 +161,7 @@ def _refresh(*_: Any) -> Any:
     [
         (
             "read_stripped_summaries",
-            lambda inc: inc._read_stripped_notes([_SUFFIX]),
+            lambda inc: inc._read_stripped_notes(),
         ),
         ("merge_outdated_note", lambda inc: inc._merge_outdated_notes()),
         (

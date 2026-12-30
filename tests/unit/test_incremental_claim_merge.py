@@ -298,9 +298,9 @@ def test_remapped_claims_are_rekeyed_and_merged() -> None:
         return claim.model_copy(update={"id": claim_id, "short_id": claim_id[:8]})
 
     first, second = delta("e-acme-2", "a.txt"), delta("e-acme-3", "b.txt")
-    remap = {"default": {"e-acme-2": "e-acme", "e-acme-3": "e-acme"}}
+    remap = {"e-acme-2": "e-acme", "e-acme-3": "e-acme"}
 
-    _, (claim,), _ = _remap_references(None, [first, second], remap)
+    _, (claim,), _ = _remap_references(None, [first, second], remap, None)
 
     expected = resolved_claim_id(
         _claim("x").model_copy(update={"subject_id": "e-acme"})
@@ -325,18 +325,13 @@ def test_remapped_report_findings_cite_the_ids_the_merge_kept() -> None:
             )
         ],
     )
-    other = report.model_copy(
-        update={"id": "cr-2", "attributes": {"index": "tenant-b"}}
-    )
-    remap = {"default": {"e-acme-2": "e-acme", "e-acme-3": "e-acme", "r-2": "r-1"}}
+    remap = {"e-acme-2": "e-acme", "e-acme-3": "e-acme", "r-2": "r-1"}
 
-    _, _, (remapped, untouched) = _remap_references(None, None, remap, [report, other])
+    _, _, (remapped,) = _remap_references(None, None, remap, [report])
 
     assert remapped.findings[0].entity_ids == ["e-acme", "e-buyer"]
     assert remapped.findings[0].relationship_ids == ["r-1", "r-3"]
     assert remapped.findings[0].summary == "Acme supplies Buyer"
-    # Another suffix's remap only applies to its own items.
-    assert untouched.findings == report.findings
     assert report.findings[0].entity_ids[0] == "e-acme-2"  # not mutated
 
 
