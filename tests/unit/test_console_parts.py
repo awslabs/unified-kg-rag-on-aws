@@ -340,6 +340,18 @@ def test_the_settings_view_names_deprecated_keys_on_load(tmp_path: Path) -> None
     assert agree["deprecated_keys"][0]["conflicts"] == []
 
 
+def test_the_settings_view_applies_the_console_s_flags(tmp_path: Path) -> None:
+    """``run-console --backend local`` runs a local model id the file alone
+    would not load with: the page shows that configuration and no error, as
+    its review says."""
+    path = tmp_path / "config.yaml"
+    path.write_text("models:\n  embedding:\n    model_id: bge-m3\n")
+    assert settings_api.SettingsFile(path).view()["load_error"]
+    view = settings_api.SettingsFile(path, {"backend": "local"}).view()
+    assert view["load_error"] is None
+    assert view["effective"]["backend"] == "local"
+
+
 @pytest.mark.parametrize(
     ("text", "changes", "saved", "in_force"),
     [

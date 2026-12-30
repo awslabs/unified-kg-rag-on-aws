@@ -611,7 +611,7 @@
   "settings.errors.json": "올바른 JSON을 입력하세요(목록, 객체, 따옴표로 묶은 문자열).",
   "settings.yamlHidden": "파일에 비밀 값이 있어 내용을 표시하지 않습니다.",
   "settings.yamlHelp": "텍스트로 저장하면 주석이 유지됩니다.",
-  "settings.effectiveHelp": "실행에 적용되는 구성입니다. 기본값 위에 파일을 덮어쓰고 UKR__ 환경 변수를 반영했습니다. 비밀 값은 가려집니다.",
+  "settings.effectiveHelp": "실행에 적용되는 구성입니다. 기본값 위에 파일을 덮어쓰고, UKR__ 환경 변수와 콘솔을 시작할 때 지정한 옵션을 반영했습니다. 비밀 값은 가려집니다.",
   "settings.changes_other": "변경 사항 {{count}}개",
   "settings.noChanges": "아직 변경 사항이 없습니다. 필드나 YAML을 편집하세요.",
   "settings.unset": "기본값",

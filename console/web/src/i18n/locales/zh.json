@@ -611,7 +611,7 @@
   "settings.errors.json": "请输入有效的 JSON（列表、对象或带引号的字符串）。",
   "settings.yamlHidden": "此文件包含密钥，因此不显示其文本。",
   "settings.yamlHelp": "以文本保存会保留注释。",
-  "settings.effectiveHelp": "运行实际获得的配置：文件覆盖默认值，并应用 UKR__ 环境变量。密钥已遮盖。",
+  "settings.effectiveHelp": "运行实际获得的配置：文件覆盖默认值，并应用 UKR__ 环境变量和控制台启动时指定的选项。密钥已遮盖。",
   "settings.changes_other": "{{count}} 项更改",
   "settings.noChanges": "尚无更改。请编辑字段或 YAML。",
   "settings.unset": "默认",

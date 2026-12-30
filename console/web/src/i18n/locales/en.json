@@ -633,7 +633,7 @@
   "settings.errors.json": "Enter valid JSON (a list, an object, a quoted string).",
   "settings.yamlHidden": "The file holds secrets, so its text is not shown.",
   "settings.yamlHelp": "Saving the text keeps its comments.",
-  "settings.effectiveHelp": "The configuration a run gets: the file over the defaults, with the UKR__ environment variables applied. Secrets are masked.",
+  "settings.effectiveHelp": "The configuration a run gets: the file over the defaults, with the UKR__ environment variables and the options the console was started with applied. Secrets are masked.",
   "settings.changes_one": "{{count}} change",
   "settings.changes_other": "{{count}} changes",
   "settings.noChanges": "No changes yet. Edit a field, or the YAML.",

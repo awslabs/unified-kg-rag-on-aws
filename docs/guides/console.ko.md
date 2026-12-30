@@ -60,7 +60,8 @@ uv run run-console --config-path config.yaml --source-directory ./workspace
   적용되고, 모든 수집 작업과 평가 작업에도 그대로 전달됩니다. 따라서
   `run-console --backend local`로 설정 파일 없이
   [로컬 시작하기](../getting-started/local.ko.md)의 흐름을 열 수 있습니다. 설정
-  페이지는 파일에 쓰인 그대로 보여 주고 저장합니다.
+  페이지는 파일을 쓰인 그대로 저장하고, 실행이 받는 설정을 보여 주거나 검사할 때는 이
+  플래그를 적용합니다.
 - `--namespace`는 페이지가 처음 여는 네임스페이스입니다(기본값은 설정의
   네임스페이스). 헤더의 선택기로 다른 네임스페이스로 바꿀 수 있습니다.
 

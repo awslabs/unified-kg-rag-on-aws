@@ -611,7 +611,7 @@
   "settings.errors.json": "有効な JSON を入力してください（リスト、オブジェクト、引用符で囲んだ文字列）。",
   "settings.yamlHidden": "ファイルにシークレットが含まれているため、内容は表示されません。",
   "settings.yamlHelp": "テキストで保存するとコメントが保持されます。",
-  "settings.effectiveHelp": "実行時に使われる構成です。既定値にファイルを重ね、UKR__ 環境変数を適用しています。シークレットはマスクされます。",
+  "settings.effectiveHelp": "実行時に使われる構成です。既定値にファイルを重ね、UKR__ 環境変数とコンソールの起動時に指定したオプションを適用しています。シークレットはマスクされます。",
   "settings.changes_other": "{{count}} 件の変更",
   "settings.noChanges": "まだ変更はありません。フィールドか YAML を編集してください。",
   "settings.unset": "既定値",
