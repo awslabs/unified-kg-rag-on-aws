@@ -516,12 +516,11 @@ class PipelineResumeManager:
 
             # A recorded "completed" only stands for output the cache still
             # holds. Cache keys carry a fingerprint of the inputs that produced
-            # the output, so a changed model or prompt (or a cache written
-            # under the pre-fingerprint keys) leaves the status in place while
-            # the output becomes unreachable. Scheduling from the status alone
-            # would then start downstream of the stale stage on an empty
-            # context, so the resume point is derived from what the cache
-            # verifiably holds.
+            # the output, so a changed model or prompt (or a cache that lost
+            # an entry) leaves the status in place while the output becomes
+            # unreachable. Scheduling from the status alone would then start
+            # downstream of the stale stage on an empty context, so the resume
+            # point is derived from what the cache verifiably holds.
             result = self._verify_completed_stages_against_cache(
                 pipeline_id, start_stage, completed_stages, explicit_stage
             )
@@ -734,30 +733,15 @@ class PipelineResumeManager:
         self, pipeline_id: str, stage_name: str, missing: list[tuple[str, str]]
     ) -> None:
         for context_attr, cache_key in missing:
-            # Before keys carried an input fingerprint, the key was the bare
-            # attribute name. Such an entry records nothing about the inputs
-            # that produced it, so it cannot be checked against the current
-            # configuration: it is a miss, and the stage is recomputed once.
-            if self.cache_manager.cache_exists(context_attr, pipeline_id):
-                logger.warning(
-                    "Stage '%s' is recorded completed and its output is cached "
-                    "under the pre-fingerprint key '%s', which carries no record "
-                    "of the inputs that produced it; treating it as a miss "
-                    "(expected key '%s')",
-                    stage_name,
-                    context_attr,
-                    cache_key,
-                )
-            else:
-                logger.log(
-                    self._rewind_level,
-                    "Stage '%s' is recorded completed, but the cache holds no '%s' "
-                    "for it under the current inputs (key '%s'): the inputs "
-                    "changed since it ran, or the cache is incomplete",
-                    stage_name,
-                    context_attr,
-                    cache_key,
-                )
+            logger.log(
+                self._rewind_level,
+                "Stage '%s' is recorded completed, but the cache holds no '%s' "
+                "for it under the current inputs (key '%s'): the inputs "
+                "changed since it ran, or the cache is incomplete",
+                stage_name,
+                context_attr,
+                cache_key,
+            )
 
     def restore_pipeline_context(
         self, pipeline_id: str, completed_stages: list[str]

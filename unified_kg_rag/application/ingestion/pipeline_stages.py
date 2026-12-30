@@ -3869,9 +3869,7 @@ class IndexingStage(_RegistryStage):
             record = IndexBuildRecord.model_validate(stored)
         except ValidationError:
             return
-        kept = record.with_artifacts(
-            recorded_artifacts(building, held, incremental=True)
-        )
+        kept = record.with_artifacts(recorded_artifacts(building, held))
         logger.info(
             "Methodologies of '%s' no longer built: %s; recorded as gone "
             "(their stored items stay until a reset)",

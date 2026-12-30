@@ -419,9 +419,7 @@ class IndexBuildRecord(BaseModel):
         Nothing to change when either names none."""
         if self.artifacts is None or stored is None:
             return {}
-        kept = self.with_artifacts(
-            recorded_artifacts(self.artifacts, stored, incremental=True)
-        )
+        kept = self.with_artifacts(recorded_artifacts(self.artifacts, stored))
         return {"artifacts": kept.artifacts, "methodologies": kept.methodologies}
 
     def _outdated_lists(self, stored: "IndexBuildRecord") -> dict[str, Any]:
