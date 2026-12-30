@@ -85,7 +85,7 @@ import threading
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 
 from unified_kg_rag.shared.exceptions import (
@@ -119,27 +119,6 @@ __all__ = [
     "start_llm_call",
     "usage_scope",
 ]
-
-# The counters of every total, role and model, in snapshot order.
-COUNT_FIELDS: tuple[str, ...] = (
-    "llm_calls",
-    "input_tokens",
-    "output_tokens",
-    "cache_hits",
-    "estimated_calls",
-    "cache_read_input_tokens",
-    "cache_write_input_tokens",
-    "cache_write_1h_input_tokens",
-    "request_retries",
-    "sent_requests",
-    "throttled_requests",
-    "failed_calls",
-    "rerank_calls",
-    "rerank_search_units",
-    "embedding_calls",
-    "embedding_input_tokens",
-    "embedding_estimated_calls",
-)
 
 # Documents one rerank search unit covers (Amazon Bedrock bills a rerank
 # query per 100 documents; one with more counts as several).
@@ -186,6 +165,10 @@ class _Counts:
 
     def as_dict(self) -> dict[str, int]:
         return {name: getattr(self, name) for name in COUNT_FIELDS}
+
+
+# The counters of every total, role and model, in snapshot order.
+COUNT_FIELDS = tuple(f.name for f in fields(_Counts))
 
 
 # What a limit refusal is built from: the limit's name, its value, and what
