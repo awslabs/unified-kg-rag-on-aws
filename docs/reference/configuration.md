@@ -52,7 +52,7 @@ the keys most deployments set.
 - [`mcp`](#mcp)
 - [Long defaults](#long-defaults)
 - [Defaults no run compared](#defaults-no-run-compared)
-- [Deprecated keys](#deprecated-keys)
+- [Renamed keys](#renamed-keys)
 - [Removed keys](#removed-keys)
 
 ## Top-level keys
@@ -326,7 +326,7 @@ Document parsing configuration
 |---|---|---|---|---|
 | `source_directory` | string \| path | `"source"` |  | Directory to load documents from, for library callers (null = the default). run-ingestion requires --source-directory (or UKR_SOURCE_DIRECTORY) instead. |
 | `target_directory` | string \| path \| null | `null` |  | Directory to export each parsed document to for inspection, as <path>.json by its path in the source directory (a/notes.txt -> a/notes.txt.json) (run-ingestion --output-directory). null = no export. Must not be the source directory. |
-| `namespace` | string \| null | `null` |  | Namespace the run writes: every OpenSearch index and Neptune label is named <prefix>-<namespace>. null = 'default'. run-rag, run-eval and a RAGInput without a namespace query it too unless --namespace (RAGInput.namespace in Python) names another. run-ingestion --namespace sets it for one run. Lowercase letters, digits, '-' and '_'. Was index_value (deprecated). |
+| `namespace` | string \| null | `null` |  | Namespace the run writes: every OpenSearch index and Neptune label is named <prefix>-<namespace>. null = 'default'. run-rag, run-eval and a RAGInput without a namespace query it too unless --namespace (RAGInput.namespace in Python) names another. run-ingestion --namespace sets it for one run. Lowercase letters, digits, '-' and '_'. |
 | `source_scope` | string \| null | `null` |  | Identity of the corpus source for incremental indexing: a run only treats registry documents of its own namespace AND source scope as deleted. None = the resolved source directory. Set it when the local directory is a staging copy, e.g. the S3 URI a container syncs from (env UKR__PROCESSING__DOCUMENT_PARSING__SOURCE_SCOPE). Document and text-unit ids derive from it, so set it for ids that are reproducible across paths and machines. |
 | `encoding` | string \| null | `null` |  | Encoding of the text formats (.txt, .md, .csv, .json, .html) that do not decode as UTF-8, e.g. cp1252 or cp949. null = detect it per file (what an HTML or XML head declares, else by script, and for the Latin, Greek and Cyrillic scripts by the alphabets of their languages); a file whose encoding is not detected (a binary file with a text suffix) fails to parse and counts as failed. Set it when detection picks a neighbouring encoding (it can for a file of a few words, or in an old DOS or Mac page): setting or changing it parses the files that are not UTF-8 again in the next incremental run. A UTF-8 file is read as UTF-8 either way and is not parsed again. |
 
@@ -1355,11 +1355,11 @@ The numeric defaults that change what is retrieved or answered and that no run c
 | `search.citations.lineage_units` | `10` | unmeasured |
 | `memory.max_history_tokens` | `4000` | unmeasured |
 
-## Deprecated keys
+## Renamed keys
 
-These keys still load, into the key or keys that replace them, with a WARNING, until 0.5.0 removes them. A key that governed several callers loads into each; one set beside a replacement to another value fails the load, naming both.
+These keys fail the load, which names the key or keys to set instead. A key that governed several callers has one for each: set every one to keep what it did.
 
-| Deprecated key | Loads into |
+| Former key | Set instead |
 |---|---|
 | `evaluation.prices` | `models.prices` |
 | `processing.document_parsing.index_value` | `processing.document_parsing.namespace` |

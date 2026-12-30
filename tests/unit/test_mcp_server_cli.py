@@ -504,7 +504,7 @@ def test_kg_answer_takes_a_bounded_history_over_the_protocol(
 async def test_a_served_namespace_without_an_index_is_warned_of_at_start(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Regression (rv23 surfaces low): --suffix nosuch started without a word
+    # Regression: --namespace nosuch started without a word
     # and every tool call then failed.
     from unified_kg_rag.application.cli import run_mcp_server
     from unified_kg_rag.application.retrieval import graph_lookup

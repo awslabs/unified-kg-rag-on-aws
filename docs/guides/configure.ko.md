@@ -71,9 +71,8 @@ Ollama), `graph_store`(Neptune·Gremlin 인덱서 요청), `query_store`(OpenSea
 횟수는 곱해집니다. `retry.model.client_max_attempts`(6)는 수집·평가용 Bedrock 호출 하나에 botocore가
 보내는 요청 수이고(질의 호출은 `search.model_max_attempts`), `retry.bulk_item.client_max_attempts`(6)는
 OpenSearch 인덱싱 클라이언트의 요청 수입니다. 다른 프로필에는 이 키가 없습니다. 이전 설정의 평면 키(`retry.max_attempts`,
-`retry.base_delay_seconds`, ...)는 지원 중단(deprecation) WARNING과 함께 각 키가 맡던 모든 프로필에
-그대로 적용됩니다([Deprecated keys](../reference/configuration.md#deprecated-keys), 영문). 프로필 키로
-바꾸세요.
+`retry.base_delay_seconds`, ...)가 있으면 설정을 불러오지 못하고, 오류 메시지가 대신 설정할 프로필 키를
+알려 줍니다([Renamed keys](../reference/configuration.md#renamed-keys), 영문).
 
 ```yaml
 retry:
@@ -114,9 +113,8 @@ retry:
 `UKR__SEARCH__AUTO_ROUTABLE_STRATEGIES='["local", "mix"]'`, null이 될 수 있는 키에서 `null`은 값 없음이라
 `UKR__MODELS__FAST=null`은 파일이 설정한 `models.fast`를 지웁니다. 다른 키에서는 `null`이라는 문자열입니다). 값이 잘못되었거나 어떤
 키도 가리키지 않는 `UKR__` 변수는 그 변수를 밝힌 사용법 오류(종료 코드 2)이며,
-`--allow-unknown-keys`를 주면 알 수 없는 변수는 WARNING만 남깁니다. 지원 중단된 변수는
-WARNING과 함께 그 변수를 대체한 키로 읽습니다. 대체한 키의 변수와 함께 다른 값으로 설정하면
-한 파일에 옛 키와 새 키를 함께 쓴 경우처럼 두 변수를 밝힌 사용법 오류입니다.
+`--allow-unknown-keys`를 주면 알 수 없는 변수는 WARNING만 남깁니다. 이름이 바뀐 키의
+변수라면 메시지가 대신 설정할 변수를 알려 줍니다.
 
 - `AWS_PROFILE`과 `AWS_REGION`은 파일이 `aws.profile_name`과 `aws.region_name`을
   지정하지 않았을 때만 그 값을 채우므로, 셸이 `AWS_REGION`을 내보내도(SSO 도우미와

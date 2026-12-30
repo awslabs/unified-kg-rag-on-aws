@@ -1139,8 +1139,8 @@ deployed stack:
 2. Stop ingestion (no `RUNNING` execution; [Before a run](#before-a-run)).
 3. Load the image's config with the new package before you build:
    `uv run python -c "from unified_kg_rag import get_config; get_config('docker/config.yaml')"`.
-   It fails on an unknown or invalid key, and a deprecated or removed key
-   logs a WARNING naming its replacement
+   It fails on an unknown or invalid key and names the replacement of a
+   renamed one; a deprecated or removed key logs a WARNING
    ([Configuration](./guides/configure.md#how-configuration-is-loaded)).
    Run it with the `UKR__...` overrides your tasks set exported to check
    them too. Update
@@ -1177,8 +1177,8 @@ deployed stack:
 A renamed configuration key, CLI flag or Python name keeps working for one
 minor release as a deprecated alias, with a WARNING (or a
 `DeprecationWarning`) that names its replacement, and is removed in the next
-one: the names deprecated now are removed in 0.5.0, as *Deprecated* in the
-changelog lists them
+one, where it is refused with an error that names its replacement; the
+changelog lists the names under *Deprecated*
 ([deprecation policy](../CONTRIBUTING.md#deprecating-a-public-name)). Move
 them when step 3 warns, so the release that removes them needs no change.
 

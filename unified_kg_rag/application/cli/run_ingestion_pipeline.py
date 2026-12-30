@@ -467,7 +467,7 @@ class CommandLineInterface:
             namespace,
             "Namespace the run writes: processing.document_parsing.namespace "
             "(default: the config's, else 'default'). Query it with "
-            "run-rag/run-eval --namespace. --suffix is its deprecated alias",
+            "run-rag/run-eval --namespace",
         )
         namespace.add_argument(
             "--methodologies",

@@ -77,7 +77,6 @@ from unified_kg_rag.domain.models import (
     validate_safe_name,
 )
 from unified_kg_rag.domain.models.audit import OUTCOME_KEY
-from unified_kg_rag.domain.models.namespace import migrate_namespace_field
 from unified_kg_rag.domain.models.retrieval import MAX_SERVED_TOP_K
 from unified_kg_rag.domain.pricing import snapshot_cost_usd
 from unified_kg_rag.domain.prompts.retrieval import routing_guide
@@ -154,11 +153,6 @@ class AskRequest(BaseModel):
     # ``run-rag --filters`` reads its pairs (:meth:`query_filters`).
     filter_text: str | None = Field(default=None, max_length=MAX_FILTER_TEXT_CHARACTERS)
     namespace: str | None = Field(default=None, max_length=128)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _deprecated_suffix(cls, data: Any) -> Any:
-        return migrate_namespace_field(data, "suffix")
 
     @field_validator("namespace")
     @classmethod

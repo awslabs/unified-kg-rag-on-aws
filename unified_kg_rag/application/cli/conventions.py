@@ -357,8 +357,7 @@ def host_without_port(header: str) -> str:
 def add_removed_flag(parser: argparse.ArgumentParser, flag: str, reason: str) -> None:
     """Make ``flag``, removed from this release, a usage error (exit 2) that
     says why and what replaces it, instead of argparse's "unrecognized
-    arguments"; it is left out of ``--help``. It takes no value: a value
-    after it is then the unknown argument argparse names."""
+    arguments"; it is left out of ``--help``. With or without a value."""
 
     class _Removed(argparse.Action):
         def __call__(self, parser: Any, *_: Any) -> None:
@@ -366,7 +365,7 @@ def add_removed_flag(parser: argparse.ArgumentParser, flag: str, reason: str) ->
 
     parser.add_argument(
         flag,
-        nargs=0,
+        nargs="?",
         action=_Removed,
         default=argparse.SUPPRESS,
         help=argparse.SUPPRESS,

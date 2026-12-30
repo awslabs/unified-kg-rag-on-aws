@@ -7,20 +7,6 @@ import { errorMessage, get, send } from "../lib/api";
 import { fieldsOf, flatten, parseValue, valueAt, type JsonSchema, type SchemaField } from "../lib/schema";
 import { useApi } from "../lib/useApi";
 
-/** A deprecated key a config sets: loaded into its replacements, unless it
- * disagrees with one the config also sets (``conflicts``: the load fails). */
-interface DeprecatedKey {
-  key: string;
-  replacements: string[];
-  conflicts?: string[];
-  /** Each replacement's value with the key moved into it (a mapping merged
-   * under the replacement's own entries), as the file loads. */
-  values?: Record<string, unknown>;
-  message: string;
-  /** The release that removes the key. */
-  removed_in: string;
-}
-
 /** A removed key a config sets, ignored (the reason in English). */
 interface RemovedKey {
   key: string;
@@ -50,8 +36,7 @@ interface ConfigView {
   methodologies: string[];
   tracing_environment: Record<string, boolean>;
   otel_installed: boolean;
-  /** The deprecated and removed keys the file sets, shown on load. */
-  deprecated_keys?: DeprecatedKey[];
+  /** The removed keys the file sets, shown on load. */
   removed_keys?: RemovedKey[];
   /** The keys an environment variable sets (key -> variable): its value
    * wins over the file's. */
@@ -69,7 +54,6 @@ interface Preview {
   errors: string[];
   warnings: string[];
   unknown_keys: string[];
-  deprecated_keys?: DeprecatedKey[];
   removed_keys?: RemovedKey[];
   endpoint_changes: { path: string; from: unknown; to: unknown }[];
   directory_changes?: { path: string; from: unknown; to: unknown }[];
@@ -166,8 +150,8 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
     );
   const data = view.data;
   const pending = Object.keys(changes).length;
-  // A deprecated or removed key a pending change unsets is removed, not reset.
-  const goneKeys = new Set([...(data.deprecated_keys ?? []), ...(data.removed_keys ?? [])].map((k) => k.key));
+  // A removed key a pending change unsets is removed, not reset.
+  const removedKeys = new Set((data.removed_keys ?? []).map((k) => k.key));
 
   return (
     <>
@@ -186,7 +170,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
         </Notice>
       ) : null}
       {saved ? <Notice tone="good" title={t("settings.saved")}>{t("settings.savedHelp")}</Notice> : null}
-      <GoneKeys preview={data} pending={changes} onRemove={data.writable ? (key) => setChange({ path: key, unset: true }, key) : undefined} />
+      <RemovedKeys preview={data} pending={changes} onRemove={data.writable ? (key) => setChange({ path: key, unset: true }, key) : undefined} />
       <div className="grid-2" style={{ marginTop: 16 }}>
         <section className="sheet">
           <div className="tabs" role="tablist" aria-label={t("settings.sections")}>
@@ -235,7 +219,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                 {Object.values(changes).map((c) => (
                   <li key={c.path} className="row" style={{ justifyContent: "space-between" }}>
                     <span className="mono">{c.path}</span>
-                    <span className="mono muted">{c.unset ? (goneKeys.has(c.path) ? t("settings.removeKey") : t("settings.unset")) : JSON.stringify(c.value)}</span>
+                    <span className="mono muted">{c.unset ? (removedKeys.has(c.path) ? t("settings.removeKey") : t("settings.unset")) : JSON.stringify(c.value)}</span>
                     <button className="link-button" onClick={() => setChange(null, c.path)}>
                       {t("settings.undo")}
                     </button>
@@ -278,7 +262,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     </ul>
                   </Notice>
                 ) : null}
-                <GoneKeys preview={preview} />
+                <RemovedKeys preview={preview} />
                 {(preview.environment_overrides ?? []).length ? (
                   <Notice tone="warn" title={t("settings.environmentOverridesTitle")}>
                     <ul style={{ margin: "0 0 8px", paddingLeft: 18 }}>
@@ -454,13 +438,7 @@ function FieldEditor({
   const { t } = useI18n();
   const inFile = valueAt(data.data, field.path);
   const effective = valueAt(data.effective, field.path);
-  // A deprecated key the file sets loads into this field: the value in force
-  // is its value (merged under the field's own entries for a mapping), not
-  // the default or the field's entries alone, so the field starts from it and
-  // an edit saves what the file loads.
-  const feeder = (data.deprecated_keys ?? []).find((d) => d.replacements.includes(field.path));
-  const fromFile = feeder?.values && field.path in feeder.values ? feeder.values[field.path] : inFile;
-  const current = change ? (change.unset ? undefined : change.value) : fromFile;
+  const current = change ? (change.unset ? undefined : change.value) : inFile;
   // An environment variable that sets this field, or a key of its mapping,
   // wins over the file.
   const variable = Object.entries(data.environment_keys ?? {}).find(([key]) => key === field.path || key.startsWith(`${field.path}.`))?.[1];
@@ -469,7 +447,7 @@ function FieldEditor({
   const id = `field-${field.path}`;
 
   const commit = (value: unknown) => {
-    if (JSON.stringify(value) === JSON.stringify(fromFile)) setChange(null, field.path);
+    if (JSON.stringify(value) === JSON.stringify(inFile)) setChange(null, field.path);
     else setChange({ path: field.path, value }, field.path);
   };
 
@@ -529,12 +507,10 @@ function FieldEditor({
       ) : null}
       {field.description ? <span className="field-help">{field.description}</span> : null}
       <span className="id">
-        {[inFile !== undefined ? t("settings.inFile") : null, feeder ? t("settings.setByDeprecated", { key: feeder.key }) : null].filter(Boolean).join(" · ") || t("settings.fromDefault")}
+        {t(inFile !== undefined ? "settings.inFile" : "settings.fromDefault")}
         {variable ? ` · ${t((data.environment_fallbacks ?? []).includes(variable) ? "settings.setByEnvironmentFallback" : "settings.setByEnvironment", { variable })}` : ""}
         {field.hasDefault ? ` · ${t("settings.default", { value: display(field.defaultValue) || "∅" })}` : ""}
-        {/* A field only a deprecated key feeds is reset too: the server
-            retires the key, else its value stayed in force. */}
-        {(inFile !== undefined || feeder) && field.kind !== "secret" ? (
+        {inFile !== undefined && field.kind !== "secret" ? (
           <>
             {" · "}
             <button className="link-button" onClick={() => setChange({ path: field.path, unset: true }, field.path)}>
@@ -632,45 +608,25 @@ function ObservabilityPanel({ data, changes, setChange }: { data: ConfigView; ch
   );
 }
 
-/** The deprecated and removed keys a config sets (the file on load, or a
- * previewed edit), in the page's language: the loader warns of them only in
+/** The removed keys a config sets (the file on load, or a previewed edit), in the page's language: the loader warns of them only in
  * the server log. */
-export function GoneKeys({
+export function RemovedKeys({
   preview,
   pending = {},
   onRemove,
 }: {
-  preview: Pick<Preview, "deprecated_keys" | "removed_keys">;
+  preview: Pick<Preview, "removed_keys">;
   /** The pending changes, by key: a key being removed has no Remove. */
   pending?: Record<string, Change>;
-  /** Remove a key (a deprecated one's value moves into its replacements,
-   * on the server); none in a review. */
+  /** Remove a key; none in a review. */
   onRemove?: (key: string) => void;
 }) {
   const { t } = useI18n();
-  const deprecated = preview.deprecated_keys ?? [];
   const removed = preview.removed_keys ?? [];
-  if (!deprecated.length && !removed.length) return null;
+  if (!removed.length) return null;
   return (
-    <Notice tone="warn" title={t("settings.goneKeysTitle")}>
+    <Notice tone="warn" title={t("settings.removedKeysTitle")}>
       <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {deprecated.map((d) => (
-          <li key={d.key}>
-            {t("settings.deprecatedKey", {
-              key: d.key,
-              replacements: joinList(d.replacements, t),
-              removedIn: d.removed_in,
-              count: d.replacements.length,
-            })}
-            {d.conflicts?.length ? (
-              <>
-                {t("common.sentenceSeparator")}
-                <strong>{t("settings.deprecatedConflict", { key: d.key, conflicts: joinList(d.conflicts, t) })}</strong>
-              </>
-            ) : null}
-            <RemoveKey keyPath={d.key} label={t("settings.removeDeprecatedLabel", { key: d.key })} pending={pending} onRemove={onRemove} />
-          </li>
-        ))}
         {removed.map((r) => {
           const reason = removedReason(r, t);
           return (

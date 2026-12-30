@@ -86,10 +86,8 @@ botocore's requests per Bedrock call of ingestion and evaluation (a query
 call's is `search.model_max_attempts`), `retry.bulk_item.client_max_attempts`
 (6) the OpenSearch indexing client's; the other profiles have no such key.
 The flat keys of earlier configs (`retry.max_attempts`,
-`retry.base_delay_seconds`, ...) still load, with a WARNING, into every
-profile each one governed
-([Deprecated keys](../reference/configuration.md#deprecated-keys)); set the
-profile keys instead.
+`retry.base_delay_seconds`, ...) fail the load, which names the profile keys
+to set ([Renamed keys](../reference/configuration.md#renamed-keys)).
 
 ```yaml
 retry:
@@ -132,9 +130,7 @@ in any case, for booleans; JSON for a list or mapping, e.g. `UKR__SEARCH__AUTO_R
 `models.fast` the file sets; on any other key it is the text `null`).
 An invalid value, or a `UKR__` variable that names no key, is a usage error
 (exit 2) naming the variable; `--allow-unknown-keys` turns the unknown name
-into a WARNING. A deprecated variable is read into the key that replaced it,
-with a WARNING; set beside that key's own variable to a different value it
-is a usage error naming both, as an old and a new key in one file are.
+into a WARNING. The message for a renamed key's variable names the one to set.
 
 - `AWS_PROFILE` and `AWS_REGION` fill `aws.profile_name` and
   `aws.region_name` only when the file leaves them unset, so a shell that

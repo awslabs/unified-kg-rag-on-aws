@@ -431,7 +431,7 @@ async def test_rag_runner_queries_the_configs_index_value(
     store_config, mocker, flags: list[str], index_value: str | None, expected
 ) -> None:
     # Regression: run-rag ignored processing.document_parsing.namespace and
-    # queried 'default' (no indices found) unless --suffix repeated it.
+    # queried 'default' (no indices found) unless --namespace repeated it.
     config = store_config.model_copy(deep=True)
     config.processing.document_parsing.namespace = index_value
     mocker.patch.object(run_rag_chain, "load_cli_config", return_value=config)
@@ -455,7 +455,7 @@ async def test_rag_runner_queries_the_configs_index_value(
     ("flags", "index_value", "shown"),
     [
         ([], "corpus-a", "[orange3]corpus-a-v2[/orange3]"),
-        (["--suffix", "other"], "corpus-a", "[orange3]other-v2[/orange3]"),
+        (["--namespace", "other"], "corpus-a", "[orange3]other-v2[/orange3]"),
         ([], None, "[gray]default-v2[/gray]"),
     ],
     ids=["config-index-value", "flag", "neither"],
@@ -1274,9 +1274,8 @@ def test_eval_runner_existing_file_ok(config, mocker, tmp_path) -> None:
     [
         ([], "corpus-a"),
         (["--namespace", "other"], "other"),
-        (["--suffix", "other"], "other"),
     ],
-    ids=["config-namespace", "flag-wins", "deprecated-flag-wins"],
+    ids=["config-namespace", "flag-wins"],
 )
 async def test_eval_runner_queries_the_configs_namespace(
     config, mocker, tmp_path, flags: list[str], expected: str
@@ -2238,7 +2237,7 @@ def test_visualization_without_a_data_path_reads_the_namespace_s_stores(
 
     args = run_visualization._build_parser().parse_args(
         [
-            "--suffix",
+            "--namespace",
             "t-1",
             "--output-directory",
             str(tmp_path / "out"),

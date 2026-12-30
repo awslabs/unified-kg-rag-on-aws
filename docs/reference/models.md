@@ -125,8 +125,7 @@ Four things differ for Claude 4.7-and-later models:
   effort with `RAGInput.effort`, which also turns reasoning on for a model
   that opts in (Opus 4.6, Sonnet 4.6) and leaves room for it under the
   answer's output ceiling; Claude Sonnet 5.5 always thinks, so only the level
-  changes. `RAGInput.enable_thinking` is deprecated: it turns reasoning on at
-  the tier's effort. A level the model does not accept (e.g. `xhigh` on Opus
+  changes. A level the model does not accept (e.g. `xhigh` on Opus
   4.6 or Sonnet 4.6) fails fast; a query's `effort` is refused before any
   model call when its answer model does not take it or does not reason.
   Older Claude models (4.5 and before) take a thinking budget instead: a

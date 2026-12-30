@@ -1,12 +1,14 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The deprecated names are removed in the release CONTRIBUTING.md's
-deprecation policy names (``REMOVED_IN``), and every place a user reads of
-them says which release that is."""
+"""A deprecated name is removed in the release CONTRIBUTING.md's deprecation
+policy names (``REMOVED_IN``), and what warns of one says which release that
+is, at the caller's line."""
 
 from __future__ import annotations
 
-import re
+import os
+import subprocess
+import sys
 import tokenize
 from collections.abc import Iterator
 from pathlib import Path
@@ -19,16 +21,12 @@ from tests.fixtures.changelog import read as read_changelog
 from tests.fixtures.changelog import released_name
 from tests.fixtures.changelog import section as changelog_section
 from unified_kg_rag import __version__
-from unified_kg_rag.application.retrieval.rag_chain import RAGInput
-from unified_kg_rag.domain.models.config._migration import (
-    DEPRECATED_KEYS,
-    deprecated_key_warning,
+from unified_kg_rag.shared.utils.deprecation import (
+    REMOVED_IN,
+    PackageDeprecationWarning,
+    deprecation_message,
+    warn_deprecated,
 )
-from unified_kg_rag.domain.models.namespace import (
-    DEPRECATED_NAMESPACE_NAMES,
-    deprecated_namespace_warning,
-)
-from unified_kg_rag.shared.utils.deprecation import REMOVED_IN
 
 pytestmark = pytest.mark.unit
 
@@ -36,11 +34,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_the_package_is_older_than_the_release_that_removes_them() -> None:
-    # 0.5.0.dev0 is before 0.5.0: the release branch's version reaches it.
+    # X.Y.0.dev0 is before X.Y.0: the release branch's version reaches it.
     assert Version(__version__) < Version(REMOVED_IN), (
         f"{__version__} is the release that removes the deprecated names: "
-        "remove them (CHANGELOG *Deprecated* lists them) and move REMOVED_IN "
-        "to the release that removes the next ones"
+        "remove those CHANGELOG *Deprecated* lists, if any, and move "
+        "REMOVED_IN to the release that removes the next ones"
     )
 
 
@@ -56,123 +54,77 @@ def _section(text: str, heading: str, level: str) -> str:
     return text[start : min(ends, default=len(text))]
 
 
-def test_the_docs_name_the_release() -> None:
+def test_the_policy_and_the_changelog_name_the_release() -> None:
     changelog = read_changelog()
     unreleased = changelog_section(changelog, released_name(changelog))
     if "### Deprecated" in unreleased:
         deprecated = _section(unreleased, "### Deprecated", "### ")
         assert f"removed in {REMOVED_IN}" in deprecated
+    template = (REPO_ROOT / "changelog.d" / "template.md.j2").read_text("utf-8")
+    assert f"is removed in {REMOVED_IN}" in template
     contributing = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     policy = _section(contributing, "### Deprecating a public name", "### ")
     assert f"removed in {REMOVED_IN}" in policy
-    operations = (REPO_ROOT / "docs" / "operations.md").read_text(encoding="utf-8")
-    upgrading = _section(operations, "## Upgrading the library", "## ")
-    assert f"removed in {REMOVED_IN}" in upgrading
 
 
-# The root's renamed names (TransientRetryConfig -> RetryPolicy).
-_RENAMED = unified_kg_rag._RENAMED
+# A caller of a deprecated field, which warns in the package's validator:
+# ``warn_deprecated`` in a frame of the package under one of pydantic's.
+_CALLER = """
+import pydantic, unified_kg_rag
+from unified_kg_rag.shared.utils.deprecation import deprecation_message, warn_deprecated
 
+def frame(path, code, **names):
+    exec(compile(code, path, "exec"), names)
+    return names["called"]
 
-def _removed_lists(changelog: str) -> str:
-    """The *Deprecated* subsections, of ``[Unreleased]`` and every release,
-    that name ``REMOVED_IN`` as the release removing their names: where a
-    name stays listed, in the notes of the release that deprecated it, until
-    that release removes it. A section with no *Deprecated* (most of a
-    cycle's ``[Unreleased]``, a patch release) lists none."""
-    names = re.findall(r"^## \[([^\]]+)\]", changelog, re.M)
-    sections = (changelog_section(changelog, name) for name in names)
-    lists = (
-        _section(text, "### Deprecated", "### ")
-        for text in sections
-        if "### Deprecated" in text
-    )
-    # Not a later release that starts with it (0.5.0.1, 0.5.01).
-    removes = re.compile(rf"removed in {re.escape(REMOVED_IN)}(?!\w|\.\w)")
-    return "\n".join(text for text in lists if removes.search(text))
-
-
-def _unlisted(deprecated: str, names: list[str]) -> list[str]:
-    """The ``names`` no code span of ``deprecated`` lists; ``RAGInput.suffix``
-    lists ``suffix``."""
-    named = {
-        token
-        for span in re.findall(r"`([^`]*)`", deprecated)
-        for token in re.split(r"[^\w.\-]+", span)
-    }
-    return [
-        name
-        for name in names
-        if not any(t == name or t.endswith(f".{name}") for t in named)
-    ]
-
-
-def test_the_deprecated_section_lists_every_deprecated_key_and_name() -> None:
-    # The release that removes the names works from this list.
-    changelog = read_changelog()
-    names = [*DEPRECATED_KEYS, *DEPRECATED_NAMESPACE_NAMES, *_RENAMED]
-    missing = _unlisted(_removed_lists(changelog), names)
-    assert (
-        not missing
-    ), f"no CHANGELOG *Deprecated* that says removed in {REMOVED_IN} lists {missing}"
-
-
-_RELEASED = f"""## [0.9.0] - 2026-01-01
-
-### Deprecated
-Each name below is removed in {REMOVED_IN}.
-
-- `old.key` and `RAGInput.suffix` warn.
-
-### Fixed
-- `old.key` loads.
-
-## [0.8.0] - 2025-01-01
-
-### Deprecated
-Each name below is removed in 9.9.8.
-
-- `older.key` warns.
+inner = frame(
+    unified_kg_rag.__file__,
+    "def called(): warn(message)",
+    warn=warn_deprecated,
+    message=deprecation_message("old", "use new"),
+)
+outer = frame(pydantic.__file__, "def called(): inner()", inner=inner)
+outer()
 """
 
 
-@pytest.mark.parametrize(
-    "unreleased",
-    [
-        "",
-        "### Fixed\n- A removal keeps a community (#999).\n",
-        f"### Deprecated\nEach is removed in {REMOVED_IN}.1.\n\n- `new.key` warns.\n",
-    ],
-    ids=["after-the-cut", "a-fix-of-the-cycle", "another-release-s-list"],
-)
-def test_the_lists_are_read_from_the_release_that_deprecated_the_names(
-    unreleased: str,
+@pytest.mark.parametrize("linked", [False, True], ids=["installed", "symlinked"])
+def test_a_deprecation_names_the_caller_s_line_and_the_release(
+    tmp_path: Path, linked: bool
 ) -> None:
-    # Early in a cycle (or in a patch release) the section being released
-    # has no *Deprecated*: the names stay listed where they were deprecated.
-    changelog = f"## [Unreleased]\n\n{unreleased}\n{_RELEASED}"
-    deprecated = _removed_lists(changelog)
-    assert _unlisted(deprecated, ["old.key", "suffix"]) == []
-    # A list naming another release does not count.
-    assert _unlisted(deprecated, ["older.key", "new.key"]) == ["older.key", "new.key"]
+    # Attributed to a frame of the package or pydantic, Python's default
+    # filters hide it; through a symlinked venv or checkout the frames name
+    # another path of the same file.
+    import pydantic
+
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONWARNINGS"}
+    if linked:
+        for module in (unified_kg_rag, pydantic):
+            package = Path(str(module.__file__)).resolve().parent
+            (tmp_path / package.name).symlink_to(package, target_is_directory=True)
+        env["PYTHONPATH"] = str(tmp_path)
+    done = subprocess.run(
+        [sys.executable, "-c", _CALLER],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    [shown] = [line for line in done.stderr.splitlines() if "Warning" in line]
+    line = _CALLER.splitlines().index("outer()") + 1
+    assert shown == (
+        f"<string>:{line}: PackageDeprecationWarning: old is deprecated "
+        f"(removed in {REMOVED_IN}): use new"
+    )
 
 
-def test_a_name_no_list_names_is_reported() -> None:
-    changelog = f"## [Unreleased]\n\n### Fixed\n- `gone.key` loads.\n\n{_RELEASED}"
-    assert _unlisted(_removed_lists(changelog), ["gone.key"]) == ["gone.key"]
-
-
-def test_every_deprecation_text_names_the_release() -> None:
-    removed = f"(removed in {REMOVED_IN})"
-    for key in DEPRECATED_KEYS:
-        assert removed in deprecated_key_warning(key), key
-    for name in DEPRECATED_NAMESPACE_NAMES:
-        assert removed in deprecated_namespace_warning(name), name
-    for name in _RENAMED:
-        with pytest.warns(DeprecationWarning, match=re.escape(removed)):
-            getattr(unified_kg_rag, name)
-    with pytest.warns(DeprecationWarning, match=re.escape(removed)):
-        RAGInput(query="q", enable_thinking=True)
+def test_a_deprecation_outside_pytest_warns_fails_the_suite() -> None:
+    # The suite's filterwarnings turn the package's deprecations into
+    # errors, so an internal read of a deprecated name fails its test.
+    with pytest.raises(PackageDeprecationWarning, match="old is deprecated"):
+        warn_deprecated(deprecation_message("old", "use new"))
+    assert issubclass(PackageDeprecationWarning, DeprecationWarning)
 
 
 def _strings(path: Path) -> Iterator[tuple[int, str]]:

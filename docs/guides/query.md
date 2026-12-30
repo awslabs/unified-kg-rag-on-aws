@@ -335,8 +335,6 @@ query span (`kg_rag.effort`) and the query metrics record (`effort`) name it.
 The MCP tools and the console's Ask page do not take it: unlike a limit, an
 effort can raise a query's cost and latency, so an MCP caller's would need a
 server ceiling first.
-`RAGInput.enable_thinking` is deprecated (a `DeprecationWarning`): it turns
-reasoning on at the tier's effort.
 
 ```python
 chain.invoke(RAGInput(query="...", effort="low"))
@@ -407,9 +405,7 @@ async for event in chain.aquery_events(RAGInput(query="...")):
 - Its query metrics, the `query_id` and namespace of its log lines and
   errors, and its trace are `ainvoke`'s.
 - `astream` / `stream` yield the answer text alone: each chunk, or, when
-  none was shown, the final answer once. `ainvoke(on_answer_chunk=...)` is
-  deprecated (a `DeprecationWarning`): read the `AnswerChunk` events.
-  LangChain's own `astream_events` (callback events) is left as LangChain
+  none was shown, the final answer once. LangChain's own `astream_events` (callback events) is left as LangChain
   defines it.
 
 ## Citations

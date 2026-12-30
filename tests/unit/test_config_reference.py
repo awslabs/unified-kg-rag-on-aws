@@ -64,19 +64,15 @@ def test_reference_lists_every_config_leaf() -> None:
         assert f"| `{name}` |" in text, name
 
 
-def test_reference_lists_every_deprecated_and_removed_key() -> None:
-    from unified_kg_rag.domain.models.config import (
-        DEPRECATED_KEYS,
-        REMOVED_KEYS,
-        deprecated_targets,
-    )
+def test_reference_lists_every_renamed_and_removed_key() -> None:
+    from unified_kg_rag.domain.models.config import REMOVED_KEYS, RENAMED_KEYS
 
     text = _generator().render()
-    deprecated = text.split("## Deprecated keys", 1)[1].split("## Removed keys", 1)[0]
+    renamed = text.split("## Renamed keys", 1)[1].split("## Removed keys", 1)[0]
     removed = text.split("## Removed keys", 1)[1]
-    for old in DEPRECATED_KEYS:
-        cell = ", ".join(f"`{key}`" for key in deprecated_targets(old))
-        assert f"| `{old}` | {cell} |" in deprecated, old
+    for old, targets in RENAMED_KEYS.items():
+        cell = ", ".join(f"`{key}`" for key in targets)
+        assert f"| `{old}` | {cell} |" in renamed, old
     for old in REMOVED_KEYS:
         assert f"| `{old}` |" in removed, old
 

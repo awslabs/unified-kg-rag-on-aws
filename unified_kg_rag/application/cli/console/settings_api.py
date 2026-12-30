@@ -32,17 +32,12 @@ from unified_kg_rag.application.config import (
 from unified_kg_rag.domain.models import Config, Methodology
 from unified_kg_rag.domain.models.config import (
     REMOVED_KEYS,
-    deprecated_key_warning,
-    deprecated_keys,
-    deprecated_targets,
     removed_key_warning,
     removed_keys,
-    retire_deprecated_key,
     unknown_keys,
 )
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.exceptions import ConfigurationError, InvalidArgumentError
-from unified_kg_rag.shared.utils.deprecation import REMOVED_IN
 from unified_kg_rag.shared.utils.files import atomic_write_text
 
 logger = get_logger(__name__)
@@ -393,9 +388,8 @@ def validate(
     settings nothing reads are judged under ``flags`` (the console's own: a
     ``base_url`` under ``--backend local`` is read), as the CLIs judge them.
 
-    The deprecated keys it sets (loaded into their replacements) and the
-    removed ones (ignored) are listed apart, each with the warning the
-    loader logs (``message``), so the page words them in its language."""
+    The removed keys it sets (ignored) are listed apart
+    (:func:`removed_key_notes`)."""
     errors: list[str] = []
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)
@@ -414,45 +408,23 @@ def validate(
         "errors": errors,
         "warnings": warnings,
         "unknown_keys": unknown,
-        **gone_keys(data),
+        "removed_keys": removed_key_notes(data),
     }
 
 
-def gone_keys(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    """The deprecated keys ``data`` sets and the removed ones, each with the
-    warning the loader logs (``message``), so the page words them in its
-    language.
-
-    A deprecated key names the release that removes it (``removed_in``) and lists its ``replacements`` (the keys it loads into),
-    the ones ``data`` also sets to a different value (``conflicts``), which
-    fail the load until one of the two goes, and each replacement's value
-    once the key is retired into it (``values``, masked: a mapping merged
-    under the replacement's own entries, as the loader merges them). The
-    form starts a replacement's field from it, so an edit saves what the
-    file loads, not the replacement's own entries alone."""
-    return {
-        "deprecated_keys": [
-            {
-                "key": old,
-                "replacements": list(deprecated_targets(old)),
-                "conflicts": conflicts,
-                "values": _retired_values(data, old),
-                "message": deprecated_key_warning(old),
-                # The release that removes it, which the page words.
-                "removed_in": REMOVED_IN,
-            }
-            for old, conflicts in deprecated_keys(data).items()
-        ],
-        "removed_keys": [
-            {
-                "key": path,
-                "reason": REMOVED_KEYS[path],
-                "reason_id": removed_reason_id(path),
-                "message": removed_key_warning(path),
-            }
-            for path in removed_keys(data)
-        ],
-    }
+def removed_key_notes(data: dict[str, Any]) -> list[dict[str, str]]:
+    """The removed keys ``data`` sets, each with the warning the loader logs
+    (``message``) and its reason's id, so the page words them in its
+    language."""
+    return [
+        {
+            "key": path,
+            "reason": REMOVED_KEYS[path],
+            "reason_id": removed_reason_id(path),
+            "message": removed_key_warning(path),
+        }
+        for path in removed_keys(data)
+    ]
 
 
 def removed_reason_id(path: str) -> str:
@@ -463,39 +435,17 @@ def removed_reason_id(path: str) -> str:
     return next(key for key, why in REMOVED_KEYS.items() if why == reason)
 
 
-def _retired_values(data: dict[str, Any], old: str) -> dict[str, Any]:
-    """The value of each replacement of ``old`` once ``data`` retires it
-    (:func:`retire_deprecated_key`), masked."""
-    retired = masked(retire_deprecated_key(data, old))
-    values: dict[str, Any] = {}
-    for new in deprecated_targets(old):
-        node: Any = retired
-        for key in new.split("."):
-            node = node.get(key) if isinstance(node, dict) else None
-        if node is not None:
-            values[new] = node
-    return values
-
-
 def apply_changes(
     data: dict[str, Any], changes: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """``data`` with each change applied: ``{"path": "a.b", "value": v}``
     sets a key, ``"value": None`` with ``"unset": true`` removes it.
 
-    A change that sets a key a deprecated key in ``data`` loads into, or
-    that removes the deprecated key, first retires it
-    (:func:`retire_deprecated_key`: its value moves into the replacements
-    ``data`` does not set): an edit of a field the form shows as set by the
-    deprecated key would otherwise disagree with it, and fail the load.
-
     Raises:
         InvalidArgumentError: A malformed path.
     """
     # A copy in the file's key order (a YAML round trip would sort it).
     result = copy.deepcopy(data)
-    for old in _retired(result, changes):
-        result = retire_deprecated_key(result, old)
     for change in changes:
         path = str(change.get("path") or "")
         keys = [k for k in path.split(".") if k]
@@ -514,28 +464,6 @@ def apply_changes(
             target[keys[-1]] = change.get("value")
     pruned: dict[str, Any] = _prune(result)
     return pruned
-
-
-def _retired(data: dict[str, Any], changes: list[dict[str, Any]]) -> list[str]:
-    """The deprecated keys ``data`` sets that ``changes`` retire: one that
-    sets or unsets a key at, above or under a replacement, or that unsets
-    the deprecated key itself. Unsetting a replacement ("Use the default")
-    retires its deprecated feeder too, else the feeder's value stays in
-    force."""
-
-    def related(path: str, key: str) -> bool:
-        return path == key or path.startswith(f"{key}.") or key.startswith(f"{path}.")
-
-    retired = []
-    for old in deprecated_keys(data):
-        for change in changes:
-            path = str(change.get("path") or "")
-            if (change.get("unset") and related(path, old)) or any(
-                related(path, new) for new in deprecated_targets(old)
-            ):
-                retired.append(old)
-                break
-    return retired
 
 
 def _prune(data: Any) -> Any:
@@ -567,8 +495,9 @@ class SettingsFile:
 
     def view(self) -> dict[str, Any]:
         """The file (masked) and its digest, the effective config (masked),
-        the deprecated and removed keys it sets (:func:`gone_keys`), the
-        methodologies and the tracing environment."""
+        the removed keys it sets (:func:`removed_key_notes`), the
+        methodologies and the tracing environment.
+        """
         text = self.read()
         secrets: list[str] = []
         data: dict[str, Any] = {}
@@ -596,10 +525,10 @@ class SettingsFile:
             "parse_error": parse_error,
             "load_error": load_error,
             "effective": masked(effective) if effective else None,
-            # Shown on load, not only in a review: the Fields form marks the
-            # fields a deprecated key loads into, and those an environment
-            # variable sets (its value wins over the file's).
-            **gone_keys(data),
+            # Shown on load, not only in a review.
+            "removed_keys": removed_key_notes(data),
+            # The Fields form marks the fields a variable sets (its value wins
+            # over the file's).
             "environment_keys": environment_keys(data),
             # The variables that only fill a key the file leaves unset (the
             # AWS SDK's own), where the others win over the file.

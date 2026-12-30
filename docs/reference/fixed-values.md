@@ -64,9 +64,9 @@ Class attributes:
   its most likely token, so this value does not change the answer.
 - `BedrockLanguageModelFactory.DEFAULT_THINKING_BUDGET_TOKENS` (2048): the
   reasoning budget of a Claude model before 4.6 (which takes
-  `budget_tokens`, not an effort) when a call reasons without an effort,
-  as the deprecated `RAGInput.enable_thinking` does. It equals the `low`
-  effort's budget, and `RAGInput.effort` sets the budget per query.
+  `budget_tokens`, not an effort) when a call reasons without an effort. It
+  equals the `low` effort's budget, and `RAGInput.effort` sets the budget per
+  query.
 - `TokenManager.CONTEXT_BUFFER_TOKENS` (512): held back from the context
   budget for the answer prompt's own text. `max_context_tokens` and
   `context_window_headroom_ratio` size that budget.

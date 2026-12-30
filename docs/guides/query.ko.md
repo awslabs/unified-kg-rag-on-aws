@@ -271,8 +271,7 @@ MCP 도구 `kg_search`와 `kg_answer`도 같은 `limits` 인수를 받습니다(
 답변 모델이 거부하는 값이 있으면 답변하기 전에 `2`로 종료합니다. closed-book 비교군도 전략처럼
 항목의 추론 강도로 답합니다). 질의 스팬(`kg_rag.effort`)과 질의 지표 기록(`effort`)에도 남습니다. MCP 도구와
 콘솔의 Ask 페이지는 이 값을 받지 않습니다. 한도와 달리 추론 강도는 질의의 비용과 지연을 늘릴 수
-있어, MCP 호출자에게 열려면 먼저 서버 쪽 상한이 필요합니다. `RAGInput.enable_thinking`은
-더 이상 권장하지 않으며(`DeprecationWarning`), 계층의 강도로 추론을 켭니다.
+있어, MCP 호출자에게 열려면 먼저 서버 쪽 상한이 필요합니다.
 
 ```python
 chain.invoke(RAGInput(query="...", effort="low"))
@@ -331,8 +330,7 @@ async for event in chain.aquery_events(RAGInput(query="...")):
   백스톱)는 시간 초과로 기록합니다.
 - 질의 지표, 로그와 오류의 `query_id`·네임스페이스, 추적은 `ainvoke`와 같습니다.
 - `astream` / `stream`은 답변 텍스트만 내보냅니다. 각 청크를, 보여 준 청크가 없으면 최종
-  답변을 한 번 내보냅니다. `ainvoke(on_answer_chunk=...)`는 더 이상 권장하지 않으며
-  (`DeprecationWarning`), `AnswerChunk` 이벤트를 읽으면 됩니다. LangChain 자체의
+  답변을 한 번 내보냅니다. LangChain 자체의
   `astream_events`(콜백 이벤트)는 LangChain이 정의한 대로 둡니다.
 
 ## 인용

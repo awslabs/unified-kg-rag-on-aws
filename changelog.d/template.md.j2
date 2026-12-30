@@ -8,7 +8,7 @@
 {% for section, _ in sections.items() %}{% for category, val in definitions.items() if category in sections[section] %}
 {% if not loop.first %}{{ '\n' }}{% endif %}### {{ definitions[category]['name'] }}
 
-{% if category == "deprecated" %}Each name below warns and still works, and is removed in 0.5.0
+{% if category == "deprecated" %}Each name below warns and still works, and is removed in 0.6.0
 ([deprecation policy](CONTRIBUTING.md#deprecating-a-public-name)).
 
 {% endif %}{% if category == "upgrading" %}From 0.4.0.

@@ -35,7 +35,7 @@ from fastapi.responses import (
     Response,
     StreamingResponse,
 )
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from unified_kg_rag import __version__
 from unified_kg_rag.adapters.ingestion.parser import ParserFactory
@@ -86,10 +86,6 @@ from unified_kg_rag.domain.models import (
     Config,
     ModelRole,
     validate_safe_name,
-)
-from unified_kg_rag.domain.models.namespace import (
-    migrate_namespace_field,
-    namespace_argument,
 )
 from unified_kg_rag.domain.models.retrieval import MAX_SERVED_TOP_K
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
@@ -208,11 +204,6 @@ def _refuse_unknown_query(request: Request) -> None:
 
 class IngestBody(_Request):
     corpus: str = Field(min_length=1, max_length=1024)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _deprecated_index_value(cls, data: Any) -> Any:
-        return migrate_namespace_field(data, "index_value")
 
     methodologies: list[str] | None = None
     namespace: str | None = Field(default=None, max_length=128)
@@ -820,9 +811,9 @@ def create_app(
 
     @app.get("/api/strategies")
     async def strategies(
-        namespace: str | None = None, suffix: str | None = None
+        namespace: str | None = None,
     ) -> dict[str, Any]:
-        found = await state.ask.strategies(_namespace(namespace, suffix))
+        found = await state.ask.strategies(_namespace(namespace))
         return {"strategies": found}
 
     @app.post("/api/ask")
@@ -1101,7 +1092,7 @@ def create_app(
         # exports one); ``current`` says why there is none (the page's
         # empty state).
         current = await asyncio.to_thread(
-            state.graphs.current, state.load_config, _namespace(namespace, None)
+            state.graphs.current, state.load_config, _namespace(namespace)
         )
         names = tuple(
             n for n in ("cache", "visualization", "workspace") if n in state.roots.roots
@@ -1174,21 +1165,19 @@ def create_app(
     async def namespace_methodologies(
         namespace: str | None = None,
         methodologies: str | None = None,
-        suffix: str | None = None,
     ) -> dict[str, Any]:
-        """What ``namespace`` (default: the config's; ``suffix`` is its
-        deprecated alias)
-        holds, as its build record names it, and which of those an
-        ingestion of ``methodologies`` (comma-separated; default: the
-        config's) would drop: the Ingest page starts from the first and
-        confirms the second."""
+        """What ``namespace`` (default: the config's) holds, as its build
+        record names it, and which of those an ingestion of
+        ``methodologies`` (comma-separated; default: the config's) would
+        drop: the Ingest page starts from the first and confirms the
+        second."""
         config, _ = ingest_config(
             state.load_config(),
             [m for m in (methodologies or "").split(",") if m] or None,
         )
         # Why it is due for a rebuild, under the methodologies picked.
         held = await state.ask.held_methodologies(
-            _namespace(namespace, suffix), building=config
+            _namespace(namespace), building=config
         )
         # Without a build record nothing is dropped: the run writes the first.
         dropped = (
@@ -1214,16 +1203,14 @@ def _held_namespaces(config: Config) -> list[str] | None:
         return None
 
 
-def _namespace(namespace: str | None, suffix: str | None) -> str | None:
-    """The namespace a request names (``suffix``: its deprecated alias), if
-    it is a safe name.
+def _namespace(namespace: str | None) -> str | None:
+    """The namespace a request names, if it is a safe name.
 
     Raises:
-        InvalidArgumentError: It is not, or the two name different ones.
+        InvalidArgumentError: It is not.
     """
     try:
-        value = namespace_argument(namespace, suffix)
-        return None if value is None else validate_safe_name(value, "namespace")
+        return None if namespace is None else validate_safe_name(namespace, "namespace")
     except ValueError as e:
         raise InvalidArgumentError(str(e)) from e
 

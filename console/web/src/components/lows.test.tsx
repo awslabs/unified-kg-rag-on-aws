@@ -12,7 +12,7 @@ import { formatBytes, isBudgetStop, JobStatusBadge } from "./ui";
 import { fitting, NAV_FOLDED } from "../lib/useCompactNav";
 import { BudgetNotice, IngestResult, questionTitle, runModelCalls } from "../pages/IngestPage";
 import { degradedKind, partialHelp, RouteNote, routingNote } from "../pages/AskPage";
-import { GoneKeys, SettingsPage } from "../pages/SettingsPage";
+import { RemovedKeys, SettingsPage } from "../pages/SettingsPage";
 import { failureHelp } from "../lib/api";
 import { MetricName } from "./charts";
 import type { JobRecord } from "../lib/types";
@@ -168,7 +168,7 @@ describe("the top bar's steps", () => {
   });
 });
 
-describe("a query's limits, a run's budget and deprecated keys", () => {
+describe("a query's limits, a run's budget and removed keys", () => {
   const en = makeI18n("en", () => undefined).t;
   const ko = makeI18n("ko", () => undefined).t;
 
@@ -319,9 +319,8 @@ describe("a query's limits, a run's budget and deprecated keys", () => {
     expect(screen.queryByText("Cost")).not.toBeInTheDocument();
   });
 
-  it("lists the deprecated and removed keys a config sets, in the page's language", () => {
+  it("lists the removed keys a config sets, in the page's language", () => {
     const preview = {
-      deprecated_keys: [{ key: "retry.max_attempts", replacements: ["retry.model.max_attempts", "retry.ingestion_item.max_attempts"], message: "Config key retry.max_attempts is deprecated", removed_in: "0.5.0" }],
       removed_keys: [
         { key: "fixing", reason: "output fixing is always on (the default before); models.roles.fixing picks its model", reason_id: "fixing", message: "Config key fixing is removed and ignored" },
         { key: "search.future", reason: "a reason this page does not know", reason_id: "search.future", message: "Config key search.future is removed and ignored" },
@@ -329,32 +328,17 @@ describe("a query's limits, a run's budget and deprecated keys", () => {
     };
     const { rerender, container } = render(
       <I18nProvider initial="ko">
-        <GoneKeys preview={preview} />
+        <RemovedKeys preview={preview} />
       </I18nProvider>,
     );
-    expect(screen.getByText("지원 중단되었거나 제거된 키")).toBeInTheDocument();
-    expect(container.textContent).toContain("retry.model.max_attempts, retry.ingestion_item.max_attempts");
-    // The release that removes it, as the server names it.
-    expect(container.textContent).toContain("릴리스 0.5.0에서");
-    // English agrees with the number of replacements (rv35).
-    const one = { ...preview, deprecated_keys: preview.deprecated_keys.map((d) => ({ ...d, replacements: ["retry.model.max_attempts"] })) };
-    for (const [shown, wording] of [[preview, "Set those instead"], [one, "Set that instead"]] as const) {
-      const english = render(
-        <I18nProvider initial="en">
-          <GoneKeys preview={shown} />
-        </I18nProvider>,
-      );
-      expect(english.container.textContent).toContain(wording);
-      expect(english.container.textContent).toContain("release 0.5.0 removes the old key");
-      english.unmount();
-    }
+    expect(screen.getByText("제거된 키")).toBeInTheDocument();
     // The reason is in the page's language (rv48); one the page does not
     // know is the server's English, marked as such.
     expect(screen.getByText("출력 보정은 언제나 켜져 있습니다(이전 기본값). models.roles.fixing이 그 모델을 고릅니다")).not.toHaveAttribute("lang");
     expect(screen.getByText("a reason this page does not know")).toHaveAttribute("lang", "en");
     rerender(
       <I18nProvider initial="en">
-        <GoneKeys preview={{ deprecated_keys: [], removed_keys: [] }} />
+        <RemovedKeys preview={{ removed_keys: [] }} />
       </I18nProvider>,
     );
     expect(container.textContent).toBe("");
@@ -371,22 +355,21 @@ describe("the Settings page on load", () => {
       models: { type: "object", properties: { prices: { type: "object", additionalProperties: { type: "object" }, description: "Prices" } } },
     },
   };
-  const deprecated = { key: "retry.model_server_max_attempts", replacements: ["retry.model_server.max_attempts"], conflicts: [] as string[], message: "Config key retry.model_server_max_attempts is deprecated", removed_in: "0.5.0" };
-  const view = (keys: (typeof deprecated)[], effective: unknown) => ({
+  const removed = { key: "fixing", reason: "output fixing is always on", reason_id: "fixing", message: "Config key fixing is removed and ignored" };
+  const view = (keys: (typeof removed)[], effective: unknown, load_error: string | null = null) => ({
     path: "c.yaml",
     writable: true,
     sha: "s",
-    text: "retry:\n  model_server_max_attempts: 2\n",
-    data: { retry: { model_server_max_attempts: 2 } },
+    text: "fixing: {}\n",
+    data: { fixing: {} },
     secrets_in_file: [],
     parse_error: null,
-    load_error: effective ? null : "deprecated settings disagree with their replacements",
+    load_error,
     effective,
     methodologies: [],
     tracing_environment: {},
     otel_installed: false,
-    deprecated_keys: keys,
-    removed_keys: [],
+    removed_keys: keys,
   });
   const serve = (config: unknown) =>
     vi.stubGlobal(
@@ -394,30 +377,26 @@ describe("the Settings page on load", () => {
       vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes("config/schema") ? schema : config), { status: 200 })),
     );
 
-  it("names the deprecated keys the file sets, and the field one loads into, without a review (rv42)", async () => {
-    serve(view([deprecated], { retry: { model_server: { max_attempts: 2 } } }));
+  it("names the removed keys the file sets, without a review", async () => {
+    serve(view([removed], { retry: { model_server: { max_attempts: 5 } } }));
     const { container } = render(
       <I18nProvider initial="en">
         <SettingsPage onSaved={() => undefined} />
       </I18nProvider>,
     );
-    expect(await screen.findByText("Deprecated and removed keys")).toBeInTheDocument();
-    expect(container.textContent).toContain("retry.model_server_max_attempts is deprecated: it loads into retry.model_server.max_attempts");
-    // The field shows the value in force and where it comes from, not "default".
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "retry.model_server.max_attempts" } });
-    expect(await screen.findByDisplayValue("2")).toBeInTheDocument();
-    expect(screen.getByText(/set by retry\.model_server_max_attempts \(deprecated\)/)).toBeInTheDocument();
+    expect(await screen.findByText("Removed keys")).toBeInTheDocument();
+    expect(container.textContent).toContain("fixing is removed and ignored:");
   });
 
-  it("says a deprecated key that disagrees with its replacement keeps the config from loading", async () => {
-    serve(view([{ ...deprecated, conflicts: ["retry.model_server.max_attempts"] }], null));
-    const { container } = render(
+  it("shows the load error of a renamed key, which names the key to set", async () => {
+    const error = "Unknown config keys: 'evaluation.prices' (in 'c.yaml') (renamed: set models.prices)";
+    serve(view([], null, error));
+    render(
       <I18nProvider initial="ko">
         <SettingsPage onSaved={() => undefined} />
       </I18nProvider>,
     );
-    expect(await screen.findByText("지원 중단되었거나 제거된 키")).toBeInTheDocument();
-    expect(container.textContent).toContain("retry.model_server_max_attempts 키와 retry.model_server.max_attempts 키에 서로 다른 값이 설정되어 있어");
+    expect(await screen.findByText(error)).toBeInTheDocument();
   });
 
   /** The server: the view, and a preview that records each request. */
@@ -436,87 +415,43 @@ describe("the Settings page on load", () => {
     );
     return sent;
   };
-  const validPreview = (text: string) => ({ text, diff: "-a\n+b\n", changed: true, comments_dropped: false, valid: true, errors: [], warnings: [], unknown_keys: [], deprecated_keys: [], removed_keys: [], endpoint_changes: [], directory_changes: [] });
+  const validPreview = (text: string) => ({ text, diff: "-a\n+b\n", changed: true, comments_dropped: false, valid: true, errors: [], warnings: [], unknown_keys: [], removed_keys: [], endpoint_changes: [], directory_changes: [] });
 
-  it("saves an edit of a field a deprecated key sets from the Fields form (rv43)", async () => {
-    const sent = serveReview(view([deprecated], { retry: { model_server: { max_attempts: 2 } } }), validPreview("retry:\n  model_server:\n    max_attempts: 4\n"));
-    render(
-      <I18nProvider initial="en">
-        <SettingsPage onSaved={() => undefined} />
-      </I18nProvider>,
-    );
-    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "retry.model_server.max_attempts" } });
-    const input = await screen.findByDisplayValue("2");
-    fireEvent.change(input, { target: { value: "4" } });
-    fireEvent.blur(input);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    // The edit goes as is; the server retires the deprecated key it replaces.
-    expect(await screen.findByRole("button", { name: /Save/ })).toBeEnabled();
-    expect(sent).toEqual([{ changes: [{ path: "retry.model_server.max_attempts", value: 4 }] }]);
-  });
-
-  it("starts a field both a deprecated key and the file set from their merged value (rv44)", async () => {
-    // models.prices and the deprecated evaluation.prices: the field showed
-    // the file's models.prices alone, and an edit dropped the other prices.
-    const price = { input_per_million_tokens: 1, output_per_million_tokens: 2 };
-    const merged = { "extra-model": price, m1: price };
-    const config = {
-      ...view([], { models: { prices: merged } }),
-      text: "",
-      data: { evaluation: { prices: { "extra-model": price } }, models: { prices: { m1: price } } },
-      deprecated_keys: [{ key: "evaluation.prices", replacements: ["models.prices"], conflicts: [], values: { "models.prices": merged }, message: "Config key evaluation.prices is deprecated", removed_in: "0.5.0" }],
-    };
-    const sent = serveReview(config, validPreview("models:\n  prices: {}\n"));
+  it("offers the default only on a field the file sets", async () => {
+    const config = { ...view([], { retry: { model_server: { max_attempts: 2 } } }), data: { retry: { model_server: { max_attempts: 2 } } } };
+    const sent = serveReview(config, validPreview("{}\n"));
     render(
       <I18nProvider initial="en">
         <SettingsPage onSaved={() => undefined} />
       </I18nProvider>,
     );
     fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "models.prices" } });
-    const input = await screen.findByDisplayValue(JSON.stringify(merged));
-    expect(screen.getByText(/in the file · set by evaluation\.prices \(deprecated\)/)).toBeInTheDocument();
-    const edited = { ...merged, m3: price };
-    fireEvent.change(input, { target: { value: JSON.stringify(edited) } });
-    fireEvent.blur(input);
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    expect(await screen.findByRole("button", { name: /Save/ })).toBeEnabled();
-    expect(sent).toEqual([{ changes: [{ path: "models.prices", value: edited }] }]);
-  });
-
-  it("offers the default on a field only a deprecated key sets (rv49)", async () => {
-    // The file sets only retry.model_server_max_attempts: the field had no
-    // "Use the default", so its value stayed the deprecated key's.
-    const sent = serveReview(view([deprecated], { retry: { model_server: { max_attempts: 2 } } }), validPreview("{}\n"));
-    render(
-      <I18nProvider initial="en">
-        <SettingsPage onSaved={() => undefined} />
-      </I18nProvider>,
-    );
-    fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "retry.model_server.max_attempts" } });
+    expect(await screen.findByText(/^default/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use the default" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "retry.model_server.max_attempts" } });
     await screen.findByDisplayValue("2");
     fireEvent.click(screen.getByRole("button", { name: "Use the default" }));
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByRole("button", { name: /Save/ })).toBeEnabled();
-    // The server retires the deprecated key the reset field is fed by.
     expect(sent).toEqual([{ changes: [{ path: "retry.model_server.max_attempts", unset: true }] }]);
   });
 
-  it("removes a deprecated key from its notice, then reviews it (rv43)", async () => {
-    const sent = serveReview(view([deprecated], { retry: { model_server: { max_attempts: 2 } } }), validPreview("retry:\n  model_server:\n    max_attempts: 2\n"));
+  it("removes a removed key from its notice, then reviews it", async () => {
+    const sent = serveReview(view([removed], { retry: { model_server: { max_attempts: 5 } } }), validPreview("{}\n"));
     render(
       <I18nProvider initial="en">
         <SettingsPage onSaved={() => undefined} />
       </I18nProvider>,
     );
-    const remove = await screen.findByRole("button", { name: "Remove retry.model_server_max_attempts: its value moves into the keys that replace it" });
+    const remove = await screen.findByRole("button", { name: "Remove fixing" });
     expect(remove).toHaveTextContent("Remove");
     fireEvent.click(remove);
     // Pending, listed as removed (not reset to its default): no second Remove.
-    expect(screen.queryByRole("button", { name: /^Remove retry/ })).not.toBeInTheDocument();
-    expect(screen.getByText("retry.model_server_max_attempts").nextSibling).toHaveTextContent("Remove");
+    expect(screen.queryByRole("button", { name: /^Remove fixing/ })).not.toBeInTheDocument();
+    expect(screen.getByText("fixing").nextSibling).toHaveTextContent("Remove");
     fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
     expect(await screen.findByRole("button", { name: /Save/ })).toBeEnabled();
-    expect(sent).toEqual([{ changes: [{ path: "retry.model_server_max_attempts", unset: true }] }]);
+    expect(sent).toEqual([{ changes: [{ path: "fixing", unset: true }] }]);
   });
 
   it("says a variable that only fills an unset key applies while the file leaves it unset (rv44)", async () => {

@@ -14,12 +14,9 @@ from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
-    DEPRECATED_KEYS,
     REMOVED_KEYS,
-    _warn_deprecated,
-    deprecated_targets,
+    RENAMED_KEYS,
     merge_over,
-    migrate_deprecated_keys,
     nested_model,
     removed_key_warning,
     removed_keys,
@@ -30,7 +27,6 @@ from unified_kg_rag.domain.models.config import (
 )
 from unified_kg_rag.domain.models.provider_config import SQLITE, apply_backend_preset
 from unified_kg_rag.shared.exceptions import ConfigurationError
-from unified_kg_rag.shared.utils.deprecation import deprecation_message
 from unified_kg_rag.shared.utils.validation import format_validation_errors
 
 if TYPE_CHECKING:
@@ -184,9 +180,14 @@ def _env_path(name: str) -> tuple[str, ...] | None:
 
 
 def _unknown_variable(name: str) -> str:
-    """How an unknown variable ``name`` is reported: one with a nested
-    ``index`` segment of an index setting names the variable to set instead,
-    one naming a key other sections take (``subclass_keys``) names them."""
+    """How an unknown variable ``name`` is reported: one of a renamed key
+    (``RENAMED_KEYS``), or with a nested ``index`` segment of an index
+    setting, names the variable to set instead, one naming a key other
+    sections take (``subclass_keys``) names them."""
+    for old, targets in RENAMED_KEYS.items():
+        if (rest := _under_variable(name, old)) is not None:
+            instead = " and ".join(env_var(new) + rest for new in targets)
+            return f"environment variable {name} (renamed: set {instead})"
     for path in subclass_keys(Config):
         if name.upper() == env_var(path):
             return f"environment variable {name}{unknown_key_note(path, Config)}"
@@ -201,28 +202,20 @@ def _unknown_variable(name: str) -> str:
     return f"environment variable {name}"
 
 
-def _deprecated_variables(name: str) -> tuple[str, ...]:
-    """The variables that set what the ``UKR__`` variable ``name`` sets
-    under a deprecated key (``DEPRECATED_KEYS``): one per key it loads into
-    (``deprecated_targets``), or none."""
-    upper = name.upper()
-    for old in DEPRECATED_KEYS:
-        variable = env_var(old)
-        if upper == variable or upper.startswith(f"{variable}__"):
-            suffix = upper[len(variable) :]
-            return tuple(env_var(new) + suffix for new in deprecated_targets(old))
-    return ()
+def _under_variable(name: str, path: str) -> str | None:
+    """What follows the variable of the key ``path`` in ``name``, empty for
+    that variable itself; ``None`` when ``name`` sets nothing at or under
+    it."""
+    upper, variable = name.upper(), env_var(path)
+    if upper == variable or upper.startswith(f"{variable}__"):
+        return upper[len(variable) :]
+    return None
 
 
 def _removed_path(name: str) -> str | None:
     """The removed key a ``UKR__`` variable sets, itself or under a removed
     section (``REMOVED_KEYS``), if any."""
-    upper = name.upper()
-    for path in REMOVED_KEYS:
-        variable = env_var(path)
-        if upper == variable or upper.startswith(f"{variable}__"):
-            return path
-    return None
+    return next((p for p in REMOVED_KEYS if _under_variable(name, p) is not None), None)
 
 
 def _warn_removed(where: str, path: str) -> None:
@@ -298,9 +291,7 @@ class ConfigLoader:
         self.file_data = config_data
         for path in removed_keys(config_data):
             _warn_removed(f"'{path}'{where}", path)
-        env_data, unknown_env, env_paths = self._environment_layer(
-            _under_current_keys(config_data)[0]
-        )
+        env_data, unknown_env, env_paths = self._environment_layer(config_data)
         try:
             config = _layered(config_data, env_data, env_paths, self.flags)
         except ValidationError as e:
@@ -401,8 +392,7 @@ class ConfigLoader:
     ) -> tuple[dict[str, Any], list[str], dict[str, tuple[str, ...]]]:
         """The set environment overrides as raw config data, the ``UKR__``
         variables that name no config key, and the config path each applied
-        variable sets (a deprecated key's variable is listed once per key it
-        loads into, as ``NAME -> REPLACEMENT``).
+        variable sets.
 
         Each value is converted and checked against its field, so an invalid
         one is reported by variable. ``AWS_PROFILE`` / ``AWS_REGION`` fill
@@ -411,11 +401,13 @@ class ConfigLoader:
         Raises:
             ConfigurationError: An environment variable holds an invalid value.
         """
-        overrides, variables, unknown = _variable_paths(file_data)
+        overrides, unknown = _variable_paths(file_data)
         layer: dict[str, Any] = {}
         defaults = Config()
         for name, path in overrides.items():
-            value = _variable_text(path, os.environ[variables.get(name, name)])
+            value = os.environ[name]
+            if path == ("logging", "level"):
+                value = value.upper()  # logging accepts any case
             try:
                 _set_env_value(layer, defaults, path, value, file_data)
             except (ValueError, ValidationError) as e:
@@ -441,66 +433,24 @@ class ConfigLoader:
 
 def _variable_paths(
     file_data: dict[str, Any], *, warn: bool = True
-) -> tuple[dict[str, tuple[str, ...]], dict[str, str], list[str]]:
-    """The config path each set environment variable applies to (keyed by
-    variable; a deprecated key's variable once per key it loads into, as
-    ``NAME -> REPLACEMENT``), the variable each such key reads, and the
+) -> tuple[dict[str, tuple[str, ...]], list[str]]:
+    """The config path each set environment variable applies to, and the
     ``UKR__`` variables that name no config key. ``AWS_PROFILE`` /
     ``AWS_REGION`` only where ``file_data`` leaves their key unset. With
-    ``warn``, a WARNING for each deprecated or removed variable. A
-    deprecated variable and its replacement set to different values are a
-    ``ConfigurationError``."""
+    ``warn``, a WARNING for each removed variable."""
     overrides: dict[str, tuple[str, ...]] = {}
-    # The variable each override reads (a deprecated key's sets several).
-    variables: dict[str, str] = {}
     unknown: list[str] = []
     for name in sorted(os.environ):
         if name.upper().startswith(ENV_PREFIX):
             path = _env_path(name)
-            replaced: list[tuple[str, tuple[str, ...]]] = []
-            if path is None:
-                for replacement in _deprecated_variables(name):
-                    if (target := _env_path(replacement)) is not None:
-                        replaced.append((replacement, target))
-                if replaced and warn:
-                    _logger.warning(
-                        "%s",
-                        deprecation_message(
-                            f"Environment variable {name}",
-                            "set "
-                            + ", ".join(replacement for replacement, _ in replaced),
-                        ),
-                    )
             removed = _removed_path(name)
             if removed is not None:
                 if warn:
                     _warn_removed(f"environment variable {name}", removed)
-            elif replaced:
-                for replacement, target in replaced:
-                    key = name if len(replaced) == 1 else f"{name} -> {replacement}"
-                    overrides[key] = target
-                    variables[key] = name
             elif path is None:
                 unknown.append(name)
             else:
                 overrides[name] = path
-    # A deprecated variable and its replacement's both set: refused when
-    # their values differ as loaded (``3`` and ``03`` agree), as an old and a
-    # new name of a key are everywhere else (a file's pair, a flag's), else
-    # the replacement's alone.
-    direct = {path: name for name, path in overrides.items() if name not in variables}
-    for key in [key for key in overrides if key in variables]:
-        if (current := direct.get(overrides[key])) is not None:
-            if not _load_the_same(
-                overrides[key], os.environ[variables[key]], os.environ[current]
-            ):
-                # Their names only: a value may be a secret.
-                raise ConfigurationError(
-                    f"Environment variables {variables[key]} (deprecated) and "
-                    f"{current} both set {'.'.join(overrides[key])}, to "
-                    f"different values: unset {variables[key]}"
-                )
-            del overrides[key]
     for name, path in AWS_ENV_FALLBACKS.items():
         if (
             name in os.environ
@@ -508,39 +458,15 @@ def _variable_paths(
             and not _is_set(file_data, path)
         ):
             overrides[name] = path
-    return overrides, variables, unknown
-
-
-def _variable_text(path: tuple[str, ...], value: str) -> str:
-    """A variable's value as the loader reads it into ``path``."""
-    if path == ("logging", "level"):
-        return value.upper()  # logging accepts any case
-    return value
-
-
-def _load_the_same(path: tuple[str, ...], first: str, second: str) -> bool:
-    """Whether two variables' values load as one value of ``path``, read as
-    the loader reads a variable (``3`` and ``03`` do). One that does not load
-    is compared by its text: the load then reports it, by name."""
-    loaded = []
-    for value in (first, second):
-        layer: dict[str, Any] = {}
-        try:
-            _set_env_value(layer, Config(), path, _variable_text(path, value))
-        except (ValueError, ValidationError):
-            return first == second
-        loaded.append(layer)
-    return loaded[0] == loaded[1]
+    return overrides, unknown
 
 
 def environment_keys(file_data: dict[str, Any]) -> dict[str, str]:
     """The config keys the environment sets over a file holding
     ``file_data``, dotted, each with the variable that sets it (names only,
     never values): the value in force there is the variable's."""
-    overrides, variables, _ = _variable_paths(file_data, warn=False)
-    return {
-        ".".join(path): variables.get(name, name) for name, path in overrides.items()
-    }
+    overrides, _ = _variable_paths(file_data, warn=False)
+    return {".".join(path): name for name, path in overrides.items()}
 
 
 def _flat(data: Any, prefix: str = "") -> dict[str, Any]:
@@ -613,44 +539,8 @@ def _layered(
     Raises:
         pydantic.ValidationError: It is invalid.
     """
-    data = _merged(
-        _file_under_variables(file_data, env_paths), env_data, env_paths.values()
-    )
+    data = _merged(file_data, env_data, env_paths.values())
     return Config(**Config.with_keys(data, flags))
-
-
-def _under_current_keys(
-    file_data: dict[str, Any],
-) -> tuple[dict[str, Any], list[str]]:
-    """``migrate_deprecated_keys`` of ``file_data``; itself when an old and a
-    new key disagree, which the validation refuses."""
-    try:
-        return migrate_deprecated_keys(file_data)
-    except ValueError:
-        return file_data, []
-
-
-def _file_under_variables(
-    file_data: dict[str, Any], paths: dict[str, tuple[str, ...]]
-) -> dict[str, Any]:
-    """``file_data`` with its deprecated keys moved into the keys that
-    replace them, so a variable or a flag that sets one of those keys wins
-    over the file's deprecated key as over any file key, with a WARNING
-    naming a variable and the key."""
-    migrated, deprecated = _under_current_keys(file_data)
-    for old in deprecated:
-        _warn_deprecated(old)
-        for target in deprecated_targets(old):
-            for name, path in paths.items():
-                if ".".join(path) == target:
-                    _logger.warning(
-                        "Environment variable %s sets %s over the file's "
-                        "deprecated %s",
-                        name.split(" -> ")[0],
-                        target,
-                        old,
-                    )
-    return migrated
 
 
 def _merged(

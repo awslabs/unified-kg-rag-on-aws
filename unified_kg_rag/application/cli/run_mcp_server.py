@@ -160,8 +160,7 @@ def build_parser() -> argparse.ArgumentParser:
         parser,
         "Namespace to serve (default: the config's "
         "processing.document_parsing.namespace, else 'default'); a tool "
-        "call may name another only if mcp.allowed_namespaces lists it. "
-        "--suffix is its deprecated alias",
+        "call may name another only if mcp.allowed_namespaces lists it",
     )
     parser.add_argument(
         "--transport",

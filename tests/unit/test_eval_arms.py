@@ -31,7 +31,7 @@ pytestmark = pytest.mark.unit
 
 
 def test_an_arm_is_name_overlay_and_an_optional_namespace(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
 ) -> None:
     overlay = tmp_path / "o.yaml"
     overlay.write_text("{}")
@@ -41,11 +41,8 @@ def test_an_arm_is_name_overlay_and_an_optional_namespace(
         "namespace": None,
     }
     assert arm_spec(f"b={overlay},namespace=v2")["namespace"] == "v2"
-    assert "deprecated" not in capsys.readouterr().err
-    # suffix=, the old name, still works, with a warning.
-    assert arm_spec(f"b={overlay},suffix=v2")["namespace"] == "v2"
-    assert "suffix is deprecated" in capsys.readouterr().err
-    assert arm_spec(f"b={overlay},suffix=v2,namespace=v2")["namespace"] == "v2"
+    with pytest.raises(argparse.ArgumentTypeError, match="only namespace=NAME"):
+        arm_spec(f"b={overlay},suffix=v2")  # the namespace's old name
     assert arm_spec(f"b={overlay},aa=true")["aa"] is True
     assert arm_spec(f"b={overlay},namespace=v2,aa=False")["aa"] is False
     for bad in (
@@ -56,7 +53,7 @@ def test_an_arm_is_name_overlay_and_an_optional_namespace(
         f"aa={overlay},top_k=3",
         f"aa={overlay},aa=maybe",
         # Two names of the namespace that disagree.
-        f"aa={overlay},suffix=v2,namespace=v3",
+        f"aa={overlay},namespace=v2,namespace=v3",
         f"aa={tmp_path / 'missing.yaml'}",
     ):
         with pytest.raises(argparse.ArgumentTypeError):
@@ -114,7 +111,7 @@ def test_the_overlay_merges_over_the_run_config_but_not_its_scoring(
             True,
         ),
         # Another index namespace is another index, not an A/A copy.
-        ("", ",suffix=v2", False),
+        ("", ",namespace=v2", False),
         (yaml.safe_dump({"search": {"max_concurrency": 3}}), "", False),
         # Declared: the option decides, whatever the overlay sets.
         (yaml.safe_dump({"search": {"max_concurrency": 3}}), ",aa=true", True),
@@ -127,7 +124,7 @@ def test_the_overlay_merges_over_the_run_config_but_not_its_scoring(
         "extraction-cache-off",
         "token-count-cache",
         "same-value",
-        "suffix",
+        "namespace",
         "overlay",
         "declared",
         "declared-not",

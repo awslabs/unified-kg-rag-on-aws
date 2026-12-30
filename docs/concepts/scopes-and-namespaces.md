@@ -36,12 +36,6 @@ names the file and both namespaces: run the files of each namespace from a
 directory of their own with that `--namespace`, or remove `index` from the
 metadata of those that belong to this run's.
 
-The namespace had two older names, which still work as deprecated aliases
-with a warning: the *index suffix* (`--suffix`, `RAGInput.suffix`,
-`run-eval --arm ...,suffix=`) and the *index value*
-(`processing.document_parsing.index_value`). Giving an old and the new
-name two different values is refused.
-
 Two index prefixes, or the two label prefixes, that could name one store
 (equal, or one is the other followed by `-`, as `kg` and `kg-entities`)
 fail the load.
