@@ -48,6 +48,7 @@ from unified_kg_rag.domain.models.methodology import (
 )
 from unified_kg_rag.domain.retrieval import index_prefixes
 from unified_kg_rag.ports.indexer import STORED_ITEM_KINDS
+from unified_kg_rag.shared import ConfigurationError
 
 pytestmark = pytest.mark.unit
 
@@ -238,6 +239,24 @@ def test_an_explicit_stage_list_wins_and_warns(caplog) -> None:
     with caplog.at_level(logging.WARNING):
         pipe._initialize_stages()
     assert "enabled stages" not in caplog.text
+
+
+def test_documents_indexed_without_the_loading_stage_are_refused(mocker) -> None:
+    # The registry never learned their ids: the next full run stored every
+    # text a second time, and no removal found the first.
+    def initialize(*left_out: PipelineStageType, registry: bool = True) -> None:
+        pipe = _pipeline_for_init(Config())
+        if registry:
+            pipe.providers = mocker.MagicMock(doc_status_enabled=True)
+        pipe.pipeline_config.stages_enabled = {s: s not in left_out for s in S}
+        pipe._initialize_stages()
+
+    with pytest.raises(ConfigurationError, match="add document_loading"):
+        initialize(S.DOCUMENT_LOADING)
+    initialize(S.DOCUMENT_LOADING, registry=False)
+    # A phase that writes no index, and one that reads no document again.
+    initialize(S.DOCUMENT_LOADING, S.INDEXING)
+    initialize(S.DOCUMENT_LOADING, S.DOCUMENT_PARSING)
 
 
 def test_a_listed_stage_no_selected_methodology_needs_is_refused() -> None:
