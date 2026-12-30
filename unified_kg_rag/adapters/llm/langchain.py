@@ -47,7 +47,7 @@ from unified_kg_rag.shared.query_stop import (
     blank_in_shared_calls,
     window_stop_scope,
 )
-from unified_kg_rag.shared.utils.common import text_digest
+from unified_kg_rag.shared.utils.common import error_name, text_digest
 from unified_kg_rag.shared.utils.concurrency import (
     ContextThreadPoolExecutor,
     gather_or_cancel,
@@ -707,9 +707,10 @@ class BatchProcessor(BaseModel):
             )
             if delay is not None:
                 logger.warning(
-                    "Retrying '%s' (attempt %s failed). Waiting %.1fs",
+                    "Retrying '%s' (attempt %s failed: %s). Waiting %.1fs",
                     operation_name,
                     attempt,
+                    error_name(error),
                     delay,
                 )
             return delay
