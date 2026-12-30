@@ -548,6 +548,7 @@ def detect_delta(
     # taken out of processing.seed_graphs, or resharded.
     unread_held: set[str] = set()
     failed: set[str] = set()
+    gone: dict[str, DocStatusRecord] = {}
     if delta.deleted:
         gone = doc_status.get_many(delta.deleted)
         held = held or any(map(committed_record, gone.values()))
@@ -660,6 +661,23 @@ def detect_delta(
         )
         failed.update(unread_held)
     if failed:
+        # An update a run began: a part of either version may be gone, and only
+        # the file, which this run cannot read, finishes it.
+        half = sorted(
+            record.file_path or doc_id
+            for doc_id, record in gone.items()
+            if doc_id in failed
+            and record.status is DocStatus.PENDING
+            and record.text_unit_ids
+        )
+        if half:
+            logger.warning(
+                "%d of the documents kept are stored in part: a run that was "
+                "indexing them did not finish, and they stay so until a run "
+                "reads their files: %s",
+                len(half),
+                first_names(half),
+            )
         delta.deleted = [doc_id for doc_id in delta.deleted if doc_id not in failed]
         delta.failed = sorted(failed)
     logger.info(
