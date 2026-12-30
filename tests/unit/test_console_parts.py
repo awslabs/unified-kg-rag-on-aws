@@ -1118,6 +1118,28 @@ def test_an_ingestion_job_s_dashboard_cost_is_priced_from_its_usage(
     store.close()
 
 
+def test_the_dashboard_names_the_models_an_ingestion_had_no_price_for() -> None:
+    """With no question asked, the page said nothing beside a job without a
+    cost: the unpriced models were read from the questions alone."""
+    result = {"token_usage": _usage("other", 2, 20, 2), "unpriced_models": ["other"]}
+    job = {
+        "id": "j",
+        "kind": "ingest",
+        "status": "succeeded",
+        "created": 1.0,
+        "result": result,
+    }
+    price = {"input_per_million_tokens": 3, "output_per_million_tokens": 15}
+
+    def unpriced(model: str) -> list[str]:
+        config = Config.model_validate({"models": {"prices": {model: price}}})
+        named: list[str] = summarize_rows([], [job], config, now=3.0)["unpriced_models"]
+        return named
+
+    assert unpriced("m") == ["other"]
+    assert unpriced("other") == []  # Priced since: its cost is shown.
+
+
 def test_questions_not_served_stay_out_of_every_latency_and_the_decline_rate() -> None:
     """A refused or cancelled question was never served: it has no latency
     to report (totals, per strategy, per day alike) and could not decline."""
