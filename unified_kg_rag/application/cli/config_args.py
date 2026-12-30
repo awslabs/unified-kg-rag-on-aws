@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -45,6 +46,20 @@ def exit_on_config_error() -> Iterator[None]:
         yield
     except (ConfigurationError, FileNotFoundError) as e:
         usage_error(e, error_class=ErrorClass.CONFIGURATION)
+
+
+def check_writable(directory: Path) -> None:
+    """Create ``directory`` and an unnamed file in it, before the model calls
+    whose results a command saves there.
+
+    Raises:
+        ConfigurationError: It cannot be created or written.
+    """
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        tempfile.TemporaryFile(dir=directory).close()
+    except OSError as e:
+        raise ConfigurationError(f"cannot write to '{directory}': {e.strerror}") from e
 
 
 def add_config_arguments(

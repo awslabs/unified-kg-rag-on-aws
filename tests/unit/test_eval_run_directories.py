@@ -13,6 +13,7 @@ pooled explicitly (``--pool-runs``). All fakes, no AWS.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,7 @@ from unified_kg_rag.evaluation.saved_results import (
     load_saved_runs,
     pooling_errors,
 )
+from unified_kg_rag.shared.exceptions import ConfigurationError
 
 
 class _Chain:
@@ -101,6 +103,44 @@ async def test_run_subdirectories_off_writes_into_the_directory(
     )
     assert list(out.glob("evaluation_summary_*.json"))
     assert not [p for p in out.iterdir() if p.is_dir()]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes into any folder")
+@pytest.mark.parametrize("subdirectories", [True, False])
+@pytest.mark.parametrize("rescored", [False, True])
+async def test_a_directory_that_cannot_be_written_stops_before_the_first_call(
+    eval_config, tmp_path, monkeypatch, subdirectories: bool, rescored: bool
+) -> None:
+    # It was found out when the results were saved: every model call was paid
+    # for and nothing was kept. The directory exists, so creating it succeeds.
+    data, out = _dataset(tmp_path), tmp_path / "out"
+    argv = ["--data-path", str(data), "--output-directory", str(out)]
+    if rescored:
+        await _run_eval(
+            eval_config, *argv[:2], "--output-directory", str(tmp_path / "saved")
+        )
+        argv = ["--from-results", str(tmp_path / "saved"), "--rescore", *argv[1:]]
+    out.mkdir()
+    out.chmod(0o555)
+    eval_config.evaluation.run_subdirectories = subdirectories
+
+    async def called(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a question was answered or scored")
+
+    monkeypatch.setattr(_Chain, "ainvoke", called)
+    monkeypatch.setattr(run_evaluation.EvaluationRunner, "_rescore", called)
+    with pytest.raises(ConfigurationError, match=f"'{out}': Permission denied"):
+        await _run_eval(eval_config, *argv)
+
+
+async def test_a_refused_dataset_leaves_no_run_directory(eval_config, tmp_path) -> None:
+    data, out = tmp_path / "eval.json", tmp_path / "out"
+    data.write_text("[")
+    with pytest.raises(run_evaluation.InvalidDatasetError):
+        await _run_eval(
+            eval_config, "--data-path", str(data), "--output-directory", str(out)
+        )
+    assert not out.exists() or not list(out.iterdir())
 
 
 async def test_from_results_refuses_one_strategy_from_two_invocations(

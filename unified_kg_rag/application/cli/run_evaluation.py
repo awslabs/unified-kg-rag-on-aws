@@ -38,6 +38,7 @@ from unified_kg_rag.application.cli.arm_args import (
 )
 from unified_kg_rag.application.cli.config_args import (
     add_config_arguments,
+    check_writable,
     exit_on_config_error,
     load_cli_config,
 )
@@ -1496,6 +1497,8 @@ class EvaluationRunner:
         display_ascii_art(version=__version__)
         local_outputs = self._local_outputs(work_dir)
         baseline = self._load_baseline()
+        if not is_s3_uri(outputs_target):
+            check_writable(Path(self._output_directory()))
         start_time = time.time()
         if self._from_results is not None:
             measured = await self._saved_runs_input(local_outputs)
