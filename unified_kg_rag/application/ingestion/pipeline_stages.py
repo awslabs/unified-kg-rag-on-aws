@@ -1198,8 +1198,7 @@ class DocumentLoadingStage(_CorpusStage):
         return SourceFileParser(self.config, self.loader.source_directory)
 
     def _read_unparsed(self, documents: list[Document]) -> list[Document]:
-        """``documents`` with every unparsed one read (one that fails to
-        parse is dropped)."""
+        """``documents`` with every unparsed one read."""
         if not any(is_unparsed(document) for document in documents):
             return documents
         return self._source_parser().read_unparsed(documents)[0]

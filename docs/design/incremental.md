@@ -44,7 +44,8 @@ unless noted.
    only the files whose digest is not their PROCESSED record's; for the
    others an unparsed document carries the record's content hash into the
    diff, and one the run processes after all (other extraction settings) is
-   parsed before its attempt opens. A reset, deduplication or an export of
+   parsed before its attempt opens, from this run's source directory; one that
+   cannot be read by then stops the run before it writes. A reset, deduplication or an export of
    the parsed documents parses every file. Files parse in-process until the
    rest is expected to take longer than starting a process pool (timed per
    file type), then in one.
