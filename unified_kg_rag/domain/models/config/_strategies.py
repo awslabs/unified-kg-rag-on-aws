@@ -90,7 +90,7 @@ class GlobalSearchConfig(ConfigSection):
             "about 260 ratings a query, about 4x static global's input tokens "
             "and +65% cost, and 24 of 50 queries passed the default "
             "search.query_timeout_seconds; raise that timeout with it "
-            "(docs/concepts/defaults-and-evidence.md#dynamic-community-selection)."
+            "(docs/decisions/0011-dynamic-community-selection-off.md)."
         ),
     )
     relevance_threshold: float = Field(

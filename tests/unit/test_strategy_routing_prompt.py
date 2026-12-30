@@ -71,8 +71,7 @@ def test_the_global_entry_claims_overviews_alone() -> None:
     # A wider entry that also claimed thematic questions listing examples of
     # what they survey moved them from mix to global, whose answers lose to
     # mix's in the same style and cite no document
-    # (docs/concepts/defaults-and-evidence.md, "A wider global entry, tried and
-    # taken back"). The whole text is pinned because each word of it moves the
+    # (docs/decisions/0009-narrow-global-router-entry.md). The whole text is pinned because each word of it moves the
     # default route: compare the answers of the questions a new text moves
     # before you change it here.
     assert STRATEGY_ROUTING_GUIDE[SearchStrategy.GLOBAL].splitlines() == [

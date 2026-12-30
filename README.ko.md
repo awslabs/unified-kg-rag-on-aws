@@ -98,7 +98,7 @@ UKR__LOGGING__LEVEL=WARNING run-rag --backend local --search-strategy mix --verb
 
 | 방법 | 전략 | 잘하는 질문 |
 |---|---|---|
-| GraphRAG(커뮤니티 요약) | `local`, `global`, `drift`, `simple` | 코퍼스에 걸친 주제 질문(`global`, `drift`. `global`은 기본적으로 질의마다 커뮤니티 리포트를 최대 99개 map함, [근거](./docs/concepts/defaults-and-evidence.md#limits-of-the-evidence), 영문), 특정 엔티티에 대한 질문(`local`) |
+| GraphRAG(커뮤니티 요약) | `local`, `global`, `drift`, `simple` | 코퍼스에 걸친 주제 질문(`global`, `drift`. `global`은 기본적으로 질의마다 커뮤니티 리포트를 최대 99개 map함, [근거](./docs/concepts/defaults-and-evidence.md#settings-no-run-compared), 영문), 특정 엔티티에 대한 질문(`local`) |
 | LightRAG(이중 레벨 키워드) | `mix`, `hybrid`, `naive` | 키워드 중심 조회, 그리고 청크만 읽는 빠른 기준선(`naive`) |
 | HippoRAG 2(개인화 PageRank) | `ppr` | 가장 적은 비용의 멀티홉 질문. 질의당 LLM 호출 한 번 |
 | RAPTOR(요약 트리, 선택 사항) | `tree` | 그래프 추출 없는 저렴한 인덱스. 멀티홉 질문에서는 `naive`보다 나았고 그래프 전략보다 낮았습니다([근거](./docs/concepts/defaults-and-evidence.md#raptor-summary-tree)(영문)) |
@@ -113,7 +113,7 @@ UKR__LOGGING__LEVEL=WARNING run-rag --backend local --search-strategy mix --verb
 
 > **비용과 정리.**
 >
-> - **모델 호출 비용은 코퍼스에 비례해 늘어납니다.** 짧은 문단 3,318개(약 28만 단어)의 인덱스를 기본 모델로 만드는 데 Bedrock 호출 16,069번, 2026년 11월 정가 기준 $371.64가 들었고, 질의 비용은 `ppr`의 $0.016부터 `mix`·`global`의 약 $0.06까지였습니다([측정 방법](./docs/concepts/defaults-and-evidence.md#how-the-measurements-were-run)(영문), [비용 조절 수단](./docs/guides/ingest.ko.md#비용-조절-수단)).
+> - **모델 호출 비용은 코퍼스에 비례해 늘어납니다.** 짧은 문단 3,318개(약 28만 단어)의 인덱스를 기본 모델로 만드는 데 Bedrock 호출 16,069번, 2026년 11월 정가 기준 $371.64가 들었고, 질의 비용은 `ppr`의 $0.016부터 `mix`·`global`의 약 $0.06까지였습니다([측정 방법](./docs/concepts/evidence-runs.md#how-the-measurements-were-run)(영문), [비용 조절 수단](./docs/guides/ingest.ko.md#비용-조절-수단)).
 > - **저장소는 시간 단위로 과금됩니다.** Neptune과 OpenSearch는 시간 단위로 과금되며, `public` 네트워크 모드에서는 NAT 게이트웨이 비용이 추가됩니다.
 > - **정리.** 기본 `dev` 환경은 `cdk destroy --all`로 정리되지만, dev가 아닌 환경은 기본적으로 상태 저장소를 보존하고 삭제 방지를 켭니다. 프로덕션에 쓰기 전에 [`iac/README.md`](./iac/README.md)(영문)의 강화 옵션(`use_cmk`, `deletion_protection`, 다중 AZ 구성, `vpc_flow_logs`)을 검토하세요.
 

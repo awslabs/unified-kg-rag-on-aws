@@ -626,9 +626,9 @@ STRATEGY_ROUTING_GUIDE: dict[SearchStrategy, str] = {
      born", "Which region contains the city the supplier is based in\"""",
     # Narrow on purpose. A wider entry that also claimed thematic questions
     # listing examples moved them here from mix, whose answers win in the same
-    # style and cite their documents (docs/concepts/defaults-and-evidence.md
-    # #a-wider-global-entry-tried-and-taken-back): before a change, compare the
-    # answers of the questions it moves, not their routes alone.
+    # style and cite their documents
+    # (docs/decisions/0009-narrow-global-router-entry.md): before a change,
+    # compare the answers of the questions it moves, not their routes alone.
     SearchStrategy.GLOBAL: """GLOBAL SEARCH
    - Method: Community detection and high-level pattern analysis across knowledge graph
    - Purpose: Broad thematic exploration and domain-wide pattern identification

@@ -1,12 +1,12 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Every unmeasured constant is named on the evidence page.
+"""Every unmeasured constant is named on the fixed values page.
 
 ``tests/fixtures/numeric_constants.py`` files the numbers that shape what is
 retrieved, extracted or answered without a run comparing values as
 ``UNMEASURED``. The page says a number that changes results is a
-configuration field or one of those, so each must be named in its "Fixed
-values in code" section, where a user tuning from the docs meets it.
+configuration field or one of those, so each must be named there, where a
+user tuning from the docs meets it.
 """
 
 from __future__ import annotations
@@ -20,13 +20,7 @@ from tests.fixtures.numeric_constants import ALLOWED, UNMEASURED
 
 pytestmark = pytest.mark.unit
 
-PAGE = REPO_ROOT / "docs" / "concepts" / "defaults-and-evidence.md"
-
-
-def _section(text: str, heading: str) -> str:
-    start = text.index(f"\n## {heading}\n")
-    end = text.find("\n## ", start + 1)
-    return text[start : end if end != -1 else len(text)]
+PAGE = REPO_ROOT / "docs" / "reference" / "fixed-values.md"
 
 
 def _named(key: str) -> str:
@@ -37,8 +31,7 @@ def _named(key: str) -> str:
 
 
 def test_every_unmeasured_constant_is_named_on_the_page() -> None:
-    section = _section(PAGE.read_text(encoding="utf-8"), "Fixed values in code")
-    spans = set(re.findall(r"`([^`]+)`", section))
+    spans = set(re.findall(r"`([^`]+)`", PAGE.read_text(encoding="utf-8")))
     names = {span.rsplit(".", 1)[-1] for span in spans}
     unmeasured = [key for key, reason in ALLOWED.items() if reason == UNMEASURED]
     assert unmeasured

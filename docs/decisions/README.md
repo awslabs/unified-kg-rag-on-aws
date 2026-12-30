@@ -16,3 +16,8 @@ describing the current behaviour.
 | [0006](./0006-no-bedrock-batch-inference.md) | No Bedrock batch inference | Accepted |
 | [0007](./0007-cancelled-caller-is-a-stopped-reader.md) | A cancelled or disconnected caller is a stopped reader, not a failure | Accepted |
 | [0008](./0008-npm-audit-accepted-advisories.md) | npm audit gates with an expiring list of accepted advisories | Accepted |
+| [0009](./0009-narrow-global-router-entry.md) | The router's `global` entry claims overviews only | Accepted |
+| [0010](./0010-no-synonymy-edges.md) | No synonymy edges | Accepted |
+| [0011](./0011-dynamic-community-selection-off.md) | Dynamic community selection stays off | Accepted |
+| [0012](./0012-no-cite-where-possible-instruction.md) | No "cite where possible" instruction for `global` and `drift` | Accepted |
+| [0013](./0013-no-question-decomposition.md) | No question decomposition before retrieval | Accepted |

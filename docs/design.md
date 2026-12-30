@@ -372,8 +372,8 @@ The ports a custom backend implements, the concern ports a new vector backend op
 ### Deliberate Design Boundaries
 
 Two intentional boundaries and why they stay. The maintainer decisions a
-review might otherwise reopen (the `simple` strategy, the visualization
-export, retries, limits and stops, dependency audits) are recorded, each
+review might otherwise reopen (the `simple` strategy, the router's
+`global` entry, synonymy edges, retries, limits and stops, ...) are recorded, each
 with its context, the options rejected and its evidence, in
 [Decision records](./decisions/README.md).
 → [extend.md](./guides/extend.md#deliberate-design-boundaries)

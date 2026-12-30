@@ -23,7 +23,8 @@ the project? Read the [Overview](./concepts/overview.md) first.
 | Tutorial | [README Quickstart](../README.md#quickstart) | Choose how to run, install, a first ingestion and query; [Getting started locally](./getting-started/local.md) adds an evaluation |
 | Tutorial | [Getting started locally](./getting-started/local.md), [Getting started on AWS](./getting-started/aws.md) | Step-by-step first runs: a sample corpus without AWS (GraphRAG and LightRAG queries, a judge-free evaluation); prerequisites, required models, install, authentication and IAM for existing Neptune and OpenSearch |
 | Explanation | [Overview](./concepts/overview.md) | Architecture, pipeline, the methodologies and their profiles, what the framework adds beyond the papers, limitations |
-| Explanation | [Defaults and evidence](./concepts/defaults-and-evidence.md) | The measured defaults, how they were measured, dated prices, how to reproduce |
+| Explanation | [Defaults and evidence](./concepts/defaults-and-evidence.md) | What each measured default is, why, and how far the evidence reaches |
+| Explanation | [Evidence runs](./concepts/evidence-runs.md), [Decision records](./decisions/README.md) | How the defaults were measured, every number, dated prices, how to reproduce; what was tried and decided against |
 | Explanation | [Design Doc](./design.md) | The index of the design sections, each with a summary; the sections themselves (hexagonal architecture, algorithms, data model) are in `docs/design/` |
 | Explanation | [Retrieval](./concepts/retrieval.md), [Scopes and namespaces](./concepts/scopes-and-namespaces.md) | The search strategies and when to use which, hybrid scoring and rerank, answer style, context budget; namespace, source scope, index namespace, and why neither the namespace nor filters are access control |
 | How-to | [`iac/README.md`](../iac/README.md) | CDK stacks, topology, cost drivers, `-c key=value` options, Guardrail deployment, after-deploy commands |
@@ -43,6 +44,7 @@ the project? Read the [Overview](./concepts/overview.md) first.
 | Reference | [CLI exit codes and JSON output](./reference/exit-codes-and-json.md) | What each exit code means, what a signal does, the `--output-format json` document |
 | Reference | [Configuration Reference](./reference/configuration.md) | Every configuration key: type, default, description (generated from the code) |
 | Reference | [Configuration Essentials](./reference/configuration-essentials.md) | The keys most deployments set, from the same code (the rest are advanced) |
+| Reference | [Fixed values](./reference/fixed-values.md) | The numbers fixed in the code that shape results, and why they are not settings |
 | Reference | [Model Catalog](./reference/models.md) | Supported Bedrock models, per-provider request differences, model selection notes (tiers, roles, the judge, output caps) |
 | Reference | [Filters reference](./reference/filters.md) | Every filterable field per store, value typing and dates, per-strategy applicability, OpenSearch strictness, filtered graph expansion |
 | Reference | [Ontology mapping reference](./reference/ontology-mapping.md), [Seed graph formats](./reference/seed-graph-formats.md) | The `owl` source's options, what it reads and its mapping rules, with a worked example; the JSONL, CSV and RDF seed formats and their options |

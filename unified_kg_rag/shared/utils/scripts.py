@@ -93,7 +93,7 @@ LATIN_CHARS_PER_TOKEN = 4
 # Characters per token of a script no tokenizer was measured on (the Tai
 # scripts), and of a letter or mark of no script of the table: Odia's, the
 # costliest rate measured (Titan Text Embeddings v2, 37 twelfths of a token
-# a character; docs/concepts/defaults-and-evidence.md#token-estimate). An
+# a character; docs/concepts/evidence-runs.md#token-estimate). An
 # unmeasured script is counted as dear as any measured one, so the estimate
 # does not count it under a tokenizer, as the Latin rate did (2.6-8.4x).
 UNMEASURED_CHARS_PER_TOKEN = 12 / 37
@@ -103,7 +103,7 @@ UNMEASURED_CHARS_PER_TOKEN = 12 / 37
 # symbol-dense window's estimate at or over Claude Haiku 5.5's, Titan Text
 # Embeddings v2's and Cohere Embed v4's counts (an emoji ZWJ window's
 # Claude count binds; tests/fixtures/script_token_rates.py SYMBOL_WINDOWS,
-# docs/concepts/defaults-and-evidence.md#token-estimate). At the Latin rate
+# docs/concepts/evidence-runs.md#token-estimate). At the Latin rate
 # emoji and math text were estimated at a tenth of Claude's count.
 SYMBOL_CHARS_PER_TOKEN = 12 / 39
 
