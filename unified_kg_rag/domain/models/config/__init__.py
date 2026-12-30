@@ -46,13 +46,11 @@ from ._effect import (
     switched_off,
 )
 from ._evaluation import (
-    REMOVED_EVALUATORS,
     EvaluationConfig,
 )
 from ._fusion import (
     DEFAULT_ANSWER_PROMPT_STYLES,
     DEFAULT_CITATION_STRATEGIES,
-    RETIRED_FUSION_BUCKETS,
     AbstentionConfig,
     AnswerPromptStyle,
     CitationConfig,
@@ -62,7 +60,6 @@ from ._fusion import (
     QueryOutputCeilingsConfig,
     RerankingConfig,
     TokenManagerConfig,
-    _warn_retired_bucket,
 )
 from ._graph import (
     CentralityConfig,
@@ -87,11 +84,8 @@ from ._indexing import (
 from ._mcp import MCP_TOOLS, McpServerConfig, McpToolName
 from ._merge import merge_over
 from ._migration import (
-    REMOVED_KEYS,
     RENAMED_KEYS,
     nested_model,
-    removed_key_warning,
-    removed_keys,
     subclass_keys,
     unknown_key_note,
     unknown_keys,
@@ -169,7 +163,6 @@ from ._strategies import (
 
 __all__ = [
     "_warn_missing_output_tags",
-    "_warn_retired_bucket",
     "_warn_seed_floor_inert",
     "AbstentionConfig",
     "AnswerPromptStyle",
@@ -266,17 +259,12 @@ __all__ = [
     "ProcessingConfig",
     "QueryOutputCeilingsConfig",
     "RDF_SEED_MAX_BYTES",
-    "REMOVED_EVALUATORS",
-    "REMOVED_KEYS",
     "RENAMED_KEYS",
-    "removed_key_warning",
-    "removed_keys",
     "ReportGenerationConfig",
     "RerankingConfig",
     "RerankModelId",
     "RerankModelRef",
     "ResolutionMethod",
-    "RETIRED_FUSION_BUCKETS",
     "RETRY_PROFILES",
     "RetryConfig",
     "RetryJitter",

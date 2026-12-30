@@ -30,7 +30,6 @@ from pydantic.fields import FieldInfo
 
 from unified_kg_rag.application.config import AWS_ENV_FALLBACKS, ENV_PREFIX
 from unified_kg_rag.domain.models.config import (
-    REMOVED_KEYS,
     RENAMED_KEYS,
     Config,
 )
@@ -77,8 +76,7 @@ the keys most deployments set.
   The defaults a run never compared are listed in
   [Defaults no run compared](#defaults-no-run-compared).
 - **Unknown keys** fail the load (`--allow-unknown-keys` turns that into a
-  warning). Removed keys load with a warning and are ignored; see
-  [Removed keys](#removed-keys).
+  warning).
 """
 
 
@@ -318,7 +316,6 @@ def render() -> str:
         "- [Long defaults](#long-defaults)",
         "- [Defaults no run compared](#defaults-no-run-compared)",
         "- [Renamed keys](#renamed-keys)",
-        "- [Removed keys](#removed-keys)",
         "",
     ]
     if top_rows:
@@ -362,14 +359,6 @@ def render() -> str:
             f"| `{old}` | {', '.join(f'`{key}`' for key in targets)} |"
             for old, targets in RENAMED_KEYS.items()
         ],
-        "",
-        "## Removed keys",
-        "",
-        "These keys, and any key under them, load with a WARNING and are " "ignored.",
-        "",
-        "| Former key | Why |",
-        "|---|---|",
-        *[f"| `{old}` | {_cell(why)} |" for old, why in REMOVED_KEYS.items()],
         "",
     ]
     return "\n".join(lines).rstrip() + "\n"

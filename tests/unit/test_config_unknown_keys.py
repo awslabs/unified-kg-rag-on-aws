@@ -10,10 +10,9 @@ turns the error back into a warning per key.
 
 from __future__ import annotations
 
-import json
 import logging
+import re
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -21,7 +20,7 @@ import yaml
 from tests.fixtures.config_template import uncommented_template
 from unified_kg_rag.application.config import ConfigLoader, env_var
 from unified_kg_rag.domain.models import Config
-from unified_kg_rag.domain.models.config import REMOVED_KEYS, unknown_keys
+from unified_kg_rag.domain.models.config import unknown_keys
 from unified_kg_rag.shared import ConfigurationError
 
 pytestmark = pytest.mark.unit
@@ -82,23 +81,6 @@ def test_free_form_dict_fields_are_not_walked() -> None:
     assert unknown_keys(data, Config) == []
 
 
-def test_a_section_left_with_only_removed_keys_still_names_a_typo() -> None:
-    # graph.analysis has no setting left: its removed keys warn, a key that
-    # never existed under it is still unknown.
-    data = {
-        "graph": {
-            "analysis": {
-                "statistics": {"calculate_diameter": True, "calculate_diamter": True},
-                "other": 1,
-            }
-        }
-    }
-    assert unknown_keys(data, Config) == [
-        "graph.analysis.statistics.calculate_diamter",
-        "graph.analysis.other",
-    ]
-
-
 def test_a_misspelled_renderer_setting_is_an_unknown_key() -> None:
     # The renderer settings were free-form dicts: a typo such as max_node
     # left the cap at its default without a word.
@@ -132,124 +114,43 @@ def test_non_mapping_config_file_is_a_clear_error(tmp_path: Path) -> None:
         ConfigLoader(path).load_config()
 
 
-def test_a_removed_key_loads_with_a_warning(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch
-) -> None:
-    # indexing.cross_run_merge is gone: false used to overwrite entities other
-    # documents still cite. A config that still sets it loads, says so, and
-    # merges anyway.
-    path = tmp_path / "config.yaml"
-    path.write_text(yaml.safe_dump({"indexing": {"cross_run_merge": False}}))
-    monkeypatch.setenv("UKR__INDEXING__CROSS_RUN_MERGE", "false")
-    with caplog.at_level(logging.WARNING):
-        config = ConfigLoader(path).load_config()
-    removed = [
-        r.getMessage() for r in caplog.records if "removed and ignored" in r.message
-    ]
-    assert len(removed) == 2
-    assert "'indexing.cross_run_merge'" in removed[0]
-    assert "UKR__INDEXING__CROSS_RUN_MERGE" in removed[1]
-    assert not hasattr(config.indexing, "cross_run_merge")
+# The settings gone before 0.3.0, which 0.3.0 and 0.4.0 ignored with a WARNING.
+_GONE_BEFORE_0_3_0 = (
+    (Path(__file__).parents[1] / "fixtures" / "config_keys_gone_before_0_3_0.txt")
+    .read_text(encoding="utf-8")
+    .split()
+)
 
 
-def test_the_removed_ingestion_rendering_keys_load_with_a_warning(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    # Ingestion no longer renders: a config written for it (rendering on, an
-    # embedding layout and its UMAP parameters) loads, says each key is gone,
-    # and still exports the data run-visualization renders.
-    path = tmp_path / "config.yaml"
-    visualization = {
-        "enabled": True,
-        "embedding_method": "description",
-        "layout_method": "umap",
-        "layout": {"umap": {"n_neighbors": 5}},
-    }
-    path.write_text(yaml.safe_dump({"graph": {"visualization": visualization}}))
-    with caplog.at_level(logging.WARNING):
-        config = ConfigLoader(path).load_config()
-    removed = [
-        r.getMessage() for r in caplog.records if "removed and ignored" in r.message
-    ]
-    assert len(removed) == 4
-    assert all("run-visualization" in message for message in removed)
-    assert config.graph.visualization.export_data is True
-    assert not set(visualization) & set(type(config.graph.visualization).model_fields)
-
-
-# Removed settings: (the removed key, a path at or under it a config sets, a
-# value it could hold).
-_REMOVED_SETTINGS = [
-    ("indexing.opensearch.persist_embedding_cache", None, True),
-    ("indexing.opensearch.embedding_cache_s3_key", None, "embedding-cache/cache.json"),
-    ("cache.chunking", "chunk_size", 500),
-    ("graph.visualization.embeddings", "model_id", "amazon.titan-embed-text-v2:0"),
-    ("search.lightrag_search.structured_keyword_output", None, True),
-    # Settings with one useful value: the behaviour is the former default.
-    ("search.global_search.reduce_with_llm", None, True),
-    ("search.global_search.map_reduce_model_id", None, "m"),
-    ("models.roles.global_reduce", None, "fast"),
-    ("search.fusion.method", None, "weighted"),
-    ("search.reranking.enabled", None, False),
-    ("graph.visualization.centrality.calculate_closeness", None, True),
-    ("graph.visualization.centrality.calculate_eigenvector", None, True),
-    ("graph.visualization.centrality.eigenvector_max_iter", None, 50),
-    ("graph.visualization.centrality.eigenvector_tol", None, 0.01),
-    ("graph.analysis.statistics.calculate_density", None, False),
-    ("graph.analysis.statistics.calculate_clustering", None, False),
-    ("graph.analysis.statistics.calculate_components", None, False),
-    ("graph.analysis.statistics.calculate_average_clustering", None, True),
-    ("graph.analysis.statistics.calculate_diameter", None, True),
-    ("fixing", "enabled", False),
-    ("fixing", "fixing_model_id", "m"),
-    ("evaluation.warm_up_query", None, False),
-    ("graph.community_detection.auto_resolution", None, True),
-    ("graph.community_detection.auto_resolution_candidates", None, [0.5, 1.0]),
-    ("graph.community_detection.auto_resolution_max_nodes", None, 10),
-    ("aws.dynamodb.billing_mode", None, "PROVISIONED"),
-]
-
-
-def _nested(path: str, value: Any) -> dict[str, Any]:
-    data: Any = value
-    for part in reversed(path.split(".")):
-        data = {part: data}
-    return data
-
-
-@pytest.mark.parametrize(("removed", "under", "value"), _REMOVED_SETTINGS)
-def test_a_removed_setting_loads_with_a_warning_from_file_or_environment(
+@pytest.mark.parametrize("key", _GONE_BEFORE_0_3_0)
+def test_a_key_gone_before_0_3_0_is_an_unknown_key(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
-    removed: str,
-    under: str | None,
-    value: Any,
+    key: str,
 ) -> None:
-    # A config written before the key went away still loads (no unknown-key
-    # error), names the key and why it is gone, and keeps the defaults.
-    assert removed in REMOVED_KEYS
-    path = f"{removed}.{under}" if under else removed
-    unset = ConfigLoader().load_config()
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.safe_dump(_nested(path, value)))
+    *parents, last = key.split(".")
+    data: dict[str, object] = {last: {"enabled": False}}
+    for parent in reversed(parents):
+        data = {parent: data}
+    # Named by the first part of it no section defines (graph.analysis).
+    (unknown,) = unknown_keys(data, Config)
+    assert key == unknown or key.startswith(f"{unknown}.")
+    with pytest.raises(ValueError, match=re.escape(f"unknown config keys: {unknown}")):
+        Config.model_validate(data)
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(data))
+    with pytest.raises(ConfigurationError, match=re.escape(f"'{unknown}'")):
+        ConfigLoader(path).load_config()
     with caplog.at_level(logging.WARNING):
-        assert ConfigLoader(config_file).load_config() == unset
-    monkeypatch.setenv(env_var(path), json.dumps(value))
-    with caplog.at_level(logging.WARNING):
-        assert ConfigLoader().load_config() == unset
-    warnings = [
-        r.getMessage() for r in caplog.records if "removed and ignored" in r.message
-    ]
-    assert len(warnings) == 2
-    assert f"'{removed}'" in warnings[0] and REMOVED_KEYS[removed] in warnings[0]
-    assert env_var(path) in warnings[1] and REMOVED_KEYS[removed] in warnings[1]
-
-
-def test_the_removed_rerank_switch_names_its_replacement() -> None:
-    # enabled: false alone no longer turns reranking off; the warning says
-    # what does.
-    assert "providers.rerank.kind: none" in REMOVED_KEYS["search.reranking.enabled"]
+        config = ConfigLoader(path, allow_unknown_keys=True).load_config()
+    assert config == Config()
+    assert f"'{unknown}'" in "".join(_unknown(caplog))
+    for variable in (env_var(key), env_var(f"{key}.enabled")):
+        with monkeypatch.context() as environment:
+            environment.setenv(variable, "false")
+            with pytest.raises(ConfigurationError, match=variable):
+                ConfigLoader().load_config()
 
 
 def test_the_model_refuses_unknown_keys_without_the_loader() -> None:
@@ -263,7 +164,3 @@ def test_the_model_refuses_unknown_keys_without_the_loader() -> None:
     message = str(raised.value)
     assert "search.local_search.entity_frequency_treshold" in message
     assert "serch" in message
-
-
-def test_a_removed_key_still_validates_and_is_ignored() -> None:
-    assert Config.model_validate({"fixing": {"enabled": False}}) == Config()

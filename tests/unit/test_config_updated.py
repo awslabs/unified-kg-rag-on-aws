@@ -110,13 +110,6 @@ def test_a_section_refuses_a_key_it_does_not_define() -> None:
         SearchConfig.model_validate({"local_search": {"entity_frequency_treshold": 5}})
 
 
-def test_a_removed_section_still_loads() -> None:
-    config = Config.model_validate(
-        {"graph": {"analysis": {"statistics": {"calculate_density": True}}}}
-    )
-    assert config.graph == Config().graph
-
-
 def test_the_library_log_levels_are_checked() -> None:
     with pytest.raises(ValidationError, match="library_levels"):
         Config.model_validate({"logging": {"library_levels": {"botocore": "LOUD"}}})

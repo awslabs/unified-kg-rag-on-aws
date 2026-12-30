@@ -2,26 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useState } from "react";
 import { ErrorText, Loading, Notice, PageHead, Sheet } from "../components/ui";
-import { catalogOf, joinList, useI18n } from "../i18n/i18n";
+import { joinList, useI18n } from "../i18n/i18n";
 import { errorMessage, get, send } from "../lib/api";
 import { fieldsOf, flatten, parseValue, valueAt, type JsonSchema, type SchemaField } from "../lib/schema";
 import { useApi } from "../lib/useApi";
-
-/** A removed key a config sets, ignored (the reason in English). */
-interface RemovedKey {
-  key: string;
-  reason: string;
-  /** The reason's message, `settings.removedReason.<id>`. */
-  reason_id?: string;
-  message: string;
-}
-
-/** The page's wording of why a removed key is gone, else the server's
- * English (a reason a newer server adds). */
-function removedReason(r: RemovedKey, t: (key: string) => string): { text: string; english: boolean } {
-  const key = `settings.removedReason.${r.reason_id ?? ""}`;
-  return r.reason_id && key in (catalogOf("en") ?? {}) ? { text: t(key), english: false } : { text: r.reason, english: true };
-}
 
 interface ConfigView {
   path: string | null;
@@ -36,8 +20,6 @@ interface ConfigView {
   methodologies: string[];
   tracing_environment: Record<string, boolean>;
   otel_installed: boolean;
-  /** The removed keys the file sets, shown on load. */
-  removed_keys?: RemovedKey[];
   /** The keys an environment variable sets (key -> variable): its value
    * wins over the file's. */
   environment_keys?: Record<string, string>;
@@ -54,7 +36,6 @@ interface Preview {
   errors: string[];
   warnings: string[];
   unknown_keys: string[];
-  removed_keys?: RemovedKey[];
   endpoint_changes: { path: string; from: unknown; to: unknown }[];
   directory_changes?: { path: string; from: unknown; to: unknown }[];
   /** The changed keys an environment variable sets: no effect while it is. */
@@ -155,8 +136,6 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
     );
   const data = view.data;
   const pending = Object.keys(changes).length;
-  // A removed key a pending change unsets is removed, not reset.
-  const removedKeys = new Set((data.removed_keys ?? []).map((k) => k.key));
 
   return (
     <>
@@ -175,7 +154,6 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
         </Notice>
       ) : null}
       {saved ? <Notice tone="good" title={t("settings.saved")}>{t("settings.savedHelp")}</Notice> : null}
-      <RemovedKeys preview={data} pending={changes} onRemove={data.writable ? (key) => setChange({ path: key, unset: true }, key) : undefined} />
       <div className="grid-2" style={{ marginTop: 16 }}>
         <section className="sheet">
           <div className="tabs" role="tablist" aria-label={t("settings.sections")}>
@@ -234,7 +212,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                 {Object.values(changes).map((c) => (
                   <li key={c.path} className="row" style={{ justifyContent: "space-between" }}>
                     <span className="mono">{c.path}</span>
-                    <span className="mono muted">{c.unset ? (removedKeys.has(c.path) ? t("settings.removeKey") : t("settings.unset")) : JSON.stringify(c.value)}</span>
+                    <span className="mono muted">{c.unset ? t("settings.unset") : JSON.stringify(c.value)}</span>
                     <button className="link-button" onClick={() => setChange(null, c.path)}>
                       {t("settings.undo")}
                     </button>
@@ -277,7 +255,6 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     </ul>
                   </Notice>
                 ) : null}
-                <RemovedKeys preview={preview} />
                 {(preview.environment_overrides ?? []).length ? (
                   <Notice tone="warn" title={t("settings.environmentOverridesTitle")}>
                     <ul style={{ margin: "0 0 8px", paddingLeft: 18 }}>
@@ -630,54 +607,5 @@ function ObservabilityPanel({ data, changes, setChange }: { data: ConfigView; ch
         <p className="field-help">{t("settings.environmentHelp")}</p>
       </div>
     </div>
-  );
-}
-
-/** The removed keys a config sets (the file on load, or a previewed edit), in the page's language: the loader warns of them only in
- * the server log. */
-export function RemovedKeys({
-  preview,
-  pending = {},
-  onRemove,
-}: {
-  preview: Pick<Preview, "removed_keys">;
-  /** The pending changes, by key: a key being removed has no Remove. */
-  pending?: Record<string, Change>;
-  /** Remove a key; none in a review. */
-  onRemove?: (key: string) => void;
-}) {
-  const { t } = useI18n();
-  const removed = preview.removed_keys ?? [];
-  if (!removed.length) return null;
-  return (
-    <Notice tone="warn" title={t("settings.removedKeysTitle")}>
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
-        {removed.map((r) => {
-          const reason = removedReason(r, t);
-          return (
-          <li key={r.key}>
-            {t("settings.removedKey", { key: r.key })}{" "}
-            <span className="muted" lang={reason.english ? "en" : undefined}>
-              {reason.text}
-            </span>
-            <RemoveKey keyPath={r.key} label={t("settings.removeRemovedLabel", { key: r.key })} pending={pending} onRemove={onRemove} />
-          </li>
-          );
-        })}
-      </ul>
-    </Notice>
-  );
-}
-
-function RemoveKey({ keyPath, label, pending, onRemove }: { keyPath: string; label: string; pending: Record<string, Change>; onRemove?: (key: string) => void }) {
-  const { t } = useI18n();
-  if (!onRemove || pending[keyPath]) return null;
-  return (
-    <>
-      {" "}
-      <button className="link-button" aria-label={label} title={label} onClick={() => onRemove(keyPath)}>
-        {t("settings.removeKey")}
-      </button>
-    </>
   );
 }

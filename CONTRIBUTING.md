@@ -488,10 +488,11 @@ port or base class a custom backend implements (`VectorIndexer.scan_text_units`)
   names that release (the *Deprecated* introduction in `changelog.d/template.md.j2` too), and
   `tests/unit/test_deprecation_policy.py` fails once `__version__` reaches it: remove the aliases then, or move the
   release and say why in the changelog.
-- **What a removed name says.** It is refused, never ignored, and the message names the replacement: a configuration
-  key (and its `UKR__` variable) in `RENAMED_KEYS`, a CLI flag through `add_removed_flag`, a query's field in
-  `REMOVED_INPUT_FIELDS`. `REMOVED_KEYS`, ignored with a WARNING, is for a setting that went with no key to
-  take its value.
+- **What a removed name says.** It is refused, never ignored. For one minor release, the one that removes it, the
+  message names the replacement: a configuration key (and its `UKR__` variable) in `RENAMED_KEYS`, a CLI flag through
+  `add_removed_flag`, a query's field in `REMOVED_INPUT_FIELDS`. The next minor release drops those entries with the
+  aliases it removes, and the name is then refused like any other unknown one. A setting that goes with no key to
+  take its value has no entry: it is an unknown key at once, and *Breaking changes* says why it went.
 
 ### Releasing
 

@@ -29,7 +29,6 @@ from unified_kg_rag.application.cli.conventions import (
     ArgumentParser,
     TurnInterrupted,
     add_output_format_argument,
-    add_removed_flag,
     exits_on_sigterm,
     failed,
     failure_fields,
@@ -492,12 +491,6 @@ class CommandLineInterface:
             help="Name the conversation. Memory is kept in this process only: it "
             "carries over between --interactive turns, not between separate "
             "run-rag invocations",
-        )
-        add_removed_flag(
-            parser,
-            "--use-memory",
-            "an --interactive session always keeps its conversation memory, "
-            "and a single --query starts with no history",
         )
         add_query_arguments(parser)
         parser.add_argument(

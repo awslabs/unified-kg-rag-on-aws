@@ -370,10 +370,9 @@ blocked, in a column of its strategy's row too, and left out of the decline
 rate: it was neither answered nor declined. Clear question history deletes
 the recorded questions.
 
-**Settings.** The config file, as fields or as YAML. Above them, from the
-moment the page opens, a notice lists each removed key the file sets
-(ignored), with a Remove. A renamed key keeps the file from loading, and the
-error names the key to set. Fields come from the
+**Settings.** The config file, as fields or as YAML. An unknown key keeps the
+file from loading: the page shows the error, which for a renamed
+key names the one to set. Fields come from the
 configuration's schema with each key's description as help, its default
 and whether the file sets it; find one by key or description. A field a `UKR__`
 environment variable of the console sets names the variable: its value
@@ -384,8 +383,7 @@ review lists removing such a key as handing it to the variable, which takes
 effect). Changes
 collect on the right; Review checks them as a run would load the file
 (unknown keys and the `UKR__` environment included) and shows the diff of
-the file, its errors and warnings, and each removed key the file sets
-(ignored, with the reason, in the page's language). An edit made after the review needs a review of its own before
+the file, its errors and its warnings. An edit made after the review needs a review of its own before
 Save shows again. Save writes it, refused if the file
 changed on disk meanwhile, and leaves the edits of the other tab pending
 (the YAML as edited before a save from the fields is the older text, which

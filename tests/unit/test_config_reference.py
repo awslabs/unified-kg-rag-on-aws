@@ -64,17 +64,14 @@ def test_reference_lists_every_config_leaf() -> None:
         assert f"| `{name}` |" in text, name
 
 
-def test_reference_lists_every_renamed_and_removed_key() -> None:
-    from unified_kg_rag.domain.models.config import REMOVED_KEYS, RENAMED_KEYS
+def test_reference_lists_every_renamed_key() -> None:
+    from unified_kg_rag.domain.models.config import RENAMED_KEYS
 
     text = _generator().render()
-    renamed = text.split("## Renamed keys", 1)[1].split("## Removed keys", 1)[0]
-    removed = text.split("## Removed keys", 1)[1]
+    renamed = text.split("## Renamed keys", 1)[1]
     for old, targets in RENAMED_KEYS.items():
         cell = ", ".join(f"`{key}`" for key in targets)
         assert f"| `{old}` | {cell} |" in renamed, old
-    for old in REMOVED_KEYS:
-        assert f"| `{old}` |" in removed, old
 
 
 def test_the_contents_list_every_section() -> None:

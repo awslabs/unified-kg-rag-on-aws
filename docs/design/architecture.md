@@ -432,8 +432,7 @@ checks that its values are the defaults and each key is in the reference).
   step); `AWS_PROFILE` / `AWS_REGION` fill only keys the file leaves unset. Unknown keys fail the
   load (`Config`'s own validator refuses them, `unknown_keys`) unless
   `allow_unknown_keys`, which drops them first, and the refusal of a renamed one
-  (`RENAMED_KEYS`) names the key to set; a removed key (`REMOVED_KEYS`)
-  logs a warning and is ignored. `Config` keeps the input it was validated
+  (`RENAMED_KEYS`) names the key to set. `Config` keeps the input it was validated
   from, without the preset's values, so `Config.updated` rebuilds from it plus
   every later change, and another `backend` drops only what the old preset
   filled in.

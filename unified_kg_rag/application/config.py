@@ -16,12 +16,9 @@ from yaml.constructor import ConstructorError
 
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
-    REMOVED_KEYS,
     RENAMED_KEYS,
     merge_over,
     nested_model,
-    removed_key_warning,
-    removed_keys,
     subclass_keys,
     unknown_key_note,
     unknown_keys,
@@ -214,16 +211,6 @@ def _under_variable(name: str, path: str) -> str | None:
     return None
 
 
-def _removed_path(name: str) -> str | None:
-    """The removed key a ``UKR__`` variable sets, itself or under a removed
-    section (``REMOVED_KEYS``), if any."""
-    return next((p for p in REMOVED_KEYS if _under_variable(name, p) is not None), None)
-
-
-def _warn_removed(where: str, path: str) -> None:
-    _logger.warning("%s", removed_key_warning(path, where))
-
-
 def warn_ineffective_settings(config: Config) -> None:
     """Log a WARNING for each setting ``config`` sets that nothing reads: a
     provider's setting while another provider is selected
@@ -302,8 +289,6 @@ class ConfigLoader:
         # rest of the config has; the model refuses them too.
         config_data = without_keys(config_data, unknown)
         self.file_data = config_data
-        for path in removed_keys(config_data):
-            _warn_removed(f"'{path}'{where}", path)
         env_data, unknown_env, env_paths = self._environment_layer(config_data)
         try:
             config = _layered(config_data, env_data, env_paths, self.flags)
@@ -444,22 +429,17 @@ class ConfigLoader:
 
 
 def _variable_paths(
-    file_data: dict[str, Any], *, warn: bool = True
+    file_data: dict[str, Any],
 ) -> tuple[dict[str, tuple[str, ...]], list[str]]:
     """The config path each set environment variable applies to, and the
     ``UKR__`` variables that name no config key. ``AWS_PROFILE`` /
-    ``AWS_REGION`` only where ``file_data`` leaves their key unset. With
-    ``warn``, a WARNING for each removed variable."""
+    ``AWS_REGION`` only where ``file_data`` leaves their key unset."""
     overrides: dict[str, tuple[str, ...]] = {}
     unknown: list[str] = []
     for name in sorted(os.environ):
         if name.upper().startswith(ENV_PREFIX):
             path = _env_path(name)
-            removed = _removed_path(name)
-            if removed is not None:
-                if warn:
-                    _warn_removed(f"environment variable {name}", removed)
-            elif path is None:
+            if path is None:
                 unknown.append(name)
             else:
                 overrides[name] = path
@@ -477,7 +457,7 @@ def environment_keys(file_data: dict[str, Any]) -> dict[str, str]:
     """The config keys the environment sets over a file holding
     ``file_data``, dotted, each with the variable that sets it (names only,
     never values): the value in force there is the variable's."""
-    overrides, _ = _variable_paths(file_data, warn=False)
+    overrides, _ = _variable_paths(file_data)
     return {".".join(path): name for name, path in overrides.items()}
 
 

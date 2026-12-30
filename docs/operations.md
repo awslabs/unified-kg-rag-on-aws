@@ -1140,7 +1140,7 @@ deployed stack:
 3. Load the image's config with the new package before you build:
    `uv run python -c "from unified_kg_rag import get_config; get_config('docker/config.yaml')"`.
    It fails on an unknown or invalid key and names the replacement of a
-   renamed one; a deprecated or removed key logs a WARNING
+   renamed one; a deprecated key logs a WARNING
    ([Configuration](./guides/configure.md#how-configuration-is-loaded)).
    Run it with the `UKR__...` overrides your tasks set exported to check
    them too. Update

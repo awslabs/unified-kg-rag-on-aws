@@ -12,7 +12,7 @@ import { formatBytes, isBudgetStop, JobStatusBadge } from "./ui";
 import { fitting, NAV_FOLDED } from "../lib/useCompactNav";
 import { BudgetNotice, IngestResult, questionTitle, runModelCalls } from "../pages/IngestPage";
 import { degradedKind, partialHelp, RouteNote, routingNote } from "../pages/AskPage";
-import { RemovedKeys, SettingsPage } from "../pages/SettingsPage";
+import { SettingsPage } from "../pages/SettingsPage";
 import { failureHelp } from "../lib/api";
 import { MetricName } from "./charts";
 import type { JobRecord } from "../lib/types";
@@ -168,7 +168,7 @@ describe("the top bar's steps", () => {
   });
 });
 
-describe("a query's limits, a run's budget and removed keys", () => {
+describe("a query's limits and a run's budget", () => {
   const en = makeI18n("en", () => undefined).t;
   const ko = makeI18n("ko", () => undefined).t;
 
@@ -338,31 +338,6 @@ describe("a query's limits, a run's budget and removed keys", () => {
     );
     expect(screen.queryByText("Cost")).not.toBeInTheDocument();
   });
-
-  it("lists the removed keys a config sets, in the page's language", () => {
-    const preview = {
-      removed_keys: [
-        { key: "fixing", reason: "output fixing is always on (the default before); models.roles.fixing picks its model", reason_id: "fixing", message: "Config key fixing is removed and ignored" },
-        { key: "search.future", reason: "a reason this page does not know", reason_id: "search.future", message: "Config key search.future is removed and ignored" },
-      ],
-    };
-    const { rerender, container } = render(
-      <I18nProvider initial="ko">
-        <RemovedKeys preview={preview} />
-      </I18nProvider>,
-    );
-    expect(screen.getByText("제거된 키")).toBeInTheDocument();
-    // The reason is in the page's language (rv48); one the page does not
-    // know is the server's English, marked as such.
-    expect(screen.getByText("출력 보정은 언제나 켜져 있습니다(이전 기본값). models.roles.fixing이 그 모델을 고릅니다")).not.toHaveAttribute("lang");
-    expect(screen.getByText("a reason this page does not know")).toHaveAttribute("lang", "en");
-    rerender(
-      <I18nProvider initial="en">
-        <RemovedKeys preview={{ removed_keys: [] }} />
-      </I18nProvider>,
-    );
-    expect(container.textContent).toBe("");
-  });
 });
 
 describe("the Settings page on load", () => {
@@ -375,13 +350,12 @@ describe("the Settings page on load", () => {
       models: { type: "object", properties: { prices: { type: "object", additionalProperties: { type: "object" }, description: "Prices" } } },
     },
   };
-  const removed = { key: "fixing", reason: "output fixing is always on", reason_id: "fixing", message: "Config key fixing is removed and ignored" };
-  const view = (keys: (typeof removed)[], effective: unknown, load_error: string | null = null) => ({
+  const view = (effective: unknown, load_error: string | null = null) => ({
     path: "c.yaml",
     writable: true,
     sha: "s",
-    text: "fixing: {}\n",
-    data: { fixing: {} },
+    text: "{}\n",
+    data: {},
     secrets_in_file: [],
     parse_error: null,
     load_error,
@@ -389,7 +363,6 @@ describe("the Settings page on load", () => {
     methodologies: [],
     tracing_environment: {},
     otel_installed: false,
-    removed_keys: keys,
   });
   const serve = (config: unknown) =>
     vi.stubGlobal(
@@ -397,20 +370,9 @@ describe("the Settings page on load", () => {
       vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes("config/schema") ? schema : config), { status: 200 })),
     );
 
-  it("names the removed keys the file sets, without a review", async () => {
-    serve(view([removed], { retry: { model_server: { max_attempts: 5 } } }));
-    const { container } = render(
-      <I18nProvider initial="en">
-        <SettingsPage onSaved={() => undefined} />
-      </I18nProvider>,
-    );
-    expect(await screen.findByText("Removed keys")).toBeInTheDocument();
-    expect(container.textContent).toContain("fixing is removed and ignored:");
-  });
-
   it("shows the load error of a renamed key, which names the key to set", async () => {
     const error = "Unknown config keys: 'evaluation.prices' (in 'c.yaml') (renamed: set models.prices)";
-    serve(view([], null, error));
+    serve(view(null, error));
     render(
       <I18nProvider initial="ko">
         <SettingsPage onSaved={() => undefined} />
@@ -421,7 +383,7 @@ describe("the Settings page on load", () => {
 
   it("says where a file is not valid YAML, and not that it holds secrets", async () => {
     const error = 'not valid YAML: mapping values are not allowed here in "<file>", line 6, column 9';
-    serve({ ...view([], null), text: null, parse_error: error });
+    serve({ ...view(null), text: null, parse_error: error });
     render(
       <I18nProvider initial="en">
         <SettingsPage onSaved={() => undefined} />
@@ -449,10 +411,10 @@ describe("the Settings page on load", () => {
     );
     return sent;
   };
-  const validPreview = (text: string) => ({ text, diff: "-a\n+b\n", changed: true, comments_dropped: false, valid: true, errors: [], warnings: [], unknown_keys: [], removed_keys: [], endpoint_changes: [], directory_changes: [] });
+  const validPreview = (text: string) => ({ text, diff: "-a\n+b\n", changed: true, comments_dropped: false, valid: true, errors: [], warnings: [], unknown_keys: [], endpoint_changes: [], directory_changes: [] });
 
   it("offers the default only on a field the file sets", async () => {
-    const config = { ...view([], { retry: { model_server: { max_attempts: 2 } } }), data: { retry: { model_server: { max_attempts: 2 } } } };
+    const config = { ...view({ retry: { model_server: { max_attempts: 2 } } }), data: { retry: { model_server: { max_attempts: 2 } } } };
     const sent = serveReview(config, validPreview("{}\n"));
     render(
       <I18nProvider initial="en">
@@ -470,26 +432,8 @@ describe("the Settings page on load", () => {
     expect(sent).toEqual([{ changes: [{ path: "retry.model_server.max_attempts", unset: true }] }]);
   });
 
-  it("removes a removed key from its notice, then reviews it", async () => {
-    const sent = serveReview(view([removed], { retry: { model_server: { max_attempts: 5 } } }), validPreview("{}\n"));
-    render(
-      <I18nProvider initial="en">
-        <SettingsPage onSaved={() => undefined} />
-      </I18nProvider>,
-    );
-    const remove = await screen.findByRole("button", { name: "Remove fixing" });
-    expect(remove).toHaveTextContent("Remove");
-    fireEvent.click(remove);
-    // Pending, listed as removed (not reset to its default): no second Remove.
-    expect(screen.queryByRole("button", { name: /^Remove fixing/ })).not.toBeInTheDocument();
-    expect(screen.getByText("fixing").nextSibling).toHaveTextContent("Remove");
-    fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-    expect(await screen.findByRole("button", { name: /Save/ })).toBeEnabled();
-    expect(sent).toEqual([{ changes: [{ path: "fixing", unset: true }] }]);
-  });
-
   it("says a variable that only fills an unset key applies while the file leaves it unset (rv44)", async () => {
-    const config = { ...view([], { retry: { model_server: { max_attempts: 2 } } }), text: "", data: {}, environment_keys: { "retry.model_server.max_attempts": "AWS_FALLBACK" }, environment_fallbacks: ["AWS_FALLBACK"] };
+    const config = { ...view({ retry: { model_server: { max_attempts: 2 } } }), text: "", data: {}, environment_keys: { "retry.model_server.max_attempts": "AWS_FALLBACK" }, environment_fallbacks: ["AWS_FALLBACK"] };
     serveReview(config, validPreview(""));
     render(
       <I18nProvider initial="en">
@@ -502,7 +446,7 @@ describe("the Settings page on load", () => {
   });
 
   it("names the environment variable that sets a field, and warns an edit of it has no effect (rv43)", async () => {
-    const config = { ...view([], { retry: { model_server: { max_attempts: 2 } } }), text: "", data: {}, environment_keys: { "retry.model_server.max_attempts": "UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS" } };
+    const config = { ...view({ retry: { model_server: { max_attempts: 2 } } }), text: "", data: {}, environment_keys: { "retry.model_server.max_attempts": "UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS" } };
     serveReview(config, { ...validPreview("retry:\n  model_server:\n    max_attempts: 4\n"), environment_overrides: [{ path: "retry.model_server.max_attempts", variable: "UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS" }] });
     render(
       <I18nProvider initial="en">
@@ -520,7 +464,7 @@ describe("the Settings page on load", () => {
   });
 
   it("says removing a key a fallback variable fills takes effect, not that it has none (rv48)", async () => {
-    const config = { ...view([], { retry: { model_server: { max_attempts: 2 } } }), text: "", data: {} };
+    const config = { ...view({ retry: { model_server: { max_attempts: 2 } } }), text: "", data: {} };
     serveReview(config, { ...validPreview("retry:\n  model_server:\n    max_attempts: 4\n"), environment_fills: [{ path: "aws.region_name", variable: "AWS_REGION" }] });
     render(
       <I18nProvider initial="en">

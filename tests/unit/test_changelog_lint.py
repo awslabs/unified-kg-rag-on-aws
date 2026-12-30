@@ -410,8 +410,8 @@ def walk(model, prefix):
 
 
 walk(Config, "")
-# A release that deprecates no key has no map of them.
-keys |= {*getattr(_migration, "DEPRECATED_KEYS", ()), *_migration.REMOVED_KEYS}
+# A release that deprecates or ignores no key has no map of them.
+keys |= {*getattr(_migration, "DEPRECATED_KEYS", ()), *getattr(_migration, "REMOVED_KEYS", ())}
 print("\\n".join(sorted(keys)))
 """
 
