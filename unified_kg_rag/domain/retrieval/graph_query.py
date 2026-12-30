@@ -30,7 +30,10 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from unified_kg_rag.domain.ingestion.base_processor import SEED_PROPERTIES_ATTRIBUTE
+from unified_kg_rag.domain.ingestion.base_processor import (
+    RESERVED_ITEM_ATTRIBUTES,
+    SEED_PROPERTIES_ATTRIBUTE,
+)
 from unified_kg_rag.domain.models import Constants
 from unified_kg_rag.domain.models.graph_query import (
     GraphEdgeRecord,
@@ -97,10 +100,7 @@ NEVER_QUERYABLE = frozenset(
         "build_tag",
         "text_unit_ids",
         "community_ids",
-        FILTERS_KEY,
-        SEED_PROPERTIES_KEY,
-        f"{ATTRIBUTE_KEY_PREFIX}{Constants.INDEX.value}",
-        f"{ATTRIBUTE_KEY_PREFIX}text_unit_weights",
+        *(f"{ATTRIBUTE_KEY_PREFIX}{name}" for name in RESERVED_ITEM_ATTRIBUTES),
     }
 )
 

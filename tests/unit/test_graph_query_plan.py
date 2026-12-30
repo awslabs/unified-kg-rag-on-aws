@@ -23,6 +23,7 @@ from tests.fixtures.graph_query import (
 )
 from unified_kg_rag.adapters.retrievers.graph_expansion import edge_predicate
 from unified_kg_rag.adapters.retrievers.sqlite_graph_retriever import vertex_filter
+from unified_kg_rag.domain.ingestion.base_processor import RESERVED_ITEM_ATTRIBUTES
 from unified_kg_rag.domain.models import Entity
 from unified_kg_rag.domain.models.graph_query import (
     GraphQueryPlan,
@@ -253,7 +254,9 @@ def test_ids_lineage_and_internals_are_never_queryable(prop: str) -> None:
         ("attr__internal", False),
         ("attr_", True),
         ("build_tag", False),
-        ("attr_text_unit_weights", False),
+        # What ingestion records on an item: the filters, the resolved names'
+        # keys, a description summary's marks.
+        *((f"attr_{name}", False) for name in sorted(RESERVED_ITEM_ATTRIBUTES)),
     ],
 )
 def test_only_core_properties_and_extracted_attributes_are_plan_keys(
