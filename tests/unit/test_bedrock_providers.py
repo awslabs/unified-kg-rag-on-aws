@@ -15,6 +15,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from botocore.exceptions import ClientError
+from langchain_aws import ChatBedrockConverse
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import SystemMessage
 from langchain_core.output_parsers import StrOutputParser
@@ -178,8 +180,13 @@ def test_fable_models_are_not_offered() -> None:
 
 
 class _FakeBedrockClient:
-    def __init__(self, profiles: set[str]) -> None:
+    """The control plane of a region: the profiles it lists and the models it
+    serves itself (``None``: the role may not list them)."""
+
+    def __init__(self, profiles: set[str], on_demand: set[str] | None = None) -> None:
         self._profiles = profiles
+        self._on_demand = on_demand
+        self.model_lists = 0
 
     def list_inference_profiles(self, **kwargs: Any) -> dict[str, Any]:
         return {
@@ -188,13 +195,30 @@ class _FakeBedrockClient:
             ]
         }
 
+    def list_foundation_models(self, *, byInferenceType: str) -> dict[str, Any]:
+        assert byInferenceType == "ON_DEMAND"
+        self.model_lists += 1
+        if self._on_demand is None:
+            raise ClientError(
+                {"Error": {"Code": "AccessDeniedException"}}, "ListFoundationModels"
+            )
+        return {
+            "modelSummaries": [
+                {"modelId": m, "inferenceTypesSupported": ["ON_DEMAND"]}
+                for m in sorted(self._on_demand)
+            ]
+        }
 
-class _ProfileSession:
-    def __init__(self, profiles: set[str]) -> None:
-        self._client = _FakeBedrockClient(profiles)
+
+class _ProfileSession(FakeBotoSession):
+    def __init__(self, profiles: set[str], on_demand: set[str] | None = None) -> None:
+        super().__init__()
+        self._client = _FakeBedrockClient(profiles, on_demand)
 
     def client(self, service_name: str, **kwargs: Any) -> Any:
-        return self._client
+        if service_name == "bedrock":
+            return self._client
+        return super().client(service_name, **kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -280,6 +304,89 @@ def test_an_unresolved_profile_names_what_the_region_lists(
     with pytest.raises(LanguageModelError) as raised:
         factory.get_model(model_id)
     assert remedy.format(model_id) in (own_text(raised.value) or "")
+
+
+_OPUS_5 = LanguageModelId.CLAUDE_V5_OPUS.value
+_SONNET_5_5 = LanguageModelId.CLAUDE_V5_5_SONNET.value
+
+
+def _near_factory(
+    region: str, session: _ProfileSession, *, enable_global: bool = False
+) -> BedrockLanguageModelFactory:
+    config = Config()
+    config.aws.bedrock.enable_global_profile = enable_global
+    return BedrockLanguageModelFactory(
+        config, boto_session=session, region_name=region  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize(
+    ("region", "listed", "resolved"),
+    [
+        # Seoul lists the global profile alone.
+        ("ap-northeast-2", ["global"], ""),
+        # London's requests would leave the country by the profile of Europe.
+        ("eu-west-2", ["eu", "global"], ""),
+        # A country's profile keeps them there, over more than one region.
+        ("ap-northeast-1", ["jp", "global"], "jp."),
+    ],
+)
+def test_a_model_the_region_serves_is_invoked_there(
+    region: str, listed: list[str], resolved: str
+) -> None:
+    session = _ProfileSession({f"{p}.{_OPUS_5}" for p in listed}, {_OPUS_5})
+    factory = _near_factory(region, session)
+    model = factory.get_model(_OPUS_5)
+    assert model.model_id == f"{resolved}{_OPUS_5}"
+    # The request shape is the one its profiles take.
+    assert isinstance(model, ChatBedrockConverse)
+    # The model list is read once, and not where a nearer profile is listed.
+    factory.get_model(_OPUS_5)
+    assert factory.resolved_model_id(_OPUS_5) == model.model_id
+    assert session._client.model_lists == (0 if resolved else 1)
+    # With the global profile on, nothing asks for it.
+    global_on = _near_factory(region, session, enable_global=True)
+    assert global_on.get_model(_OPUS_5).model_id == f"global.{_OPUS_5}"
+
+
+def test_the_id_of_a_model_the_region_serves_is_kept(mocker) -> None:
+    session = _ProfileSession({f"eu.{_OPUS_5}"}, {_OPUS_5})
+    factory = _near_factory("eu-west-2", session)
+    resolve = mocker.spy(factory, "_cross_region_model_id")
+    assert [factory.resolved_model_id(_OPUS_5) for _ in range(3)] == [_OPUS_5] * 3
+    assert resolve.call_count == 1
+
+
+def test_without_the_grant_the_profile_of_the_geography_is_used(caplog) -> None:
+    session = _ProfileSession({f"eu.{_OPUS_5}"}, None)
+    factory = _near_factory("eu-west-2", session)
+    for _ in range(3):
+        assert factory.get_model(_OPUS_5).model_id == f"eu.{_OPUS_5}"
+    # Refused once, it is not asked again.
+    assert session._client.model_lists == 1
+    assert "bedrock:ListFoundationModels" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("on_demand", "named"),
+    [
+        (
+            {_OPUS_5, "anthropic.claude-uncurated-v1:0", "amazon.nova-pro-v1:0"},
+            f"The region itself serves {_OPUS_5}.",
+        ),
+        (None, "grant bedrock:ListFoundationModels."),
+    ],
+    ids=["another-model", "not-listed"],
+)
+def test_the_error_names_what_the_region_serves(
+    on_demand: set[str] | None, named: str
+) -> None:
+    session = _ProfileSession({f"global.{_SONNET_5_5}"}, on_demand)
+    with pytest.raises(LanguageModelError) as raised:
+        _near_factory("ap-northeast-2", session).get_model(_SONNET_5_5)
+    message = own_text(raised.value) or ""
+    assert f"lists global.{_SONNET_5_5} there" in message
+    assert message.endswith(named)
 
 
 def test_gpt_get_model_uses_converse(mocker) -> None:

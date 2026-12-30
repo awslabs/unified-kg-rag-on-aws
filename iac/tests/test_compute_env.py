@@ -410,6 +410,8 @@ def test_query_role_cannot_write_or_delete_any_store() -> None:
     assert {
         "bedrock:InvokeModel",
         "bedrock:Rerank",
+        "bedrock:ListInferenceProfiles",
+        "bedrock:ListFoundationModels",
         "bedrock:ApplyGuardrail",
     } <= actions
     assert not [a for a in actions if a.startswith("dynamodb:")]

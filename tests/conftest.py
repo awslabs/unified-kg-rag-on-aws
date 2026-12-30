@@ -408,6 +408,7 @@ def _offline_inference_profiles(monkeypatch: pytest.MonkeyPatch) -> None:
         "_profiles_by_region",
         {region: set(profiles) for region in _OFFLINE_REGIONS},
     )
+    monkeypatch.setattr(BedrockCrossRegionModelHelper, "_on_demand_by_region", {})
 
 
 @pytest.fixture

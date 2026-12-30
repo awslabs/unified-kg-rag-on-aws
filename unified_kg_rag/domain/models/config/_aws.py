@@ -414,10 +414,12 @@ class BedrockConfig(ConfigSection):
         default=True,
         description=(
             "Invoke a model by its global cross-region inference profile where "
-            "it has one: any commercial region may process the request. Off: by the profile of the region's country (jp., au., "
-            "in., ca.) or geography (us., eu., apac.), so the requests stay "
-            "there. Claude 4.7+ and OpenAI GPT models are invocable only "
-            "through a profile, which needs bedrock:ListInferenceProfiles."
+            "it has one: any commercial region may process the request. Off: by the profile of the region's country (us., ca., "
+            "jp., au., in.), by its own id where the region serves it itself "
+            "(read with bedrock:ListFoundationModels), or by the profile of "
+            "its geography (eu., apac.), so the requests stay there. Most "
+            "regions serve Claude 4.7+ and OpenAI GPT models only through a "
+            "profile, which needs bedrock:ListInferenceProfiles."
         ),
     )
     model_overrides: dict[str, dict[str, Any]] = Field(

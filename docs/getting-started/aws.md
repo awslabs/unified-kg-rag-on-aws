@@ -115,7 +115,7 @@ sent to:
 | `aws.bedrock.enable_global_profile` | Profile used | Claude calls are processed in |
 |---|---|---|
 | `true` (default) | the model's `global.` profile | any commercial AWS region, worldwide |
-| `false` | the profile of the region's country (`jp.`, `au.`, `in.`, `ca.`), else of its geography (`us.`, `eu.`, `apac.`) | the regions of that country or geography |
+| `false` | the first there is: the profile of the region's country (`us.`, `ca.`, `jp.`, `au.`, `in.`), none where the region serves the model itself, the profile of its geography (`eu.`, `apac.`) | the regions of that country, the region alone, or the regions of that geography |
 
 With a data residency requirement, set the region and turn the global profile
 off:
@@ -127,25 +127,27 @@ aws:
     enable_global_profile: false
 ```
 
-- **Nothing falls back to a global profile.** Where Bedrock lists no profile of
-  the country or geography for a model, creating the model fails before a call
-  is sent, and the message lists the profiles there are.
+- **Nothing falls back to a global profile.** Where a model has none of the
+  three, creating it fails before a call is sent. The message lists the
+  profiles there are and the models of that provider the region serves itself.
 - **An id you write wins.** A model id with a prefix (`global.anthropic...`) or
   an ARN under `models` is called as given, whatever the setting is.
 - **Regions with the default Claude models.** The regions of the United States,
-  Canada, Europe, Tokyo, Osaka, Sydney and Melbourne have such a profile. Seoul,
+  Canada, the European Union, Zurich, Tokyo, Osaka, Sydney and Melbourne have
+  such a profile, and London serves the models itself. Seoul,
   Singapore and São Paulo, among others, have only the global one, and Mumbai
   and Hyderabad have `in.` for Haiku 5.5 but not for Sonnet 5.5: there, choose
-  another model or region, or a
-  [model server of your own](../guides/local-mode.md#providers). The
+  other models ([below for Seoul and Singapore](#seoul-and-singapore)), another
+  region, or a [model server of your own](../guides/local-mode.md#providers). The
   [availability table](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)
   of AWS is current.
 - **Embedding and reranking.** The default ones run in the region the call is
   sent to. `cohere.embed-v4:0` follows the setting where it has no on-demand
   throughput ([Model Catalog](../reference/models.md)).
 - **What it costs.** AWS prices a global profile about 10% below one of a
-  geography and routes its calls over more regions. The two have separate
-  quotas: check the one of the geography before you switch.
+  geography and routes its calls over more regions. A region that serves a
+  model itself bounds the throughput by its own capacity. Each of the three
+  has a quota of its own: check the one you switch to.
 - **Enforcing it.** Deny `aws:RequestedRegion` = `unspecified` in an IAM or
   service control policy, which refuses global profiles whatever the
   configuration says
@@ -155,6 +157,35 @@ aws:
   anything. Where Bedrock stores prompts to detect abuse, it does so in the
   region that processed the call
   ([Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)).
+
+#### Seoul and Singapore
+
+Seoul (`ap-northeast-2`) serves Claude Opus 5.5, Opus 5 and Sonnet 5 itself, and
+Singapore (`ap-southeast-1`) Claude Sonnet 5: called there, a request
+[does not leave the region](https://aws.amazon.com/blogs/machine-learning/introducing-anthropic-models-on-amazon-bedrock-for-in-region-inference-in-seoul-and-singapore/).
+Name such a model for both tiers, as the default ones have only a global
+profile there. For Seoul:
+
+```yaml
+aws:
+  bedrock:
+    region_name: ap-northeast-2
+    enable_global_profile: false
+models:
+  default: anthropic.claude-opus-5-5   # or anthropic.claude-sonnet-5
+  fast: anthropic.claude-sonnet-5
+providers:
+  rerank:
+    kind: none   # no Bedrock rerank model in either region
+```
+
+The default embedding model runs in Seoul. In Singapore, use
+`anthropic.claude-sonnet-5` for both tiers and for the judge
+(`models.roles.evaluation`), and
+`models.embedding.model_id: cohere.embed-multilingual-v3`, which reads only the
+first 512 tokens of a chunk, so make the chunks that short. To keep reranking,
+run it in your own process with
+[`cross_encoder`](../guides/local-mode.md#providers).
 
 ## Install
 
@@ -251,8 +282,11 @@ actions need statements of their own:
   Without it every query logs `Reranking failed: ...` at ERROR and returns
   the fused results unreranked (`metadata.rerank.status: failed`); if you
   cannot grant it, set `providers.rerank.kind: none`.
-- **`bedrock:ListInferenceProfiles` on `Resource: "*"`**, an account-level
-  read the model resolver makes.
+- **`bedrock:ListInferenceProfiles` and `bedrock:ListFoundationModels` on
+  `Resource: "*"`**, account-level reads the model resolver makes. The second
+  only [without the global profile](#where-model-calls-are-processed), to find
+  the models the region serves itself; without the grant it looks for a profile
+  alone.
 - **`bedrock:ApplyGuardrail`** on the guardrail's ARN
   (`arn:aws:bedrock:<bedrock region>:<account>:guardrail/<id>`), when a
   [guardrail](../guides/guardrail.md) is set.

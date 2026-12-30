@@ -180,8 +180,8 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
     _suppress_iam5(
         compute.task_role,
         [
-            # bedrock:Rerank, ListInferenceProfiles and, with tracing,
-            # xray:PutTraceSegments: no resource scoping.
+            # bedrock:Rerank, ListInferenceProfiles, ListFoundationModels and,
+            # with tracing, xray:PutTraceSegments: no resource scoping.
             "Resource::*",
             # Cross-region inference fans one call out to models in several
             # regions, so model/profile ARNs need region + id wildcards.
@@ -226,8 +226,8 @@ def apply(stacks: dict[str, Any], config: DeploymentConfig) -> None:
     _suppress_iam5(
         compute.query_role,
         [
-            # bedrock:Rerank, ListInferenceProfiles and, with tracing,
-            # xray:PutTraceSegments: no resource scoping.
+            # bedrock:Rerank, ListInferenceProfiles, ListFoundationModels and,
+            # with tracing, xray:PutTraceSegments: no resource scoping.
             "Resource::*",
             "Resource::arn:<AWS::Partition>:bedrock:*::foundation-model/*",
             *scoped_models,

@@ -359,7 +359,7 @@ def test_profile_candidates_handle_suffixless_v5_id() -> None:
     out = BedrockCrossRegionModelHelper._profile_candidates(
         LanguageModelId.CLAUDE_V5_SONNET, "ap-northeast-2", False
     )
-    assert out == ["apac.anthropic.claude-sonnet-5"]
+    assert out == ["anthropic.claude-sonnet-5", "apac.anthropic.claude-sonnet-5"]
 
 
 def test_get_model_raises_when_profile_only_model_has_no_profile(mocker) -> None:
@@ -531,33 +531,34 @@ def test_converse_models_stream(mocker, caplog, model_id: LanguageModelId) -> No
 
 
 @pytest.mark.parametrize(
-    ("region", "geographies"),
+    ("region", "country", "wide"),
     [
-        ("us-east-1", ["us"]),
-        ("us-gov-west-1", ["us-gov", "us"]),
-        ("ca-central-1", ["ca"]),
-        ("eu-central-2", ["eu"]),
-        ("ap-northeast-1", ["jp", "apac"]),
-        ("ap-northeast-3", ["jp", "apac"]),
-        ("ap-northeast-2", ["apac"]),
-        ("ap-southeast-2", ["au", "apac"]),
-        ("ap-southeast-4", ["au", "apac"]),
-        ("ap-southeast-6", ["au", "apac"]),
-        ("ap-southeast-1", ["apac"]),
-        ("ap-south-1", ["in", "apac"]),
-        ("ap-south-2", ["in", "apac"]),
-        ("sa-east-1", []),
+        ("us-east-1", ["us"], []),
+        ("us-gov-west-1", ["us-gov", "us"], []),
+        ("ca-central-1", ["ca"], []),
+        ("eu-central-2", [], ["eu"]),
+        ("ap-northeast-1", ["jp"], ["apac"]),
+        ("ap-northeast-3", ["jp"], ["apac"]),
+        ("ap-northeast-2", [], ["apac"]),
+        ("ap-southeast-2", ["au"], ["apac"]),
+        ("ap-southeast-4", ["au"], ["apac"]),
+        ("ap-southeast-6", ["au"], ["apac"]),
+        ("ap-southeast-1", [], ["apac"]),
+        ("ap-south-1", ["in"], ["apac"]),
+        ("ap-south-2", ["in"], ["apac"]),
+        ("sa-east-1", [], []),
     ],
 )
-def test_profile_candidates_are_the_region_s_own(
-    region: str, geographies: list[str]
+def test_the_ids_of_a_model_are_the_nearest_first(
+    region: str, country: list[str], wide: list[str]
 ) -> None:
-    # A country's before the wider geography's; `global.` first when enabled.
-    model_id = LanguageModelId.CLAUDE_V4_5_SONNET
+    # The country's profile, the region itself, the geography's; the global
+    # one first when enabled, and then no other but profiles.
+    model_id = LanguageModelId.CLAUDE_V4_5_SONNET.value
     candidates = BedrockCrossRegionModelHelper._profile_candidates
-    own = [f"{geography}.{model_id.value}" for geography in geographies]
-    assert candidates(model_id, region, False) == own
-    assert candidates(model_id, region, True) == [f"global.{model_id.value}", *own]
+    near, far = ([f"{p}.{model_id}" for p in names] for names in (country, wide))
+    assert candidates(model_id, region, False) == [*near, model_id, *far]
+    assert candidates(model_id, region, True) == [f"global.{model_id}", *near, *far]
 
 
 def test_is_cross_region_model_available_true() -> None:

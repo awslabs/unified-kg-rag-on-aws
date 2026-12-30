@@ -563,12 +563,15 @@ class ComputeStack(Stack):
                 resources=["*"],
             )
         )
-        # The cross-region model resolver lists inference profiles to pick the
-        # right global/regional profile id at runtime; this is an account-level
-        # read action (no resource scoping available).
+        # The model resolver lists inference profiles and, without the global
+        # one, the models the region serves itself, to pick the id a model is
+        # invoked by; account-level reads (no resource scoping available).
         role.add_to_policy(
             iam.PolicyStatement(
-                actions=["bedrock:ListInferenceProfiles"],
+                actions=[
+                    "bedrock:ListInferenceProfiles",
+                    "bedrock:ListFoundationModels",
+                ],
                 resources=["*"],
             )
         )

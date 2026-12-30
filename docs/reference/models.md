@@ -89,7 +89,7 @@ invocation needs no reindex.
 | `openai.gpt-5.6-sol`, `openai.gpt-5.6-terra`, `openai.gpt-5.6-luna` | OpenAI | 1.05M / 128K | `reasoning.effort` low–max, always on |
 | `openai.gpt-5.5`, `openai.gpt-5.4` | OpenAI | 1.05M / 128K | `reasoning.effort` low–xhigh (Bedrock refuses `max`), always on |
 
-All of these are inference-profile-only. Only OpenAI's proprietary GPT models
+Most regions serve all of these only through an inference profile. Only OpenAI's proprietary GPT models
 are offered; the open-weight `gpt-oss` models are not.
 
 An account's first call of one of them also subscribes the account to it,
@@ -99,17 +99,18 @@ which takes a role with `aws-marketplace:Subscribe` and
 
 Four things differ for Claude 4.7-and-later models:
 
-- **Inference profiles are mandatory.** They ship without `ON_DEMAND`
-  throughput, so the bare model id is not invocable — a cross-region profile
+- **Most regions need an inference profile.** They ship without `ON_DEMAND`
+  throughput there, so the bare model id is not invocable — a cross-region profile
   must resolve. Grant
   `bedrock:ListInferenceProfiles`; the adapter fails fast with the remedy if no
   profile resolves. With `enable_global_profile` on (the default) the `global.`
   profile is used, whose calls may be processed in any commercial region
   ([Where model calls are processed](../getting-started/aws.md#where-model-calls-are-processed)).
-  In `ap-northeast-2` the default Claude models have no other, so turning it
-  off leaves them no path.
-  With it off, the profile of the region's country is used (`jp.`, `au.`,
-  `in.`, `ca.`), else its geography's (`us.`, `us-gov.`, `eu.`, `apac.`). One
+  With it off, the profile of the region's country is used (`us.`, `us-gov.`,
+  `ca.`, `jp.`, `au.`, `in.`), else the model itself where the region serves it
+  (as Seoul, Singapore and London do for
+  [some](../getting-started/aws.md#seoul-and-singapore); read with
+  `bedrock:ListFoundationModels`), else its geography's (`eu.`, `apac.`). One
   that takes the requests to another geography is not: where only that one is
   listed, as `us.anthropic.claude-sonnet-5-6` in Canada, the error names it,
   and configuring its id as the model chooses it.
