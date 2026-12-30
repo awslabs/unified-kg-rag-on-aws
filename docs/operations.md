@@ -1627,7 +1627,7 @@ your region's models.
 | `IndexingFailures` | Indexing reported failed items, even in a succeeded execution | Find the failed writes in the task log (store errors, rejections), fix the store, and re-run with the same `pipeline_id` ([Troubleshooting: Stores](./troubleshooting.md#stores-connection-permissions-requests)) |
 | `ExtractionFailures` | Extraction, gleaning or claim extraction failed on some units | The graph is partial. Look for throttling or model errors in the log; the next incremental run retries the affected documents ([Failed documents](#failed-documents)) |
 | `DocumentsQuarantined` | A run quarantined documents ([Quarantined documents](#quarantined-documents)) | Inspect the document; fix or remove it, then release it as that section describes |
-| `DocumentsNotIndexed` | Source files failed to parse or load, a source folder could not be listed, or documents were recorded `FAILED` | Check the run summary's file and document counts and the warnings naming each file and folder; fix them, then run again ([Failed documents](#failed-documents)). Files no loader reads (a missing extra, an unsupported type) do not alarm: their count, `total_files_skipped`, is on the dashboard's "Document outcomes (EMF)" widget, so keep unsupported files out of the synced source prefix and watch that count after an image change |
+| `DocumentsNotIndexed` | Source files failed to parse or load, a source file or folder could not be read, or documents were recorded `FAILED` | Check the run summary's file and document counts and the warnings naming each file and folder; fix them, then run again ([Failed documents](#failed-documents)). Files no loader reads (a missing extra, an unsupported type) do not alarm: their count, `total_files_skipped`, is on the dashboard's "Document outcomes (EMF)" widget, so keep unsupported files out of the synced source prefix and watch that count after an image change |
 
 The last four read the EMF metrics of `run-ingestion --metrics-sink cloudwatch`,
 emitted as each stage finishes (a stopped run still reports its completed
@@ -1771,7 +1771,7 @@ Corpus coverage metrics, one value per run (Sum):
 
 | Metric | Emitted after | Counts |
 |---|---|---|
-| `total_files_failed` | `document_loading` | Corpus files that failed to parse or load, and folders that could not be listed, one each (kept, not deleted) |
+| `total_files_failed` | `document_loading` | Corpus files that failed to parse or load, and files and folders that could not be read, one each (kept, not deleted) |
 | `total_files_skipped` | `document_parsing` | Corpus files of a type no loader reads (kept, not deleted) |
 | `total_documents_excluded` | `document_loading` | Changed documents no longer retried (`indexing.max_document_failures`) |
 | `total_documents_deleted` | `indexing` | Documents removed as gone from the corpus or of a retired scope |

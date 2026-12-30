@@ -180,13 +180,13 @@ class DirectoryLoader:
     Used by the loading stage when the parsing stage did not run; the stage
     also calls :meth:`deduplicate_documents` on the run's documents.
 
-    :attr:`failed_files` are the files it did not load, with the folders it
-    could not list (:attr:`unread_folders`), and
+    :attr:`failed_files` are the files it did not load, with the files and
+    folders it could not read (:attr:`unread`), and
     :attr:`recorded_paths` what each of them records of its document: the
     source path (``file_path``) a pre-parsed document is keyed by when it
     lies under the corpus root, so an incremental run keeps the document
-    that path keys (``incremental.run_registry_scope``), or ``None`` for a
-    folder and for a file that records none (not JSON, no ``file_path``),
+    that path keys (``incremental.run_registry_scope``), or ``None`` for one
+    not read and for a file that records none (not JSON, no ``file_path``),
     which may hold any document keyed so
     (``delta_detector.detect_delta``'s ``unread_files``).
     """
@@ -198,7 +198,7 @@ class DirectoryLoader:
         self.max_workers = default_max_workers()
         self.failed_files: list[str] = []
         self.recorded_paths: dict[str, str | None] = {}
-        self.unread_folders: list[str] = []
+        self.unread: list[str] = []
 
     def load(self, files: list[Path] | None = None) -> list[Document]:
         """The documents of ``files``, what :meth:`discover_files` returned
@@ -208,7 +208,7 @@ class DirectoryLoader:
 
         self._validate_directory()
         discovered_files = self.discover_files() if files is None else files
-        self.recorded_paths = dict.fromkeys(self.unread_folders)
+        self.recorded_paths = dict.fromkeys(self.unread)
         self.failed_files = sorted(self.recorded_paths)
 
         if not discovered_files:
@@ -254,11 +254,11 @@ class DirectoryLoader:
 
     def discover_files(self, listing: FileListing | None = None) -> list[Path]:
         """The pre-parsed files below the directory, sorted (of ``listing``,
-        the caller's of it; listed here when not given), noting the folders
-        that could not be listed (:attr:`unread_folders`)."""
+        the caller's of it; listed here when not given), noting what could
+        not be read (:attr:`unread`)."""
         root = self.source_directory
-        files, unread = list_files(root) if listing is None else listing
-        self.unread_folders = [str(root / folder) for folder in unread]
+        files, unread = listing or list_files(root, suffixes=self.SUPPORTED_EXTENSIONS)
+        self.unread = [str(root / name) for name in unread]
         # Hidden paths and __pycache__ follow the rule discovery and the
         # corpus fingerprint use; only the part below the root is tested, so
         # a hidden ancestor of the source directory does not hide the corpus.

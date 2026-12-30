@@ -1,6 +1,7 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""A corpus with a folder that cannot be listed (embedded stores, AWS-free).
+"""A corpus with a folder or a file that cannot be read (embedded stores,
+AWS-free).
 
 A directory walk passes over a folder it may not read without a word, so each
 file below it read as a removed one: an incremental run deleted what they had
@@ -8,12 +9,14 @@ given and a full build replaced the index without them, both with
 ``files_failed`` 0. Now an incremental run keeps their documents as they are
 stored and counts the folder as failed, whatever else of the corpus changed,
 and a full build, which has nothing to keep, stops before it asks a model or
-writes.
+writes. A file without read permission, and one whose name is not valid UTF-8,
+stopped every run instead; they follow the folder's rule.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
@@ -24,7 +27,12 @@ import pytest
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.model_servers import FakeOllama
 from tests.fixtures.seed_graphs import NODES, lines
-from tests.fixtures.unlistable_folders import REASON, unlistable
+from tests.fixtures.unlistable_folders import (
+    REASON,
+    not_utf8,
+    unlistable,
+    unreadable,
+)
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration import test_name_variant_convergence as nv
 from tests.integration.test_ingestion_stages import _source_text
@@ -219,7 +227,7 @@ def test_its_documents_are_kept_while_the_rest_is_indexed(
             context = corpus.completed(pipeline_id)
         assert context.failed_source_files == [str(corpus.team)]
         assert _delta(context) == delta
-        (warned,) = [m for m in caplog.messages if "Nothing below them is read" in m]
+        (warned,) = [m for m in caplog.messages if "Nothing of them is read" in m]
         assert warned.startswith(
             f"1 file(s) or folder(s) of the source directory '{corpus.source}' could not "
             f"be read: 'team' ({REASON})."
@@ -241,6 +249,55 @@ def test_its_documents_are_kept_while_the_rest_is_indexed(
     assert set(corpus.held()) == {corpus.key(name) for name in later}
     for name in (*BELOW, "teams/e"):
         assert corpus.held()[corpus.key(name)] == first[corpus.key(name)]
+
+
+@pytest.mark.parametrize("keyed", [PARSED, OWN_PATH, RECORDED])
+def test_a_file_that_cannot_be_read_costs_itself_alone(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    keyed: str,
+) -> None:
+    corpus = _Corpus(tmp_path, keyed)
+    corpus.write(TEXTS)
+    corpus.completed("first")
+    first = corpus.held()
+    later = {**TEXTS, "a": "Acme Inc and Depot trade cash 7."}
+    # Edited too: a read of the file after the failed one finds that.
+    later["team/c"] = "Buyer and Depot trade cash 8."
+    del later["b"]
+    corpus.write(later)
+    suffix = ".txt" if keyed == PARSED else ".json"
+    locked = corpus.team / f"c{suffix}"
+    misnamed = not_utf8("계약", suffix, corpus.source)
+    # No loader reads it, so nobody misses it.
+    not_utf8("사진", ".jpg", corpus.source)
+    (corpus.source / os.fsdecode("보관".encode("cp949"))).mkdir()
+    assert DataIngestionPipeline._generate_pipeline_id(corpus.source)
+    # The locked file, and the misnamed one, may record the removed file's path.
+    removed = keyed != RECORDED
+    with unreadable(monkeypatch, locked):
+        for pipeline_id, delta in (("away", (0, 1, int(removed))), ("b", (0, 0, 0))):
+            caplog.clear()
+            context = corpus.completed(pipeline_id)
+            assert context.failed_source_files == [
+                str(corpus.source / misnamed),
+                str(locked),
+            ]
+            assert _delta(context) == delta
+            assert (
+                f"2 file(s) or folder(s) of the source directory '{corpus.source}' "
+                f"could not be read: '{misnamed}' (its name is not valid UTF-8), "
+                f"'team/c{suffix}' ({REASON})." in caplog.text
+            )
+            key = corpus.key("team/c")
+            assert corpus.held()[key] == first[key]
+            assert "Buyer" in e2e._entity_names(corpus.providers)
+    # The misnamed one renamed or gone, the locked one readable.
+    corpus.write(later)
+    back = corpus.completed("back")
+    assert (back.failed_source_files, _delta(back)) == ([], (0, 1, int(not removed)))
+    assert corpus.held()[key] != first[key]
 
 
 @pytest.mark.parametrize("keyed", [PARSED, OWN_PATH])
@@ -344,8 +401,9 @@ def test_a_pipeline_pointed_at_another_directory_lists_it_once(
 
 @pytest.mark.parametrize("keyed", [PARSED, RECORDED_APART])
 @pytest.mark.parametrize("mode", ["reset", "registry off"])
+@pytest.mark.parametrize("unread", ["folder", "file", "name"])
 def test_a_full_build_stops_before_it_asks_a_model_or_writes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keyed: str, mode: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, unread: str, keyed: str, mode: str
 ) -> None:
     corpus = _Corpus(tmp_path, keyed)
     corpus.write(TEXTS)
@@ -354,10 +412,22 @@ def test_a_full_build_stops_before_it_asks_a_model_or_writes(
     corpus.config.indexing.reset = mode == "reset"
     corpus.config.providers.doc_status.enabled = mode != "registry off"
     asked = len(corpus.server.chat_models)
+    suffix = ".txt" if keyed == PARSED else ".json"
+    name, why = "team", REASON
+    if unread == "file":
+        name = f"team/c{suffix}"
+    elif unread == "name":
+        name, why = (
+            not_utf8("계약", suffix, corpus.source),
+            "its name is not valid UTF-8",
+        )
     # Under the id of the finished build, whose stages are cached, and another.
     for pipeline_id in ("first", "another"):
         with (
-            unlistable(monkeypatch, corpus.team),
+            unlistable(monkeypatch, *([corpus.team] if unread == "folder" else [])),
+            unreadable(
+                monkeypatch, *([corpus.source / name] if unread == "file" else [])
+            ),
             pytest.raises(PipelineExecutionError) as raised,
         ):
             corpus.run(pipeline_id)
@@ -365,11 +435,12 @@ def test_a_full_build_stops_before_it_asks_a_model_or_writes(
         told = operator_error_text(raised.value)
         assert told.startswith(
             f"1 file(s) or folder(s) of the source directory '{corpus.source}' could not "
-            f"be read: 'team' ({REASON}). A full build"
+            f"be read: '{name}' ({why}). A full build"
         )
-        assert "Give the run's user read and execute permission on them" in told
+        assert "Make them readable (read permission for the run's user" in told
         assert len(corpus.server.chat_models) == asked
         assert corpus.state() == state
+    corpus.write(TEXTS)
     corpus.completed("another")
     assert e2e._entity_names(corpus.providers) == ENTITIES
 

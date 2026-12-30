@@ -599,8 +599,8 @@ class PipelineMetrics(BaseModel):
     total_files_failed: int = Field(
         default=0,
         description="Corpus files that failed to parse or load, and corpus "
-        "folders that could not be listed; an incremental run keeps what they "
-        "indexed before",
+        "files and folders that could not be read; an incremental run keeps "
+        "what they indexed before",
     )
     total_files_skipped: int = Field(
         default=0,

@@ -192,7 +192,7 @@ from unified_kg_rag.shared.store_lookups import (
 )
 from unified_kg_rag.shared.usage import usage_scope
 from unified_kg_rag.shared.utils import compute_hash, first_names
-from unified_kg_rag.shared.utils.files import FileListing, list_files
+from unified_kg_rag.shared.utils.files import FileListing, list_files, utf8_path
 from unified_kg_rag.shared.utils.validation import format_validation_errors
 from unified_kg_rag.shared.write_fence import (
     check_fences_held,
@@ -1390,7 +1390,7 @@ class DataIngestionPipeline:
             # Part of every stage cache key, so it must be set before the
             # resume decision reads the cache.
             self._set_corpus_fingerprint(source_path)
-            self._check_unread_folders(source_path)
+            self._check_unread_sources(source_path)
             self._open_llm_response_cache(pipeline_id)
 
             # force_rebuild must ignore ALL existing cache: skip the resume path
@@ -2051,7 +2051,7 @@ class DataIngestionPipeline:
             owned = [Path(self.pipeline_config.local_directory)]
             if self.target_directory is not None:
                 owned.append(self.target_directory)
-            self._corpus_listing = list_files(source_directory, owned)
+            self._corpus_listing = list_files(source_directory, owned, extensions)
             corpus = corpus_manifest_fingerprint(
                 source_directory,
                 extensions,
@@ -2068,14 +2068,14 @@ class DataIngestionPipeline:
     def _take_corpus_listing(self) -> FileListing | None:
         """The listing the run's corpus fingerprint was computed from, once:
         for the stage that reads the corpus, so what it reads is what its
-        cache key names (an error that lasts one listing would leave a folder
-        out of the one and not of the other)."""
+        cache key names (an error that lasts one read would leave a file or
+        folder out of the one and not of the other)."""
         listing, self._corpus_listing = self._corpus_listing, None
         return listing
 
-    def _check_unread_folders(self, source_directory: Path) -> None:
-        """Report the folders of the corpus this run cannot list. An
-        incremental run keeps the documents below them as they are stored
+    def _check_unread_sources(self, source_directory: Path) -> None:
+        """Report the files and folders of the corpus this run cannot read.
+        An incremental run keeps the documents they gave as they are stored
         (``detect_delta``); a full build replaces the index with the files it
         reads and would lose them without a word.
 
@@ -2089,22 +2089,23 @@ class DataIngestionPipeline:
         if not problem:
             return
         remedy = (
-            "Give the run's user read and execute permission on them or fix "
-            "the mount, or choose a source directory without them"
+            "Make them readable (read permission for the run's user, and "
+            "execute permission on a folder; the mount; a name in UTF-8), or "
+            "take them out of the source directory"
         )
         if self._doc_status is None or self.config.indexing.reset:
             raise with_own_text(
                 PipelineExecutionError(
                     f"{problem} A full build (incremental indexing off, or "
                     "indexing.reset) replaces the index with the files it "
-                    "reads, so the documents below them would be lost from it. "
+                    "reads, so the documents they gave would be lost from it. "
                     f"{remedy}, and re-run."
                 )
             )
         logger.warning(
-            "%s Nothing below them is read, and the documents they gave "
+            "%s Nothing of them is read, and the documents they gave "
             "before are kept as they are stored (not treated as deleted) until "
-            "a run lists them. %s.",
+            "a run reads them. %s.",
             problem,
             remedy,
         )
@@ -2161,7 +2162,7 @@ class DataIngestionPipeline:
 
         # A folder that cannot be listed is the run's to report, not the id's.
         subdirs = [
-            str(Path(folder, name).relative_to(source_directory))
+            utf8_path(Path(folder, name).relative_to(source_directory))
             for folder, names, _ in os.walk(source_directory)
             for name in names
         ]

@@ -525,15 +525,17 @@ whose processing kills the task would stop every later run the same way.
   with an `error_info`, is a failed file, as a source file that parses to no
   text is (`DirectoryLoader._with_text`): loaded, it would replace what its
   document had indexed by nothing. Beside a file with text of the same source
-  it is a blank page, and not loaded either. A folder that cannot be listed is
-  a failed file too, one entry whatever it holds: a run lists its corpus once
+  it is a blank page, and not loaded either. What cannot be read is a failed
+  file too, a folder one entry whatever it holds: a run lists its corpus once
   (`shared.utils.files.list_files`, which returns the folders it could not
-  read, where `Path.rglob` passes over them), the listing's unread folders
-  are part of the corpus fingerprint and of what the parsing and loading
-  stages report, and `detect_delta` keeps the stored documents below them
-  (`unread_folders`). For pre-parsed files it is one more file that names no
+  read, where `Path.rglob` passes over them, and the source files whose name is
+  not valid UTF-8), the corpus fingerprint, which reads every file, adds those
+  it could not read, and the listing's unread entries are part of the
+  fingerprint and of what the parsing and loading stages report.
+  `detect_delta` keeps the stored documents of an unread file and those below
+  an unread folder (`unread_folders`). For pre-parsed files it is one more file that names no
   source. A full build has no stored document to keep, so
-  `DataIngestionPipeline._check_unread_folders` stops it before any stage.
+  `DataIngestionPipeline._check_unread_sources` stops it before any stage.
   Before its first write (`open_attempts`),
   `incremental._confirm_mass_deletion` asks the pipeline's
   `confirm_deletions` when the run's own deletions exceed

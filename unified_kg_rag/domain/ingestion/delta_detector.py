@@ -489,7 +489,7 @@ def detect_delta(
             a pre-parsed file's path is that file's: kept by
             ``failed_doc_ids`` when the file failed, else deleted when the
             corpus no longer gives it.
-        unread_folders: Folders of the corpus that could not be listed, by
+        unread_folders: Folders of the corpus that could not be read, by
             relative path: the stored documents of the scope below them are
             ``failed`` too, not deleted.
 
@@ -644,8 +644,8 @@ def detect_delta(
         # the source path its JSON records); the run counts the files.
         logger.warning(
             "Corpus files failed to parse or load, were skipped for their file "
-            "type or lie in a folder that could not be listed; their indexed "
-            "content is kept (not treated as deleted) until a run reads them"
+            "type, could not be read, or lie in a folder that could not be read; their "
+            "indexed content is kept (not treated as deleted) until a run reads them"
         )
     if unread_held:
         logger.warning(

@@ -738,11 +738,15 @@ class _CorpusStage(_RegistryStage):
     corpus_listing: Callable[[], FileListing | None] | None = None
 
     def _list_corpus(
-        self, source_directory: Path, owned: Collection[Path] = ()
+        self,
+        source_directory: Path,
+        suffixes: Collection[str],
+        owned: Collection[Path] = (),
     ) -> FileListing:
-        """``owned`` are the folders the pipeline writes to (``list_files``)."""
+        """``suffixes`` are those the stage reads, ``owned`` the folders the
+        pipeline writes to (``list_files``)."""
         listing = self.corpus_listing() if self.corpus_listing is not None else None
-        return list_files(source_directory, owned) if listing is None else listing
+        return listing or list_files(source_directory, owned, suffixes)
 
 
 class DocumentLoadingStage(_CorpusStage):
@@ -875,7 +879,7 @@ class DocumentLoadingStage(_CorpusStage):
         deletions = self.deletions() if self.deletions is not None else None
 
         failed_files: list[str] = []
-        # The pre-parsed files not loaded and the folders not listed, each with
+        # The pre-parsed files not loaded and what could not be read, each with
         # the source path its JSON records (run_registry_scope); a parsed file
         # is keyed by its path.
         recorded_paths: dict[str, str | None] = {}
@@ -889,7 +893,9 @@ class DocumentLoadingStage(_CorpusStage):
             )
         else:
             discovered_files = self.loader.discover_files(
-                self._list_corpus(self.loader.source_directory)
+                self._list_corpus(
+                    self.loader.source_directory, self.loader.SUPPORTED_EXTENSIONS
+                )
             )
             input_count = len(discovered_files)
             # A deletion from memory stages no document: no empty corpus to
@@ -1288,10 +1294,12 @@ class DocumentParsingStage(_CorpusStage):
             raise FileNotFoundError(
                 f"Source directory not found: {self.source_directory}"
             )
-        listing = self._list_corpus(self.source_directory, self._owned_dirs)
-        # A folder that could not be listed is a source that could not be
-        # read: what it gave before is kept as a failed file's is.
-        unread_folders = [str(self.source_directory / f) for f in listing.unread]
+        listing = self._list_corpus(
+            self.source_directory, self.supported_extensions, self._owned_dirs
+        )
+        # What a folder or file that could not be read gave before is kept as
+        # a failed file's is.
+        unread = [str(self.source_directory / name) for name in listing.unread]
         files_to_parse, skipped_files = self._discover_source_files(listing)
         input_count = len(files_to_parse)
         # Incremental delta detection must not mistake a file of a type no
@@ -1300,7 +1308,7 @@ class DocumentParsingStage(_CorpusStage):
         context.skipped_source_files = skipped_files
 
         if not files_to_parse:
-            if self.config.processing.seed_graphs and not unread_folders:
+            if self.config.processing.seed_graphs and not unread:
                 logger.info(
                     "No supported files found in '%s': the corpus is its seed "
                     "graphs",
@@ -1312,14 +1320,14 @@ class DocumentParsingStage(_CorpusStage):
                 )
             # Cleared: a context restored from an earlier run keeps its files.
             context.documents = []
-            context.failed_source_files = unread_folders
+            context.failed_source_files = unread
             return (
                 0,
                 0,
                 {
                     "parsed_files": [],
-                    "failed_files": unread_folders,
-                    "files_failed": len(unread_folders),
+                    "failed_files": unread,
+                    "files_failed": len(unread),
                     "files_skipped": len(skipped_files),
                 },
             )
@@ -1334,7 +1342,7 @@ class DocumentParsingStage(_CorpusStage):
         parsed, parse_failures = parser.parse(
             [path for path in files_to_parse if path not in reusable], digests
         )
-        failed_files = [*unread_folders, *parse_failures]
+        failed_files = [*unread, *parse_failures]
         parsed_documents = []
         for file_path in files_to_parse:
             if (unparsed := reusable.get(file_path)) is not None:
@@ -1441,7 +1449,9 @@ class DocumentParsingStage(_CorpusStage):
         loader reads (one WARNING names them by extension)."""
         owned_dirs = self._owned_dirs
         if listing is None:
-            listing = self._list_corpus(self.source_directory, owned_dirs)
+            listing = self._list_corpus(
+                self.source_directory, self.supported_extensions, owned_dirs
+            )
         files = []
         skipped_files: list[str] = []
         skipped: Counter[str] = Counter()

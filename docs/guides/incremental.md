@@ -336,17 +336,20 @@ names them:
   source, a file without text is a blank page instead: it adds nothing, and
   the text it gave before goes. So an export that fails on a page should set
   `error_info`, or the page reads as a blank one.
-- **A folder the run cannot list is not an empty one**: one its user has no
-  read and execute permission on, or a network mount that went away. The
-  documents below it stay as they are stored until a run lists it, whatever
-  changed in it meanwhile, and the rest of the corpus is indexed as usual. A
-  WARNING names it and why (`N file(s) or folder(s) of the source
-  directory '...' could not be read`), and `files_failed` counts it once. Pre-parsed files
-  in it may record any source path, so, as with a file that is not JSON, the
-  run deletes no document keyed by one. A full build (the registry off, or
-  `indexing.reset`) replaces the index with the files it reads, so it stops
-  before it writes instead. Give the run's user the permission, fix the
-  mount, or choose a source directory without the folder.
+- **What the run cannot read is not gone**: a file without read permission, a
+  folder without read and execute permission, a network mount that went away,
+  or a source file whose name is not valid UTF-8 (an archive of an older system
+  unpacks such names; the name is a document's key, so the file is never
+  indexed). The documents it gave stay as they are stored until a run reads it,
+  whatever changed in it meanwhile, and the rest of the corpus is indexed as
+  usual. A WARNING names each and why (`N file(s) or folder(s) of the source
+  directory '...' could not be read`), and `files_failed` counts each once, a
+  folder too. An unread pre-parsed file, or one in an unread folder, may record
+  any source path, so, as with a file that is not JSON, the run deletes no
+  document keyed by one. A full build (the registry off, or `indexing.reset`)
+  replaces the index with the files it reads, so it stops before it writes
+  instead. Give the run's user the permission, fix the mount, rename the file,
+  or take it out of the source directory.
 - **A removal that was interrupted is finished, not kept.** When a run stops
   while it removes a document (its file left the corpus, or a reset left it
   out), a part of the document may be gone already. The next run removes the
