@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import re
+import stat
 import time
 import unicodedata
 from collections.abc import Callable
@@ -176,6 +177,21 @@ def _refusal(document: Document) -> str | None:
     )
 
 
+def _may_hold_one(path: Path) -> bool:
+    """Whether the unread ``path`` may be or hold a pre-parsed file: one by
+    its name, a folder, and what cannot be looked at (a mount that went away),
+    which may be a folder. Nothing is at the path of a name that is not UTF-8
+    (``utf8_path`` escapes it): no file below such a folder is read either."""
+    if path.suffix.lower() == PRE_PARSED_SUFFIX:
+        return True
+    try:
+        return stat.S_ISDIR(path.stat().st_mode)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
 class DirectoryLoader:
     """Load pre-parsed ``Document`` JSON files from a directory (recursively).
 
@@ -256,11 +272,12 @@ class DirectoryLoader:
 
     def discover_files(self, listing: FileListing | None = None) -> list[Path]:
         """The pre-parsed files below the directory, sorted (of ``listing``,
-        the caller's of it; listed here when not given), noting what could
-        not be read (:attr:`unread`)."""
+        the caller's of it, which may name other files too; listed here when
+        not given), noting the folders and the pre-parsed files that could not
+        be read (:attr:`unread`)."""
         root = self.source_directory
         files, unread = listing or list_files(root, suffixes=self.SUPPORTED_EXTENSIONS)
-        self.unread = [str(root / name) for name in unread]
+        self.unread = [str(p) for p in map(root.joinpath, unread) if _may_hold_one(p)]
         # Hidden paths and __pycache__ follow the rule discovery and the
         # corpus fingerprint use; only the part below the root is tested, so
         # a hidden ancestor of the source directory does not hide the corpus.
