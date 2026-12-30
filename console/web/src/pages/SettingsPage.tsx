@@ -84,6 +84,9 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
   const [tab, setTab] = useState<Tab>("fields");
   const [changes, setChanges] = useState<Record<string, Change>>({});
   const [yaml, setYaml] = useState<string | null>(null);
+  // The digest of the file the YAML draft was started from: a draft saved over
+  // a newer file would take back what that one changed.
+  const [yamlBase, setYamlBase] = useState("");
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   // Shown, and saved, only while those edits still stand.
   const preview = reviewed?.changes === changes && reviewed.yaml === yaml ? reviewed : null;
@@ -123,16 +126,18 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
     if (!preview || !view.data) return;
     setError(null);
     try {
-      await send("config/save", {
+      const { sha } = await send<{ sha: string }>("config/save", {
         text: preview.text,
-        base_sha: view.data.sha,
+        base_sha: preview.ofText && preview.yaml !== null ? yamlBase : view.data.sha,
         confirm_endpoints: endpointsConfirmed ? (preview.endpoint_changes ?? []).map((c) => c.path) : [],
         confirm_directories: directoriesConfirmed ? (preview.directory_changes ?? []).map((c) => c.path) : [],
       });
       setSaved(true);
       // Only what it wrote is done: not the other tab's edits, nor one made meanwhile.
-      if (preview.ofText) setYaml((now) => (now === preview.yaml ? null : now));
-      else setChanges((now) => (now === preview.changes ? {} : now));
+      if (preview.ofText) {
+        setYaml((now) => (now === preview.yaml ? null : now));
+        setYamlBase(sha);
+      } else setChanges((now) => (now === preview.changes ? {} : now));
       setReviewed(null);
       await view.reload();
       onSaved();
@@ -190,7 +195,17 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                   <label className="visually-hidden" htmlFor="yaml">
                     {t("settings.tab.yaml")}
                   </label>
-                  <textarea id="yaml" className="textarea mono" rows={22} spellCheck={false} value={yaml ?? data.text} onChange={(e) => setYaml(e.target.value)} />
+                  <textarea
+                    id="yaml"
+                    className="textarea mono"
+                    rows={22}
+                    spellCheck={false}
+                    value={yaml ?? data.text}
+                    onChange={(e) => {
+                      if (yaml === null) setYamlBase(data.sha);
+                      setYaml(e.target.value);
+                    }}
+                  />
                   <div className="row">
                     <button className="button button-primary" disabled={!data.writable || previewing} onClick={() => void review(true)}>
                       {t("settings.review")}
@@ -442,8 +457,18 @@ function FieldEditor({
   // An environment variable that sets this field, or a key of its mapping,
   // wins over the file.
   const variable = Object.entries(data.environment_keys ?? {}).find(([key]) => key === field.path || key.startsWith(`${field.path}.`))?.[1];
-  const [text, setText] = useState(display(current ?? effective));
+  const shown = display(current ?? effective);
+  const [text, setText] = useState(shown);
   const [problem, setProblem] = useState<string | null>(null);
+  // Another value to show (a change undone, a file read again) replaces the
+  // text typed. Adjusted while rendering, as React advises for state derived
+  // from a prop.
+  const [textOf, setTextOf] = useState(shown);
+  if (textOf !== shown) {
+    setTextOf(shown);
+    setText(shown);
+    setProblem(null);
+  }
   const id = `field-${field.path}`;
 
   const commit = (value: unknown) => {
@@ -482,7 +507,7 @@ function FieldEditor({
         aria-describedby={problem ? `${id}-error` : undefined}
         onChange={(e) => setText(e.target.value)}
         onBlur={() => {
-          if (text === display(current ?? effective)) return;
+          if (text === shown) return;
           const parsed = parseValue(field, text);
           if (parsed.error) setProblem(parsed.error);
           else {
