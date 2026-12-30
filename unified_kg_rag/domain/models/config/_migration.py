@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Moved, deprecated and removed configuration keys, with the hints they
+"""Deprecated and removed configuration keys, with the warnings they
 raise."""
 
 import copy
@@ -12,98 +12,6 @@ from typing import Any, Union, get_args, get_origin
 from pydantic import BaseModel
 
 from unified_kg_rag.shared.utils.deprecation import deprecation_message
-
-# Moved settings -> the key that replaces each. A config that sets one fails
-# validation naming its replacement.
-MOVED_KEYS: dict[str, str] = {
-    "graph.analysis.centrality": "graph.visualization.centrality",
-    "aws.bedrock.default_model_id": "models.default",
-    "aws.bedrock.fast_model_id": "models.fast",
-    "providers.llm.default_model_id": "models.default",
-    "providers.llm.fast_model_id": "models.fast",
-    "fixing.fixing_model_id": "models.roles.fixing",
-    "processing.chunking.chunking_model_id": "models.roles.chunking",
-    "processing.translation.translation_model_id": "models.roles.translation",
-    "processing.graph_extraction.extraction_model_id": "models.roles.graph_extraction",
-    "processing.graph_extraction.description_summarization.summary_model_id": (
-        "models.roles.description_summary"
-    ),
-    "processing.gleaning.graph_refinement_model_id": "models.roles.gleaning",
-    "processing.claim_extraction.extraction_model_id": "models.roles.claim_extraction",
-    "graph.community_detection.report_generation.report_generation_model_id": (
-        "models.roles.community_report"
-    ),
-    "search.translation_model_id": "models.roles.query_translation",
-    "search.entity_extraction_model_id": "models.roles.entity_extraction",
-    "search.strategy_selection_model_id": "models.roles.strategy_selection",
-    "search.query_rewrite_model_id": "models.roles.query_rewrite",
-    "search.answer_generation_model_id": "models.roles.answer_generation",
-    "search.global_search.community_relevance_model_id": (
-        "models.roles.community_relevance"
-    ),
-    "search.global_search.map_model_id": "models.roles.global_map",
-    "search.drift_search.primer_model_id": "models.roles.drift_primer",
-    "search.drift_search.action_model_id": "models.roles.drift_action",
-    "evaluation.evaluation_model_id": "models.roles.evaluation",
-    "providers.embedding.model_id": "models.embedding.model_id",
-    "providers.embedding.dimension": "models.embedding.dimension",
-    "indexing.opensearch.embedding_model_id": "models.embedding.model_id",
-    "indexing.opensearch.embedding_dimension": "models.embedding.dimension",
-    "evaluation.embedding_model_id": "models.embedding.model_id",
-    "providers.rerank.model_id": "models.rerank",
-    "aws.dynamodb.enabled": "providers.doc_status.enabled",
-    "search.reranking.rerank_model_id": "models.rerank",
-    "aws.bedrock.default_max_output_tokens": "models.default_max_output_tokens",
-    # Retries are configured in one section, one profile per caller; each old
-    # key counts what its replacement counts, so a tuned value fails the load
-    # instead of silently reverting to the default.
-    "processing.max_attempts": "retry.ingestion_item.max_attempts",
-    "aws.bedrock.transient_retry.max_attempts": "retry.model.max_attempts",
-    "aws.bedrock.transient_retry.base_delay_seconds": "retry.model.base_delay_seconds",
-    "aws.bedrock.transient_retry.max_delay_seconds": "retry.model.max_delay_seconds",
-    "aws.bedrock.transient_retry.max_total_seconds": "retry.model.max_total_seconds",
-    "providers.llm.max_attempts": "retry.model_server.max_attempts",
-    "providers.embedding.max_attempts": "retry.model_server.max_attempts",
-    "indexing.neptune.max_attempts": "retry.graph_store.max_attempts",
-    "indexing.neptune.retry_delay_seconds": "retry.graph_store.base_delay_seconds",
-    "search.store_max_attempts": "retry.query_store.max_attempts",
-    "evaluation.ragas_max_attempts": "retry.judge_max_attempts",
-    # The 0.2.3 retry counts, which count otherwise (MOVED_KEY_NOTES).
-    "processing.max_retries": "retry.ingestion_item.max_attempts",
-    "indexing.neptune.max_retries": "retry.graph_store.max_attempts",
-    # 0.2.3's call pools, one pool of in-flight calls now.
-    "processing.chunk_concurrency": "processing.max_concurrency",
-    "processing.batch_size": "processing.max_concurrency",
-    "indexing.cross_run_fuzzy_merge": "processing.fuzzy_entity_resolution",
-    # Query-time traversal settings every graph store reads.
-    **{
-        f"indexing.neptune.{key}": f"search.graph_expansion.{key}"
-        for key in (
-            "max_hops",
-            "max_results_per_hop",
-            "entity_importance_source",
-            "traversal_fetch_multiplier",
-            "deterministic_order",
-        )
-    },
-}
-
-# Moved key -> what to know when converting its value (a key whose
-# replacement counts the same needs none).
-MOVED_KEY_NOTES: dict[str, str] = {
-    "processing.max_retries": (
-        "it had no effect; each model call made 5 attempts, the "
-        "retry.ingestion_item.max_attempts default"
-    ),
-    "indexing.neptune.max_retries": (
-        "it counted retries, so max_retries N is retry.graph_store.max_attempts N+1"
-    ),
-    "processing.batch_size": (
-        "it counted the items of one batch, not calls in flight; "
-        "max_concurrency caps the calls"
-    ),
-}
-
 
 # Deprecated settings -> the key, or keys, that replace each. A config that
 # sets one still loads: its value is moved into every replacement before
@@ -400,21 +308,6 @@ def _put(data: dict[str, Any], path: str, value: Any) -> None:
     node[last] = value
 
 
-def moved_key_hint(old: str, new: str) -> str:
-    """``new``, with what to know when converting ``old``'s value, if any."""
-    note = MOVED_KEY_NOTES.get(old)
-    return f"{new} ({note})" if note else new
-
-
-def moved_keys(data: Any) -> list[str]:
-    """``"old -> new"`` for each moved setting ``data`` sets."""
-    return [
-        f"{old} -> {moved_key_hint(old, new)}"
-        for old, new in MOVED_KEYS.items()
-        if _sets(data, old)
-    ]
-
-
 def removed_keys(data: Any) -> list[str]:
     """The removed settings ``data`` sets (see ``REMOVED_KEYS``)."""
     return [path for path in REMOVED_KEYS if _sets(data, path)]
@@ -422,9 +315,9 @@ def removed_keys(data: Any) -> list[str]:
 
 _ABSENT: Any = object()
 
-# The keys no section defines that are not unknown: moved (refused, naming
-# the replacement), deprecated (loaded into it) and removed (ignored).
-_GONE = frozenset({*MOVED_KEYS, *DEPRECATED_KEYS, *REMOVED_KEYS})
+# The keys no section defines that are not unknown: deprecated (loaded into
+# the replacement) and removed (ignored).
+_GONE = frozenset({*DEPRECATED_KEYS, *REMOVED_KEYS})
 
 
 def nested_model(annotation: Any) -> type[BaseModel] | None:
@@ -439,9 +332,8 @@ def nested_model(annotation: Any) -> type[BaseModel] | None:
 
 def unknown_keys(data: Any, model: type[BaseModel], prefix: str = "") -> list[str]:
     """The config keys in ``data`` the model does not define (pydantic would
-    drop them), as dotted paths. Moved keys are left out (validation refuses
-    them, naming their replacement), and so are deprecated ones (loaded into
-    their replacement) and removed ones (ignored with a warning)."""
+    drop them), as dotted paths. Deprecated keys are left out (loaded into
+    their replacement), and so are removed ones (ignored with a warning)."""
     if not isinstance(data, dict):
         return []
     found: list[str] = []
@@ -526,8 +418,8 @@ def unknown_key_note(path: str, root: type[BaseModel]) -> str:
 
 def _defined_keys_only(data: Any, model: type[BaseModel]) -> Any:
     """``data`` without the keys the model does not define, copied where it
-    changes: once the unknown and moved keys are refused, what the removed
-    settings and the sections they emptied (``graph.analysis``) leave out
+    changes: once the unknown keys are refused, what the removed settings
+    and the sections they emptied (``graph.analysis``) leave out
     of validation."""
     if not isinstance(data, dict):
         return data
@@ -543,7 +435,7 @@ def _defined_keys_only(data: Any, model: type[BaseModel]) -> Any:
 
 def _unknown_in_gone_section(path: str, value: Any) -> list[str]:
     """The unknown keys at ``path``, a key no model defines: none of a
-    section that only holds moved or removed keys (``graph.analysis``,
+    section that only holds removed keys (``graph.analysis``,
     whose last settings went) but the keys in it that are neither, else
     ``path`` itself."""
     if not isinstance(value, dict) or not any(k.startswith(f"{path}.") for k in _GONE):

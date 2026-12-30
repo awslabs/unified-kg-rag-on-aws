@@ -429,11 +429,11 @@ checks that its values are the defaults and each key is in the reference).
   sets any key, resolved against the model tree (no variable table to keep in
   step); `AWS_PROFILE` / `AWS_REGION` fill only keys the file leaves unset. Unknown keys fail the
   load (`Config`'s own validator refuses them, `unknown_keys`) unless
-  `allow_unknown_keys`, which drops them first; a moved key (`MOVED_KEYS`) fails
-  naming its replacement, and a removed key (`REMOVED_KEYS`) logs a warning
-  and is ignored. `Config` keeps the input it was validated from, without the
-  preset's values, so `Config.updated` rebuilds from it plus every later
-  change, and another `backend` drops only what the old preset filled in.
+  `allow_unknown_keys`, which drops them first; a removed key (`REMOVED_KEYS`)
+  logs a warning and is ignored. `Config` keeps the input it was validated
+  from, without the preset's values, so `Config.updated` rebuilds from it plus
+  every later change, and another `backend` drops only what the old preset
+  filled in.
 - **Model selection** (`ModelsConfig`). One `models` section names every
   model: the two tiers, per-role overrides (`ModelRole`), the embedding model
   with its dimension and the rerank model. Each family's provider stays

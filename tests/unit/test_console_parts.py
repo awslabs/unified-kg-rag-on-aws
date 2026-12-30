@@ -295,9 +295,6 @@ def test_a_preview_names_each_deprecated_and_removed_key_as_the_loader_warns(
     assert loaded["warnings"] == []
     clean = settings_api.validate({"retry": {"model": {"max_attempts": 3}}}, None)
     assert clean["deprecated_keys"] == [] and clean["removed_keys"] == []
-    # A moved key fails the load, naming its replacement.
-    moved = settings_api.validate({"search": {"translation_model_id": "x"}}, None)
-    assert not moved["valid"] and "models.roles.query_translation" in moved["errors"][0]
 
 
 def test_the_settings_view_names_deprecated_keys_on_load(tmp_path: Path) -> None:

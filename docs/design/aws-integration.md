@@ -303,11 +303,7 @@ itself is version-agnostic within 2.x: it works on 2.13 clusters as before.
   extra package associated ([operations runbook](../operations.md#upgrading-opensearch)).
   A completed upgrade cannot be undone, so a rollback of the same stack
   update cannot return the domain to 2.13: the runbook upgrades with a
-  stack update that changes nothing else. A stack deployed before the
-  update policy existed (0.2.3) gets the policy in an earlier deploy that
-  keeps 2.13: CloudFormation documents the policy only for an update of
-  `EngineVersion` under it, not for one that adds it at the same time,
-  where a replacement (a new, empty domain) cannot be ruled out.
+  stack update that changes nothing else.
 - **Security and cost.** No IAM, network or encryption change. The same
   instance types (Graviton r6g/m6g) run 2.19. The upgrade's blue/green
   deployment doubles the nodes while it runs, but with an unchanged

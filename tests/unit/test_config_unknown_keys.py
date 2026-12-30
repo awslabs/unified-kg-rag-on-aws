@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +21,7 @@ import yaml
 from tests.fixtures.config_template import uncommented_template
 from unified_kg_rag.application.config import ConfigLoader, env_var
 from unified_kg_rag.domain.models import Config
-from unified_kg_rag.domain.models.config import MOVED_KEYS, REMOVED_KEYS, unknown_keys
+from unified_kg_rag.domain.models.config import REMOVED_KEYS, unknown_keys
 from unified_kg_rag.shared import ConfigurationError
 
 pytestmark = pytest.mark.unit
@@ -76,18 +75,6 @@ def test_an_unknown_environment_variable_fails_the_load(
     with pytest.raises(ConfigurationError, match="UKR__AWS__NEPTUNE__ENDPOIN"):
         ConfigLoader(None).load_config()
     assert ConfigLoader(None, allow_unknown_keys=True).load_config()
-
-
-def test_a_moved_key_names_its_replacement(tmp_path: Path) -> None:
-    path = tmp_path / "config.yaml"
-    path.write_text(
-        yaml.safe_dump({"graph": {"analysis": {"centrality": {"pagerank_alpha": 0.5}}}})
-    )
-    with pytest.raises(
-        ConfigurationError,
-        match="graph.analysis.centrality -> graph.visualization.centrality",
-    ):
-        ConfigLoader(path).load_config()
 
 
 def test_free_form_dict_fields_are_not_walked() -> None:
@@ -214,77 +201,13 @@ _REMOVED_SETTINGS = [
     ("graph.analysis.statistics.calculate_average_clustering", None, True),
     ("graph.analysis.statistics.calculate_diameter", None, True),
     ("fixing", "enabled", False),
+    ("fixing", "fixing_model_id", "m"),
     ("evaluation.warm_up_query", None, False),
     ("graph.community_detection.auto_resolution", None, True),
     ("graph.community_detection.auto_resolution_candidates", None, [0.5, 1.0]),
     ("graph.community_detection.auto_resolution_max_nodes", None, 10),
     ("aws.dynamodb.billing_mode", None, "PROVISIONED"),
 ]
-
-
-# The retry keys #468 folded into the retry section: each counts what its
-# replacement counts, so a tuned value fails the load naming the new key
-# rather than silently reverting to the default. (The flat keys of the
-# section itself are deprecated aliases: test_retry_aliases.)
-_MOVED_RETRY_KEYS = {
-    "processing.max_attempts": "retry.ingestion_item.max_attempts",
-    "aws.bedrock.transient_retry.max_attempts": "retry.model.max_attempts",
-    "aws.bedrock.transient_retry.base_delay_seconds": "retry.model.base_delay_seconds",
-    "aws.bedrock.transient_retry.max_delay_seconds": "retry.model.max_delay_seconds",
-    "aws.bedrock.transient_retry.max_total_seconds": "retry.model.max_total_seconds",
-    "providers.llm.max_attempts": "retry.model_server.max_attempts",
-    "providers.embedding.max_attempts": "retry.model_server.max_attempts",
-    "indexing.neptune.max_attempts": "retry.graph_store.max_attempts",
-    "indexing.neptune.retry_delay_seconds": "retry.graph_store.base_delay_seconds",
-    "search.store_max_attempts": "retry.query_store.max_attempts",
-    "evaluation.ragas_max_attempts": "retry.judge_max_attempts",
-}
-
-
-@pytest.mark.parametrize(("old", "new"), sorted(_MOVED_RETRY_KEYS.items()))
-def test_a_tuned_old_retry_key_fails_naming_its_replacement(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str, new: str
-) -> None:
-    assert MOVED_KEYS[old] == new
-    assert old not in REMOVED_KEYS
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.safe_dump(_nested(old, 2)))
-    with pytest.raises(ConfigurationError, match=f"{old} -> {new}"):
-        ConfigLoader(config_file).load_config()
-    monkeypatch.setenv(env_var(old), "2")
-    with pytest.raises(ConfigurationError, match=f"moved: set {env_var(new)}"):
-        ConfigLoader().load_config()
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "note"),
-    [
-        # 0.2.3 passed it to a pipeline setting nothing read: model calls
-        # made BatchProcessor's 5 attempts whatever it said.
-        (
-            "processing.max_retries",
-            "retry.ingestion_item.max_attempts",
-            "had no effect",
-        ),
-        # 0.2.3's Neptune indexer made max_retries + 1 attempts.
-        ("indexing.neptune.max_retries", "retry.graph_store.max_attempts", "N+1"),
-    ],
-)
-def test_a_0_2_3_retry_count_fails_saying_how_to_convert_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str, new: str, note: str
-) -> None:
-    assert MOVED_KEYS[old] == new
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.safe_dump(_nested(old, 3)))
-    with pytest.raises(
-        ConfigurationError, match=rf"{old} -> {new} \(.*{re.escape(note)}"
-    ):
-        ConfigLoader(config_file).load_config()
-    monkeypatch.setenv(env_var(old), "3")
-    with pytest.raises(
-        ConfigurationError, match=rf"moved: set {env_var(new)} \(.*{re.escape(note)}"
-    ):
-        ConfigLoader().load_config()
 
 
 def _nested(path: str, value: Any) -> dict[str, Any]:
@@ -329,44 +252,6 @@ def test_the_removed_rerank_switch_names_its_replacement() -> None:
     assert "providers.rerank.kind: none" in REMOVED_KEYS["search.reranking.enabled"]
 
 
-def test_a_moved_key_under_a_removed_section_still_fails_as_moved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # fixing is removed, but fixing.fixing_model_id moved to
-    # models.roles.fixing: ignoring it would drop the model it names.
-    old, new = "fixing.fixing_model_id", "models.roles.fixing"
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.safe_dump(_nested(old, "m")))
-    with pytest.raises(ConfigurationError, match=f"{old} -> {new}"):
-        ConfigLoader(config_file).load_config()
-    monkeypatch.setenv(env_var(old), "m")
-    with pytest.raises(ConfigurationError, match=f"moved: set {env_var(new)}"):
-        ConfigLoader().load_config()
-
-
-def test_the_old_output_cap_key_fails_naming_its_replacement(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The cap applies to every provider's models, so it left aws.bedrock.
-    old, new = (
-        "aws.bedrock.default_max_output_tokens",
-        "models.default_max_output_tokens",
-    )
-    assert MOVED_KEYS[old] == new
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.safe_dump(_nested(old, 4096)))
-    with pytest.raises(ConfigurationError, match=f"{old} -> {new}"):
-        ConfigLoader(config_file).load_config()
-    monkeypatch.setenv(env_var(old), "4096")
-    with pytest.raises(ConfigurationError, match=f"moved: set {env_var(new)}"):
-        ConfigLoader().load_config()
-    monkeypatch.delenv(env_var(old))
-    config_file.write_text(yaml.safe_dump(_nested(new, 4096)))
-    assert (
-        ConfigLoader(config_file).load_config().models.default_max_output_tokens == 4096
-    )
-
-
 def test_the_model_refuses_unknown_keys_without_the_loader() -> None:
     # Config is public: a library caller validating a mapping got the
     # default for a misspelled key.
@@ -382,26 +267,3 @@ def test_the_model_refuses_unknown_keys_without_the_loader() -> None:
 
 def test_a_removed_key_still_validates_and_is_ignored() -> None:
     assert Config.model_validate({"fixing": {"enabled": False}}) == Config()
-
-
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("processing.chunk_concurrency", "processing.max_concurrency"),
-        ("processing.batch_size", "processing.max_concurrency (it counted"),
-        ("indexing.cross_run_fuzzy_merge", "processing.fuzzy_entity_resolution"),
-        # Read at query time by every graph store, not Neptune's alone.
-        ("indexing.neptune.max_hops", "search.graph_expansion.max_hops"),
-        (
-            "indexing.neptune.deterministic_order",
-            "search.graph_expansion.deterministic_order",
-        ),
-    ],
-)
-def test_the_renamed_0_2_3_keys_name_their_replacement(old: str, new: str) -> None:
-    *sections, key = old.split(".")
-    data: dict[str, Any] = {key: 4}
-    for section in reversed(sections):
-        data = {section: data}
-    with pytest.raises(ValueError, match=re.escape(f"{old} -> {new}")):
-        Config.model_validate(data)

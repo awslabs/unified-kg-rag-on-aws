@@ -531,20 +531,7 @@ The CDK domain runs OpenSearch 2.19 and carries the CloudFormation
 the domain in place: same endpoint, same indices, no reindex. Without the
 policy CloudFormation would replace the domain with a new, empty one.
 
-**A domain the 0.2.3 stack created has no such policy.** A deploy that adds
-the policy and changes the engine version in the same stack update is not
-covered by it, and CloudFormation can replace the domain with an empty one.
-So keep such a domain on 2.13 while the stack itself is upgraded: set
-`OPENSEARCH_VERSION = opensearch.EngineVersion.OPENSEARCH_2_13` in
-`iac/stacks/storage_stack.py` for those deploys (steps 6-8 of the
-CHANGELOG's [0.3.0 Upgrading](../CHANGELOG.md#030---2026-11-14); `cdk diff
-GraphRagStorage` then adds the `UpdatePolicy` and leaves `EngineVersion`
-alone). Once they are done, put back `OPENSEARCH_2_19` and upgrade with the
-steps below, before rebuilding the indices.
-
-**A 2.13 domain that carries the policy (deployed from a `main` checkout
-since 2026-10-31, when the stack gained in-place OpenSearch upgrades, or
-upgraded as above) upgrades to 2.19 on its next deploy of
+**A domain kept on 2.13 (below) upgrades to 2.19 on its next deploy of
 `GraphRagStorage`** (any `cdk deploy` that includes it, `--all` too).
 OpenSearch Service upgrades 2.13 to 2.19 in one step: it checks the domain,
 takes its own snapshot, then runs a blue/green deployment that copies every
@@ -1152,8 +1139,8 @@ deployed stack:
 2. Stop ingestion (no `RUNNING` execution; [Before a run](#before-a-run)).
 3. Load the image's config with the new package before you build:
    `uv run python -c "from unified_kg_rag import get_config; get_config('docker/config.yaml')"`.
-   It fails on an unknown or invalid key and names the replacement of a
-   moved one, and a removed key logs a WARNING naming its replacement
+   It fails on an unknown or invalid key, and a deprecated or removed key
+   logs a WARNING naming its replacement
    ([Configuration](./guides/configure.md#how-configuration-is-loaded)).
    Run it with the `UKR__...` overrides your tasks set exported to check
    them too. Update
@@ -1177,9 +1164,7 @@ deployed stack:
    references (CloudFormation exports, pinned in `iac/cdk.json`): a deploy
    that would remove or change an export another stack still imports fails
    with `Cannot delete export ... as it is in use` (or `Cannot update
-   export`), which is why some notes ask for one stack first, or for a
-   setting that keeps an old export for one deploy (the 0.2.3 upgrade's
-   `legacy_doc_status_table`). CDK's weak references would drop that
+   export`), which is why some notes ask for one stack first. CDK's weak references would drop that
    ordering, but moving to them needs a `both` deploy of every environment
    before `weak`, so the stacks keep strong references.
 5. When the notes call for a rebuild, run one reset ([Re-ingest](#re-ingest))

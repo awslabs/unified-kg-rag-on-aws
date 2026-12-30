@@ -53,7 +53,6 @@ from ._migration import (
     _defined_keys_only,
     deprecated_key_warning,
     migrate_deprecated_keys,
-    moved_keys,
     unknown_key_note,
     unknown_keys,
 )
@@ -184,8 +183,8 @@ class Config(_AssignmentChecked):
     def _apply_backend_preset(
         cls, data: Any, handler: ModelWrapValidatorHandler["Config"]
     ) -> "Config":
-        """Load the deprecated keys into their replacements, refuse the moved
-        and unknown keys, fill in the ``backend`` preset under the keys the
+        """Load the deprecated keys into their replacements, refuse the
+        unknown keys, fill in the ``backend`` preset under the keys the
         config sets, and keep the input it was given (with the deprecated
         keys moved: what it validates as)."""
         if not isinstance(data, dict):
@@ -193,8 +192,6 @@ class Config(_AssignmentChecked):
         data, deprecated = migrate_deprecated_keys(data)
         for old in deprecated:
             _warn_deprecated(old)
-        if moved := moved_keys(data):
-            raise ValueError("settings moved; replace " + "; ".join(moved))
         if unknown := unknown_keys(data, cls):
             # A misspelled key would leave its setting at the default (a
             # guardrail identifier under the wrong key leaves queries

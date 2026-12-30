@@ -51,8 +51,7 @@ run-ingestion --config-path config.yaml --show-config --origin
 `UKR__` 변수)는 사용법 오류(종료 코드 2)입니다. 철자가 틀린 키는 아무 표시 없이 설정을
 기본값으로 남기므로 알 수 없는 키를 거부하며(Python의 `Config.model_validate`도 거부합니다),
 `--allow-unknown-keys`(`get_config`에서는 `allow_unknown_keys=True`)를 주면 키마다 WARNING을
-남기고 그 키를 버립니다. 위치가 바뀐 키는 대신할 키를
-알려 주며 실패합니다([Moved keys](../reference/configuration.md#moved-keys), 영문).
+남기고 그 키를 버립니다.
 불러오기는 되지만 아무 효과가 없는 설정은 WARNING으로 알립니다. 설정한 제공자가 읽지 않는
 제공자 설정(Bedrock 모델에서 `providers.llm.temperature`, 로컬 모델에서 Bedrock 모델 설정,
 `providers.rerank.kind: none`에서 `models.rerank`)과, 아무것도 읽지 않는 곳에 기본값이 아닌 값으로 준

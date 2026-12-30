@@ -611,9 +611,8 @@ class NeptuneRetriever(GraphExpansionRetriever):
         with_vertex_id: bool = False,
     ) -> GraphTraversal:
         """Project each vertex; with ``degree_label``, also its degree: its
-        edges to entities of that label (an older build's ``MemberOf`` edges
-        to communities are not relationships); with ``with_vertex_id``, its
-        vertex id."""
+        edges to entities of that label; with ``with_vertex_id``, its vertex
+        id."""
         # `rank` is what the indexer writes on entity vertices (see
         # NeptuneIndexer.index_entities).
         with_degree = degree_label is not None

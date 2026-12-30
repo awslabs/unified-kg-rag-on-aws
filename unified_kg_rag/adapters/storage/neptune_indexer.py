@@ -167,8 +167,7 @@ def _stale_edges(
 
     def select(g: GraphTraversalSource) -> GraphTraversal:
         # From the label's vertices (label-indexed) rather than a scan of
-        # every edge: relationships (and an older build's MemberOf edges)
-        # leave an entity.
+        # every edge: relationships leave an entity.
         return g.V().hasLabel(entity_label).outE().not_(__.has(BUILD_TAG_PROPERTY, tag))
 
     return select
@@ -734,8 +733,7 @@ class NeptuneIndexer(GraphIndexer):
                 fenced=False,
             )
         else:
-            # Between the label's entities only: an older build's MemberOf
-            # edges lead to its communities, and another suffix's edges may
+            # Between the label's entities only: another suffix's edges may
             # share an id.
             ids = self._execute_with_retries(
                 lambda g: g.V()
@@ -874,11 +872,9 @@ class NeptuneIndexer(GraphIndexer):
 
     def holds_any_relationship(self, suffix: str | None = None) -> bool:
         """Whether the label holds an edge between two of its vertices (see
-        the port; an older build's MemberOf edges lead to communities): one
-        read that stops at the first such edge. A label without one (no
-        edge, or MemberOf edges only) has every vertex and its out-edges
-        walked: the worst case, paid only when a build record is rewritten
-        from the stores.
+        the port): one read that stops at the first such edge. A label
+        without one has every vertex walked: the worst case, paid only when
+        a build record is rewritten from the stores.
 
         Raises:
             AWSServiceError: The read failed.
