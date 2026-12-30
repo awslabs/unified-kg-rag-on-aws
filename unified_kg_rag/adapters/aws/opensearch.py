@@ -1166,7 +1166,8 @@ class OpenSearchClient:
 
     @_handle_opensearch_errors
     def search(self, **kwargs: Any) -> dict[str, Any]:
-        result = self.client.search(**kwargs)
+        # OpenSearch answers from the shards that are left by default.
+        result = self.client.search(allow_partial_search_results=False, **kwargs)
         return dict(result)
 
     async def _aquery(self, request: Callable[[], Awaitable[Any]]) -> Any:
@@ -1219,7 +1220,11 @@ class OpenSearchClient:
 
     @_handle_async_opensearch_errors
     async def asearch(self, **kwargs: Any) -> dict[str, Any]:
-        result = await self._aquery(lambda: self.async_client.search(**kwargs))
+        result = await self._aquery(
+            lambda: self.async_client.search(
+                allow_partial_search_results=False, **kwargs
+            )
+        )
         return dict(result)
 
     @_handle_opensearch_errors
