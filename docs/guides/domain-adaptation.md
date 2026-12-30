@@ -47,12 +47,15 @@ run-prompt-tuning --source-directory ./source --output-path tuned_prompts.yaml -
 ```
 
 The output holds a `custom_prompts` block, a `profile` with the detected
-domain and entity types and, when the sample's language is known (from its
-script for Korean, Japanese and Chinese, else the profile's language),
-`processing.translation.source_language`, which the prompts and analyzers
-follow (a WARNING says when the config sets another). **Review it**, then copy
-the prompts you want under `custom_prompts:` and the language setting into
-your config.
+domain and entity types and, when your config does not set
+`processing.translation.source_language` and the sample's language is known
+(from its script for Korean, Japanese and Chinese, else the profile's
+language), that setting, which the prompts and analyzers follow. A language
+your config sets (a copied `config-template.yaml` sets `en`) is never
+replaced: a WARNING says when the sample reads as another, as
+[ingestion does](./multilingual.md#analyzers). **Review it**, then copy the
+prompts you want under `custom_prompts:` and the language setting into your
+config.
 
 - The tuned `graph_extraction_system` and `community_report_system` are a
   domain preamble followed by the built-in rules and output format, verbatim;
