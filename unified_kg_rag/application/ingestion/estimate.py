@@ -65,6 +65,7 @@ from unified_kg_rag.domain.prompts import (
     TextChunkingPrompt,
     TextTranslationPrompt,
 )
+from unified_kg_rag.shared.exceptions import PipelineExecutionError, with_own_text
 
 __all__ = ["estimate_ingestion"]
 
@@ -88,8 +89,11 @@ def _parse(config: Config, source: Path) -> list[Document]:
     ``processing.deduplicate`` drops (the loading stage's deduplication)."""
     documents = read_corpus(config, source)
     if not documents and not config.processing.seed_graphs:
-        raise ValueError(
-            f"no source file below '{source}' could be read; see the warnings above"
+        raise with_own_text(
+            PipelineExecutionError(
+                f"No source file below '{source}' could be read; see the warnings "
+                "above for skipped files and folders."
+            )
         )
     if config.processing.deduplicate:
         documents = DirectoryLoader(source).deduplicate_documents(

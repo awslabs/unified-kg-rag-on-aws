@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from datasketch import MinHash, MinHashLSH
+from pydantic import ValidationError
 
 from unified_kg_rag.domain.ingestion.base_resolver import jaccard, lsh_params
 from unified_kg_rag.domain.ingestion.cache_keys import is_excluded_source_path
@@ -49,6 +50,7 @@ from unified_kg_rag.shared.utils.concurrency import (
 )
 from unified_kg_rag.shared.utils.files import FileListing, list_files
 from unified_kg_rag.shared.utils.scripts import script_named, script_of
+from unified_kg_rag.shared.utils.validation import format_validation_errors
 
 logger = get_logger(__name__)
 
@@ -352,6 +354,13 @@ class DirectoryLoader:
     def _load_and_enrich_single(self, file_path: Path) -> Document | _Unloaded:
         try:
             doc = self.load_single(file_path)
+        except ValidationError as e:  # names the fields, not their values
+            logger.warning(
+                "Failed to load document '%s': %s",
+                file_path,
+                format_validation_errors("", e),
+            )
+            return _Unloaded(Document.recorded_file_path(file_path))
         except Exception as e:  # noqa: BLE001 - isolate one file's failure
             log_failure(
                 logger,

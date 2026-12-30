@@ -3200,6 +3200,32 @@ def test_run_ingestion_estimate_prints_the_estimate_and_runs_nothing(
     assert not cache.exists()
 
 
+@pytest.mark.parametrize("files", [[], ["scan.tiff"]])
+def test_run_ingestion_estimate_without_a_file_to_read_names_the_directory(
+    files: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(run_ingestion_pipeline, "load_cli_config", lambda _: Config())
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in files:
+        (src / name).touch()
+    args = ["--source-directory", str(src), "--cache-directory", str(tmp_path / "c")]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run-ingestion", *args, "--estimate", "--output-format", "json"],
+    )
+    with pytest.raises(SystemExit) as stopped:
+        run_ingestion_pipeline.main()
+    assert stopped.value.code == 1
+    assert json.loads(capsys.readouterr().out)["error"].startswith(
+        f"No source file below '{src}' could be read"
+    )
+
+
 def test_run_ingestion_estimate_reads_enabled_stages_and_notes_only_its_stages(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

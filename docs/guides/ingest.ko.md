@@ -24,7 +24,8 @@
    `.md`, `.html`. `docx` extra가 있으면 `.docx`도). [원본 형식](../troubleshooting.md#which-source-formats-are-read)(영문) 참고.
    doc-status 레지스트리를 켜면 색인된 뒤 바이트나 파서가 바뀐 파일만 파싱함.
 2. **`document_loading`**: 이번 실행의 코퍼스 구성(MinHash 중복 제거, 증분 필터).
-   `document_parsing`을 끄면 미리 파싱된 `Document` `.json` 파일을 읽음.
+   `document_parsing`을 끄면 미리 파싱된 `Document` `.json` 파일을 읽음. 파일마다 객체
+   하나이며 `document_id`, `file_name`, `file_path`는 필수이고 텍스트는 `page_content`에 둠.
 3. **`text_chunking`**: 텍스트 단위로 분할(`processing.chunking`).
 4. **`translation`**(선택): `target_language`로 번역. 원문 언어와 대상 언어가 같고
    추가 대상 언어가 없으면 아무 일도 하지 않음.
