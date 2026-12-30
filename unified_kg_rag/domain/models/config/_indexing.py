@@ -395,7 +395,8 @@ class OpenSearchIndexingConfig(ConfigSection):
             "(OpenSearch's kNN k limit), ef_construction at most 3200 and m "
             "at most 512 (Lucene's HNSW limits). No number is inf or nan. "
             "The engine name is read in any case and without surrounding "
-            "spaces, as OpenSearch reads its case (Lucene is lucene)."
+            "spaces, as OpenSearch reads its case (Lucene is lucene). A key "
+            "other than these, space_type and name is refused."
         ),
     )
     vector_mode: Literal["in_memory", "on_disk"] = Field(
@@ -587,6 +588,12 @@ class OpenSearchIndexingConfig(ConfigSection):
         # A free-form map: its numbers bypass the sections' finite check.
         # ef_search is also read at query time (lucene's kNN k), where a bad
         # value failed every search naming no setting.
+        known = {*DEFAULT_VECTOR_SEARCH, "name"}
+        if unknown := value.keys() - known:
+            raise ValueError(
+                f"unknown keys: {', '.join(sorted(map(str, unknown)))} "
+                f"(known: {', '.join(sorted(known))})"
+            )
         for key, setting in value.items():
             _check_finite(f"{_PREFIX}.vector_search.{key}", setting)
             if key in _HNSW_NUMBERS:
