@@ -92,11 +92,11 @@ your config.
 
 ## Custom prompts
 
-Override a prompt's `*_system` / `*_human` text under `custom_prompts`
-(`null`, the default, keeps the built-in prompt in
-`unified_kg_rag/domain/prompts/`; five prompts have no override, listed at
-the end of this page). Override what you need and leave the rest `null`.
-Keep the `{braces}` variables, which the framework fills:
+Override a prompt's `*_system` / `*_human` text under `custom_prompts` (`null`,
+the default, keeps the built-in prompt in `unified_kg_rag/domain/prompts/`;
+three prompts have [no override](#prompts-without-an-override)). Override what
+you need and leave the rest `null`. Keep the `{braces}` variables, which the
+framework fills:
 
 ```yaml
 custom_prompts:

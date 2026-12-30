@@ -85,8 +85,8 @@ Python, uv, Bedrock 액세스 권한이 있는 AWS 자격 증명, 그리고 아�
   `providers.rerank.kind: none`으로 설정하세요(영어가 아닌 언어로 색인한 코퍼스라면
   [임베딩 모델](../guides/multilingual.ko.md#임베딩-모델)도 함께 고르세요). Bedrock으로 가는
   경로가 VPC 엔드포인트뿐인 프라이빗 VPC는 자기 리전을 유지해야 합니다.
-- **추론 프로파일.** Claude Sonnet 5.5와 Haiku 5.5는 교차 리전 추론 프로파일로만
-  호출할 수 있습니다. `bedrock:ListInferenceProfiles` 권한을 부여하세요(프로파일을 찾지
+- **추론 프로파일.** 대부분의 리전에서 Claude Sonnet 5.5와 Haiku 5.5는 교차 리전 추론
+  프로파일로만 호출할 수 있습니다. `bedrock:ListInferenceProfiles` 권한을 부여하세요(프로파일을 찾지
   못하면 모델 생성이 실패하며, 무엇을 바꿀지 오류 메시지에 나옴).
 - **권한.** [IAM 권한](#iam-권한)을 참고하세요. 재순위화에는 별도 정책 문이 필요합니다.
 
@@ -128,6 +128,9 @@ aws:
   있습니다.
 - **임베딩과 재순위화.** 기본 모델은 호출을 보낸 리전에서 처리합니다. `cohere.embed-v4:0`은
   온디맨드 처리량이 없는 리전에서 이 설정을 따릅니다([모델 카탈로그](../reference/models.md), 영문).
+- **가드레일.** 가드레일 프로파일로 만든 가드레일은 이 설정과 관계없이 같은 지역의 다른
+  리전에서도 평가합니다([Cross-Region guardrail inference](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-cross-region.html), 영문).
+  `iac/`가 만드는 가드레일에는 프로파일이 없습니다.
 - **비용과 처리량.** AWS는 글로벌 프로파일의 가격을 지역 프로파일보다 약 10% 낮게 매기고,
   호출을 더 많은 리전에 나눠 보냅니다. 리전이 직접 제공하는 모델의 처리량은 그 리전의
   용량으로 제한됩니다. 할당량은 셋이 따로이므로 바꾸기 전에 바꿀 쪽의 할당량을 확인하세요.
@@ -155,6 +158,8 @@ aws:
 models:
   default: anthropic.claude-opus-5-5   # or anthropic.claude-sonnet-5
   fast: anthropic.claude-sonnet-5
+  roles:
+    evaluation: anthropic.claude-sonnet-5   # run-eval's judge, not the answer model
 providers:
   rerank:
     kind: none   # no Bedrock rerank model in either region

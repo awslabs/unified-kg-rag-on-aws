@@ -107,12 +107,14 @@ unified_kg_rag/
 │  │  └─ merge/         #   cross-run merger
 │  ├─ retrieval/        #   store_names, index_prefixes, hybrid_normalization,
 │  │                    #   ppr (HippoRAG 2 Personalized PageRank, §6.4), abstention
+│  ├─ languages/        #   one LanguageProfile per language, script and code-page detection
+│  ├─ pricing.py        #   the USD cost of recorded usage
 │  └─ prompts/          #   version-controlled prompt templates
 ├─ ports/               # interfaces the application wires, adapters implement (DocStatusPort,
 │                       #   BaseIndexer/GraphIndexer/VectorIndexer and the store concerns
 │                       #   SchemaAnnotationStore/ExtractionRecordStore/SummaryTreeStore/
 │                       #   BuildRecordStore/StoreInspection, ModelFactoryPort,
-│                       #   ContentGuardPort — ports/__init__ is the port catalog)
+│                       #   ContentGuardPort, the graph-query port — ports/__init__ is the port catalog)
 ├─ adapters/            # concrete technology bindings
 │  ├─ aws/              #   Bedrock model factories, Neptune/OpenSearch clients, S3 transfer and caches
 │  ├─ local/            #   Ollama/OpenAI-compatible models, cross-encoder, embedded SQLite graph/search stores
@@ -160,12 +162,14 @@ unified_kg_rag/
 │  │                    #   sync_bridge, deadline, releases, extraction_cache (the chain's
 │  │                    #   sync entry points' loop, query deadline, retriever closes, extraction cache),
 │  │                    #   graph_lookup (the MCP tools' read-only store reads)
+│  ├─ presentation/     #   AnswerView: an answer as every surface shows it
 │  ├─ prompts/          #   PromptTuner (LLM-based corpus profiling)
 │  ├─ bootstrap.py      #   the composition root: build_providers, build_query_guard,
 │  │                    #   build_checkpoint_sync, resolve_extraction_schema,
 │  │                    #   load_seed_graphs
 │  ├─ config.py         #   get_config / ConfigLoader: file + environment -> Config
-│  └─ observability.py  #   configure_observability: installs the tracing backend
+│  ├─ observability.py  #   configure_observability: installs the tracing backend
+│  └─ plugins.py        #   loads the plugin modules the configuration names
 ├─ shared/              # leaf kernel (logging, exceptions, metrics, observability hooks,
 │                       #   write fence, utils/: hashing, ids, concurrency, scripts)
 └─ evaluation/          # real logic package: evaluation_manager / graph_aware /
@@ -616,10 +620,11 @@ by default**.
   | `hypothesis-explore` | weekly, on demand | the property tests from a fresh seed with a larger example budget |
   | `pin-freshness` | weekly, on demand | the pins Dependabot does not move (`scripts/check_pins.py`) and a Trivy scan of the image with the opt-in extras; files or updates an issue |
   | `load-test` | nightly, on demand | load, soak and chaos runs on the embedded stores with the fake model server (`scripts/loadtest/`) |
-  | `release` | version tags, on demand (a dry run) | `build` (with the console's web client in the wheel, built twice and compared byte for byte), `sbom` (CycloneDX: the locked Python packages with their licences and the npm packages the console client bundles), `github-release`, `publish-pypi` (on: the `PYPI_PUBLISH` variable is set; trusted publishing in the `pypi` environment) |
-- **Dependabot** updates the `uv` locks (root and `iac/`) and the SHA-pinned
-  Actions weekly, 7 days after a release at the earliest (security updates
-  at once); known-breaking bumps are held back with a recorded reason.
+  | `release` | version tags, on demand (a dry run) | `build` (with the console's web client in the wheel, built twice and compared byte for byte), `sbom` (CycloneDX: the locked Python packages with their licences and the npm packages the console client bundles), `fidelity` (the parity tests on the tagged commit), `github-release`, `publish-pypi` (on: the `PYPI_PUBLISH` variable is set; trusted publishing in the `pypi` environment) |
+- **Dependabot** updates the `uv` locks (root and `iac/`), the console's npm
+  lock, the SHA-pinned Actions and the local store images weekly, 7 days after
+  a release at the earliest (security updates at once); known-breaking bumps
+  are held back with a recorded reason.
 - **Hardening.** Content hashes use SHA-256 only; credentials come from the
   environment, never from code.
 - **Guardrail at the query's edges** (`ports/guardrail.py`,

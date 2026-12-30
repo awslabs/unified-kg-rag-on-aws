@@ -115,11 +115,13 @@ in the GitHub Advisory Database and remain open for tracking. The dependency
 audit accepts each until the date in
 [`.github/pip-audit-accepted.txt`](.github/pip-audit-accepted.txt):
 
-- [DiskCache pickle deserialization (GHSA-w8v5-vhqr-4h9v)](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v),
-  `PYSEC-2026-2447`: Ragas brings DiskCache in transitively. The built-in evaluator does not
-  configure Ragas's disk-cache backend. If custom code enables it, keep its
-  directory writable only by the trusted application identity and never load
-  cache files from untrusted sources.
+- [DiskCache pickle deserialization
+  (GHSA-w8v5-vhqr-4h9v)](https://github.com/advisories/GHSA-w8v5-vhqr-4h9v),
+  `PYSEC-2026-2447`: Ragas brings DiskCache in transitively. The advisory names
+  5.6.3 and earlier, but 5.6.4 is the same code under a new version. The
+  built-in evaluator does not configure Ragas's disk-cache backend. If custom
+  code enables it, keep its directory writable only by the trusted application
+  identity and never load cache files from untrusted sources.
 - [Pillow crash in `ImageMath` integer division and modulo (GHSA-rr9w-vmjp-9cg9)](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9),
   `CVE-2026-137940`: the `eval` extra installs Pillow for Ragas. Neither the package nor
   Ragas 0.4.4 uses `ImageMath`. If custom code uses it, apply it only to

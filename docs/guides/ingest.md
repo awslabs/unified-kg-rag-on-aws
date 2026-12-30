@@ -333,8 +333,9 @@ requests count in neither.
 - **Files read:** every file under the source directory with a supported
   suffix, except hidden files, files under a hidden or `__pycache__`
   directory, and files that resolve outside the directory (a symlink leading
-  elsewhere; a WARNING names them). A folder that cannot be listed stops a
-  full build; an incremental run keeps its documents
+  elsewhere; a WARNING names them). A file or folder that cannot be read, or
+  whose name is not UTF-8, stops a full build; an incremental run keeps its
+  documents
   ([Keep the corpus in place](./incremental.md#keep-the-corpus-in-place)).
   A text format (`.txt`, `.md`, `.csv`, `.json`, `.html`) is read
   as UTF-8, else in the encoding its HTML or XML head declares, else in the

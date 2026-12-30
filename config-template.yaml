@@ -116,8 +116,8 @@ indexing:
   # opensearch:
   #   # Text analyzer per language. Unset, every language with a profile and
   #   # every code OpenSearch has a built-in analyzer for gets its own (Long
-  #   # defaults in the reference); nori needs the analysis-nori plugin, the
-  #   # others are built in. Setting it replaces the whole map: list every
+  #   # defaults in the reference); ko needs the analysis-nori plugin and lo,
+  #   # km and my the analysis-icu one, the others are built in. Setting it replaces the whole map: list every
   #   # language the corpus uses.
   #   language_analyzers:
   #     en: "english"

@@ -704,8 +704,8 @@ class CommandLineInterface:
             choices=SPLITS,
             help=(
                 "Answer only the dataset items whose metadata.split is this "
-                "half (prepare-benchmark labels every row tune or test from "
-                "the SHA-256 of its question id): choose settings on tune, "
+                "half (prepare-benchmark labels every row tune or test, "
+                "linked questions alike): choose settings on tune, "
                 "report them on test. An item without metadata.split is a "
                 "dataset error. With --data-path only (default: every item)"
             ),

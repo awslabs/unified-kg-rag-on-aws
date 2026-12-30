@@ -366,7 +366,7 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
 - 비교한 실행들의 LLM 판정 모델, 판정 추론 강도, ragas 임베딩 모델이 다르면(`models.embedding`을
   바꾼 비교군, 다른 호출의 `--baseline-results`나 `--from-results` 실행) 판정 지표의 차이에
   판정 모델의 차이도 섞인다고 경고합니다.
-- 실행 매니페스트는 비교군 실행마다 `arm`(이름, 오버레이 경로와 sha256, 네임스페이스. 이번 릴리스 전에 저장한 실행은 `suffix`라는 이름으로 기록)과
+- 실행 매니페스트는 비교군 실행마다 `arm`(이름, 오버레이 경로와 sha256, 네임스페이스. 0.3.0이 저장한 실행은 `suffix`라는 이름으로 기록)과
   `compared_runs`를 기록하므로 `--from-results`가 같은 짝을 다시 만듭니다. 실행마다 그
   전략의 답변이 인용하는지(`search.citations`를 전략별로 판정한 값, 매니페스트의
   `citations.strategies`)가 다르면 답변 프롬프트도 다르다고 경고합니다. `global`과 `drift`는
@@ -404,8 +404,8 @@ run-eval --data-path eval.json --search-strategy local,mix --repeats 2 \
 
 어떤 데이터셋으로 고른 설정을 같은 데이터셋으로 보고하면 실제보다 좋아 보입니다. 여러 실행
 중 가장 좋은 것을 고르면 그 실행에 유리했던 잡음까지 함께 고르기 때문입니다.
-`prepare-benchmark`는 모든 행에 절반을 표시하고(`metadata.split`: `tune` 또는 `test`, 질문
-ID의 SHA-256 홀짝), `--split`은 한쪽 절반에만 답하므로 `tune`으로 고르고 `test`로 보고합니다.
+`prepare-benchmark`는 모든 행에 절반을 표시하고(`metadata.split`: `tune` 또는 `test`,
+[서로 이어진 질문은 같은 절반](./benchmarks.md#tune-and-test-halves)(영문)), `--split`은 한쪽 절반에만 답하므로 `tune`으로 고르고 `test`로 보고합니다.
 
 ```bash
 run-eval --data-path bench/musique/eval_data.json --split tune \
@@ -466,7 +466,7 @@ run-eval --data-path bench/musique/eval_data.json --split test \
    - `--pairwise-mode differential`은 빠른 계층 모델(`models.roles.pairwise_overlap`)에게 두
      답변이 함께 말하는 문장과 한쪽만 말하는 문장을 나누게 한 뒤, 한쪽만 말하는 문장만
      판정합니다. 이 분할은 답변을 정해진 자리 순서로 읽고, 분할 모델은 한쪽 자리를 선호합니다
-     (A/A 쌍에서 후보가 늘 두 번째일 때 0.645, 바꾸면 0.52). 그래서 쌍마다 두 자리 순서로 모두
+     (A/A 쌍에서 후보가 늘 두 번째일 때 0.645, 바꾸면 0.48). 그래서 쌍마다 두 자리 순서로 모두
      나누고, 각 분할을 두 순서로 판정해 두 자리의 승률을 평균합니다. `slots`는 자리별 승률과
      그 차이(`slot_effect`, 보고서의 "Split slot effect" 표)를 보여 주며, 이 값은 0에 가까워야
      합니다. 쌍마다 빠른 모델 호출 두 번과 판정 호출 네 번이 듭니다. 이 호출의 출력 상한은 실행하는

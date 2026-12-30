@@ -28,4 +28,7 @@ MuSiQue index of 1,895 paragraphs, one repeat, the default models (December
 | Win rate of dynamic selection, the 26 answered | — | comprehensiveness 0.32 [0.20, 0.44], diversity 0.30, empowerment 0.19, directness 0.24 (Holm p <= 0.007); the two orders agreed on 82% |
 
 Depth 0 holds about 260 reports to rate, so dynamic selection rated 2.6
-times the reports the fixed cut mapped.
+times the reports the fixed cut mapped. The run was slow for both: in other
+runs on this index the fixed cut took 21.5 to 29 s at the median, so part of
+the timeouts is the load of that run. The cost and the lost comparisons are
+not.

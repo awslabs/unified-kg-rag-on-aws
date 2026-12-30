@@ -167,7 +167,9 @@ model) and its `cost_usd` and `unpriced_models`; the graph tools make no model c
 opens a `kg_rag.mcp.tool` span (tool name, outcome, record count) under
 which the chain's `kg_rag.query` span nests. Its arguments are recorded as
 `input.value` only with `observability.capture_content`, after
-`observability.redact_patterns`, the policy every other span follows;
+`observability.redact_patterns`, the policy every other span follows. Where a
+guardrail is set, those of `kg_search` and `kg_answer` are not: the chain
+records the question once it is screened;
 INFO logs carry a digest of the query (`text_digest`), never its text, and
 the chain writes each query's audit record (`query_audit`, from
 `QueryRecorder.record` in `unified_kg_rag/application/retrieval/query_records.py`,
@@ -284,16 +286,16 @@ from `kg_search`'s records with its own model) and `mcp.strategies` can
 leave out the costlier strategies (`drift`, `global` with dynamic
 selection, `iterative`).
 
-**Deployment (follow-up).** This round adds no infrastructure. A query
-image built with the `mcp` extra (`docker build --build-arg
-UV_EXTRAS="--extra mcp" -f docker/Dockerfile .`; the default image has no
-extra, and `run-mcp-server` on it stops with exit 2 naming the extra) can
-run `run-mcp-server --transport streamable-http --host 0.0.0.0
---allow-remote` as an AgentCore Runtime MCP server (the container listens
-on port 8000 at `/mcp`, stateless) with Runtime inbound authorization, or
-behind AgentCore Gateway; the IAM policy is the query task role's (read
-access to the stores, the models the strategies call). Both need a
-real-AWS verification before they are documented as supported.
+**Deployment.** No CDK stack creates the server. A query image built with the
+`mcp` extra (`docker build --build-arg UV_EXTRAS="--extra mcp" -f
+docker/Dockerfile .`; the default image has no extra, and `run-mcp-server` on
+it stops with exit 2 naming the extra) can run `run-mcp-server --transport
+streamable-http --host 0.0.0.0 --allow-remote` as an AgentCore Runtime MCP
+server (the container listens on port 8000 at `/mcp`, stateless) with Runtime
+inbound authorization, or behind AgentCore Gateway; the IAM policy is the query
+task role's (read access to the stores, the models the strategies call). An ECS
+service and AgentCore Runtime have run on AWS ([what differs
+there](../guides/mcp.md#http-and-remote-deployment)); Gateway has not.
 
 ## 10. Visualization & Analytics
 
@@ -362,22 +364,21 @@ checks that a wheel built that way serves it.
 | Dashboard | `GET /api/dashboard` | Reads the console's query log (SQLite under its cache directory) and the evaluation result files |
 | Settings | `GET/POST /api/config/*` | Validates against `Config`, diffs against the file, writes the YAML file |
 
-**Jobs in child processes, not threads.** The ingestion pipeline stops
-through a signal in the thread that runs it (`request_stop` raises where
-that thread is, and defers during a checkpoint write); a thread of the
-server cannot be stopped that way. A child process running the unchanged
-CLI gets the stop the CLIs are built for: Stop sends SIGTERM, the
-pipeline checkpoints its finished stages and exits 143 (rerun resumes), and
-`run-eval` keeps the runs it finished; a process that outlives the CLIs'
-100 s stop grace is killed. The child also isolates the server from a
-crash or a memory peak of a run, and the result is exactly what the CLI
-would produce. Progress is read, not pushed: an ingestion's stages from
-its `pipeline_metadata.json` (written after every stage) against the stage
-plan the console computes from the config (`DataIngestionPipeline.STAGE_CLASSES`,
-`CONFIG_ENABLED`, `selected_stages`; pinned to a built pipeline's stages by
-a test), an evaluation's from the run summaries in its directory against
-strategies x repeats. Logs go to a file per job; the page shows its tail
-and each failed stage's error.
+**Jobs in child processes, not threads.** The ingestion pipeline stops through
+a signal in the thread that runs it (`request_stop` raises where that thread
+is, and defers during a checkpoint write); a thread of the server cannot be
+stopped that way. A child process running the unchanged CLI gets the stop the
+CLIs are built for: Stop sends SIGTERM, the pipeline checkpoints its finished
+stages and exits 143 (rerun resumes), and `run-eval` keeps the runs it
+finished; a process that outlives the CLIs' 100 s stop grace is killed (after
+110 s). The child also isolates the server from a crash or a memory peak of a
+run, and the result is exactly what the CLI would produce. Progress is read,
+not pushed: an ingestion's stages from its `pipeline_metadata.json` (written
+after every stage) against the stage plan the console computes from the config
+(`DataIngestionPipeline.STAGE_CLASSES`, `CONFIG_ENABLED`, `selected_stages`;
+pinned to a built pipeline's stages by a test), an evaluation's from the run
+summaries in its directory against strategies x repeats. Logs go to a file per
+job; the page shows its tail and each failed stage's error.
 
 **Concurrency.** One ingestion or evaluation job per index namespace at a
 time; a second is refused with the running job's id, also when both
@@ -582,10 +583,10 @@ the source and the fallback.
 ## 11. Prompts and Prompt Tuning
 
 - **Prompts** (`domain/prompts/`) are `BasePrompt` classes whose templates and
-  variables are class attributes, version-controlled as code. All but five
+  variables are class attributes, version-controlled as code. All but three
   can be overridden from config (`custom_prompts`); the
   [Domain adaptation guide](../guides/domain-adaptation.md#prompts-without-an-override)
-  lists the five.
+  lists them.
 - **Prompt tuning** (`application/prompts/tuner.py`, after MS GraphRAG
   `prompt_tune`) profiles a corpus sample (domain, language, persona, entity
   types) and writes a domain-adapted `custom_prompts` fragment to review and

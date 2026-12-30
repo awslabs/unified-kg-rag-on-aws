@@ -402,7 +402,9 @@ app = build_mcp_app(chain, namespace="default", allowed_hosts=["mcp.example.com"
   ([audit record](../reference/telemetry.md#audit-record)).
 - **Telemetry.** With [observability](./observability.md) on, each call is
   a `kg_rag.mcp.tool` span; its arguments are recorded only with
-  `observability.capture_content`, after `redact_patterns`. Logs carry a
+  `observability.capture_content`, after `redact_patterns`, and with a
+  [guardrail](./guardrail.md) not for `kg_search` and `kg_answer`, whose
+  `kg_rag.query` span has the question as screened. Logs carry a
   digest of the query, not its text. A store or model failure reaches the
   caller as its class's message, no endpoint (`[store_unreachable] A store
   this server reads could not be reached; retry later ...`, the same for
