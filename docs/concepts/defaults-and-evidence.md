@@ -56,7 +56,9 @@ measured most of the defaults below:
   sensemaking set (5 personas x 5 tasks x 2, written by Opus 5.5 from the
   level-0 community report summaries) for `global` and `drift`; and a
   109-document slice with 30 questions (their supporting paragraphs plus one
-  distractor each).
+  distractor each). The 70 answerable questions of the 1,895-paragraph index
+  used below are all among these 200: a measurement on it repeats the
+  questions the defaults were chosen on.
 - **Repeats and judges.** Every arm answered twice and each query was
   averaged over the repeats before pairing. Pairwise verdicts
   (comprehensiveness, diversity, empowerment, directness) count only when
@@ -93,7 +95,7 @@ measured most of the defaults below:
 - **Cost.** Each run's library-metered tokens times the list prices. The
   meter of that version counted prompt-cache reads and writes as input
   tokens, so every cost below is an upper bound when the cache hit.
-- **Records.** A measurement whose runs were kept is published as one
+- **Records.** A measurement whose runs were kept can be published as one
   release asset of the repository, `<name>.tar.gz`: its saved runs and
   comparison with a `record.json` index (each file's SHA-256, the package
   version and commit the runs record, the dataset's content hash), packed by
@@ -140,7 +142,7 @@ ships no price table, because one would go stale.
 | `search.abstention.mode` | `off` | `mark` against `off` on 100 answerable and 100 unanswerable multi-hop questions: EM -12 points [-20, -5] on `local`, -10 [-18, -3] on `mix`, for decline recall +8 [+3, +13] over the declines the model already writes in prose. Machine-readable declines, so opt-in ([Declines and abstention](#declines-and-abstention)) |
 | `search.abstention.on_insufficient` | `hedge` | `abstain` with `iterative`: decline precision -9.0 points, token F1 -13.8 [-21.7, -6.0]; the controller flagged 45% of the answerable questions insufficient ([Declines and abstention](#declines-and-abstention)) |
 | `search.local_search.report_selection` | `similarity` | `membership` (MS GraphRAG local's membership, over leaf communities rather than upstream's `community_level` cut) scored EM -4.0 and token F1 -4.1 points, both significant (exact match and token F1 only: measured before `answer_contains` decided, and no `answer_contains` or retrieval number of that run is kept) ([Local report selection](#local-report-selection)) |
-| `search.local_search.text_unit_ranking` | `ppr` | Against `support` on 200 MuSiQue questions, two repeats: recall@5 +6.1 [+2.9, +9.4] and supporting paragraphs in the context +12 to +13 points; answers no worse (`answer_contains` +3.5 [+0.5, +6.75], borderline after a multiplicity correction; EM and token F1 n.s.); +0.10 s retrieval a query ([Local PPR ranking](#local-ppr-ranking)) |
+| `search.local_search.text_unit_ranking` | `ppr` | Against `support` on 200 MuSiQue questions, two repeats: recall@5 +6.1 [+2.9, +9.4] and supporting paragraphs in the context +12 to +13 points; answers no worse (`answer_contains` +3.5 [+0.5, +6.75], borderline after a multiplicity correction; EM and token F1 n.s.); +0.10 s retrieval a query. On 103 questions not used for the choice: `answer_contains` +12.1 [+5.3, +18.9] ([Local PPR ranking](#local-ppr-ranking)) |
 | `search.local_search.entity_frequency_threshold` | 20 | Without the cut, recall@5 -1.75 points [-3.12, -0.50] and supporting paragraphs in the context -2.42 [-3.96, -1.04], both significant; +3.08 s per answer, run separately (see *Latency* in [How the measurements were run](#how-the-measurements-were-run)) ([Retrieval switches](#retrieval-switches)) |
 | `search.auto_routable_strategies` | `local`, `mix`, `global`, `iterative` | `iterative` over `mix` against `mix` on multi-hop questions: `answer_contains` +12.5 points [+7.5, +18.0], token F1 +5.2 [+0.2, +10.1], last hop in the context +21.5; p95 11.1 s to 27.4 s. It cost +$0.0099 a query over `mix` (+18%) in the baselines of 2026-11-07, not the +$0.002 of that first run. These runs, and the `auto` routing run, used `iterative` over `mix`, the base before 2026-12-16; over the `ppr` base, the default since, `iterative` costs about $0.021 a query against $0.069 over `mix` ([A ppr base](#a-ppr-base)). `decompose` was no better than the loop, so it stays off ([Iterative follow-up rounds](#iterative-follow-up-rounds)) |
 | `indexing.methodologies` | `[graphrag, lightrag]` (no `raptor`); `tree` is not in `search.auto_routable_strategies` (adding it loads with a WARNING citing this) | `tree` against `naive` on 100 MuSiQue questions, one repeat, on a namespace that also held the graph (so `tree` fused its graph signal too): `answer_contains` +8.0 points [+3.0, +14.0], EM +9.0 [+2.0, +16.0], token F1 +7.5 [+1.1, +14.1], recall@5 -0.6 n.s., +1.2 s and +$0.0060 a query; `mix` and `local` scored +19 and +18 points of `answer_contains` over `naive` on the same questions. A `[raptor]`-only namespace was not measured. One repeat on one corpus, so opt-in. On sensemaking questions, with the comprehensive answer, `mix`, which needs no community reports (`[lightrag]`; regenerating that index's community reports alone cost about a quarter of its build), answered at least as well as `global` ([RAPTOR summary tree](#raptor-summary-tree), [Sensemaking strategies](#sensemaking-strategies)) |
@@ -148,7 +150,7 @@ ships no price table, because one would go stale.
 | `search.model_timeout_seconds`, `search.query_timeout_seconds` | 90 s, 180 s | From the query times of the package's real-AWS evaluation runs ([Query deadlines and model timeouts](#query-deadlines-and-model-timeouts)) |
 | `search.citations.enabled`, `search.citations.strategies` | `true`; `{global: false, drift: false}` | Against off on 200 MuSiQue questions, two repeats, interleaved: `local` and `mix` answers n.s. (`answer_contains` -0.75 [-2.5, +0.75] adjusted, and 0.0), citation precision 0.75 and 0.82, recall 0.88 and 0.85. On 50 sensemaking questions the answers without citations won comprehensiveness 0.617 [0.540, 0.695] 95% (`global`, Holm p 0.037) and 0.642 [0.573, 0.708] 95% (`drift`, Holm p 0.002) with the differential judge, averaged over both answer orders, and `global` 0.742 (Holm p 0.002) with `run-eval`'s split on 2026-11-08; a "cite where possible" instruction for them won no comprehensiveness back and cost `global` directness ([Citations](#citations)) |
 | `search.iterative_search.max_rounds` | 2 | 3 against 2: `answer_contains` +1.5 [-0.5, +3.75] adjusted, n.s., +2.7 s and +$0.0024 a query; 44% of questions still stop at the cap ([Iterative settings](#iterative-settings)) |
-| `search.iterative_search.base` | `ppr` | Against `mix` on 70 answerable MuSiQue questions, two repeats, `run-eval` on the shipped code: `answer_contains` +7.9 [+2.1, +15.0], Holm p 0.024 (tune +7.8, test +7.9 [-1.3, +17.1]); exact match and token F1 n.s.; -70% cost a query (Holm p 0.0025). The prototype run that set the default gave `answer_contains` +4.3 [-1.4, +10.0] n.s. ([A ppr base](#a-ppr-base)) |
+| `search.iterative_search.base` | `ppr` | Against `mix` on 70 answerable MuSiQue questions, two repeats, `run-eval` on the shipped code: `answer_contains` +7.9 [+2.1, +15.0], Holm p 0.024, on the questions it was chosen on; no loss on 300 others (-1.0 [-4.0, +2.0]); exact match and token F1 n.s.; -70% cost a query (Holm p 0.0025). The prototype run that set the default gave `answer_contains` +4.3 [-1.4, +10.0] n.s. ([A ppr base](#a-ppr-base)) |
 | `search.token_manager.max_context_tokens` | 30000 | 12000 against 30000: `mix` -40% cost a query, `answer_contains` -2.25 [-5.75, +0.75] adjusted, n.s., citation precision -3.4 [-6.0, -1.1] adjusted; `local` -13% cost, n.s. ([Iterative settings](#iterative-settings)) |
 | `aws.bedrock.default_effort` | `high` | `medium` against `high`: about 2 s faster and -4% cost a query, `answer_contains` n.s., token F1 -3.6 and -4.4 (their 95% intervals exclude zero; Holm p 0.50 and 0.41, n.s.) ([Iterative settings](#iterative-settings)) |
 | `search.hybrid.lexical_weight`, `vector_weight` | 0.5, 0.5 | With the default reranker 0.3 and 0.7 moved no strategy's recall@5 by more than 2.7 points; without one, a lexical weight of 0.1-0.3 raised `naive` +4 to +5 and `ppr` +7 to +8 recall@5 and lowered `local` -3.1 ([Hybrid weights](#hybrid-weights)) |
@@ -514,9 +516,10 @@ paragraphs to it, so the `local` row below is not today's `local`:
 
 **Against today's `local`.** Two interleaved `run-eval` invocations on
 2026-12-04 (package at `651bd67e`, the default models, embedded stores)
-compared `ppr` with `local` at its default PPR ranking on another MuSiQue
-index: 1,895 paragraphs, its 70 answerable questions (both halves; nothing
-was tuned on them), two repeats and then four, pooled to six per question
+compared `ppr` with `local` at its default PPR ranking on a smaller MuSiQue
+index: 1,895 paragraphs, its 70 answerable questions (both halves), all
+among the 200 the settings of `local` were chosen on, two repeats and then
+four, pooled to six per question
 (`run-eval --from-results --pool-runs`; each repeat answered afresh):
 
 | Measure | `ppr` against `local` (n = 70, 6 repeats) |
@@ -533,7 +536,8 @@ pair: `answer_contains` 0.745 against 0.808, recall@5 0.722 against 0.741.
 **On a larger sample, on AWS.** One `run-eval` invocation on 2026-12-06 (package
 at `f8a0868e0`) answered the test half of a larger MuSiQue sample
 (`prepare-benchmark musique --limit 400 --unanswerable 100`: 7,523
-paragraphs; 205 answerable and 54 unanswerable test questions) on the
+paragraphs; 205 answerable and 54 unanswerable test questions; 102 of the
+205 are among the 200, 103 are new) on the
 project's CDK dev stack (Neptune and OpenSearch Service, us-west-2, the
 Bedrock guardrail on), the default models, the rerank on, two repeats,
 the strategies interleaved (`run-eval --split test --search-strategy
@@ -561,6 +565,9 @@ the same per-question results (2,000 resamples, outside `run-eval`):
 (85 of the 205 are in groups of linked questions); resampling those groups
 instead of the questions moves each interval bound by at most 0.3 points
 ([Benchmarks: Tune and test halves](../guides/benchmarks.md#tune-and-test-halves)).
+On the 103 new questions alone, `local` against `support`: `answer_contains`
++12.1 [+5.3, +18.9], recall@5 +8.2 [+2.8, +13.5]; `ppr` against `local`:
+-3.4 [-10.2, +3.4] and -2.0 [-5.2, +1.0].
 At three times the smaller index's questions, the answers and the
 retrieval of `ppr` and today's `local` differ by no more than about 7
 points either way and every interval spans zero; `ppr`'s gain is against
@@ -588,7 +595,15 @@ answerable questions of the MuSiQue index of 1,895 paragraphs, recall@5 by
 file), against `vector`: `hybrid` -0.7 [-2.9, +1.0], `lexical` +0.1 [-2.3,
 +2.3], `vector` again 0.0 [0.0, 0.0]. The single-signal fact search costs
 nothing measurable here; the passages that seed the walk beside the facts
-are searched hybrid, as every strategy's.
+are searched hybrid, as every strategy's. The rerank hides a difference: in
+the PageRank's own order, before the fusion, `hybrid` is worse, -6.9 [-11.8,
+-2.6].
+
+**Limits of the walk.** HippoRAG 2 has none of these. On the same questions,
+with no model call, the recall@5 of that order (0.745) moved by at most 2.0
+points, never significantly, with `passage_seed_top_k` 10 or 50, `max_hops`
+1 or 3, `max_neighbourhood_entities` or `max_edges_per_vertex` 1,000, or
+without `entity_frequency_threshold`.
 
 ## Iterative follow-up rounds
 
@@ -759,7 +774,9 @@ the questions):
 | GPT-6.2 Sol, told the same | 0.16 [0.09, 0.25] | 0.27 [0.18, 0.37] |
 | GPT-6.2 Sol, the GraphRAG paper's criteria | 0.18 [0.10, 0.28] | 0.34 [0.24, 0.45] |
 | Grok 4.7, the paper's criteria | 0.24 [0.15, 0.33] | 0.52 [0.40, 0.62] |
+| Grok 4.7, told that length is no merit | not run | 0.37 [0.27, 0.47] |
 | DeepSeek V3.2, the paper's criteria | 0.38 [0.30, 0.46] | 0.75 [0.66, 0.84] |
+| DeepSeek V3.2, told that length is no merit | not run | 0.61 [0.52, 0.71] |
 
 - **In the same style all four judges prefer `mix`**, at about the same
   length (`global` 1.1 times as long). By corpus the one tie is DeepSeek
@@ -838,7 +855,7 @@ decision, 2026-12-16), on the pooled 70 questions (the tune half alone gave
 (`--from-results --pool-runs`, twice, identical) reads them as: `answer_contains`
 +4.3 [-1.4, +10.7], Holm p 0.232; exact match +7.9 [+1.4, +14.3], Holm p
 0.241; token F1 +3.7, Holm p 0.924: no difference is significant by this
-page's rule. A replication on the shipped code (2026-12-17, the same 70
+page's rule. A repeat on the shipped code (2026-12-17, the same 70
 questions, two repeats interleaved, `iterative` with its default `ppr` base
 against `iterative` with `base: mix`, `run-eval`'s paired comparison):
 
@@ -850,10 +867,12 @@ against `iterative` with `base: mix`, `run-eval`'s paired comparison):
 | Cost a query | $0.0694 | $0.0212 | -70%, 0.0025 |
 | Latency p50 | 18.7 s | 15.4 s | -2.3 s mean, 0.0025 |
 
-The shipped base answered as the prototype did (0.821 against its 0.829),
-so the default rests on a significant `answer_contains` gain at 30% of the
-cost; exact match and token F1 are descriptive here, as everywhere on this
-page since 2026-12-16. On 300 ko/ja/zh questions (150 in the index's own
+The shipped base answered as the prototype did (0.821 against its 0.829).
+A run between the two (2026-12-16) gave `answer_contains` +4.3 [-1.4,
++10.0], and the three pooled +5.5 [+1.4, +10.0]. The default rests on 30% of
+the cost with no loss found; the `answer_contains` gain is measured only on
+the questions it was chosen on. Exact match and token F1 are descriptive
+here, as everywhere on this page since 2026-12-16. On 300 ko/ja/zh questions (150 in the index's own
 languages, 150 English questions on them; one repeat) the same pair moved
 `answer_contains` -1.0 [-4.0, +2.0], Holm p 0.65, at -59% cost: no
 regression found (the run detects 4.3 points).
@@ -1430,8 +1449,9 @@ English to 9.1 in Thai
 
 What these numbers measure: `chain.asearch` returns the search output cut
 to `top_k` (10), each score group keeping its share, not the context the
-answer reads. For `naive`, `ppr` and `tree` the two are the same text
-units; for `mix` the cut output held 1.0 text unit, 3.2 entities and 5.8
+answer reads. For `naive`, `ppr` and `tree` it is the start of the text units
+the answer reads (10, 8 and 5-9 of 20, 20 and 20-27), so their recall@5 is
+the same; for `mix` the cut output held 1.0 text unit, 3.2 entities and 5.8
 relationships a query (70 questions, two runs), where its answer read about
 20 text units and some 250 graph records. So the reranker (text only) had
 one passage to move in `mix`'s row: on the shipped code, `mix`'s recall@5
@@ -1878,10 +1898,11 @@ when an unadjusted 95% interval excludes zero.
   (`text_unit_ranking: ppr`, `entity_frequency_threshold: 20`, `iterative`
   in `auto`, reranking on, `similarity` over `membership`, among others)
   were chosen on the 200 MuSiQue questions and their gains are reported on
-  the same questions; none was re-measured on questions held out from that
-  choice. Choosing the best of several arms also picks the noise that
-  favoured it, so these gains are likely smaller on new questions, and a
-  default that won narrowly may not win at all. To choose your own without
+  the same questions; only `text_unit_ranking: ppr` was re-measured on
+  questions held out from that choice (103, [The ppr
+  strategy](#the-ppr-strategy)). Choosing the best of several arms also picks
+  the noise that favoured it, so the other gains are likely smaller on new
+  questions, and a default that won narrowly may not win at all. To choose your own without
   this bias, choose on one half of a prepared benchmark and report on the
   other ([Benchmarks: Tune and test halves](../guides/benchmarks.md#tune-and-test-halves)).
 - **LLM judges.** Pairwise judges favour longer answers and, as measured
@@ -1951,8 +1972,10 @@ when an unadjusted 95% interval excludes zero.
   departure:
   - `graph.community_detection.max_cluster_size` 20 and
     `max_report_context_tokens` 4000, against MS GraphRAG's 10 and 8000
-    (kept for the report cost:
-    [Design §4.3](../design/ingestion.md#43-communities-stages-10-11));
+    ([Design §4.3](../design/ingestion.md#43-communities-stages-10-11)). The
+    size is kept for the report cost: on the index of 1,895 paragraphs 10
+    makes 4,147 reports instead of 2,447. The budget is not: 8000 adds 9% to
+    their input tokens there, about $0.44;
   - `search.drift_search.k_followups` 10 and `n_depth` 2, against MS
     GraphRAG's 20 and 3 (at most 27 model calls a query, against upstream's
     67);

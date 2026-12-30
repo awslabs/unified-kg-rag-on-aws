@@ -631,7 +631,7 @@ run-eval --config-path config.yaml --data-path eval.json --search-strategy local
   rebuilds its comparison with every one of its 1,941 numbers equal.
   `scripts/pack_evidence_record.py` packs such a record as one
   `<name>.tar.gz` (the runs, the comparison and a `record.json` index;
-  public benchmarks only), the form the published evidence records take
+  public benchmarks only), the form a published evidence record takes
   ([Defaults and evidence](../concepts/defaults-and-evidence.md#how-the-measurements-were-run)).
 - **Pooling.** The saved runs of one strategy are its repeats only when
   one `run-eval` answered them with the same settings. Runs of one strategy

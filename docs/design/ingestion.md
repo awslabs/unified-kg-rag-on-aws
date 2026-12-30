@@ -405,8 +405,9 @@ gets its models and stores from the run's `Providers` bundle.
   communities, and leaving out the entities no relationship links: here
   every relationship among the candidates is packed, and those entities
   follow (deviation, unmeasured). MS GraphRAG's 8000-token budget with `max_cluster_size` 10 is
-  the tuning point for larger reports: the defaults (4000, 20) are kept for
-  cost. Reports are generated bottom-up. The prompt returns a structured
+  the tuning point for larger reports: the default size (20) is kept for
+  cost, while the budget (4000) hardly moves it
+  ([Limits of the evidence](../concepts/defaults-and-evidence.md#limits-of-the-evidence)). Reports are generated bottom-up. The prompt returns a structured
   report (summary, 0-10 rating with explanation, findings); `full_content`
   for embedding and search is rendered from it, with no second call. As MS
   GraphRAG's prompt (`prompts/index/community_report.py`), it allows only
