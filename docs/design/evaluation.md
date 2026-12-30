@@ -143,7 +143,7 @@ choices:
   (`answer_contains_reads`), so a run saved when containment read the whole
   answer, an earlier first line or by an earlier reader is not compared with
   one of now.
-- **One reader scores every answer.** `evaluation/text_matching.py` turns a
+- **One reader scores every answer.** `domain/languages/reading.py` turns a
   text into tokens by Unicode properties and the language profile's words,
   and containment, exact match, token F1 and number answers all read those
   tokens. It replaced a matcher of about 70 patterns, most of them written

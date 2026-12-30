@@ -34,9 +34,9 @@ from unified_kg_rag.domain.ingestion.contributions import unit_entities
 from unified_kg_rag.domain.ingestion.descriptions import merge_descriptions
 from unified_kg_rag.domain.ingestion.entity_grounding import (
     is_grounded,
-    is_name_grounded,
 )
 from unified_kg_rag.domain.ingestion.schema_conformance import unit_entity_types
+from unified_kg_rag.domain.languages.reading import name_in_text
 from unified_kg_rag.domain.models import (
     Config,
     Entity,
@@ -836,7 +836,7 @@ class GraphGleaner(BaseProcessor):
                 )
                 continue
             if grounding.enabled and any(
-                key not in cited and not is_name_grounded(name, chunk_text)
+                key not in cited and not name_in_text(name, chunk_text)
                 for name, key in zip(names, keys, strict=True)
             ):
                 self._dropped_ungrounded_endpoint_name += 1
