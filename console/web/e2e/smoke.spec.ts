@@ -49,6 +49,15 @@ test("ask, follow the trail into the graph, visit every page", async ({ page, ba
   await expect(page.locator(".trail-banner")).toContainText("From your question");
   await expect(page.locator(".graph-canvas")).toHaveAttribute("data-traced", "1");
   await expect(page.locator(".graph-canvas canvas").first()).toBeVisible();
+  // Back at the answer: the conversation is there, and a follow-up carries it.
+  await page.locator(".trail-banner").getByRole("button", { name: "Back to the answer" }).click();
+  await expect(page.locator("article.turn")).toHaveCount(1);
+  await expect(page.locator(".answer-text").first()).toContainText("Umbra Freight");
+  const followUp = page.waitForRequest((request) => request.url().endsWith("/api/ask"));
+  await page.locator("#question").fill("And how fast?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  expect(JSON.parse((await followUp).postData() ?? "{}").history).toHaveLength(2);
+  await expect(page.locator(".answer-meta")).toHaveCount(2, { timeout: 60_000 });
 
   for (const [path, title] of <[string, string][]>[
     ["/ingest", "Ingest"],
@@ -686,7 +695,8 @@ async function focusPlacement(page: import("@playwright/test").Page) {
     if (!element || element === document.body || !header || header.contains(element)) return { outside: true } as const;
     const box = element.getBoundingClientRect();
     const top = header.getBoundingClientRect().bottom;
-    const dock = document.querySelector<HTMLElement>(".composer-dock");
+    // The Ask page is kept, hidden, while another page shows.
+    const dock = [...document.querySelectorAll<HTMLElement>(".composer-dock")].find((bar) => bar.checkVisibility());
     const inDock = dock?.contains(element) ?? false;
     const bottom = dock && !inDock ? dock.getBoundingClientRect().top : window.innerHeight;
     // Scroll offsets are whole pixels and the layout is not: a box may
@@ -716,7 +726,7 @@ async function openPage(page: import("@playwright/test").Page, baseURL: string |
   const token = new URL(process.env.CONSOLE_URL ?? origin).searchParams.get("token") ?? process.env.CONSOLE_TOKEN;
   await page.addInitScript(() => window.localStorage.setItem("ukr-console-locale", "en"));
   await page.goto(token ? `${path}?token=${encodeURIComponent(token)}` : path);
-  await expect(page.locator("main h1")).toBeVisible();
+  await expect(page.locator("main h1:visible")).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
