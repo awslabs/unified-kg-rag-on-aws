@@ -60,6 +60,19 @@ def _is_file(entry: os.DirEntry[str]) -> bool:
         return e.errno not in (errno.ELOOP, errno.ENOTDIR)
 
 
+def _gone(path: Path) -> bool:
+    """Whether nothing is at ``path``. What cannot be looked at (its folder may
+    not be entered, its mount went away) is not known to be gone, where
+    ``os.path.lexists`` says it is."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
 def list_files(
     root: Path,
     owned: Collection[Path] = (),
@@ -105,7 +118,7 @@ def list_files(
                 raise
             path = root / folder
             if (
-                os.path.lexists(path)
+                not _gone(path)
                 and folder.name != _VOLUME_FOLDER
                 and not any(path.resolve().is_relative_to(o.resolve()) for o in owned)
             ):
