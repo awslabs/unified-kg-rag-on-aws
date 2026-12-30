@@ -187,8 +187,10 @@ def test_main_is_scanned_daily_in_a_concurrency_group_of_its_own(
     (schedule,) = triggers["schedule"]
     minute, hour, day, month, weekday = schedule["cron"].split()
     assert (day, month, weekday) == ("*", "*", "*")
-    assert (
-        "github.event_name == 'schedule' && 'schedule'" in data["concurrency"]["group"]
+    # A group per event, so per branch or pull request within one.
+    name = workflow.removesuffix(".yml")
+    assert data["concurrency"]["group"] == (
+        name + "-${{ github.event_name }}-${{ github.ref }}"
     )
 
 

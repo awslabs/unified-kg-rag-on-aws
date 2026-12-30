@@ -12,6 +12,7 @@ on:
   # pull requests (.github/scripts/advisory_gate.py).
   schedule:
     - cron: "23 5 * * *" # daily 05:23 UTC
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,9 +22,9 @@ env:
   HYPOTHESIS_PROFILE: ci
 
 concurrency:
-  # The scheduled run has a group of its own: a pending run in a group is
-  # replaced by the next one, and a push's result must not be.
-  group: quality-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  # Scheduled and manual runs have groups of their own: a pending run in a
+  # group is replaced by the next one, and a push's result must not be.
+  group: quality-${{ github.event_name }}-${{ github.ref }}
   # Supersede stale PR runs only; every push to main runs to completion so each
   # merged commit keeps its own result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -157,12 +158,12 @@ jobs:
     # Each test file (unit, integration, property) in a process of its own:
     # the quality job runs them in a few shared processes, where a file that
     # only passes after another one bound a lazy import or filled a cache
-    # passes too, and then fails when a developer runs it alone. Two shards,
-    # so neither is the longest job of a pull request: in one job it took
-    # about 20 minutes (median), longer than the quality job; unit is about
-    # 60% of that, integration and property the rest. The shard is in the
-    # check name the main ruleset requires (docs/design/architecture.md §14).
+    # passes too, and then fails when a developer runs it alone. That breaks
+    # no user and rarely happens, so the daily run on main finds it, not every
+    # pull request (about 24 runner minutes). Not a required check: a job no
+    # pull request runs would hold every one.
     name: test-isolation (${{ matrix.shard }})
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:

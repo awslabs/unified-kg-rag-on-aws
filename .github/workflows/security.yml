@@ -30,9 +30,9 @@ permissions:
   contents: read
 
 concurrency:
-  # The scheduled run has a group of its own: a pending run in a group is
-  # replaced by the next one, and a push's result must not be.
-  group: security-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  # Scheduled and manual runs have groups of their own: a pending run in a
+  # group is replaced by the next one, and a push's result must not be.
+  group: security-${{ github.event_name }}-${{ github.ref }}
   # Supersede stale PR runs only, as quality.yml does.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

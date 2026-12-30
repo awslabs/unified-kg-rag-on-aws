@@ -587,13 +587,11 @@ by default**.
 ## 14. CI/CD and Security
 
 - **CI** (`.github/workflows/`, one row per workflow). The `main` branch
-  ruleset requires 24 checks to pass before a pull request merges:
+  ruleset requires 22 checks to pass before a pull request merges:
   `quality`, `oldest-python`, `newest-python`, `core-install`,
   `local-stores`, `optional-parsers (3.11)`, `optional-parsers (3.12)`,
-  `optional-parsers (3.13)`, `test-isolation (unit)`,
-  `test-isolation (integration-property)`, `golden-metrics`,
-  `console-web`, `console-smoke`, `console-wheel`, `iac`, `docker`,
-  `docker-unstructured`, `ash-scan`, `pip-audit`, `gitleaks`, `changelog`,
+  `optional-parsers (3.13)`, `golden-metrics`, `console-web`,
+  `console-smoke`, `console-wheel`, `iac`, `docker`, `docker-unstructured`, `ash-scan`, `pip-audit`, `gitleaks`, `changelog`,
   `licenses (3.11)`, `licenses (3.12)` and `licenses (3.13)`. Every other job
   reports without blocking a merge. The `licenses` jobs report on every pull
   request so they can be required: a first step decides
@@ -606,12 +604,14 @@ by default**.
   `docker-unstructured`) fail a pull request only when it changes a
   dependency input and report otherwise; pushes to `main`, manual runs and
   the daily scheduled run fail on any finding
-  (`.github/scripts/advisory_gate.py`). The local checks are in
+  (`.github/scripts/advisory_gate.py`). A scheduled run that fails marks the
+  commit on `main` and GitHub notifies the author of the workflow's schedule;
+  it blocks no pull request. The local checks are in
   [CONTRIBUTING.md](../../CONTRIBUTING.md#checks-to-run-before-pushing).
 
   | Workflow | Runs on | Jobs (required ones marked *) |
   |---|---|---|
-  | `quality` | pull requests, pushes to `main`, daily | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation`* (each test file in its own process, in two shards: `unit` and `integration-property`), `coverage-combined` (informational), `quarantine` (the quarantined flaky tests, reported in the job summary; not required), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `console-wheel`* (a wheel built with the console's web client, installed in a clean environment: `run-console --backend local` serves it), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
+  | `quality` | pull requests, pushes to `main`, daily, on demand | `quality`* (lint, types, tests with the coverage floor), `oldest-python`* and `newest-python`* (the suite on the oldest and newest supported Python, 3.11 and 3.13), `core-install`* (no extras), `local-stores`* (the container store backends), `optional-parsers`* (3.11, 3.12 and 3.13), `iac`* (CDK synth with cdk-nag), `docker`* and `docker-unstructured`* (the images, with a Trivy scan), `test-isolation` (daily and on demand only: each test file in its own process, in two shards, `unit` and `integration-property`), `coverage-combined` (informational), `quarantine` (the quarantined flaky tests, reported in the job summary; not required), `console-web`* (type check, lint, unit tests, build, bundled licenses, `npm audit`), `console-smoke`* (a browser pass on the demo workspace), `console-wheel`* (a wheel built with the console's web client, installed in a clean environment: `run-console --backend local` serves it), `golden-metrics`* (every strategy's LLM-free scores and answer fingerprints on the synthetic corpora with fake models, equal to a committed baseline: [Evaluation: Golden metrics](../guides/evaluate.md#golden-metrics-the-ci-regression-gate)) |
   | `security` | pull requests, pushes to `main`, daily | `ash-scan`* (ASH; fails on an unsuppressed finding at MEDIUM or above, suppressions in `.ash/.ash.yaml`), `pip-audit`* (known vulnerabilities of the locked runtime dependencies and of the CDK app's lock), `gitleaks`* (secrets in the tree and the pushed or proposed commits) |
   | `changelog` | pull requests (and a label added or removed) | `changelog`* (`towncrier check`: the pull request adds a `changelog.d/` fragment; skipped, and so passing, with the `skip-changelog` label) |
   | `licenses` | pull requests, pushes to `main` that change a licence input | `licenses`* (3.11, 3.12 and 3.13; any runtime licence that is not a reviewed permissive one or a reviewed exception; syncs and checks only when the pull request changes `pyproject.toml`, `uv.lock` or the check itself, and passes at once otherwise) |
