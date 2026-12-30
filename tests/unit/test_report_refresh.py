@@ -720,8 +720,6 @@ def test_a_graph_that_cannot_find_what_units_state_keeps_them(caplog) -> None:
 
 
 def test_a_store_that_rejects_the_rewrite_keeps_the_reports() -> None:
-    from unified_kg_rag.ports.indexer import IndexingStats
-
     config = _config()
     graph, vector = _stores(config)
     model = _Reports()
@@ -752,19 +750,27 @@ def test_a_store_that_rejects_the_rewrite_keeps_the_reports() -> None:
     assert not done.reset_only
 
 
-def test_an_emptied_report_whose_delete_failed_stays_kept() -> None:
-    from unified_kg_rag.ports.indexer import IndexingStats
-
+@pytest.mark.parametrize("named", [True, False])
+def test_an_emptied_report_whose_delete_failed_stays_kept(named: bool) -> None:
+    # The OpenSearch-protocol stores name no id of a failed delete.
     config = _config()
     graph, vector = _stores(config)
     graph.delete_by_id(["acme"])
     report = community_report_id("c1")
     vector.upsert_community_reports([_report("c1", ["t1"], 0, parent="p")])
+    delete = vector.delete_by_id
     vector.delete_by_id = lambda ids, prefix, suffix=None: IndexingStats(
-        total_items=len(ids), failed_items=len(ids), failed_ids=list(ids)
+        total_items=len(ids),
+        failed_items=len(ids),
+        failed_ids=list(ids) if named else [],
     )
     done = _refresh(config, graph, vector, _Reports())("default", {report})
     assert done.kept == {report} and not done.deleted
+    # The next run, which reads the kept ids, deletes it.
+    vector.delete_by_id = delete
+    done = _refresh(config, graph, vector, _Reports())("default", done.kept)
+    assert done.deleted == {report} and not done.kept
+    assert report not in vector.data["community_reports"]
 
 
 # --- The outdated-report note (RV3-I1) --------------------------------------
@@ -1215,3 +1221,18 @@ def test_a_flagged_community_left_empty_without_a_vertex_leaves_its_units() -> N
     done = _refresh(config, graph, vector, _Reports())("default", {report})
     assert done.deleted == {report}
     assert vector.data["text_units"]["t2"].community_ids == ["c2"]
+
+
+def test_a_report_write_with_an_unnamed_failure_writes_none_for_sure() -> None:
+    # One report's failure is named, another's is not: any of them may be it.
+    config = _config()
+    graph, vector = _stores(config)
+
+    def upsert(reports: list[CommunityReport]) -> Any:
+        return IndexingStats(
+            total_items=2, failed_items=2, failed_ids=[community_report_id("p")]
+        )
+
+    vector.upsert_community_reports = upsert
+    done = _refresh(config, graph, vector, _Reports())("default", _OUTDATED, {"acme"})
+    assert not done.written and done.kept == _OUTDATED

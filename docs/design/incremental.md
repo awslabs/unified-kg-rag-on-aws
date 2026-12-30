@@ -708,9 +708,9 @@ at its default); one with no member left is deleted, and its id goes from
 the text units naming it before its vertex does. The vertices are
 written before a report that loses its community is deleted: the stored
 report is what leads a run killed in between to the community (the note
-names reports, and one no longer stored reads as deleted). So when either
-of a community's removals (from its text units, of its vertex) fails, its
-report is kept flagged for the next run (a WARNING says so). Until a later
+names reports, and one no longer stored reads as deleted). So when any
+of a community's removals (from its text units, of its vertex, of the report
+itself) fails, its report is kept flagged for the next run (a WARNING says so). Until a later
 run's removal succeeds, that report stays readable: a query reads it with
 its `outdated` flag, not without it, and its text states the members the
 removed documents held (its lineage and filters no longer match them, see
