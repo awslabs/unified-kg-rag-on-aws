@@ -214,6 +214,7 @@ async def test_an_absorbed_store_read_degrades_the_search(
 
 def _ignoring_chain() -> GraphRAGChain:
     chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain.allowed_strategies = None
     config = Config()
     config.search.auto_routable_strategies = [SearchStrategy.GLOBAL, SearchStrategy.MIX]
     chain.config = config

@@ -11,6 +11,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from tests.fixtures.bare_objects import bare_loading_stage
 from unified_kg_rag.adapters.doc_status.dynamodb import DynamoDBDocStatusStore
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion.pipeline_stages import DocumentLoadingStage
@@ -75,7 +76,7 @@ def _doc(path: str, text: str) -> Document:
 
 
 def _stage(config: Config, session: boto3.Session) -> DocumentLoadingStage:
-    stage = DocumentLoadingStage.__new__(DocumentLoadingStage)
+    stage = bare_loading_stage()
     stage.config = config  # type: ignore[attr-defined]
     stage.boto_session = session  # type: ignore[attr-defined]
     stage.providers = Providers(config, boto_session=session)  # type: ignore[attr-defined]

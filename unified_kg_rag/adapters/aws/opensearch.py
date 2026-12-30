@@ -565,7 +565,7 @@ class OpenSearchClient:
 
     @property
     def async_client(self) -> AsyncOpenSearch:
-        if getattr(self, "_closed", False):
+        if self._closed:
             raise StoreConnectionError("The OpenSearch client is closed.")
         current_loop_id = self._get_current_loop_id()
 
@@ -583,9 +583,7 @@ class OpenSearchClient:
                 # and cannot await its aclose() here) so the replacement does
                 # not silently leak the old aiohttp session/connection pool.
                 # Best effort: close the underlying connector(s) synchronously.
-                self._discard_async_client(
-                    self._async_client, getattr(self, "_bound_loop", None)
-                )
+                self._discard_async_client(self._async_client, self._bound_loop)
             self._async_client = self._create_async_client()
             self._bound_loop_id = current_loop_id
             self._bound_loop = _running_loop()
@@ -648,9 +646,7 @@ class OpenSearchClient:
                 logger.debug("Error closing sync OpenSearch client: %s", e)
             self._client = None
         if self._async_client is not None:
-            self._discard_async_client(
-                self._async_client, getattr(self, "_bound_loop", None)
-            )
+            self._discard_async_client(self._async_client, self._bound_loop)
             self._async_client = None
             self._bound_loop_id = None
             self._bound_loop = None
@@ -665,7 +661,7 @@ class OpenSearchClient:
         """
         self._closed = True
         if self._async_client is not None:
-            bound = getattr(self, "_bound_loop", None)
+            bound = self._bound_loop
             if bound is not None and bound.is_closed():
                 # Its loop is closed (an earlier asyncio.run): awaiting its
                 # close here closes no connection of it.

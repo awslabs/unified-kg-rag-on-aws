@@ -356,9 +356,9 @@ class BaseBedrockModelFactory(Generic[ModelIdT, ModelInfoT, WrapperT], ABC):
         model id Bedrock refuses, no model access), naming ``model_id`` and
         the factory's region; else ``None``
         (:func:`bedrock_configuration_error`)."""
-        # A subclass that skips __init__ (a test double) still has config.
-        region = getattr(self, "region_name", None) or self.config.aws.bedrock_region
-        return bedrock_configuration_error(exc, model_id=model_id, region=region)
+        return bedrock_configuration_error(
+            exc, model_id=model_id, region=self.region_name
+        )
 
     @abstractmethod
     def get_model(self, model_id: ModelIdT, **kwargs: Any) -> WrapperT:

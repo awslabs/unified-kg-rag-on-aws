@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from langchain_core.documents import Document
 
+from tests.fixtures.bare_objects import bare_loading_stage
 from unified_kg_rag.application.cli import run_prompt_tuning
 from unified_kg_rag.domain.languages.corpus import (
     corpus_language,
@@ -280,11 +281,8 @@ def test_prompt_tuning_writes_the_language_most_documents_are_in(caplog) -> None
 
 
 def test_the_loading_stage_warns_of_another_script(caplog) -> None:
-    from unified_kg_rag.application.ingestion.pipeline_stages import (
-        DocumentLoadingStage,
-    )
 
-    stage = object.__new__(DocumentLoadingStage)
+    stage = bare_loading_stage()
     stage.config = Config()
     documents = [Document(page_content=KOREAN, metadata={})]
     full_build = SimpleNamespace(incremental_delta=None)
@@ -329,11 +327,8 @@ def test_an_incremental_run_samples_the_stored_corpus_too(caplog, fails: bool) -
     # source_language to 'ko'. The unchanged documents are sampled from
     # their stored text, each part its share of the corpus; a failed read
     # falls back to the run's documents.
-    from unified_kg_rag.application.ingestion.pipeline_stages import (
-        DocumentLoadingStage,
-    )
 
-    stage = object.__new__(DocumentLoadingStage)
+    stage = bare_loading_stage()
     stage.config = Config()
     store = _StoredUnits(fails)
     stage.providers = SimpleNamespace(build_vector_indexer=lambda: store)  # type: ignore[assignment]

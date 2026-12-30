@@ -66,6 +66,7 @@ def _bound(
     async_client: MagicMock, loop: asyncio.AbstractEventLoop
 ) -> OpenSearchClient:
     client = OpenSearchClient.__new__(OpenSearchClient)
+    client._closed, client._bound_loop = False, None
     client._client = None
     client._async_client = async_client
     client._bound_loop_id = id(loop)
@@ -152,6 +153,7 @@ def test_a_sync_close_that_blocks_the_bound_loop_still_closes_the_session() -> N
 
 async def test_async_client_binds_the_loop_object(monkeypatch) -> None:
     client = OpenSearchClient.__new__(OpenSearchClient)
+    client._closed, client._bound_loop = False, None
     client._client = None
     client._async_client = None
     client._bound_loop_id = None

@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import networkx as nx
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.application.ingestion.cache_manager import CacheManager
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.pipeline_manager import (
@@ -106,7 +107,7 @@ def _community_stage(config: Config, detector: _Detector) -> CommunityDetectionS
 def _pipeline(config: Config, root: Path, stages: list) -> DataIngestionPipeline:
     """A pipeline with ``__init__`` bypassed, wired to real managers on ``root``."""
     cache_manager = CacheManager(config=config, cache_directory=root)
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = config
     pipeline.pipeline_config = SimpleNamespace(
         cache_enabled=True, continue_on_error=False

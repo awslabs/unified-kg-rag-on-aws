@@ -25,6 +25,7 @@ pytestmark = pytest.mark.unit
 
 def _client() -> OpenSearchClient:
     client = OpenSearchClient.__new__(OpenSearchClient)
+    client._closed, client._bound_loop = False, None
     client._client = None
     client._async_client = None
     client._bound_loop_id = None

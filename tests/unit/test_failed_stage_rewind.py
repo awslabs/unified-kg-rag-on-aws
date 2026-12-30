@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.resume import (
@@ -31,7 +32,7 @@ DONE = ORDER[: ORDER.index("indexing")]
 
 
 def _pipeline(enabled: list[str]) -> DataIngestionPipeline:
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.stages = [SimpleNamespace(name=name) for name in enabled]  # type: ignore[misc]
     pipeline._doc_status = FakeDocStatusStore()
     return pipeline

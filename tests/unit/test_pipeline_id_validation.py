@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.application.cli import run_ingestion_pipeline
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.domain.models import PipelineConfig
@@ -72,7 +73,7 @@ def test_pipeline_config_accepts_safe_pipeline_id() -> None:
 
 @pytest.mark.parametrize("bad", ["../escape", "a/b"])
 def test_pipeline_run_rejects_unsafe_pipeline_id(bad: str) -> None:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.pipeline_config = SimpleNamespace(pipeline_id=None)
     with pytest.raises(ValueError, match="pipeline_id"):
         DataIngestionPipeline._resolve_pipeline_id(pipe, Path("/tmp/src"), bad)

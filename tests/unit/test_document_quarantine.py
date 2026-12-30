@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.incremental_runs import (
@@ -886,14 +887,13 @@ def test_a_run_that_lost_its_lease_closes_its_attempts_unless_another_holds_it(
     from types import SimpleNamespace
 
     from unified_kg_rag.application.ingestion.namespace_lease import NamespaceLease
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import Config
 
     harness = IncrementalRun()
     docs = [document(path, content) for path, content in _A.items()]
     delta, fingerprints = detect_delta(docs, harness.store, max_attempts=3)
     open_attempts(harness.store, delta, fingerprints)
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe._doc_status = harness.store
     context = SimpleNamespace(
@@ -984,7 +984,7 @@ def _resumed_pipeline(store: FakeDocStatusStore) -> Any:
     from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import Config
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe._doc_status = store
     pipe.stages = [  # type: ignore[misc]

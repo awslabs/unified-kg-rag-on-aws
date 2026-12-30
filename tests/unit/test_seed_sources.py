@@ -338,7 +338,6 @@ def test_the_pipeline_folds_its_seeds_into_the_corpus_fingerprint(
         _deletions=None,
     )
     alone = DataIngestionPipeline._compute_corpus_fingerprint(pipeline, corpus)
-    assert DataIngestionPipeline.seed_conversions == ()
     pipeline.seed_conversions = tuple(conversions)
     with_seed = DataIngestionPipeline._compute_corpus_fingerprint(pipeline, corpus)
     assert with_seed == seed_corpus_fingerprint(alone, [conversions[0].digest])

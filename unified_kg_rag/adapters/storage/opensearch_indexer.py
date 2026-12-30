@@ -3174,7 +3174,7 @@ class OpenSearchIndexer(VectorIndexer):
         """Whether an embedding call's error is the text's own (the model
         refused the input itself, e.g. too long): the factory's
         ``is_item_error`` (see :meth:`_batch_embed`)."""
-        return item_error_predicate(getattr(self, "embedding_factory", None))
+        return item_error_predicate(self.embedding_factory)
 
     def _embeds_known_good(self) -> bool:
         """Whether the model embeds a known-good text (``retry.

@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_loading_stage
 from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.domain.ingestion.delta_detector import (
@@ -54,11 +55,8 @@ def _reset_config() -> Config:
 
 
 def _loading_stage(config: Config, store: FakeDocStatusStore):
-    from unified_kg_rag.application.ingestion.pipeline_stages import (
-        DocumentLoadingStage,
-    )
 
-    stage = DocumentLoadingStage.__new__(DocumentLoadingStage)
+    stage = bare_loading_stage()
     stage.config = config  # type: ignore[attr-defined]
     stage._doc_status = store  # type: ignore[attr-defined]
     stage.loader = SimpleNamespace(source_directory=Path("/"))  # type: ignore[attr-defined]

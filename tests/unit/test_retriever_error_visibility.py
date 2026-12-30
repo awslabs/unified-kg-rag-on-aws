@@ -779,6 +779,7 @@ def test_reset_spares_a_newer_connection(
 
 def _opensearch_retriever(config: Config) -> OpenSearchRetriever:
     inst = OpenSearchRetriever.__new__(OpenSearchRetriever)
+    inst._opensearch_client = None
     object.__setattr__(inst, "_config", config)
     object.__setattr__(inst, "_opensearch_config", config.indexing.opensearch)
     object.__setattr__(inst, "_max_size", config.indexing.opensearch.max_query_size)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.pipeline_metrics import (
@@ -116,7 +117,7 @@ def test_relationships_indexed_zero_is_visible_when_extracted() -> None:
 def _stage_pipeline(*stage_names: str) -> tuple[DataIngestionPipeline, _RecordingSink]:
     from types import SimpleNamespace
 
-    pipe = DataIngestionPipeline.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe.metrics_sink = sink = _RecordingSink()
     pipe.stages = [SimpleNamespace(name=name) for name in stage_names]

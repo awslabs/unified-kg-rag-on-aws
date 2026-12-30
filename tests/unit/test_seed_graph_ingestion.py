@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_loading_stage
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from tests.fixtures.seed_graphs import EDGES, NODES, PROCURE, lines, seed_settings
@@ -627,7 +628,7 @@ def _registry_off_stage(
     """A loading stage with the registry off whose stores answer
     ``holds_any_item`` with ``graph`` and ``vector``, and the vector store
     ``holds_any_text_unit`` with ``units`` (an exception: raised)."""
-    stage: Any = ps.DocumentLoadingStage.__new__(ps.DocumentLoadingStage)
+    stage: Any = bare_loading_stage()
     stage.config = Config()
     stage.confirm = confirm
     providers = mocker.MagicMock()

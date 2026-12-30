@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.application.ingestion import resume as resume_module
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.ingestion.resume import rewind_on_missing_records
@@ -88,7 +89,7 @@ def _rewind(
     starts against ``indexer`` (None: at indexing)."""
     # The units as restored: they already name their records.
     monkeypatch.setattr(resume_module, "_with_record_keys", lambda _c, _x, u: u)
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.stages = [SimpleNamespace(name=name) for name in _ORDER]  # type: ignore[misc]
     pipeline.config = _reset_config()
     pipeline.providers = SimpleNamespace(build_vector_indexer=lambda: indexer)  # type: ignore[assignment]
@@ -132,7 +133,7 @@ def test_a_start_before_the_gone_records_stage_is_not_moved_forward(
     # records are not a reason to move the start, least of all forward to
     # claim_extraction (the stages checked are those restored before it).
     monkeypatch.setattr(resume_module, "_with_record_keys", lambda _c, _x, u: u)
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.stages = [SimpleNamespace(name=name) for name in _ORDER]  # type: ignore[misc]
     pipeline.config = _reset_config()
     indexer = _Indexer({"x": _ALL - {"c-u1"}})

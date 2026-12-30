@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.unlistable_folders import REASON, unlistable
 from unified_kg_rag.application.ingestion.cache_manager import CacheManager
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
@@ -91,7 +92,7 @@ def _pipeline(config: Config, cache_manager: CacheManager) -> DataIngestionPipel
     Avoids building adapters or a boto session; ``STAGE_OUTPUT_MAPPING`` is a
     class attribute and comes along for free.
     """
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = config
     pipeline.pipeline_config = SimpleNamespace(cache_enabled=True)
     pipeline.cache_manager = cache_manager
@@ -624,7 +625,7 @@ class TestCorpusManifest:
     ) -> None:
         # Regression: the directory a call stages its documents in, another
         # one each time, was part of its corpus.
-        pipeline = object.__new__(DataIngestionPipeline)
+        pipeline = bare_pipeline()
         pipeline.config = Config()
 
         def digest(root: str, number: int = 0, **changed: Any) -> str:
@@ -693,7 +694,7 @@ class TestCorpusManifest:
         self, tmp_path
     ) -> None:
         root = _write_corpus(tmp_path, {"a.txt": "Vendor pays Buyer."})
-        pipeline = object.__new__(DataIngestionPipeline)
+        pipeline = bare_pipeline()
         pipeline.config = Config()
         pipeline.pipeline_config = SimpleNamespace(local_directory=root / "cache")
         pipeline.target_directory = root / "parsed"

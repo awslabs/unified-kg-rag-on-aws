@@ -453,7 +453,7 @@ class OpenSearchRetriever(BaseGraphRAGRetriever):
     @property
     def _engine(self) -> str:
         """The engine as messages name it (OpenSearch, or the embedded one)."""
-        return engine_name(getattr(self, "_opensearch_client", None))
+        return engine_name(self._opensearch_client)
 
     async def aretrieve(self, query: SearchQuery) -> list[RetrievalResult]:
         start_time = time.time()

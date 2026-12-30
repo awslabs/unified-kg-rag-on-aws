@@ -29,6 +29,7 @@ from opensearchpy.exceptions import ConnectionError as OpenSearchConnectionError
 
 import unified_kg_rag.adapters.aws.opensearch as opensearch_mod
 import unified_kg_rag.application.ingestion.namespace_lease as lease_mod
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from tests.fixtures.held_timeouts import HANG_GUARD
@@ -424,7 +425,7 @@ def test_a_lost_lease_stops_the_neptune_retries(mocker) -> None:
 
 
 def _stopping_pipeline() -> DataIngestionPipeline:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe._stop_signal = None
     pipe._checkpointing = False
     return pipe
@@ -552,7 +553,7 @@ def test_a_stopped_run_uploads_its_checkpoint_before_releasing_the_lease(
     # Old behaviour: the lease was released first, so the next run could
     # start from the checkpoint the stopping run had not uploaded yet.
     store = FakeDocStatusStore()
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe._doc_status = store
     pipe.source_directory = tmp_path
@@ -722,7 +723,7 @@ def _leased_pipeline(
 ) -> DataIngestionPipeline:
     """A pipeline whose ``run`` takes ``store``'s lease and calls a mocked
     ``_execute_pipeline`` (patch it), with no S3 and no incremental delta."""
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe._doc_status = store
     pipe.source_directory = tmp_path
@@ -998,6 +999,7 @@ def test_a_lost_lease_stops_delete_indices_at_once(mocker) -> None:
     # Old behaviour: each batch's NamespaceLeaseError was collected, the
     # later batches were still sent, and an AWSServiceError raised at the end.
     client = object.__new__(OpenSearchClient)
+    client._closed, client._bound_loop = False, None
     batch = mocker.patch.object(
         client, "_delete_index_batch", side_effect=NamespaceLeaseError("lost")
     )

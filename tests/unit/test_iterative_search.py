@@ -1024,6 +1024,7 @@ async def test_auto_offers_iterative_and_prefetches_what_its_base_reads(
         SearchStrategy.ITERATIVE,
     ]
     chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain.allowed_strategies = None
     chain.config = config
     chain.ignore_errors = False
     offered: dict[str, Any] = {}

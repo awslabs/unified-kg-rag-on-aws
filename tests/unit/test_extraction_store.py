@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from unified_kg_rag.adapters.local.search_engine import SQLiteSearchEngine
@@ -940,9 +941,8 @@ class TestOpenSearchExtractionRecords:
 
 def _pipeline(config: Config, indexer) -> Any:
     """A pipeline shell whose providers build ``indexer``."""
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = config
     pipe.providers = SimpleNamespace(build_vector_indexer=lambda: indexer)
     return pipe
@@ -1047,9 +1047,8 @@ class TestRunIndexCreationCheck:
         assert raised.value.reason == "illegal_argument_exception"
 
     def test_the_check_runs_once_before_the_first_model_stage(self, mocker) -> None:
-        from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
-        pipe = object.__new__(DataIngestionPipeline)
+        pipe = bare_pipeline()
         pipe._stop_signal = None
         pipe._checkpointing = False
         pipe.s3_cache_manager = None

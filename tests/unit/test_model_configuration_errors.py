@@ -30,6 +30,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.output_parsers import StrOutputParser
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.adapters.aws.bedrock import (
     BedrockCrossRegionModelHelper,
     BedrockEmbeddingsWrapper,
@@ -474,9 +475,8 @@ class _RawRefusingFactory:
 
 
 def _probing_pipeline(factory: Any) -> Any:
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = _local_config()
     pipeline.providers = MagicMock(embedding_factory=factory)
     return pipeline

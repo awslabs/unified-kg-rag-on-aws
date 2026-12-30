@@ -858,6 +858,7 @@ def _chain(config: Config, records: _Records):
     from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
 
     chain = GraphRAGChain.__new__(GraphRAGChain)
+    chain.allowed_strategies = None
     chain.config = config
     chain._cache_lock = threading.RLock()
     chain._held_artifacts = {}

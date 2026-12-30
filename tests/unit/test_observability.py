@@ -42,6 +42,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 from opentelemetry.trace import SpanKind, StatusCode
 
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.chat_models import fake_model_info
 from tests.fixtures.held_timeouts import HANG_GUARD, HeldTimeouts
 from tests.fixtures.served import ServedPorts
@@ -663,10 +664,9 @@ def test_a_stopped_or_crashed_ingestion_run_span_names_its_pipeline(
 ) -> None:
     # Before, kg_rag.pipeline_id was set only from a returned context, so a
     # stopped or crashed run's trace did not say which run to resume.
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
     exporter = tracing()
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config()
 
     def _run(*_: Any) -> PipelineContext:
@@ -682,7 +682,6 @@ def test_a_stopped_or_crashed_ingestion_run_span_names_its_pipeline(
 
 
 def test_an_incremental_run_span_counts_its_delta(tracing: Tracing) -> None:
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import DocumentDelta
 
     exporter = tracing()
@@ -696,7 +695,7 @@ def test_an_incremental_run_span_counts_its_delta(tracing: Tracing) -> None:
     context.incremental_delta = DocumentDelta(
         new=["a", "b"], changed=["c"], deleted=["d", "e", "f"]
     )
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config()
     pipeline.config.processing.document_parsing.namespace = "tenant-a"
     pipeline._run = lambda *_: context  # type: ignore[method-assign]
@@ -725,7 +724,6 @@ def test_a_run_with_a_delta_that_builds_in_full_is_a_full_build(
 ) -> None:
     # The span says what the build record says (pipeline_stages.
     # is_incremental_build), and still counts the delta.
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import DocumentDelta
 
     exporter = tracing()
@@ -737,7 +735,7 @@ def test_a_run_with_a_delta_that_builds_in_full_is_a_full_build(
         source_directory=Path("."),
     )
     context.incremental_delta = DocumentDelta(**delta)
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config()
     pipeline.config.indexing.reset = reset
     pipeline._run = lambda *_: context  # type: ignore[method-assign]
@@ -750,10 +748,9 @@ def test_a_run_with_a_delta_that_builds_in_full_is_a_full_build(
 def test_a_reused_pipeline_does_not_name_its_last_run(tracing: Tracing) -> None:
     # A run that fails before it resolves its id must not report the id of
     # the pipeline's previous run (the CLI resumes a stopped run by it).
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
     exporter = tracing()
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config()
     ids = iter(["p-1", None])
 
@@ -776,7 +773,6 @@ def test_a_reused_pipeline_does_not_name_its_last_run(tracing: Tracing) -> None:
 
 
 def test_ingestion_run_and_stage_spans(tracing: Tracing) -> None:
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 
     exporter = tracing()
     context = PipelineContext(
@@ -802,7 +798,7 @@ def test_ingestion_run_and_stage_spans(tracing: Tracing) -> None:
         context.status = PipelineStageStatus.FAILED
         return context
 
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = Config()
     pipeline._run = _run  # type: ignore[method-assign]
     pipeline.run(".")

@@ -21,6 +21,7 @@ import pytest
 from boto3.exceptions import S3UploadFailedError
 from moto import mock_aws
 
+from tests.fixtures.bare_objects import bare_pipeline
 from unified_kg_rag.adapters.aws.s3_cache import S3CacheManager
 from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
@@ -200,7 +201,7 @@ def test_download_with_only_folder_marker_is_empty(s3_setup, tmp_path) -> None:
 
 
 def _pipeline_with_failing_sync(tmp_path: Path, mocker) -> DataIngestionPipeline:
-    pipe = object.__new__(DataIngestionPipeline)
+    pipe = bare_pipeline()
     pipe.config = Config()
     pipe.source_directory = tmp_path
     pipe.pipeline_config = SimpleNamespace(

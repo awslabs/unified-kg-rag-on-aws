@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.model_servers import FakeOllama
 from tests.integration import test_embedded_e2e as e2e
 from tests.integration.test_ingestion_stages import _source_text
@@ -139,10 +140,9 @@ def test_failed_units_of_a_run_that_stopped_before_indexing_are_not_indexed(
     # output" of a run that failed before its indexing stage.
     from datetime import datetime
 
-    from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
     from unified_kg_rag.domain.models import PipelineContext
 
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline._doc_status = None
     context = PipelineContext(
         pipeline_id="p",

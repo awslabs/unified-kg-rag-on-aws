@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
-from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.storage import visualization_export
 from unified_kg_rag.application.storage.visualization_export import (
     export_build_time,
@@ -211,7 +211,7 @@ def test_newest_export_of_a_namespace(tmp_path: Path) -> None:
 
 
 def _pipeline(config: Config, executed: set[str], cache: Path | None) -> Any:
-    pipeline = object.__new__(DataIngestionPipeline)
+    pipeline = bare_pipeline()
     pipeline.config = config
     pipeline.pipeline_config = SimpleNamespace(
         local_directory=cache, s3_sync_enabled=False
