@@ -1264,7 +1264,14 @@ class IncrementalIndexer:
         nothing to index, writes none).
         """
         check_write_fence()
-        succeeded = self._delta_writes_succeeded(results)
+        # The stage fails the run by this same test (_validate_backend_success)
+        # after the registry is written: recorded here and failed there, a
+        # document would read as unchanged and its failed items never be
+        # written again.
+        max_failure_rate = self.indexing_manager.config.indexing.max_failure_rate
+        succeeded = not any(
+            stats.failed_beyond(max_failure_rate) for stats in results.values()
+        )
         if succeeded and before_registry is not None:
             before_registry(results, self.takes_over)
         noted = (
@@ -1394,38 +1401,6 @@ class IncrementalIndexer:
         self.doc_status.put_extraction_settings(
             self.scope, self.extraction_fingerprint, self.extraction_settings
         )
-
-    def _delta_writes_succeeded(self, results: dict[str, IndexingStats]) -> bool:
-        """False if any index type failed hard enough that the delta must retry.
-
-        Must mirror the SAME failure criteria as
-        IndexingStage._validate_backend_success, because that gate runs AFTER
-        commit() has already written the registry: if this gate is more lenient,
-        commit records docs PROCESSED, then _validate_backend_success raises and
-        fails the pipeline, but the DynamoDB write is not rolled back — the
-        partially-indexed docs are classified `unchanged` next run and their
-        failed artifacts are never retried. Two failure modes, matching that gate:
-
-        1. Complete failure: an index type with zero successes. "Work to do" is
-           measured by total_items OR failed_items, since an index type that
-           raises before _perform_indexing seeds total_items surfaces as
-           total_items=0, failed_items=N (gating on total_items alone would let
-           that pass as success).
-        2. Partial failure over threshold: failure rate exceeds the configured
-           max_failure_rate (same tolerance as the pipeline gate).
-        """
-        max_failure_rate = self.indexing_manager.config.indexing.max_failure_rate
-        for stats in results.values():
-            if not stats:
-                continue
-            had_work = stats.total_items > 0 or stats.failed_items > 0
-            if had_work and stats.successful_items == 0:
-                return False
-            if stats.total_items > 0:
-                failure_rate = stats.failed_items / stats.total_items
-                if failure_rate > max_failure_rate:
-                    return False
-        return True
 
     def _record_outside_owners(
         self,

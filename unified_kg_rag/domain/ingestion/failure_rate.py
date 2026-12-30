@@ -29,9 +29,9 @@ The community detection stage applies it to its reports, whose failures are
 chance events of the model (output cut off or malformed one time in so
 many). The indexing stage's write gates keep the share: a store rejects an
 item on every retry or none (an outage fails nearly all), and the commit
-that records the run's documents mirrors that gate
-(``IncrementalIndexer._delta_writes_succeeded``), so it decides what a
-partly failed commit records rather than whether noise failed the stage.
+that records the run's documents asks the same test
+(``IndexingStats.failed_beyond``), so it decides what a partly failed
+commit records rather than whether noise failed the stage.
 """
 
 from __future__ import annotations

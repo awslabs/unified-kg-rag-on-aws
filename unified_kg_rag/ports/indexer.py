@@ -87,6 +87,15 @@ class IndexingStats(BaseModel):
         """
         return max(0, self.failed_items - len(self.failed_ids))
 
+    def failed_beyond(self, max_failure_rate: float) -> bool:
+        """Whether the write failed as a whole: it wrote nothing of what it
+        had (one that raised before it counted its items has failures alone),
+        or more than ``max_failure_rate`` of it failed. The one test the run
+        fails by and a document is recorded as processed by."""
+        if not self.successful_items:
+            return bool(self.total_items or self.failed_items)
+        return self.error_rate > max_failure_rate
+
     def add_success(self, count: int = 1) -> None:
         self.successful_items += count
 
