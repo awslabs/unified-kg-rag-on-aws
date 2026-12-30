@@ -57,7 +57,8 @@ from unified_kg_rag.domain.models.document import (
     IGNORED_METADATA_KEY,
     RESERVED_METADATA_KEYS,
 )
-from unified_kg_rag.shared import get_logger
+from unified_kg_rag.shared import DataProcessingError, get_logger
+from unified_kg_rag.shared.exceptions import with_own_text
 from unified_kg_rag.shared.logging import error_log_text, log_error
 from unified_kg_rag.shared.utils import default_max_workers, first_names
 from unified_kg_rag.shared.utils.concurrency import process_pool, shut_down_after
@@ -384,8 +385,11 @@ class SourceFileParser:
         """``documents`` with the unparsed ones ``selected`` accepts parsed,
         each in its place, and the content hash of each of those by its
         registry id. A parsed document keeps the registry source scope its
-        stand-in had. One that fails to parse is dropped (logged as an
-        error)."""
+        stand-in had.
+
+        Raises:
+            DataProcessingError: One cannot be read: dropped, a run that
+                processes it again would remove what the index holds of it."""
         wanted = {
             index
             for index, document in enumerate(documents)
@@ -398,7 +402,16 @@ class SourceFileParser:
             len(wanted),
         )
         stubs = [documents[index] for index in sorted(wanted)]
-        results = iter(self._parse_all([Path(stub.file_path) for stub in stubs]))
+        # Below this run's source directory: a cached parse recorded the path of
+        # the run that made it (another mount point, or relative to its cwd).
+        results = iter(
+            self._parse_all(
+                [
+                    self.source_directory / str(stub.metadata[RELATIVE_PATH_KEY])
+                    for stub in stubs
+                ]
+            )
+        )
         out: list[Document] = []
         parsed: list[Document] = []
         hashes: dict[str, str] = {}
@@ -408,9 +421,16 @@ class SourceFileParser:
                 continue
             result = next(results)
             if not isinstance(result, Document):
-                logger.error("Failed to parse '%s': %s", document.file_path, result)
-                continue
+                raise with_own_text(
+                    DataProcessingError(
+                        f"Source file '{document.metadata[RELATIVE_PATH_KEY]}' was "
+                        f"read when the corpus was listed and cannot be read now: "
+                        f"{result}"
+                    )
+                )
             read = self._identify(result, document.metadata.get(SOURCE_DIGEST_KEY))
+            # As the parsing stage wrote it: the loading stage's root is resolved.
+            read.file_path = document.file_path
             if (source := document.metadata.get(REGISTRY_SOURCE_KEY)) is not None:
                 assign_registry_source(read, str(source))
             hashes[document_doc_id(read)] = compute_content_hash(read)

@@ -248,6 +248,54 @@ def test_unparsed_files_the_run_processes_again_are_read_first(
     assert _stored_texts(config, providers) == set(TEXTS.values())
 
 
+def test_a_moved_corpus_under_a_reused_pipeline_id_keeps_its_unchanged_files(
+    tmp_path: Path, no_aws, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A run that starts from the cached parse of an earlier one read the files
+    # not parsed there at that run's path: nothing was there any more, so each
+    # left the index and the run COMPLETED.
+    config, _, providers = _setup(tmp_path)
+    config.processing.document_parsing.source_scope = "contracts"
+    source = _corpus(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    cache = tmp_path / "cache"
+    _run(config, providers, Path("corpus"), cache)
+    (source / "new.txt").write_text(ANSWER, encoding="utf-8")
+    _run(config, providers, Path("corpus"), cache)
+    source.rename(tmp_path / "moved")
+    config.indexing.reset = True
+    context = _run(config, providers, Path("moved"), cache)
+    assert _stored_texts(config, providers) == {*TEXTS.values(), ANSWER}
+    # Paths as the parsing stage writes them, none of this machine's folders.
+    assert not any(Path(d.file_path).is_absolute() for d in context.documents)
+
+
+def test_an_unchanged_file_that_cannot_be_read_again_fails_the_run(
+    tmp_path: Path, no_aws, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An I/O error between the listing and the read: dropped, the document's
+    # stored text was removed.
+    config, _, providers = _setup(tmp_path)
+    source = _corpus(tmp_path)
+    _run(config, providers, source, tmp_path / "run-1")
+    config.processing.graph_extraction.max_entities_per_chunk += 1
+    parse_file = parser_module.FileParser.parse_file
+
+    def failing(self, file_path, index_value=None):  # noqa: ANN001, ANN202
+        if Path(file_path).name == "freight.txt":
+            raise OSError(5, "Input/output error")
+        return parse_file(self, file_path, index_value)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(parser_module.FileParser, "parse_file", failing)
+        context = _ingest(config, providers, source, tmp_path / "run-2")
+    assert context.status is PipelineStageStatus.FAILED
+    assert "'freight.txt'" in _errors(context)
+    assert _stored_texts(config, providers) == set(TEXTS.values())
+    _run(config, providers, source, tmp_path / "run-3")
+    assert _stored_texts(config, providers) == set(TEXTS.values())
+
+
 def test_another_parser_parses_every_file_again(
     tmp_path: Path, no_aws, parsed: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
