@@ -521,17 +521,18 @@ def export_graph(
     other item the text units it was extracted from.
 
     Raises:
-        ConfigurationError: An unknown ``format``, an unsafe ``namespace``, or
-            a vector store that cannot page its items.
-        InvalidArgumentError: ``path`` exists and ``overwrite`` is not set.
+        InvalidArgumentError: An unknown ``format``, a ``max_items`` below 1,
+            or a ``path`` that exists while ``overwrite`` is not set.
+        ConfigurationError: An unsafe ``namespace``, or a vector store that
+            cannot page its items.
         StoreConnectionError: The vector store cannot be reached.
     """
     if format not in EXPORT_FORMATS:
-        raise ConfigurationError(
+        raise InvalidArgumentError(
             f"Unknown export format {format!r}: {', '.join(EXPORT_FORMATS)}"
         )
     if max_items is not None and max_items < 1:
-        raise ConfigurationError("max_items must be at least 1")
+        raise InvalidArgumentError("max_items must be at least 1")
     target = Path(path)
     if target.exists() and not overwrite:
         raise InvalidArgumentError(
