@@ -42,7 +42,7 @@ criterion on the unique statements, the shared ones shown as common ground
 that earns neither side credit (both orders, ties and position consistency
 as in the standard mode). The split itself reads the answers in a slot
 order, and a split model favours one slot (x5, 2026-11-08: an A/A pair won
-0.645 with the candidate always Answer 2, 0.52 swapped), so every pair is
+0.645 with the candidate always Answer 2, 0.48 swapped), so every pair is
 split in both slot orders (``SPLIT_SLOTS``), each split judged in both
 orders, and the pair's score per criterion is the mean of the two slots'
 (its outcome the side that mean favours); ``slots`` reports the candidate's
