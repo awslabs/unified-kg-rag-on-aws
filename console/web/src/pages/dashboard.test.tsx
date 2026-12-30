@@ -26,6 +26,21 @@ describe("DashboardPage", () => {
     expect(screen.queryByText(/Loading/)).not.toBeInTheDocument();
   });
 
+  it("shows only the jobs, and no empty chart or table, while no question was asked", async () => {
+    const totals = { queries: 0, answered: 0, abstained: 0, decline_rate: null, errors: 0, refused: 0, latency_p50: null, latency_p95: null, cost_usd: null, priced_queries: 0 };
+    const job = { id: "j1", kind: "ingest", status: "succeeded", created: 1, duration_seconds: 3, llm_calls: 4, tokens: 50, cost_usd: null };
+    const body = { totals, strategies: [], models: [], roles: [], timeline: [], jobs: [job], unpriced_models: [], prices_configured: false };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })));
+    render(
+      <I18nProvider initial="en">
+        <DashboardPage />
+      </I18nProvider>,
+    );
+    expect(await screen.findByRole("table")).toHaveTextContent("Ingestion"); // The only one.
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.queryByText("Questions per day")).not.toBeInTheDocument();
+  });
+
   it("says the Questions figure counts the refused ones the strategy rows leave out", async () => {
     serve(1);
     render(
