@@ -324,9 +324,10 @@ def schema_text(
     with_examples: bool = True,
 ) -> tuple[str, bool]:
     """``profile`` as the planner's schema text, at most ``max_tokens``
-    (``count_tokens``) long, and whether entries were cut for it: the least
-    frequent patterns, then properties (the core ones last), relationship
-    types and entity types go first."""
+    (``count_tokens``) long, and whether it leaves entries out: those past
+    the ``max_`` counts, whatever the budget, then, for the budget, the least
+    frequent patterns, properties (the core ones last), relationship types
+    and entity types."""
     labels = {t.key: t.label for t in profile.entity_types}
     edge_labels = {t.key: t.label for t in profile.edge_types}
     types = list(profile.entity_types[:max_types])
@@ -342,6 +343,7 @@ def schema_text(
     cut = (
         len(types) < len(profile.entity_types)
         or len(edges) < len(profile.edge_types)
+        or len(profile.patterns) > max_patterns
         or len(others) + len(core) < len(profile.properties)
     )
 

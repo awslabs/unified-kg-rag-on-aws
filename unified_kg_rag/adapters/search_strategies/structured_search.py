@@ -550,7 +550,7 @@ class StructuredSearchStrategy(BaseSearchStrategy):
             with_examples=not query.filters,
         )
         if run.schema_cut:
-            logger.debug("Structured search: the schema was cut to its budget")
+            logger.debug("Structured search: the planner sees part of the schema")
         feedback = ""
         error: ValidatedPlan | str | None = None
         for attempt in range(settings.repair_attempts + 1):
