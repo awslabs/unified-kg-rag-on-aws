@@ -1,6 +1,6 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AnswerText, CitationList } from "../components/AnswerText";
 import { EvidenceTrace } from "../components/EvidenceTrace";
 import { StrategyPicker } from "../components/StrategyPicker";
@@ -134,6 +134,10 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
     }
   }
   const abort = useRef<AbortController | null>(null);
+  // A conversation started over leaves no question running.
+  useEffect(() => {
+    if (!turns.length) abort.current?.abort();
+  }, [turns.length]);
   const questionBox = useRef<HTMLTextAreaElement>(null);
   const counter = useRef(0);
   // The docked composer's height, as the page's bottom scroll padding: a
@@ -191,7 +195,6 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
       // A stream that ended with neither its result nor an error (the
       // server stopped) leaves no turn waiting.
       update(id, (turn) => (turn.status === "streaming" ? { ...turn, status: "error", error: { kind: "incomplete" } } : turn));
-      abort.current = null;
     }
   }
 

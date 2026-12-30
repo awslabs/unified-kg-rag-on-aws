@@ -163,7 +163,7 @@ before the first question, with a way to Ingest, and a
 question to it names the same. The answer streams in as the answer model writes it; the
 final answer then replaces it (it is the one a decline or the output
 guardrail decided). A browser that leaves mid-answer (a closed tab, a lost
-connection) stops its question: the query is cancelled at once, its model
+connection), a new conversation and another namespace stop the question: the query is cancelled at once, its model
 connection released, and the history records it as stopped, with the strategy its
 [audit record](../reference/telemetry.md#audit-record) names. Under it: for `auto`, the strategy it chose and how
 (the router named it, it was the only candidate under the filters or the

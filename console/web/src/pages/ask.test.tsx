@@ -1,6 +1,6 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n, type Locale } from "../i18n/i18n";
 import { ApiError, errorMessage } from "../lib/api";
@@ -171,6 +171,43 @@ describe("Stop", () => {
     fireEvent.click(stop);
     await waitFor(() => expect(stop).not.toBeInTheDocument());
     expect(screen.getByLabelText("Question")).toHaveFocus();
+  });
+});
+
+describe("a conversation started over in the middle of an answer", () => {
+  const page = (namespace: string) => (
+    <I18nProvider initial="en">
+      <TrailProvider>
+        <AskPage status={status} namespace={namespace} />
+      </TrailProvider>
+    </I18nProvider>
+  );
+
+  it.each(["New conversation", "another namespace"])("by %s stops that question, and Stop then stops the next one", async (how) => {
+    serve(true);
+    const read = fetch;
+    // No answer ever comes; a request ends when the page aborts it.
+    const asked: AbortSignal[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith("/api/ask")) return read(url, init);
+      const signal = init!.signal!;
+      asked.push(signal);
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    });
+    const { rerender } = render(page("v1"));
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    if (how === "New conversation") fireEvent.click(screen.getByRole("button", { name: how }));
+    else rerender(page("v2"));
+    expect(asked[0]!.aborted).toBe(true);
+    // The next question, asked before the first request has ended.
+    fireEvent.click(screen.getByText("Who ships parts?"));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await act(async () => {});
+    expect(asked[1]!.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(asked[1]!.aborted).toBe(true);
+    expect(await screen.findByText("Stopped before the answer finished.")).toBeInTheDocument();
   });
 });
 
