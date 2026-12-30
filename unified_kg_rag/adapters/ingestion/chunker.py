@@ -1,5 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
+import contextlib
 import logging
 import re
 import statistics
@@ -27,6 +28,7 @@ from unified_kg_rag.adapters.llm.chain_factory import (
 from unified_kg_rag.adapters.llm.langchain import BATCH_ITEM_FAILED, BatchProcessor
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
 from unified_kg_rag.adapters.providers import Providers
+from unified_kg_rag.domain.ingestion.base_processor import coerce_llm_text
 from unified_kg_rag.domain.ingestion.cache_keys import chunk_boundary_fingerprint
 from unified_kg_rag.domain.ingestion.chunk_length import max_chars
 from unified_kg_rag.domain.ingestion.contributions import (
@@ -62,6 +64,7 @@ from unified_kg_rag.domain.retrieval.store_names import index_suffix, namespace_
 from unified_kg_rag.shared import ConfigurationError, DataProcessingError, get_logger
 from unified_kg_rag.shared.logging import log_failure
 from unified_kg_rag.shared.usage import record_cache_hit
+from unified_kg_rag.shared.utils import ensure_list
 from unified_kg_rag.shared.utils.sentences import (
     CLOSERS,
     SPACED_STOPS,
@@ -223,101 +226,20 @@ class LineBasedBoundaryProcessor:
     ):
         self.max_line_miss_rate = max_line_miss_rate
 
-    def extract_line_numbers(self, boundaries: dict[str, Any] | list[Any]) -> list[int]:
-        if not boundaries or self._is_single_chunk_request(boundaries):
-            return []
-        line_numbers = self._extract_line_numbers_from_response(boundaries)
-        return sorted({num for num in line_numbers if isinstance(num, int) and num > 1})
-
-    @staticmethod
-    def _is_single_chunk_request(boundaries: dict[str, Any] | list[Any]) -> bool:
-        if isinstance(boundaries, dict):
-            return boundaries.get("single_chunk") in [True, "true"]
-        return False
-
-    def _extract_line_numbers_from_response(
-        self, boundaries: dict[str, Any] | list[Any]
-    ) -> list[int]:
-        line_numbers = []
-        if isinstance(boundaries, dict):
-            chunk_boundaries = boundaries.get("chunk_boundaries")
-            if chunk_boundaries:
-                line_numbers.extend(
-                    self._extract_from_chunk_boundaries(chunk_boundaries)
-                )
-            if "line_number" in boundaries:
-                line_numbers.extend(
-                    self._extract_from_line_number_field(boundaries["line_number"])
-                )
-        elif isinstance(boundaries, list):
-            for item in boundaries:
-                if isinstance(item, int):
-                    line_numbers.append(item)
-                elif isinstance(item, dict) and "line_number" in item:
-                    line_numbers.extend(
-                        self._extract_from_line_number_field(item["line_number"])
-                    )
-        return line_numbers
-
-    def _extract_from_chunk_boundaries(self, chunk_boundaries: Any) -> list[int]:
-        line_numbers = []
-
-        if isinstance(chunk_boundaries, list):
-            for item in chunk_boundaries:
-                if isinstance(item, int):
-                    line_numbers.append(item)
-                elif isinstance(item, dict):
-                    if "line_number" in item:
-                        line_numbers.extend(
-                            self._extract_from_line_number_field(item["line_number"])
-                        )
-                    elif "#text" in item:
-                        try:
-                            line_numbers.append(int(item["#text"]))
-                        except (ValueError, TypeError):
-                            pass
-        elif isinstance(chunk_boundaries, dict):
-            if "line_number" in chunk_boundaries:
-                line_numbers.extend(
-                    self._extract_from_line_number_field(
-                        chunk_boundaries["line_number"]
-                    )
-                )
-
-        return line_numbers
-
-    @staticmethod
-    def _extract_from_line_number_field(line_number_field: Any) -> list[int]:
-        line_numbers = []
-
-        if isinstance(line_number_field, int):
-            line_numbers.append(line_number_field)
-        elif isinstance(line_number_field, list):
-            for item in line_number_field:
-                if isinstance(item, int):
-                    line_numbers.append(item)
-                elif isinstance(item, dict) and "#text" in item:
-                    try:
-                        line_numbers.append(int(item["#text"]))
-                    except (ValueError, TypeError):
-                        pass
-                elif isinstance(item, str):
-                    try:
-                        line_numbers.append(int(item))
-                    except (ValueError, TypeError):
-                        pass
-        elif isinstance(line_number_field, dict) and "#text" in line_number_field:
-            try:
-                line_numbers.append(int(line_number_field["#text"]))
-            except (ValueError, TypeError):
-                pass
-        elif isinstance(line_number_field, str):
-            try:
-                line_numbers.append(int(line_number_field))
-            except (ValueError, TypeError):
-                pass
-
-        return line_numbers
+    @classmethod
+    def extract_line_numbers(cls, boundaries: Any) -> list[int]:
+        """The boundary lines a parsed ``chunk_boundaries`` names (none: a
+        single chunk): one section, a list of them (a tag the model wrote
+        more than once) or one the model nested in itself."""
+        numbers: set[int] = set()
+        for section in ensure_list(boundaries):
+            if not isinstance(section, dict) or section.get("single_chunk") == "true":
+                continue
+            numbers.update(cls.extract_line_numbers(section.get("chunk_boundaries")))
+            for field in ensure_list(section.get("line_number")):
+                with contextlib.suppress(ValueError):
+                    numbers.add(int(coerce_llm_text(field)))
+        return sorted(n for n in numbers if n > 1)
 
     @staticmethod
     def convert_line_numbers_to_indices(
