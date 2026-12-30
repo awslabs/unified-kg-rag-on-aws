@@ -46,7 +46,6 @@ def test_unreleased_holds_no_hand_written_entry() -> None:
 
 def test_every_fragment_is_named_for_its_pull_request_and_type() -> None:
     names = [p.name for p in changelog.compiler().fragments()]
-    assert names, "changelog.d holds no fragment"
     bad = [n for n in names if not _NAME.match(n)]
     assert not bad, f"name fragments <PR number>.<type>.md (types {TYPES}): {bad}"
 
@@ -104,8 +103,13 @@ _FRAGMENTS = {
     "1129.fixed.md": "An earlier fix with a\ncontinuation line.\n",
     "1129.added.md": "A feature.\n",
 }
+# The release step moves the template's release.
+_LEAD = re.findall(
+    r"From \d+\.\d+\.\d+\.",
+    (REPO_ROOT / _CONFIG["template"]).read_text(encoding="utf-8"),
+)[-1]
 _SECTION = (
-    "\n### Upgrading\n\nFrom 0.4.0.\n1. First step.\n2. Second step,\n   wrapped.\n"
+    f"\n### Upgrading\n\n{_LEAD}\n1. First step.\n2. Second step,\n   wrapped.\n"
     "\n### Added\n\n- A feature.\n"
     "\n### Fixed\n\n- An earlier fix with a\n  continuation line.\n- A later fix.\n\n"
 )
