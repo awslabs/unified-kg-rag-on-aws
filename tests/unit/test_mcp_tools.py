@@ -151,6 +151,8 @@ class FakeChain:
     """What the tools call of a chain: the config, asearch, ainvoke and
     record_unrun_query (``unrun``: the fields, error and mode of each)."""
 
+    guard: Any = None
+
     def __init__(self, config: Config | None = None, **metadata: Any) -> None:
         self.config = config or Config()
         self.inputs: list[RAGInput] = []

@@ -858,7 +858,9 @@ class KnowledgeGraphTools:
         ``query_call``: a query tool's, told when the call times out or its
         client leaves, so one the chain never took is recorded too): a slot, a ``kg_rag.mcp.tool`` span (the
         arguments as ``input.value`` only under
-        ``observability.capture_content``, redacted; ``kg_rag.namespace``
+        ``observability.capture_content``, redacted, and not a question's
+        where a guardrail screens it: its own span has it once screened;
+        ``kg_rag.namespace``
         when the call reads a served one, ``namespace`` or the server's) and
         a log line with a digest of the query, never its text. The call's
         ``query_id`` is bound from the start (the chain's query takes it),
@@ -866,7 +868,7 @@ class KnowledgeGraphTools:
         a slot, carries it and the call's ``trace_id`` too."""
         policy = observability.content_policy()
         attributes: dict[str, Any] = {"mcp.tool.name": tool}
-        if policy.capture_content:
+        if policy.capture_content and (query_call is None or self.chain.guard is None):
             attributes["input.value"] = policy.redact(
                 json.dumps(arguments, ensure_ascii=False, default=str)
             )
