@@ -714,7 +714,7 @@ class Document(BaseModel):
     @classmethod
     def validate_non_empty_string(cls, v: str) -> str:
         if not isinstance(v, str) or not v.strip():
-            raise ValueError("Field cannot be empty or just whitespace")
+            raise ValueError("must be a non-empty string")
         return v.strip()
 
     @field_validator("file_path", mode="before")
@@ -729,7 +729,8 @@ class Document(BaseModel):
             raise FileNotFoundError(f"JSON file not found at '{path}'")
 
         data = json.loads(_read_text_autodetect(path))
-        data.setdefault("page_content", "")
+        if isinstance(data, dict):  # anything else, model_validate refuses
+            data.setdefault("page_content", "")
         return cls.model_validate(data)
 
     @staticmethod
