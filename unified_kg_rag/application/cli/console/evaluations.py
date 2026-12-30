@@ -93,14 +93,14 @@ def preview_dataset(path: Path) -> dict[str, Any]:
             f"'{path.name}' is not a run-eval dataset: a JSON list of objects, each with a question"
         )
     fields = {
-        "answer": "answer_match",
-        "reference_sources": "retrieval",
-        "expected_entities": "graph_aware",
-        "assertions": "assertion",
+        "answer_match": ("answer",),
+        "retrieval": ("reference_sources",),
+        "graph_aware": ("expected_entities", "expected_relationships"),
+        "assertion": ("assertions",),
     }
     feeds = {
-        evaluator: sum(1 for i in data if i.get(field))
-        for field, evaluator in fields.items()
+        evaluator: sum(1 for i in data if any(i.get(name) for name in names))
+        for evaluator, names in fields.items()
     }
     unanswerable = sum(
         1 for i in data if (i.get("metadata") or {}).get("answerable") is False
