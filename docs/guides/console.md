@@ -422,7 +422,9 @@ The next question and job use the saved file; the console's own log follows
 - **Secrets:** never sent to the page and never written. A file that holds
   one (`providers.llm.api_key`, `aws.opensearch.password`) can be viewed
   as fields with the secret masked, but not saved from the console: move it
-  to its environment variable (`UKR__PROVIDERS__LLM__API_KEY`) first.
+  to its environment variable (`UKR__PROVIDERS__LLM__API_KEY`) first. Of a
+  file that is not valid YAML the page shows the line and column of the
+  mistake, not the text, which may hold one: correct it on disk.
 - **Questions:** the dashboard's store keeps each question's text as asked,
   one the [guardrail](./guardrail.md) blocked or masked included, and its
   namespace, who asked it (with `--trusted-identity-header`), its strategy,

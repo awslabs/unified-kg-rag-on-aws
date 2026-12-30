@@ -29,8 +29,9 @@ import yaml
 
 from tests.fixtures.console_demo import load, requires_console
 from tests.fixtures.graph_exports import write_export
+from unified_kg_rag.application.config import ConfigLoader
 from unified_kg_rag.shared import observability
-from unified_kg_rag.shared.exceptions import StoreConnectionError
+from unified_kg_rag.shared.exceptions import ConfigurationError, StoreConnectionError
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow, requires_console]
 
@@ -1208,8 +1209,53 @@ def test_secrets_are_never_written_or_shown(
             headers=HEADERS,
         )
         assert refused.status_code == 422
+        # The diff of a text without it would show the line it removes.
+        refused = client.post(
+            "/api/config/preview", json={"text": original}, headers=HEADERS
+        )
+        assert refused.status_code == 422 and "hunter2-value" not in refused.text
     finally:
         (workspace / "config.yaml").write_text(original)
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "hunter2-value",
+        '"hunter2-value',
+        "*hunter2-value",
+        "&a 1\n    username: &hunter2-value 1\n    host: &hunter2-value 2",
+        "!hunter2-value x",
+        "!hunter2-value!x",
+    ],
+    ids=["typo-elsewhere", "unclosed-quote", "alias", "node-name", "tag", "tag-handle"],
+)
+def test_a_file_that_does_not_parse_shows_no_secret(
+    client: Any,
+    workspace: Path,
+    restore_config: None,
+    caplog: pytest.LogCaptureFixture,
+    secret: str,
+) -> None:
+    path = workspace / "config.yaml"
+    original = path.read_text()
+    broken = "search:\n  top_k: 3\n bad: 1\n"
+    try:
+        path.write_text(
+            original + f"aws:\n  opensearch:\n    password: {secret}\n" + broken
+        )
+        shown = client.get("/api/config")
+        assert "line" in shown.json()["parse_error"] and shown.json()["text"] is None
+        preview = client.post(
+            "/api/config/preview", json={"text": original}, headers=HEADERS
+        )
+        # What every other page, and every command, says of the file.
+        with pytest.raises(ConfigurationError) as loading:
+            ConfigLoader(path).load_config()
+        assert "hunter2-value" not in shown.text + preview.text + str(loading.value)
+        assert "hunter2-value" not in client.get("/api/status").text + caplog.text
+    finally:
+        path.write_text(original)
 
 
 def test_the_web_client_is_served_for_every_page(client: Any) -> None:

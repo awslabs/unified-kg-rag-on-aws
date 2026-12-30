@@ -419,6 +419,20 @@ describe("the Settings page on load", () => {
     expect(await screen.findByText(error)).toBeInTheDocument();
   });
 
+  it("says where a file is not valid YAML, and not that it holds secrets", async () => {
+    const error = 'not valid YAML: mapping values are not allowed here in "<file>", line 6, column 9';
+    serve({ ...view([], null), text: null, parse_error: error });
+    render(
+      <I18nProvider initial="en">
+        <SettingsPage onSaved={() => undefined} />
+      </I18nProvider>,
+    );
+    expect(await screen.findByText(error)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "YAML" }));
+    expect(screen.queryByText(/holds secrets/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "YAML" })).not.toBeInTheDocument();
+  });
+
   /** The server: the view, and a preview that records each request. */
   const serveReview = (config: unknown, preview: unknown) => {
     const sent: unknown[] = [];

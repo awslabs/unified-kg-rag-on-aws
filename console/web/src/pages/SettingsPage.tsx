@@ -164,9 +164,9 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
         title={t("settings.title")}
         lede={data.path ? t("settings.lede", { path: data.path }) : t("settings.ledeNoFile")}
       />
-      {data.load_error ? (
+      {(data.parse_error ?? data.load_error) ? (
         <Notice tone="bad" title={t("settings.loadError")}>
-          {data.load_error}
+          {data.parse_error ?? data.load_error}
         </Notice>
       ) : null}
       {data.secrets_in_file.length ? (
@@ -189,7 +189,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
             {tab === "fields" ? <FieldsEditor fields={fields} data={data} changes={changes} setChange={setChange} /> : null}
             {tab === "yaml" ? (
               data.text === null ? (
-                <Notice tone="warn">{t("settings.yamlHidden")}</Notice>
+                <Notice tone="warn">{t(data.parse_error ? "settings.loadError" : "settings.yamlHidden")}</Notice>
               ) : (
                 <div className="stack">
                   <label className="visually-hidden" htmlFor="yaml">
