@@ -32,6 +32,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.doc_status_records import all_records
 from tests.fixtures.store_backends import (
     RETRIEVERS,
     StoreHarness,
@@ -378,3 +379,51 @@ def test_a_removal_killed_before_any_store_write_converges(
                 key for key in want if got.get(key) != want[key]
             )
     assert not diverged, "\n".join(f"{k}: {v}" for k, v in diverged.items())
+
+
+@pytest.mark.parametrize("write", ["record_build", "delete"])
+def test_a_new_run_after_a_killed_deletion_records_what_is_left(
+    tmp_path: Path,
+    harnesses: Callable[[Path], contextlib.AbstractContextManager[StoreHarness]],
+    monkeypatch: pytest.MonkeyPatch,
+    write: str,
+) -> None:
+    # Regression: the deleted documents' records went before the build record
+    # was written. Killed in between, the next run (of another pipeline id)
+    # found nothing to index and wrote none: the counts stayed those of the
+    # index before the deletion.
+    with harnesses(tmp_path / "harness") as harness:
+        config, providers, source = reports._forest(tmp_path, harness, dict(_FILES))
+        before = reports._record(providers)
+        (source / "d.txt").unlink()
+        store = (
+            providers.build_vector_indexer()
+            if write == "record_build"
+            else providers.build_doc_status()
+        )
+        store.close()
+
+        def killed(*_: Any, **__: Any) -> None:
+            raise _Killed(write)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(type(store), write, killed)
+            with pytest.raises(_Killed):
+                e2e._ingest(config, providers, source, tmp_path / "run2")
+
+        _run(config, providers, source, tmp_path / "run3")
+
+        record = reports._record(providers)
+        stored = len(reports._reports(config, providers))
+        assert record["report_coverage"]["reports"] == stored
+        assert stored == before["report_coverage"]["reports"] - 1
+        counters = record["communities"]
+        assert (
+            counters["communities_now"] == before["communities"]["communities_now"] - 1
+        )
+        # The killed run's record, when it wrote one, counted the deletion.
+        assert counters["runs_since"] == 1
+        registry = providers.build_doc_status()
+        held = {r.file_path for r in all_records(registry)}
+        registry.close()
+        assert held == {"a.txt", "b.txt", "c.txt"}

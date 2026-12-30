@@ -264,6 +264,7 @@ class TestDelete:
         delta, _ = detect_delta([a], rig.inc.doc_status)  # b deleted
         assert delta.deleted == [compute_doc_id("/b.txt")]
         assert rig.inc.remove_changed_and_deleted(delta)
+        rig.inc.commit([], {})
 
         assert rig.stored_ids() == {"ea", "ea2"}
         assert rig.graph.ids("relationships") == {"ra"}
@@ -279,6 +280,7 @@ class TestDelete:
 
         delta, _ = detect_delta([a], rig.inc.doc_status)  # delete b
         assert rig.inc.remove_changed_and_deleted(delta)
+        rig.inc.commit([], {})
         assert rig.entity_units() == {"shared": [_unit_id("/a.txt")]}
         assert {r.doc_id for r in all_records(rig.store)} == {compute_doc_id("/a.txt")}
 
@@ -292,10 +294,12 @@ class TestDelete:
 
         d1, _ = detect_delta([b], rig.inc.doc_status)
         assert rig.inc.remove_changed_and_deleted(d1)
+        rig.inc.commit([], {})
         assert rig.entity_units() == {"shared": [_unit_id("/b.txt")]}
 
         d2, _ = detect_delta([], rig.inc.doc_status)
         assert rig.inc.remove_changed_and_deleted(d2)
+        rig.inc.commit([], {})
         assert rig.stored_ids() == set()
         assert all_records(rig.store) == []
 
@@ -305,6 +309,7 @@ class TestDelete:
         delta, _ = detect_delta([], rig.inc.doc_status)  # entire corpus gone
         assert delta.deleted == [compute_doc_id("/a.txt")]
         assert rig.inc.remove_changed_and_deleted(delta)
+        rig.inc.commit([], {})
         assert all_records(rig.store) == []
         assert rig.stored_ids() == set()
         assert rig.vector.ids("text_units") == set()
@@ -347,6 +352,7 @@ class TestCombinations:
 
         del_delta, _ = detect_delta([], rig.inc.doc_status)
         assert rig.inc.remove_changed_and_deleted(del_delta)
+        rig.inc.commit([], {})
         assert rig.store.get(compute_doc_id("/a.txt")) is None
 
         # Re-add the same path with new content -> classified new again (clean

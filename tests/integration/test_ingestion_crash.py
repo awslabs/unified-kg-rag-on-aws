@@ -180,7 +180,7 @@ def test_a_run_killed_in_the_report_refresh_resumes_to_the_unkilled_run(
 ) -> None:
     # RV3-I1: a document is deleted and a report it fed is kept for the other
     # document's units, flagged outdated. Its id lived in memory only, and
-    # the deleted document's registry record went before the commit, so a
+    # the removal, made again, finds nothing citing the deleted text, so a
     # run killed in the refresh's report call resumed with nothing to
     # refresh: the report kept the deleted text, flagged, listed nowhere.
     from tests.integration.test_outdated_reports import _DELETED, _KEPT, _Model
@@ -213,10 +213,10 @@ def test_a_run_killed_in_the_report_refresh_resumes_to_the_unkilled_run(
     config, providers, source = first_run("killed")
     cache = tmp_path / "killed" / "run-2"
     _kill_in_refresh(tmp_path / "killed" / "stores", source, cache)
-    # Killed after the removal flagged the report and the deleted
-    # document's record went.
+    # Killed after the removal flagged the report, before the commit deleted
+    # the document's record.
     assert any(outdated for _, outdated, _ in _reports_state(providers).values())
-    assert "b.txt" not in e2e._registry(providers)
+    assert e2e._registry(providers)["b.txt"] is e2e.DocStatus.PENDING
 
     # The resume (the same pipeline id; the SQLite registry hands this
     # host's killed run's lease on at once) writes the report again.
@@ -430,10 +430,10 @@ def test_a_run_killed_before_its_commit_clears_the_strip_note_leaves_none(
     tmp_path: Path, no_aws  # noqa: F811 - the fixture
 ) -> None:
     # Killed after the removal stripped the deleted document's text
-    # from the shared entities (noting them: stripped-summaries) and deleted
-    # its registry record, before the commit cleared the note. The resume
-    # removes nothing and merges no delta, so nothing read the note and it
-    # outlived every later run.
+    # from the shared entities (noting them: stripped-summaries), before the
+    # commit cleared the note. The resume finds nothing left to remove and
+    # merges no delta, so nothing read the note and it outlived every later
+    # run.
     from tests.integration.test_outdated_reports import _DELETED, _KEPT
     from unified_kg_rag.application.storage.stored_items import STRIPPED_SUMMARIES
 
@@ -469,7 +469,7 @@ def test_a_run_killed_before_its_commit_clears_the_strip_note_leaves_none(
     _kill_in_refresh(tmp_path / "killed" / "stores", source, cache, at="commit")
     note = strip_note(providers)
     assert note is not None and note["ids"]
-    assert "b.txt" not in e2e._registry(providers)
+    assert e2e._registry(providers)["b.txt"] is e2e.DocStatus.PENDING
 
     for run in (cache, tmp_path / "killed" / "run-3"):
         context = e2e._ingest(config, _providers_of(config), source, run)

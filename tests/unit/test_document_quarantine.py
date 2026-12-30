@@ -972,6 +972,7 @@ def test_a_quarantined_document_keeps_its_indexed_version_only_whole(
 
     inc = IncrementalIndexer(store, indexing_manager=_Manager())  # type: ignore[arg-type]
     assert inc.remove_changed_and_deleted(DocumentDelta(quarantined=["c"]))
+    inc._settle_removed()  # as the commit does
     record = store.get("c")
     assert record is not None and record.status is DocStatus.QUARANTINED
     assert (record.text_unit_ids, record.removing) == (kept, False)

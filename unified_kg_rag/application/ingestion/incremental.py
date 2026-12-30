@@ -412,6 +412,9 @@ class IncrementalIndexer:
         # Whether the run's write-ahead takes over one a run left without
         # its commit (see write_ahead).
         self.takes_over = False
+        # The deleted and the quarantined documents the run removed, and those
+        # of the latter it keeps (see _settle_removed).
+        self._removed: tuple[list[str], list[str], set[str]] = ([], [], set())
         # Community drift of the last commit (None without communities).
         self.community_drift: CommunityDrift | None = None
         # By suffix, the probed text units of the unchanged documents and
@@ -1283,6 +1286,9 @@ class IncrementalIndexer:
             )
             refused &= write_failed
             _warn_refused(lineages, refused)
+            # Before the documents it indexed are recorded: killed in between,
+            # the next run commits the same delta again, counted already.
+            self._settle_removed()
             self._record_processed(
                 lineages,
                 fingerprints,
@@ -1552,11 +1558,6 @@ class IncrementalIndexer:
         if records:
             self.doc_status.put_many(_written_by(records, self.written_by))
 
-    def _delete_records(self, doc_ids: list[str]) -> None:
-        """Delete removed documents' records."""
-        for doc_id in doc_ids:
-            self.doc_status.delete(doc_id)
-
     def documents_to_remove(self, delta: DocumentDelta) -> tuple[list[str], set[str]]:
         """The documents :meth:`remove_changed_and_deleted` removes (the
         changed, the deleted and the quarantined ones whose attempts reached
@@ -1611,9 +1612,10 @@ class IncrementalIndexer:
         The deleted documents are first recorded PENDING and ``removing``
         (their text units kept), so one restored before the removal finished
         reads changed and is indexed again, and one still gone is deleted
-        whatever the next run cannot read. Their records are deleted only when the
-        removal fully succeeded: deleting them first would strand the
-        still-live artifacts with no lineage to clean them up. Returns False
+        whatever the next run cannot read. The commit deletes their records
+        (:meth:`_settle_removed`), so only when the removal fully succeeded:
+        deleting them first would strand the still-live artifacts with no
+        lineage to clean them up. Returns False
         on a partial failure. The caller MUST NOT :meth:`commit` changed
         documents on False: commit replaces their lineage with the new
         artifacts, so the old ids that failed to delete would never be
@@ -1621,17 +1623,16 @@ class IncrementalIndexer:
         record :meth:`write_ahead` wrote), so the next run retries.
 
         Quarantined documents (``DocumentDelta.quarantined``) are recorded
-        QUARANTINED. One whose attempts reached the indexing stage (its record
-        is the write-ahead ``PENDING`` one) may have written artifacts and
+        QUARANTINED by the commit too. One whose attempts reached the indexing
+        stage (its record is the write-ahead ``PENDING`` one) may have written artifacts and
         removed some of its indexed version: it is removed in the same pass
         and recorded without text units. One whose attempts died before (its
         record is still the indexed version's) keeps that version: nothing of
         the new one was written.
         """
         doc_ids, kept = self.documents_to_remove(delta)
+        self._removed = (delta.deleted, delta.quarantined, kept)
         if not doc_ids:
-            check_write_fence()
-            self._record_quarantined(delta.quarantined, kept)
             return True
         # Deleted documents are written ahead too: one restored before its
         # removal finished (it failed, or the run died) then reads changed,
@@ -1640,6 +1641,7 @@ class IncrementalIndexer:
         # file (``removing``: an interrupted update's record lacks it). Not
         # _pending_record: that moves a record into the run's scope, and a
         # deleted document may be a retired scope's.
+        stored = self.doc_status.get_many(delta.deleted).values()
         pending = [
             record.model_copy(
                 update={
@@ -1651,9 +1653,13 @@ class IncrementalIndexer:
                     "retry_count": 0,
                 }
             )
-            for record in self.doc_status.get_many(delta.deleted).values()
+            for record in stored
             if record.status is not DocStatus.PENDING or not record.removing
         ]
+        if not delta.to_process:
+            # As write_ahead says of a delta that processes documents: every
+            # removal is one a run began and did not record.
+            self.takes_over = bool(stored) and not pending
         if pending:
             check_write_fence()
             self._put(pending)
@@ -1666,10 +1672,21 @@ class IncrementalIndexer:
                     len(delta.deleted) + len(delta.quarantined),
                 )
             return False
-        check_write_fence()
-        self._delete_records(delta.deleted)
-        self._record_quarantined(delta.quarantined, kept)
         return True
+
+    def _settle_removed(self) -> None:
+        """Delete the records of the documents this run removed, and record
+        its quarantined ones. Once the build record is written: with none of
+        them left to remove, the next run has nothing to index and writes no
+        record, so a run killed in between left the counts of the index as it
+        was before the removal."""
+        deleted, quarantined, kept = self._removed
+        self._removed = ([], [], set())
+        if deleted or quarantined:
+            check_write_fence()
+        for doc_id in deleted:
+            self.doc_status.delete(doc_id)
+        self._record_quarantined(quarantined, kept)
 
     def _record_quarantined(
         self, doc_ids: list[str], kept: Collection[str] = ()

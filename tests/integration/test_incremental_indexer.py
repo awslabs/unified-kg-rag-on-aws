@@ -182,6 +182,7 @@ def test_deleted_document_removes_exclusive_artifacts(rig) -> None:
     assert delta.deleted == [compute_doc_id("/b.txt")]
 
     assert rig.inc.remove_changed_and_deleted(delta)
+    rig.inc.commit([], {})
     assert {r.doc_id for r in all_records(rig.store)} == {compute_doc_id("/a.txt")}
     assert rig.graph.ids("entities") == rig.vector.ids("entities") == {"ea"}
     assert rig.vector.ids("text_units") == {"tu-a.txt"}
@@ -225,6 +226,7 @@ def test_shared_artifacts_are_not_deleted(rig) -> None:
 
     delta, _ = detect_delta([a], rig.inc.doc_status)  # delete b
     assert rig.inc.remove_changed_and_deleted(delta)
+    rig.inc.commit([], {})
 
     # Still stated by a: kept in both stores, citing a's text unit only.
     assert rig.entity_units() == {"shared": ["tu-a.txt"]}

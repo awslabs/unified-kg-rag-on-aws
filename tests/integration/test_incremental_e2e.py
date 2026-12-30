@@ -97,6 +97,7 @@ def test_add_then_delete_cycle_reaches_stores(harness) -> None:
     delta = detect_delta([a], inc.doc_status)[0]
     assert delta.deleted == [compute_doc_id("/b.txt")]
     inc.remove_changed_and_deleted(delta)
+    inc.commit([], {})
 
     assert "e-bob" not in vector.ids("entities")
     assert "e-bob" not in graph.ids("entities")
