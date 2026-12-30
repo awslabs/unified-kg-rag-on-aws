@@ -459,7 +459,9 @@ def test_a_batch_too_large_is_split_in_halves_not_retried(mocker) -> None:
     sleep = mocker.patch(_MOD + "._sleep", return_value=None)
     entities = _entities(40, 3)
     per_entity = _request_steps(
-        indexer._entity_vertex_builder("Entity-default")(_DETACHED_SOURCE, entities[:1])
+        indexer._vertex_builder("Entity-default", indexer._entity_properties)(
+            _DETACHED_SOURCE, entities[:1]
+        )
     )
     sent = _requests(mocker, refuse_above=10 * per_entity)
     stats = indexer.upsert_entities(entities)

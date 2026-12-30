@@ -128,8 +128,9 @@ def test_the_sample_vertex_tells_the_mode() -> None:
 
 def test_custom_mode_upserts_a_vertex_by_its_vertex_id(make_indexer) -> None:
     entity = Entity(id="e1", name="Vendor")
+    custom_ids, property_ids = make_indexer("custom"), make_indexer("property")
     custom = _groovy(
-        make_indexer("custom")._entity_vertex_builder(label=_LABEL)(
+        custom_ids._vertex_builder(_LABEL, custom_ids._entity_properties)(
             Graph().traversal(), [entity]
         )
     )
@@ -141,7 +142,7 @@ def test_custom_mode_upserts_a_vertex_by_its_vertex_id(make_indexer) -> None:
     assert "has('Entity-default','id'" not in custom
 
     default = _groovy(
-        make_indexer("property")._entity_vertex_builder(label=_LABEL)(
+        property_ids._vertex_builder(_LABEL, property_ids._entity_properties)(
             Graph().traversal(), [entity]
         )
     )

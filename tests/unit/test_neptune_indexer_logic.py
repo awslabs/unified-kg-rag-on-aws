@@ -53,11 +53,9 @@ def _run_full_entity_builder(indexer, entities: list[Entity]) -> list[str]:
     calls: list[str] = []
     captured_factory = None
 
-    def fake_index_generic(
-        items, name, prefix, factory, *, clear_first, suffixes, properties=None
-    ):
+    def fake_index_generic(items, name, prefix, properties, *, clear_first, suffixes):
         nonlocal captured_factory
-        captured_factory = factory("Entity")
+        captured_factory = indexer._vertex_builder("Entity", properties)
         return None
 
     orig = indexer._index_generic
@@ -100,9 +98,7 @@ def test_index_entities_passes_full_label_to_factory(indexer, mocker) -> None:
     # prefix, clearing that label first (full index rebuilds its own label).
     captured: dict = {}
 
-    def fake_index_generic(
-        items, name, prefix, factory, *, clear_first, suffixes, properties=None
-    ):
+    def fake_index_generic(items, name, prefix, properties, *, clear_first, suffixes):
         captured.update({"name": name, "prefix": prefix, "clear": clear_first})
 
     indexer._index_generic = fake_index_generic  # type: ignore[assignment]
@@ -119,11 +115,9 @@ def test_index_entities_writes_list_props_multi_valued(indexer) -> None:
     calls: list[str] = []
     captured_factory = None
 
-    def fake_index_generic(
-        items, name, prefix, factory, *, clear_first, suffixes, properties=None
-    ):
+    def fake_index_generic(items, name, prefix, properties, *, clear_first, suffixes):
         nonlocal captured_factory
-        captured_factory = factory("Entity")
+        captured_factory = indexer._vertex_builder("Entity", properties)
 
     indexer._index_generic = fake_index_generic  # type: ignore[assignment]
     indexer.index_entities([Entity(id="e1", name="Alice", text_unit_ids=["t1", "t2"])])
