@@ -21,6 +21,7 @@ from unified_kg_rag.application.retrieval.rag_chain import (
 )
 from unified_kg_rag.domain.models import (
     Config,
+    IndexArtifact,
     SearchQuery,
     SearchResult,
     SearchStrategy,
@@ -322,6 +323,7 @@ class TestSearchStepThreading:
             "resolved_strategy": SearchStrategy.HYBRID,
             "top_k": 10,
             "retrieval_multiplier": 1,
+            "held_artifacts": {IndexArtifact.ENTITIES},
             "processed_query": ProcessedQuery(
                 original_query="q",
                 final_query="q",
@@ -356,15 +358,15 @@ class TestSearchStepThreading:
             "resolved_strategy": SearchStrategy.LOCAL,
             "top_k": 10,
             "retrieval_multiplier": 1,
+            "held_artifacts": {IndexArtifact.ENTITIES},
             "processed_query": ProcessedQuery(original_query="q", final_query="q"),
         }
         await chain._search_step(state)
         # The mode, and the language a strategy writes its own searches in
         # (the index's: translation is off by default).
-        # and what the namespace holds (the configured run's, no record here).
-        metadata = dict(captured["query"].metadata)
-        assert "entities" in metadata.pop("held_artifacts")
-        assert metadata == {
+        # and what the namespace holds.
+        assert captured["query"].metadata == {
+            "held_artifacts": ["entities"],
             "search_strategy": "local",
             "query_language": "English",
         }

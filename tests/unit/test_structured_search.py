@@ -962,38 +962,36 @@ def test_the_query_result_section_is_budgeted() -> None:
 
 
 def test_the_answer_is_told_to_use_the_result_as_computed() -> None:
+    from unified_kg_rag.adapters.retrieval.token_manager import (
+        ContextSection,
+        OptimizedContext,
+    )
     from unified_kg_rag.application.retrieval.rag_chain import GraphRAGChain
+    from unified_kg_rag.domain.models import SectionType
     from unified_kg_rag.domain.prompts.retrieval import QUERY_RESULT_INSTRUCTIONS
 
     chain = GraphRAGChain.__new__(GraphRAGChain)
     chain.config = Config()
-    table = RetrievalResult(
-        content="Graph query: ...",
-        score=1.0,
-        source="graph-query",
-        retriever_type="query_result",
-    )
-    with_table = {
-        "search_results": SearchResult(
-            query=_query(),
-            results=[table],
-            total_results=1,
-            search_strategy="structured_search",
-            processing_time=0.0,
+
+    def instructions(kind: SectionType) -> str:
+        section = ContextSection(
+            content="Graph query: ...",
+            token_count=3,
+            priority=1.0,
+            section_type=kind,
+            source_id="graph-query",
         )
-    }
-    assert chain._answer_instructions(with_table) == QUERY_RESULT_INSTRUCTIONS
-    without = {
-        "search_results": SearchResult(
-            query=_query(),
-            results=[],
-            total_results=0,
-            search_strategy="local_search",
-            processing_time=0.0,
+        context = OptimizedContext(
+            sections=[section],
+            total_tokens=3,
+            sections_included=1,
+            sections_excluded=0,
         )
-    }
+        return chain._answer_instructions({"optimized_context": context})
+
+    assert instructions(SectionType.QUERY_RESULT) == QUERY_RESULT_INSTRUCTIONS
     # Every other answer prompt is unchanged.
-    assert chain._answer_instructions(without) == ""
+    assert instructions(SectionType.TEXT) == ""
 
 
 async def test_the_declared_schema_alone_still_lists_the_core_properties() -> None:

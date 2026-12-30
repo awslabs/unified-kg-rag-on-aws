@@ -19,7 +19,6 @@ from pydantic import ValidationError
 import unified_kg_rag.adapters.search_strategies  # noqa: F401  (registers strategies)
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
 from unified_kg_rag.adapters.retrieval.base import (
-    current_ledger,
     degradation_scope,
     record_degradation,
 )
@@ -193,16 +192,25 @@ def _search_result() -> SearchResult:
     )
 
 
-def test_format_output_step_builds_rag_output() -> None:
-    state = {
-        "search_results": _search_result(),
+def _answered_state(config: Config) -> dict:
+    """What the answer steps leave for ``_format_output_step``."""
+    chain = GraphRAGChain(config=config)
+    state = _ctx_state("")
+    state["optimized_context"] = chain._context_optimization_step(state)
+    return {
+        **state,
+        "context": chain._context_building_step(state),
+        "citations": [],
+        "abstention_reason": None,
         "resolved_strategy": SearchStrategy.LOCAL,
         "start_time": 0.0,
         "answer": "the answer",
         "conversation_id": "conv-9",
-        "processed_query": ProcessedQuery(original_query="q", final_query="q"),
     }
-    out = GraphRAGChain._format_output_step(state)
+
+
+def test_format_output_step_builds_rag_output(config: Config) -> None:
+    out = GraphRAGChain._format_output_step(_answered_state(config))
     assert isinstance(out, RAGOutput)
     assert out.answer == "the answer"
     assert out.conversation_id == "conv-9"
@@ -223,32 +231,6 @@ def test_format_output_step_builds_rag_output() -> None:
     # retriever_type / chunk_id stay out — the projection is still explicit, not a
     # full model_dump.
     assert "retriever_type" not in out.sources[0]
-
-
-def test_format_output_step_excludes_synthesized_results_from_sources() -> None:
-    # The global map-reduce summary stays in the search results (and thus the
-    # answer context) but is LLM output, so it must not be reported as a source.
-    sr = _search_result()
-    sr.results.insert(
-        0,
-        RetrievalResult(
-            content="summary of the reports",
-            score=1.0,
-            source="synthesized_summary",
-            retriever_type="general",
-            metadata={"synthesized": True},
-        ),
-    )
-    state = {
-        "search_results": sr,
-        "resolved_strategy": SearchStrategy.GLOBAL,
-        "start_time": 0.0,
-        "answer": "the answer",
-        "processed_query": ProcessedQuery(original_query="q", final_query="q"),
-    }
-    out = GraphRAGChain._format_output_step(state)
-    assert [s["source"] for s in out.sources] == ["doc-1"]
-    assert len(out.search_results.results) == 2
 
 
 def test_format_search_output_step_returns_a_search_output() -> None:
@@ -355,7 +337,9 @@ def test_context_building_returns_the_budgeted_context(config: Config) -> None:
 
     chain._get_chain_for_prompt = _no_llm  # type: ignore[assignment]
     # History no longer reaches context building: it shaped the question.
-    out = chain._context_building_step(_ctx_state("earlier turn"))
+    state = _ctx_state("earlier turn")
+    state["optimized_context"] = chain._context_optimization_step(state)
+    out = chain._context_building_step(state)
     assert out and out != EMPTY_CONTEXT_PLACEHOLDER
 
 
@@ -369,6 +353,7 @@ def test_context_building_empty_retrieval_answers_no_data(config: Config) -> Non
         search_strategy="local",
         processing_time=0.0,
     )
+    state["optimized_context"] = chain._context_optimization_step(state)
     context = chain._context_building_step(state)
     assert context == EMPTY_CONTEXT_PLACEHOLDER
 
@@ -569,14 +554,8 @@ async def test_resolve_strategy_auto_raises_on_router_error_by_default(
         await chain._resolve_strategy(state)
 
 
-def test_a_degraded_query_processing_step_marks_the_output() -> None:
-    state = {
-        "search_results": _search_result(),
-        "resolved_strategy": SearchStrategy.LOCAL,
-        "start_time": 0.0,
-        "answer": "the answer",
-        "processed_query": ProcessedQuery(original_query="q", final_query="q"),
-    }
+def test_a_degraded_query_processing_step_marks_the_output(config: Config) -> None:
+    state = _answered_state(config)
     # The query's ledger is the one channel (rv8: ProcessedQuery had its own
     # degraded_error besides it).
     with degradation_scope():
@@ -593,28 +572,3 @@ def test_a_degraded_query_processing_step_marks_the_output() -> None:
     out = GraphRAGChain._format_output_step({**state, "search_results": sr})
     assert out.metadata["degraded_error"] == "ThrottlingException"
     assert "degraded_error" not in GraphRAGChain._format_output_step(state).metadata
-
-
-async def test_the_composed_runnable_opens_a_ledger_its_steps_record_into() -> None:
-    # A caller driving GraphRAGChain.chain without ainvoke has no query
-    # scope: the composed runnable opens the ledger its last step reads.
-    from langchain_core.runnables import RunnableLambda
-
-    from unified_kg_rag.application.retrieval.rag_chain import _Ledgered
-
-    def degrade(state: dict) -> dict:
-        record_degradation(DegradationStep.TRANSLATION, "untranslated", "Boom")
-        return state
-
-    def report(state: dict) -> dict:
-        ledger = current_ledger()
-        return {**state, "reported": ledger.metadata() if ledger else None}
-
-    runnable = _Ledgered(RunnableLambda(degrade) | RunnableLambda(report))
-    out = await runnable.ainvoke({})
-    assert out["reported"]["degraded_error"] == "Boom"
-    # Within a query it records into the query's ledger.
-    with degradation_scope() as query:
-        await runnable.ainvoke({})
-    assert [e.step for e in query.entries] == ["translation"]
-    assert current_ledger() is None

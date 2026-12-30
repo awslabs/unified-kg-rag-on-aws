@@ -266,9 +266,12 @@ def test_a_failed_context_budgeting_degrades_the_answer() -> None:
         processing_time=0.0,
     )
     with query_scope():
-        chain._context_optimization_step({"search_results": sr})
+        optimized = chain._context_optimization_step({"search_results": sr})
         state = {
             "search_results": sr,
+            "optimized_context": optimized,
+            "citations": [],
+            "abstention_reason": "no_context",
             "resolved_strategy": SearchStrategy.LOCAL,
             "start_time": 0.0,
             "answer": "a",
@@ -322,12 +325,16 @@ def test_a_context_the_budget_empties_is_a_degradation() -> None:
             len((t or "").split()) for t in texts
         ]
         chain.token_manager.config.min_truncated_section_tokens = 50
-        assert chain._context_optimization_step(_state([hit])).sections == []
+        optimized = chain._context_optimization_step(_state([hit]))
+        assert optimized.sections == []
         # Nothing retrieved: nothing lost.
         chain._context_optimization_step(_state([]))
         out = GraphRAGChain._format_output_step(
             {
                 **_state([hit]),
+                "optimized_context": optimized,
+                "citations": [],
+                "abstention_reason": "no_context",
                 "resolved_strategy": SearchStrategy.LOCAL,
                 "start_time": 0.0,
                 "answer": "a",

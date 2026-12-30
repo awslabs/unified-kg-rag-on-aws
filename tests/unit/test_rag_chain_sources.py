@@ -12,8 +12,6 @@ provenance (document ids / chunk id / type / score) is kept, and no
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 from typing import Any
 
 import pytest
@@ -97,12 +95,8 @@ def _run_context_and_format(
     chain: GraphRAGChain, state: dict[str, Any]
 ) -> tuple[OptimizedContext, RAGOutput]:
     state["optimized_context"] = chain._context_optimization_step(state)
-    context = chain._context_building_step(state)
-    # The step may be sync or async depending on the context-building path;
-    # accept both so this helper does not pin that implementation detail.
-    if inspect.isawaitable(context):
-        context = asyncio.run(context)
-    state["context"] = context
+    state["context"] = chain._context_building_step(state)
+    state |= {"citations": [], "abstention_reason": None}
     return state["optimized_context"], GraphRAGChain._format_output_step(state)
 
 
@@ -239,9 +233,11 @@ def test_a_section_without_a_result_index_is_reported_after_the_ranked_ones() ->
             result_index=index,
         )
 
+    sections = [section("custom", None), section("chunk-1", 1), section("chunk-0", 0)]
     sources = GraphRAGChain._sources_from_sections(
-        [section("custom", None), section("chunk-1", 1), section("chunk-0", 0)],
+        sections,
         results,
+        entries=[GraphRAGChain._section_source(s, results) for s in sections],
     )
 
     assert [s["source"] for s in sources] == ["chunk-0", "chunk-1", "custom"]
@@ -280,26 +276,7 @@ def test_sources_exclude_synthesized_results(config: Config) -> None:
     results = [summary, _text_result(1, words=10, score=0.8)]
     optimized, out = _run_context_and_format(chain, _state(results, 4000))
     assert optimized.sections_included == 2  # the model still saw the summary
-    assert [s["source"] for s in out.sources] == ["chunk-1"]
-
-
-def test_fallback_sources_exclude_synthesized_results() -> None:
-    # Without a budgeted selection in state, every result is reported -- except
-    # synthesized ones.
-    state = _state(
-        [
-            RetrievalResult(
-                content="summary",
-                score=1.0,
-                source="synthesized_summary",
-                retriever_type="general",
-                metadata={"synthesized": True},
-            ),
-            _text_result(1, words=5, score=0.8),
-        ],
-        4000,
-    )
-    out = GraphRAGChain._format_output_step(state)
+    assert len(out.search_results.results) == 2
     assert [s["source"] for s in out.sources] == ["chunk-1"]
 
 
