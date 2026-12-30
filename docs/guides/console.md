@@ -388,8 +388,11 @@ collect on the right; Review checks them as a run would load the file
 the file, its errors and warnings, and each deprecated key the file sets
 (loaded into its replacement, with the loader's warning: set the
 replacement instead) or removed key (ignored, with the reason, in the page's
-language). Save writes it, refused if the file
-changed on disk meanwhile. Saving from fields rewrites the YAML in its key order
+language). An edit made after the review needs a review of its own before
+Save shows again. Save writes it, refused if the file
+changed on disk meanwhile, and leaves the edits of the other tab pending
+(the YAML as edited before a save from the fields is the older text: its
+review shows the lines it would take back). Saving from fields rewrites the YAML in its key order
 but without its comments (the review says so); the YAML tab keeps them. A change to where
 a provider sends its requests (`providers.*.base_url`,
 `aws.neptune.endpoint`, `aws.opensearch.endpoint`, their ports) is listed in

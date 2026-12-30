@@ -78,6 +78,13 @@ interface Preview {
   environment_fills?: { path: string; variable: string }[];
 }
 
+/** A preview with the edits it was made from, of the YAML or the fields. */
+interface Reviewed extends Preview {
+  changes: Record<string, Change>;
+  yaml: string | null;
+  ofText: boolean;
+}
+
 interface Change {
   path: string;
   value?: unknown;
@@ -93,7 +100,9 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
   const [tab, setTab] = useState<Tab>("fields");
   const [changes, setChanges] = useState<Record<string, Change>>({});
   const [yaml, setYaml] = useState<string | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [reviewed, setReviewed] = useState<Reviewed | null>(null);
+  // Shown, and saved, only while those edits still stand.
+  const preview = reviewed?.changes === changes && reviewed.yaml === yaml ? reviewed : null;
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
@@ -116,11 +125,10 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
     setEndpointsConfirmed(false);
     setDirectoriesConfirmed(false);
     try {
-      setPreview(
-        await send<Preview>("config/preview", useText ? { text: yaml ?? view.data?.text ?? "" } : { changes: Object.values(changes) }),
-      );
+      const made = await send<Preview>("config/preview", useText ? { text: yaml ?? view.data?.text ?? "" } : { changes: Object.values(changes) });
+      setReviewed({ ...made, changes, yaml, ofText: useText });
     } catch (e) {
-      setPreview(null);
+      setReviewed(null);
       setError(e);
     } finally {
       setPreviewing(false);
@@ -138,9 +146,10 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
         confirm_directories: directoriesConfirmed ? (preview.directory_changes ?? []).map((c) => c.path) : [],
       });
       setSaved(true);
-      setChanges({});
-      setYaml(null);
-      setPreview(null);
+      // Only what it wrote is done: not the other tab's edits, nor one made meanwhile.
+      if (preview.ofText) setYaml((now) => (now === preview.yaml ? null : now));
+      else setChanges((now) => (now === preview.changes ? {} : now));
+      setReviewed(null);
       await view.reload();
       onSaved();
     } catch (e) {
@@ -340,7 +349,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                   >
                     {t("settings.save", { file: data.path?.split("/").pop() ?? "config" })}
                   </button>
-                  <button className="button" onClick={() => setPreview(null)}>
+                  <button className="button" onClick={() => setReviewed(null)}>
                     {t("settings.keepEditing")}
                   </button>
                 </div>
