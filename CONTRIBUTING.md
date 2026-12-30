@@ -290,11 +290,12 @@ its reason and an expiry.
   write (counted through the write fence) and recovers them by a resume, a new pipeline id and a reset; by default
   each write point is killed in one recovery mode, and `KILL_SWEEP=full` kills every point in every mode (run it after
   changing a write path of ingestion).
-- Every test file passes when run on its own: the `test-isolation` CI job runs each unit, integration and property
-  test file in a process of its own (`python scripts/check_test_isolation.py tests/unit tests/integration
-  tests/property`), so a file that passes only after another bound a lazy import or filled a cache fails there. It
-  runs in two shards, `test-isolation (unit)` and `test-isolation (integration-property)`; a new directory under
-  `tests/` goes into one of them (`tests/unit/test_check_test_isolation.py` fails until it does).
+- Every test file passes when run on its own: the `test-isolation` job runs each unit, integration and property
+  test file in a process of its own, so a file that passes only after another bound a lazy import or filled a cache
+  fails there. No pull request runs it: it is part of the daily `quality` run on `main`, and of one started by hand
+  (`gh workflow run quality.yml --ref <branch>`). Run the file you add or change on its own (`uv run pytest <file>`),
+  or a whole directory with `python scripts/check_test_isolation.py tests/unit`. A new directory under `tests/` goes
+  into one of the job's two shards (`tests/unit/test_check_test_isolation.py` fails until it does).
 - Tests, fixtures and evaluation data use synthetic content only (generic entities such as "Vendor" and "Buyer",
   made-up amounts). Never add real corpus text, customer names, account ids, endpoints or hostnames to code, tests,
   docs or commit messages.

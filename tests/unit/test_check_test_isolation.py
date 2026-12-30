@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess  # nosec B404 - the script's own module, wrapped
 import sys
 import time
@@ -223,7 +224,6 @@ def test_ci_runs_it_over_every_test_directory() -> None:
     )
     assert sorted(covered) == with_tests
     assert len(set(covered)) == len(covered)
-    # The required check names carry the shard (the ruleset lists them).
     assert "${{ matrix.shard }}" in job["name"]
     assert len({shard["shard"] for shard in shards}) == len(shards)
     runs = [step.get("run", "") for step in job["steps"]]
@@ -232,3 +232,23 @@ def test_ci_runs_it_over_every_test_directory() -> None:
         s for s in job["steps"] if "check_test_isolation.py" in s.get("run", "")
     )
     assert step["env"]["DIRECTORIES"] == "${{ matrix.directories }}"
+
+
+def test_ci_runs_it_daily_and_on_demand_but_in_no_pull_request() -> None:
+    """The job runs only where the workflow is scheduled or started by hand,
+    and the page that lists the required checks does not name it: a required
+    check no pull request reports would hold every one."""
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
+    )
+    # YAML 1.1 reads the key ``on`` as true.
+    assert {"schedule", "workflow_dispatch"} <= workflow[True].keys()
+    events = re.findall(
+        r"github\.event_name == '(\w+)'", workflow["jobs"]["test-isolation"]["if"]
+    )
+    assert events == ["schedule", "workflow_dispatch"]
+    page = (REPO_ROOT / "docs/design/architecture.md").read_text(encoding="utf-8")
+    required = page.split("ruleset requires ", 1)[1].split("Every other job", 1)[0]
+    assert "test-isolation" not in required
+    count = int(required.split(" checks", 1)[0])
+    assert len(re.findall(r"`[^`]+`", required.split("merges:", 1)[1])) == count
