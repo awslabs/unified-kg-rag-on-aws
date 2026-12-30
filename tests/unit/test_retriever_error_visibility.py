@@ -646,13 +646,10 @@ def test_a_silent_neptune_fails_an_ingestion_write_within_its_timeout(
     indexer = NeptuneIndexer(config)
     try:
         # No setting named: search.store_timeout_seconds bounds queries only.
-        with pytest.raises(
-            AWSServiceError, match=r"did not answer within 0\.3 s$"
-        ) as e:
+        with pytest.raises(StoreTimeoutError, match=r"did not answer within 0\.3 s$"):
             indexer.read_entities(["e1"])
     finally:
         indexer.close()
-    assert isinstance(e.value.__cause__, StoreTimeoutError)
 
 
 @pytest.fixture

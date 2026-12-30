@@ -24,6 +24,10 @@ from unified_kg_rag.domain.ingestion.merge import merge_relationships
 from unified_kg_rag.domain.models import Config, Entity, Relationship
 from unified_kg_rag.ports.indexer import BaseIndexer, IndexingStats
 from unified_kg_rag.shared import AWSServiceError
+from unified_kg_rag.shared.exceptions import (
+    StoreAccessDeniedError,
+    StoreConnectionError,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("skip_vertex_id_check")]
 
@@ -377,6 +381,39 @@ def test_a_failed_read_raises_instead_of_reading_as_not_stored(indexer, read) ->
 
     with pytest.raises(AWSServiceError, match="connection reset"):
         getattr(indexer, read)(["x"])
+
+
+_READS: dict[str, tuple[Any, ...]] = {
+    "read_entities": (["x"],),
+    "read_communities": (["x"],),
+    "read_community_children": (["x"],),
+    "read_relationships": (["x"],),
+    "read_neighbor_ids": (["x"],),
+    "read_entity_names": (),
+    "read_schema_annotations": ("entities",),
+    "count_neighbors": (["x"],),
+    "count_communities": (),
+    "find_ids_citing": (["x"],),
+    "find_relationship_ids_citing": (["x"],),
+    "find_entity_ids_by_name_key": (["x"],),
+    "find_incident_relationship_ids": (["x"],),
+    "holds_any_item": (),
+    "holds_any_relationship": (),
+    "scan_census_rows": ("entities",),
+}
+
+
+@pytest.mark.parametrize("error", [StoreConnectionError, StoreAccessDeniedError])
+@pytest.mark.parametrize("read", _READS)
+def test_a_read_of_a_lost_or_refusing_store_keeps_the_errors_class(
+    indexer, mocker, read, error
+) -> None:
+    # Every surface names the class (an outage may be retried, a refusal is a
+    # setting to change): wrapped, both read as an unexpected failure.
+    mocker.patch.object(indexer, "_execute_with_retries", side_effect=error("gone"))
+
+    with pytest.raises(error, match="^gone$"):
+        getattr(indexer, read)(*_READS[read])
 
 
 def test_a_capped_neighbor_count_stops_at_the_cap(indexer) -> None:
