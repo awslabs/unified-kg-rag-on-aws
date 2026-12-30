@@ -747,6 +747,11 @@ on 9 of the 209 questions, 4 of them with a gold answer, and those 4 scored
 the same `answer_contains` (3 of 4) under the route of either entry. So the
 entry describes the default base without moving the routing.
 
+Multi-hop questions of other data sets reach `iterative` less often: 0.75
+[0.66, 0.82] of 100 HotpotQA bridge questions and 0.84 [0.79, 0.89] of 100
+2WikiMultihopQA compositional ones, nearly all the others going to `local`
+(2026-12-29, the shipped entry, the router call alone, three passes).
+
 To keep `auto` off it, list the strategies without
 `iterative`:
 
