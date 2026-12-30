@@ -830,6 +830,35 @@ class TestAbstentionDeltas:
         assert delta["pairs"] == 20
         assert delta["ci_low"] <= 1 / 3 <= delta["ci_high"]
 
+    def test_the_precision_interval_resamples_groups_of_linked_questions(self) -> None:
+        # Four linked copies of each question say no more than one of each.
+        def interval(copies: int) -> tuple[float, float]:
+            def run(
+                *declined: int,
+            ) -> tuple[list[EvaluationReport], list[EvaluationResult]]:
+                return [], [
+                    EvaluationResult(
+                        query_id=f"q{i:02d}-{copy}",
+                        question="q",
+                        generated_answer="x",
+                        ground_truth="Vendor",
+                        metadata={
+                            "answerable": i % 2 == 0,
+                            "question_group": f"g{i:02d}",
+                        },
+                        abstained=i % 5 in declined,
+                    )
+                    for i in range(20)
+                    for copy in range(copies)
+                ]
+
+            delta = paired_comparison(
+                {"base": [run(1, 2)], "mark": [run(2, 3, 4)]}, resamples=2000
+            )["deltas_vs_baseline"]["mark"]["abstention/precision"]
+            return delta["ci_low"], delta["ci_high"]
+
+        assert interval(4) == pytest.approx(interval(1))
+
     def test_a_failed_answer_is_no_decline(self) -> None:
         comparison = paired_comparison(
             {

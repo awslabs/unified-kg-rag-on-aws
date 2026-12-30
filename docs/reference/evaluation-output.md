@@ -287,8 +287,8 @@ strategies, or `--repeats`) saves every run's files and adds
   same), the sign-flip test flips each group's sum, the delta records
   `groups` (the groups among its pairs), and `bootstrap.question_groups`
   maps each query to its group; the adjusted intervals and p-values
-  resample the same groups. `abstention/precision` and the pairwise
-  judge's intervals resample queries. `multiplicity` sorts the deltas into families, each
+  resample the same groups. The pairwise judge's intervals resample
+  queries. `multiplicity` sorts the deltas into families, each
   Holm-adjusted over its tests: `primary` (`primary_metric`:
   `evaluation.primary_metric` / `--primary-metric`, default
   `answer_match/answer_contains` when scored; its tests are the compared
