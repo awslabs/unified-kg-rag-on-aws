@@ -275,8 +275,8 @@ the methodology: GraphRAG's (§6.1) and LightRAG's (§6.2), the wrapper
   prompt that also returns entities and keywords because the router prompt
   and its decision stay unchanged by the extractions,
   `custom_prompts.strategy_selection_*` keeps working, and the router's
-  output stays one short object, at the price of one or two short fast-model
-  calls a query. The extractions, and the query translation, are cached per
+  output stays one short object, at the price of one or two short calls
+  on the default tier a query. The extractions, and the query translation, are cached per
   question, target language, model and prompt text
   (`search.query_extraction_cache_size`), so the repeats and arms of a
   comparison read the same ones. The
@@ -456,7 +456,7 @@ The deliberate differences (a file is relative to the `graphrag/` package):
 | Sub-community reports replace raw context that does not fit | added beside it, under a second budget | keeps the best-connected records verbatim | unmeasured |
 | One gleaning round | three, a unit re-asked only while it adds | graph recall | [measured](../concepts/defaults-and-evidence.md#gleaning-rounds) |
 | Fixed 1,200-token chunks with 100 tokens of overlap | the `intelligent` chunker (250-2,000 tokens) by default | semantic boundaries | unmeasured |
-| Local: the question embedded against entity descriptions, 10 oversampled to 20 entities, no model call (`query/context_builder/entity_extraction.py`) | a fast-model call extracts the entity names, each looked up on its own; the raw question only when none | multi-entity questions seed each entity | unmeasured |
+| Local: the question embedded against entity descriptions, 10 oversampled to 20 entities, no model call (`query/context_builder/entity_extraction.py`) | a model call extracts the entity names, each looked up on its own; the raw question only when none | multi-entity questions seed each entity | unmeasured |
 | Local: no walk past the entities' relationships | graph expansion to `search.graph_expansion.max_hops` (3) | multi-hop chains | unmeasured |
 | Local: 20 entities, every in-network relationship plus 10 per entity of the others (`query/context_builder/local_context.py`), shares of 12,000 tokens (`text_unit_prop` 0.5, `community_prop` 0.15) | type quotas (10 entities, 10 relationships at `top_k` 10: `type_quota`'s `entity_floor` and `relationship_floor`) and type shares of 30,000 tokens (§7) | one budget model for every strategy | unmeasured |
 | Local: every mapped entity reaches the context | an expanded entity cited by more than `entity_frequency_threshold` (20) text units is dropped, the seeds kept | a hub entity would fill the context | [measured](../concepts/defaults-and-evidence.md#retrieval-switches) |

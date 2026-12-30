@@ -332,8 +332,8 @@ How to read it:
   invocations (`--from-results`, `--baseline-results`).
 - **Repeats.** Each repeat extracts the query's entities and keywords again
   (`--repeat-extractions resample`, `evaluation.repeat_extractions`), so
-  `repeat_stdev` includes the extraction's noise; it costs that fast-model
-  call once per query and repeat. The strategies and arms of one repeat
+  `repeat_stdev` includes the extraction's noise; it costs that call, on
+  the default tier, once per query and repeat. The strategies and arms of one repeat
   share the extraction, so their deltas compare retrieval on the same
   keywords: those that ask together share the call in flight (the first
   pays, the others count a cache hit; under ABBA the payer alternates).

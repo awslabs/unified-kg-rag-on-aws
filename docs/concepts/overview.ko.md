@@ -217,7 +217,7 @@ upstream의 기본값이나 알고리즘과 일부러 다르게 한 부분입니
   유사도로 엔티티에 대응시키며 모델 호출이 없고(`query/context_builder/entity_extraction.py`:
   10개를 20개로 오버샘플링), 그 엔티티의 관계보다 더 멀리 가지 않으며, 엔티티 사이의 관계는
   모두, 나머지 관계는 엔티티마다 10개까지 담습니다(`query/context_builder/local_context.py`).
-  여기서는 빠른 모델 호출이 먼저 질문에 나온 엔티티 이름을 추출해 이름마다 따로 찾고(이름이
+  여기서는 모델 호출이 먼저 질문에 나온 엔티티 이름을 추출해 이름마다 따로 찾고(이름이
   없을 때만 질문 자체가 시드가 되며, `--disable-query-processing`도 이렇게 동작), 그래프 탐색은
   `search.graph_expansion.max_hops`(3) 깊이까지 가며, 유형 할당량이 `top_k` 10에서 엔티티와
   관계를 10개씩 남깁니다. 세 가지 모두 upstream 방식과 비교하지 않았습니다

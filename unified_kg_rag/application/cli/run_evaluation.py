@@ -751,8 +751,8 @@ class CommandLineInterface:
                 "With --repeats, whether each repeat extracts the query's "
                 "entities and keywords again (default: "
                 "evaluation.repeat_extractions, 'resample': repeat_stdev "
-                "includes the extraction's variance, at one set of fast-model "
-                "extraction calls per query and repeat) or reuses the first "
+                "includes the extraction's variance, at one set of extraction "
+                "calls per query and repeat) or reuses the first "
                 "repeat's ('reuse')"
             ),
         )

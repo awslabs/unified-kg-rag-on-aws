@@ -302,9 +302,9 @@ class SearchConfig(ConfigSection):
             "until it answers), its result fills the "
             "query_extraction_cache_size cache, and it is cancelled at "
             "query_timeout_seconds or when the chain closes. With the default "
-            "routable strategies that is one fast-model extraction call per "
-            "auto query (two when it routes to global), paid whatever the "
-            "route. false runs them after the router, only for the strategy "
+            "routable strategies that is one extraction call on the default "
+            "tier (models.roles.entity_extraction) per auto query (two when "
+            "it routes to global), paid whatever the route. false runs them after the router, only for the strategy "
             "it picked."
         ),
     )
