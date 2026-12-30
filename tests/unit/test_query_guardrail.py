@@ -37,6 +37,9 @@ from unified_kg_rag.adapters.guardrail.bedrock import (
     select_grounding_source,
 )
 from unified_kg_rag.adapters.retrieval.token_manager import EMPTY_CONTEXT_PLACEHOLDER
+from unified_kg_rag.application.presentation.answer_view import AnswerView
+from unified_kg_rag.application.retrieval.query_audit import AUDIT_LOGGER_NAME
+from unified_kg_rag.application.retrieval.query_records import outcome_attributes
 from unified_kg_rag.application.retrieval.rag_chain import (
     DEFAULT_ERROR_MESSAGE,
     GraphRAGChain,
@@ -55,6 +58,7 @@ from unified_kg_rag.domain.models import (
     SectionType,
 )
 from unified_kg_rag.domain.models.config import GuardrailConfig
+from unified_kg_rag.evaluation import EvaluationManager
 from unified_kg_rag.ports import (
     ContentGuardPort,
     GuardAction,
@@ -532,7 +536,7 @@ async def test_blocked_answer_is_replaced_before_memory(
     assert isinstance(output, RAGOutput)
     assert output.answer == _REFUSAL
     assert output.metadata["guardrail"][0]["source"] == "output"
-    assert "blocked" not in output.metadata  # the query itself was answered
+    assert output.metadata["blocked"] is True
     # Regression (rv23): a refused turn is no history, refused on the way out
     # as on the way in (the refusal was saved, and read by the follow-up
     # rewrite).
@@ -1250,6 +1254,51 @@ async def test_model_written_results_are_screened_with_the_answer(
     ]
 
 
+@pytest.mark.parametrize(
+    ("refused", "outcome", "strategy", "evaluated"),
+    [
+        (_QUERY, "blocked", None, "input"),
+        (_ANSWER, "blocked", "simple", "output"),
+        # One model-written result dropped from an answer that is fine.
+        ("Intermediate answer: FORBIDDEN detail", "answered", "simple", None),
+    ],
+    ids=["question", "answer", "result"],
+)
+async def test_every_record_of_a_query_says_whether_it_was_blocked(
+    caplog: pytest.LogCaptureFixture,
+    refused: str,
+    outcome: str,
+    strategy: str | None,
+    evaluated: str | None,
+) -> None:
+    # Regression: only a blocked question was recorded as blocked, and
+    # run-eval took a dropped result for a blocked answer.
+    class _Refusing(_RecordingGuard):
+        async def acheck(
+            self, text: str, source: GuardSource, **kwargs: Any
+        ) -> GuardVerdict:
+            if refused in text:
+                return GuardVerdict(action=GuardAction.BLOCKED, text=_REFUSAL)
+            return GuardVerdict(action=GuardAction.NONE, text=text)
+
+    chain = _screening_chain(_Refusing(), _SynthesizingRetriever)
+    chain.token_manager.count_tokens = lambda text: len((text or "").split())
+    chain.memory_manager = _Memory()  # type: ignore[assignment]
+    with caplog.at_level(logging.INFO, logger=AUDIT_LOGGER_NAME):
+        output = await chain.ainvoke(_input())
+
+    assert isinstance(output, RAGOutput)
+    blocked = outcome == "blocked"
+    assert (output.answer == _REFUSAL) is blocked
+    assert output.metadata["guardrail"][0]["action"] == "blocked"
+    assert output.metadata["outcome"] == outcome
+    (record,) = [r for r in caplog.records if r.name == AUDIT_LOGGER_NAME]
+    assert (vars(record)["outcome"], vars(record)["strategy"]) == (outcome, strategy)
+    assert outcome_attributes(output)["kg_rag.blocked"] is blocked
+    assert AnswerView.from_output(output).blocked is blocked
+    assert EvaluationManager._guardrail_block(output.metadata) == evaluated
+
+
 async def test_model_written_results_are_not_screened_without_the_output_check() -> (
     None
 ):
@@ -1298,15 +1347,19 @@ def _key_points(*contents: str) -> SearchResult:
     )
 
 
-def _screening_chain(guard: _RecordingGuard, concurrency: int = 10) -> GraphRAGChain:
+def _screening_chain(
+    guard: _RecordingGuard,
+    retriever: type[_Retriever] = _Retriever,
+    concurrency: int = 10,
+) -> GraphRAGChain:
     config = _guarded_config()
     config.search.max_concurrency = concurrency
     return GraphRAGChain(
         config=config,
         model_factory=_Factory(),
         retriever_builders={
-            RetrieverRole.DOCUMENT: lambda: _Retriever(),
-            RetrieverRole.GRAPH: lambda: _Retriever(),
+            RetrieverRole.DOCUMENT: retriever,
+            RetrieverRole.GRAPH: retriever,
         },
         guard=guard,
     )

@@ -72,7 +72,6 @@ from unified_kg_rag.domain.retrieval.degradation import DegradationReport
 from unified_kg_rag.domain.retrieval.filters import translated_text_field
 from unified_kg_rag.domain.retrieval.lineage import merge as merge_lineages
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
-from unified_kg_rag.ports.guardrail import GuardAction
 from unified_kg_rag.shared import (
     ConfigurationError,
     EvaluationException,
@@ -1150,13 +1149,12 @@ class EvaluationManager:
     @staticmethod
     def _guardrail_block(rag_metadata: Any) -> Literal["input", "output"] | None:
         """Which text the guardrail blocked (the query or the answer), if any."""
-        records = (
-            rag_metadata.get("guardrail") if isinstance(rag_metadata, dict) else None
-        )
-        for record in records or []:
-            if record.get("action") == GuardAction.BLOCKED.value:
-                return "output" if record.get("source") == "output" else "input"
-        return None
+        metadata = _mapping(rag_metadata) or {}
+        if not metadata.get("blocked"):
+            return None
+        # A blocked question ran nothing whose output could be screened.
+        sources = {record.get("source") for record in metadata.get("guardrail") or []}
+        return "output" if "output" in sources else "input"
 
     @staticmethod
     def _is_abstention(answer: Any, rag_metadata: Any) -> bool:

@@ -342,7 +342,9 @@ class SearchToolResult(_Records, _Outcome):
         description="The query searched (rewritten or translated when the "
         "chain did so)"
     )
-    blocked: bool = Field(default=False, description="The guardrail blocked the query")
+    blocked: bool = Field(
+        default=False, description="The guardrail blocked the query or the answer"
+    )
     guardrail: list[dict[str, Any]] = Field(
         default_factory=list, description="The guardrail's interventions"
     )

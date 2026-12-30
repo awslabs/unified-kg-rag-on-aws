@@ -26,16 +26,18 @@ To create the guardrail with the CDK stack, see
   searched query reads as the original). These checks run alongside the
   answer's, not after it. Only these are billed.
 - **What happens.**
-  - A blocked query gets the guardrail's message, retrieves nothing, writes
-    no memory and sets `RAGOutput.metadata.blocked`. A masked query continues
-    with the masked text only.
+  - A blocked query gets the guardrail's message, retrieves nothing and
+    writes no memory. A masked query continues with the masked text only.
   - A blocked or masked answer is replaced by the guardrail's text (blocked:
     no `sources`, search results or model-written query texts either:
     `processed_query` keeps only the original query, and the turn writes no
     memory). Masking covers the answer, not its sources (corpus
     text as retrieved): keep text a caller must not see out of the corpus.
-  - Interventions are in `RAGOutput.metadata.guardrail`, the WARNING log and
-    the trace. A guardrail API error fails the query, or with
+  - A blocked query and a blocked answer set `RAGOutput.metadata.blocked`,
+    and `metadata.outcome` and the audit record say `blocked`; an answer that
+    lost a search result or a query text to the guardrail is not blocked.
+    Every intervention is in `metadata.guardrail`, the WARNING log and the
+    trace. A guardrail API error fails the query, or with
     `processing.ignore_errors` gives the degraded answer with
     `metadata.error`: never unscreened.
 - **Not on model calls.** Model calls inside a query run unguarded: attached

@@ -231,42 +231,55 @@ describe("the query processing panel", () => {
     expect(processingRows({ original_query: "q", final_query: "q", translated_query: null, entities: [] })).toEqual([]);
   });
 
+  const RESULT = {
+    kind: "result",
+    answer: "Umbra Freight.",
+    citations: [],
+    unknown_citation_markers: [],
+    strategy: "local",
+    routing: null,
+    abstained: false,
+    abstention_reason: null,
+    blocked: false,
+    error: false,
+    error_kind: null,
+    error_message: null,
+    rerank: null,
+    usage: null,
+    cost_usd: null,
+    unpriced_models: [],
+    prices_configured: false,
+    latency_seconds: 1,
+    total_results: 1,
+    context_sections_included: 1,
+    context_sections_excluded: 0,
+    processed_query: { original_query: "Who ships parts?", final_query: "Who ships parts?", translated_query: null, entities: ["Umbra Freight"] },
+    sources: [],
+    namespace: "default",
+    trace_id: null,
+    trace_url: null,
+  };
+
   it("is a collapsed section under the answer", async () => {
     serveStream([
       { kind: "start", query_id: "q1", trace_id: null, trace_url: null },
-      {
-        kind: "result",
-        answer: "Umbra Freight.",
-        citations: [],
-        unknown_citation_markers: [],
-        strategy: "local",
-        routing: null,
-        abstained: false,
-        abstention_reason: null,
-        blocked: false,
-        error: false,
-        error_kind: null,
-        error_message: null,
-        rerank: null,
-        usage: null,
-        cost_usd: null,
-        unpriced_models: [],
-        prices_configured: false,
-        latency_seconds: 1,
-        total_results: 1,
-        context_sections_included: 1,
-        context_sections_excluded: 0,
-        processed_query: { original_query: "Who ships parts?", final_query: "Who ships parts?", translated_query: null, entities: ["Umbra Freight"] },
-        sources: [],
-        namespace: "default",
-        trace_id: null,
-        trace_url: null,
-      },
+      RESULT,
     ]);
     renderAsk();
     fireEvent.click(await screen.findByText("Who ships parts?"));
     const summary = await screen.findByText("Query processing");
     expect(summary.closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("Umbra Freight")).toBeInTheDocument();
+  });
+
+  it("says an answer the guardrail blocked has no sources to show, not that none were given", async () => {
+    serveStream([
+      { kind: "start", query_id: "q1", trace_id: null, trace_url: null },
+      { ...RESULT, answer: "Sorry.", blocked: true },
+    ]);
+    renderAsk();
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    expect(await screen.findAllByText("The guardrail blocked this question or its answer")).toHaveLength(2);
+    expect(screen.queryByText("The answer model was given no context for this question.")).toBeNull();
   });
 });

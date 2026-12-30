@@ -361,7 +361,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
         </div>
         <div className="sticky">
         <Sheet title={t("ask.evidence")} sub={current?.result ? t("ask.evidenceFor", { question: truncate(current.question, 72) }) : null}>
-          {current?.result ? (
+          {current?.result && !current.result.blocked ? (
             <div className="evidence-scroll" tabIndex={0} aria-label={t("ask.evidence")}>
               <EvidenceTrace
                 key={current.id}
@@ -376,10 +376,10 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
           ) : (
             <div className="empty">
               {current && current.status !== "streaming" ? (
-                // Failed or stopped: no answer is coming to wait for.
+                // Failed, stopped or blocked: no answer is coming to wait for.
                 <>
                   <div className="empty-title">{t("ask.evidenceNone")}</div>
-                  <div>{t("ask.evidenceNoneBody")}</div>
+                  <div>{t(current.result ? "ask.blocked" : "ask.evidenceNoneBody")}</div>
                 </>
               ) : (
                 <>

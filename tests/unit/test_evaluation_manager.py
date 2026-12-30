@@ -1778,18 +1778,23 @@ class TestAbstention:
     async def test_guardrail_blocks_are_counted_per_blocked_text(
         self, config: Config
     ) -> None:
-        def block(source: str) -> dict:
+        def dropped(source: str) -> dict:
             record = {"source": source, "action": "blocked", "policies": []}
             return {"guardrail": [record]}
+
+        def block(source: str) -> dict:
+            return {**dropped(source), "blocked": True}
 
         masked = {"guardrail": [{"source": "input", "action": "masked"}]}
         results, _, summary = await self._run(
             config,
             [
                 ("A?", "Vendor ships.", masked, {}),
-                ("B?", "Sorry.", {**block("input"), "blocked": True}, {}),
+                ("B?", "Sorry.", block("input"), {}),
                 ("C?", "Sorry.", block("output"), {}),
                 ("D?", "Sorry.", block("output"), {}),
+                # A key point of the answer's was dropped, not the answer.
+                ("E?", "Vendor ships.", dropped("output"), {}),
             ],
         )
         assert [r.guardrail_blocked for r in results] == [
@@ -1797,6 +1802,7 @@ class TestAbstention:
             "input",
             "output",
             "output",
+            None,
         ]
         assert summary.guardrail_blocked_counts == {"input": 1, "output": 2}
 
