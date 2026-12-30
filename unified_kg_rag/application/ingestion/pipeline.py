@@ -83,7 +83,7 @@ from unified_kg_rag.application.ingestion.pipeline_stages import (
     TextChunkingStage,
     TranslationStage,
     is_incremental_build,
-    unlisted_folders,
+    unread_sources,
 )
 from unified_kg_rag.application.ingestion.source_parsing import fingerprint_digest
 from unified_kg_rag.application.ingestion.summary_tree_stage import SummaryTreeStage
@@ -2085,7 +2085,7 @@ class DataIngestionPipeline:
         """
         if self._corpus_listing is None:
             return
-        problem = unlisted_folders(source_directory, self._corpus_listing)
+        problem = unread_sources(source_directory, self._corpus_listing)
         if not problem:
             return
         remedy = (

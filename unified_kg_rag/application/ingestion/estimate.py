@@ -32,18 +32,13 @@ token the extraction is estimated to write (``GRAPH_DEPENDENT_RATES``),
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime
 from pathlib import Path
 
 from unified_kg_rag.adapters.ingestion.chunker import PreChunker, SimpleTextChunker
 from unified_kg_rag.adapters.ingestion.loader import DirectoryLoader
 from unified_kg_rag.adapters.llm.token_estimate import estimate_token_count
-from unified_kg_rag.application.ingestion.pipeline_stages import (
-    DocumentParsingStage,
-    unlisted_folders,
-)
+from unified_kg_rag.application.ingestion.pipeline_stages import read_corpus
 from unified_kg_rag.domain.ingestion.cache_keys import index_language
-from unified_kg_rag.domain.ingestion.delta_detector import assign_document_identity
 from unified_kg_rag.domain.ingestion.estimate import (
     STAGE_OUTPUT_RATES,
     EstimateBound,
@@ -55,14 +50,10 @@ from unified_kg_rag.domain.ingestion.estimate import (
     stage_calls_model,
 )
 from unified_kg_rag.domain.ingestion.methodologies import selected_stages
-from unified_kg_rag.domain.ingestion.seed_graph import is_seed_document
 from unified_kg_rag.domain.models import (
     Config,
     Document,
     ModelRole,
-    PipelineConfig,
-    PipelineContext,
-    PipelineStageStatus,
     PipelineStageType,
 )
 from unified_kg_rag.domain.models.config import ChunkingStrategy
@@ -74,10 +65,6 @@ from unified_kg_rag.domain.prompts import (
     TextChunkingPrompt,
     TextTranslationPrompt,
 )
-from unified_kg_rag.shared import get_logger
-from unified_kg_rag.shared.utils.files import list_files
-
-logger = get_logger(__name__)
 
 __all__ = ["estimate_ingestion"]
 
@@ -96,28 +83,14 @@ def _prompt_tokens(prompt: type[BasePrompt], config: Config) -> int:
 
 
 def _parse(config: Config, source: Path) -> list[Document]:
-    """The corpus's documents, parsed by the parsing stage (no registry:
-    the estimate is a full build's) with their identity assigned, without
-    the near-duplicates ``processing.deduplicate`` drops (the loading
-    stage's deduplication)."""
-    context = PipelineContext(
-        pipeline_id="estimate",
-        config=PipelineConfig(),
-        status=PipelineStageStatus.RUNNING,
-        start_time=datetime.now(),
-        source_directory=source,
-    )
-    listing = list_files(source)
-    if problem := unlisted_folders(source, listing):
-        logger.warning("%s The estimate counts nothing below them.", problem)
-    result = DocumentParsingStage(
-        config, source, corpus_listing=lambda: listing
-    ).execute(context)
-    if result.status is PipelineStageStatus.FAILED:
-        raise ValueError(result.error_message or "the corpus could not be parsed")
-    documents = [d for d in context.documents if not is_seed_document(d)]
-    for document in documents:
-        assign_document_identity(document, source)
+    """The corpus's documents, read as the parsing stage reads them (no
+    registry: the estimate is a full build's), without the near-duplicates
+    ``processing.deduplicate`` drops (the loading stage's deduplication)."""
+    documents = read_corpus(config, source)
+    if not documents and not config.processing.seed_graphs:
+        raise ValueError(
+            f"no source file below '{source}' could be read; see the warnings above"
+        )
     if config.processing.deduplicate:
         documents = DirectoryLoader(source).deduplicate_documents(
             documents, threshold=config.processing.deduplicate_similarity_threshold

@@ -338,8 +338,8 @@ names them:
   read and execute permission on, or a network mount that went away. The
   documents below it stay as they are stored until a run lists it, whatever
   changed in it meanwhile, and the rest of the corpus is indexed as usual. A
-  WARNING names it and why (`N folder(s) of the source directory '...'
-  could not be listed`), and `files_failed` counts it once. Pre-parsed files
+  WARNING names it and why (`N file(s) or folder(s) of the source
+  directory '...' could not be read`), and `files_failed` counts it once. Pre-parsed files
   in it may record any source path, so, as with a file that is not JSON, the
   run deletes no document keyed by one. A full build (the registry off, or
   `indexing.reset`) replaces the index with the files it reads, so it stops

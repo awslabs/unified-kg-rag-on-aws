@@ -198,15 +198,15 @@ def test_the_estimate_names_the_folders_it_could_not_count(
     (source / "team").mkdir()
     (source / "doc11.txt").rename(source / "team" / "doc11.txt")
     whole = estimate_ingestion(_config(), source)
-    assert not [m for m in caplog.messages if "could not be listed" in m]
+    assert not [m for m in caplog.messages if "could not be read" in m]
     # The folder the directory's one listing left out is the one named.
     with unlistable(monkeypatch, source / "team", listings=range(1)):
         partial = estimate_ingestion(_config(), source)
     assert (whole.documents, partial.documents) == (12, 11)
-    warned = [m for m in caplog.messages if "could not be listed" in m]
+    warned = [m for m in caplog.messages if "could not be read" in m]
     assert warned == [
-        f"1 folder(s) of the source directory '{source}' could not be listed: "
-        f"'team' ({REASON}). The estimate counts nothing below them."
+        f"1 file(s) or folder(s) of the source directory '{source}' could not be read: "
+        f"'team' ({REASON}). Nothing of them is read."
     ]
 
 

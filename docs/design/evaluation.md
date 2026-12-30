@@ -397,8 +397,8 @@ Microsoft Corporation; https://github.com/microsoft/benchmark-qed). Its
 prompts are rewritten here and none of its datasets is used or shipped (they
 are under the Microsoft Research License). `evaluation/benchmarks/autoq.py`:
 
-1. Reads a corpus directory (`.txt`, `.md`), splits each file into text
-   units of about `--unit-tokens` estimated tokens (paragraphs packed; an
+1. Reads a corpus directory as ingestion does (every format it parses),
+   splits each file into text units of about `--unit-tokens` estimated tokens (paragraphs packed; an
    overlong paragraph is cut by the script-aware estimate, so CJK text
    without spaces splits too) with ids `<file>#<n>` and character offsets,
    samples at most `--max-units` of them with the seed and embeds them with
