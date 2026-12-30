@@ -41,16 +41,17 @@ measured most of the defaults:
   (`search.query_extraction_cache_size`), so they differ in the answer call
   and what follows the extraction, and the spread between repeats understates
   the run-to-run noise.
-- **Answer scoring.** EM and token F1 scored a short answer span the fast
-  model extracted from each answer (`evaluation.answer_span: extracted`) with
-  SQuAD's official normalization (`evaluation.answer_normalization:
-  official_squad`), not the package defaults (`first_line`, `default`), so the
-  numbers sit closer to the papers'. `answer_contains` read the whole answer
-  then, support included (it reads the first line now; the `answer_contains`
-  numbers on this page are not comparable with a run of now). The [answer
+- **Answer scoring.** EM and token F1 scored a short answer span the fast model
+  extracted from each answer (`evaluation.answer_span: extracted`) with SQuAD's
+  official normalization (`evaluation.answer_normalization: official_squad`),
+  not the package defaults (`first_line`, `default`), so the numbers sit closer
+  to the papers'. `answer_contains` read the whole answer, support included, in
+  the runs up to 2026-11-20 and reads the first line since 2026-11-21, so the
+  runs of December 2026 are first-line numbers. The two are not one scale: the
+  same `mix` answers score 85.4 and 75.7. The [answer
   reader](../reference/evaluation-output.md#what-counts-as-a-match) of 0.5.0
-  moves none of them: it scores each of the 13,587 kept MuSiQue answers as
-  0.4.0 did, read whole or by the first line.
+  moves none of the numbers: it scores each of the 13,587 kept MuSiQue answers
+  as 0.4.0 did, read whole or by the first line.
 - **Latency.** The arms of a comparison ran one after the other, all the
   repeats of one arm before the next, so a latency difference between arms
   also measures what changed on the host and the endpoints in between. Three
@@ -592,7 +593,7 @@ afresh):
 
 | Measure | `ppr` against `local` (n = 70, 6 repeats) |
 |---|---|
-| Answers | `answer_contains` -6.7 [-13.1, -0.5], Holm p 0.054 (primary: its interval excludes zero, the sign-flip test does not reach 0.05); EM -3.1 [-12.6, +5.7] adjusted and token F1 -3.2 [-12.5, +5.6] adjusted, n.s. The four-repeat run alone: -6.8 [-13.6, -0.4], Holm p 0.075 |
+| Answers | `answer_contains` -6.7 [-13.1, -0.5] (first line; whole answer -5.0 [-11.2, +1.0]), Holm p 0.054 (primary: its interval excludes zero, the sign-flip test does not reach 0.05); EM -3.1 [-12.6, +5.7] adjusted and token F1 -3.2 [-12.5, +5.6] adjusted, n.s. The four-repeat run alone: -6.8 [-13.6, -0.4], Holm p 0.075 |
 | Retrieval | none significantly lower after the Holm correction: supporting paragraphs in the context -5.3 [-9.3, -1.5] 95%, Holm p 0.09 placed in the secondary family (unadjusted sign-flip p 0.010: a scratch-script measure, not a `run-eval` one); recall@5 -3.0 [-7.4, 0.0] adjusted, Holm p 0.19. Citations: citation recall -5.8 [-11.5, -0.8] adjusted, Holm p 0.025 (0.028 with the supporting paragraphs in the family), an answer-side measure: its answers cite fewer reference files. The secondary family is the 9 tests `run-eval --from-results --pool-runs` makes of these records |
 | Latency and cost (the four-repeat run: no query extraction was cached) | mean 4.4 s against 5.9 s, p50 4.2 s against 5.4 s; $0.0159 against $0.0329 a query (2.1x cheaper) |
 
@@ -615,7 +616,7 @@ results (2,000 resamples, outside `run-eval`):
 
 | Measure | `ppr` against `local` | `ppr` against `local` with `text_unit_ranking: support` |
 |---|---|---|
-| `answer_contains` | -2.7 [-7.3, +1.7], Holm p 0.32 (0.585 against 0.612) | +7.3 [+1.7, +12.9] (against 0.512) |
+| `answer_contains` (first line) | -2.7 [-7.3, +1.7], Holm p 0.32 (0.585 against 0.612); whole answer -6.1 [-10.7, -1.7] | +7.3 [+1.7, +12.9] (against 0.512) |
 | EM | -1.2 [-5.6, +3.2] | +3.4 [-2.2, +8.3] |
 | recall@5 | -1.1 [-3.6, +1.3] (0.694 against 0.706) | +8.4 [+4.2, +12.5] (against 0.611) |
 | Latency and cost | p50 3.2 s against 6.4 s, one query at a time (32 tune-half questions); $0.015 against $0.032 an answer | |
@@ -714,18 +715,23 @@ comparison, one repeat: `iterative` over `mix` against `mix`,
 context +21.5 (43 wins, 0 losses), p95 12.6 s to 26.3 s. A third index gave EM
 +11 and token F1 +9.2 ([Declines and abstention](#declines-and-abstention)).
 
+These `answer_contains` numbers read the whole answer. The later runs that were
+kept, four on 70 of these questions, give +8.2 [+2.4, +14.6] read so and +1.9
+[-4.9, +8.9] by the first line; recall@5 rose by 13 to 17 points in each.
+
 ### The auto router
 
 - **Multi-hop questions.** Of the 200 MuSiQue questions, 191 and 193 went to
   `iterative` in two routing passes (2026-11-06, commit `85d7e6ec`), the rest
   to `local`. Each question answered by the strategy it was routed to
   (`iterative` over `mix`), against `mix`: `answer_contains` +12.0 [+7.0,
-  +17.0]. The router added 1.35 s at the median and $0.0005 a query; the
-  entity extraction it starts alongside is not read on a route to `iterative`
-  over `mix`, about $0.003 a query. Of 100 HotpotQA bridge questions 0.75
-  [0.66, 0.82] went to `iterative`, of 100 2WikiMultihopQA compositional ones
-  0.84 [0.79, 0.89], nearly all the others to `local` (2026-12-29, the shipped
-  entry, the router call alone, three passes).
+  +17.0] (whole answer; by the first line, on 38 questions of a later run, +1.3
+  [-11.2, +13.8], n.s.). The router added 1.35 s at the median and $0.0005 a
+  query; the entity extraction it starts alongside is not read on a route to
+  `iterative` over `mix`, about $0.003 a query. Of 100 HotpotQA bridge
+  questions 0.75 [0.66, 0.82] went to `iterative`, of 100 2WikiMultihopQA
+  compositional ones 0.84 [0.79, 0.89], nearly all the others to `local`
+  (2026-12-29, the shipped entry, the router call alone, three passes).
 - **Single-hop questions.** Of 100 (the first sub-question of 100 of the
   MuSiQue questions, one supporting paragraph each) 2 and 4 went to
   `iterative`, all answered correctly, and `auto` matched `mix`:
@@ -766,9 +772,10 @@ Three runs compared `iterative` over `ppr` with `iterative` over `mix`, all on
 the 70 answerable questions of the MuSiQue index of 1,895 paragraphs (32 tune,
 38 test), two repeats each, Claude Sonnet 5.5 answers and Cohere Rerank 3.5: a
 prototype (commit `87529835`), one on 2026-12-16 and one on the shipped code.
-`answer_contains` moved +4.3 [-1.4, +10.0], +4.3 [-1.4, +10.0] and +7.9 [+2.1,
-+15.0], the three pooled +5.5 [+1.4, +10.0]. No question was held out from the
-choice of the default.
+`answer_contains`, by the first line, moved +4.3 [-1.4, +10.0], +4.3 [-1.4,
++10.0] and +7.9 [+2.1, +15.0], the three pooled +5.5 [+1.4, +10.0]; read over
+the whole answer, the three pooled moved it -0.9 [-2.9, +1.1]. No question was
+held out from the choice of the default.
 
 The run on the shipped code (2026-12-17, interleaved, `iterative` with its
 default `ppr` base against `iterative` with `base: mix`, `run-eval`'s paired
@@ -833,7 +840,7 @@ configuration, not a `[raptor]`-only namespace, whose `tree` has no graph
 signal. On 100 of the 200 MuSiQue questions, one repeat, paired on the same
 questions:
 
-| Arm against `naive` | Answers | Retrieval | Latency and cost |
+| Arm against `naive` | Answers (whole answer read) | Retrieval | Latency and cost |
 |---|---|---|---|
 | `tree` | `answer_contains` +8.0 points [+3.0, +14.0] (0.62 to 0.70), EM +9.0 [+2.0, +16.0], token F1 +7.5 [+1.1, +14.1]: each significant on its own (95% intervals, not adjusted for the several metrics read) | recall@5 -0.6 [-3.2, +2.0], n.s.; MRR -1.9 [-4.0, -0.3]: the passages come first, and the 5.2 summaries a context gains follow them | +1.2 s [+0.9, +1.4] (4.1 s to 5.3 s); +$0.0060 a query ($0.0182 to $0.0243), the summaries' 2,922 input tokens |
 | `mix` | `answer_contains` +19.0 [+11.0, +27.0], EM +15.0 [+8.0, +23.0] | recall@5 +2.5, n.s. | +4.3 s; +$0.0407 a query |
