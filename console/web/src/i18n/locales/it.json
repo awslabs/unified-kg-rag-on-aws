@@ -74,7 +74,7 @@
   "ask.abstention.no_context": "Il recupero non ha trovato contesto per questa domanda, quindi a nessun modello è stato chiesto di rispondere.",
   "ask.abstention.marker": "Il modello di risposta ha indicato che il contesto non risponde alla domanda.",
   "ask.abstention.insufficient_context": "La strategia ha giudicato insufficiente il suo contesto, e in quel caso la policy prevede il rifiuto.",
-  "ask.abstention.no_reports": "Questo indice non contiene report di comunità, da cui risponde la ricerca globale. Esegui l'ingestione con la metodologia GraphRAG o chiedi con un'altra strategia.",
+  "ask.abstention.no_reports": "Questo indice non contiene report di comunità, da cui risponde la ricerca globale. Fai la domanda con un’altra strategia oppure, se l’indice è stato costruito senza la metodologia GraphRAG, acquisisci il corpus con questa. Un corpus troppo piccolo per formare comunità non avrà report in nessun caso.",
   "ask.abstention.no_relevant_report": "Il modello ha letto i report di comunità selezionati per questa domanda e non vi ha trovato nulla che risponda. Un'altra strategia legge i documenti stessi.",
   "ask.abstention.query_limit": "I limiti della query (search.query_max_*) non hanno lasciato spazio ai passaggi che avrebbero trovato un contesto, quindi non è stata data risposta.",
   "ask.abstention.content_filtered": "Il filtro dei contenuti del fornitore del modello ha interrotto la risposta, quindi non viene mostrata alcuna risposta. Riformula la domanda o verifica le impostazioni del filtro dei contenuti o dei guardrail del fornitore.",
