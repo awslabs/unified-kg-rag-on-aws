@@ -92,7 +92,7 @@ choices:
   include the prompt-cache reads and writes, also counted apart
   (`cache_read_input_tokens`, `cache_write_input_tokens`) and priced at
   their own rates when a price gives them; the reranker's requests count
-  as `rerank_calls` and `rerank_search_units` (one per 100 documents) and
+  as `rerank_calls` and `rerank_search_units` and
   are priced per thousand units (`per_thousand_rerank_search_units`). A call counts once however many
   requests botocore sent for it; those resends (`request_retries`, read from
   `ResponseMetadata.RetryAttempts`) and calls that failed (`failed_calls`)
@@ -122,8 +122,7 @@ choices:
   support they reward brevity. `evaluation.answer_span` picks the scored
   text: the first answer line (default, free), a fast-model extraction
   (cached, falling back to the first line) or the whole answer. The choice is
-  recorded in the manifest and each report, and a comparison warns when its
-  runs differ.
+  recorded in the manifest and each report.
 - **`answer_contains` reads the answer proper.** The answer prompt asks for
   a one-sentence answer on the first line, then its support; the support
   quotes the context, so it names the gold beside a wrong answer (11 of 72

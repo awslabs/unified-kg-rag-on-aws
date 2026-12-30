@@ -13,7 +13,7 @@ import { loadScriptFonts } from "../lib/scriptFonts";
 
 type Catalog = Record<string, string>;
 
-/** The UI locales: the languages the library supports (LanguageCode). */
+/** The UI locales. */
 export const LOCALES = {
   en: { name: "English", tag: "en" },
   ko: { name: "한국어", tag: "ko" },

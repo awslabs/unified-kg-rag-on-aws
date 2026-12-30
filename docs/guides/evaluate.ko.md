@@ -19,9 +19,7 @@ a,b`), LLM이 필요 없는 세 개가 기본으로 켜져 있고 데이터셋 �
 (`context_precision`은 검색된 컨텍스트마다 한 번, 최대 `evaluation.ragas_max_contexts`인 20번)
 `eval` extra가 필요하며, `assertion`은 데이터셋에 단언문이 있어야 합니다. `ragas`를 더하려면
 `run-eval --evaluators answer_match,retrieval,graph_aware,ragas`로 실행하거나
-`enabled_evaluators`에 넣으세요. `langchain` 평가기는 삭제했습니다(`correctness`가
-`ragas`의 `answer_correctness`와 같은 것을 쟀습니다). 아직 이를 나열하거나
-`evaluation.langchain_metrics`를 설정한 설정 파일은 경고와 함께 그 항목 없이 로드됩니다.
+`enabled_evaluators`에 넣으세요.
 
 | 평가기 | LLM | 데이터셋에 필요한 필드 | 주요 지표 |
 |---|---|---|---|

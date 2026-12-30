@@ -118,8 +118,8 @@ The rules to keep in mind:
   (`drift`/`global`/`local`/`simple`), LightRAG dual-level keyword
   (`mix`/`hybrid`/`naive`), HippoRAG 2 Personalized PageRank (`ppr`; `local`
   ranks its text units by it by default) and RAPTOR summary tree (`tree`,
-  opt-in); `iterative` wraps `mix` or `local` with follow-up rounds. They
-  share ingestion, indexing, caching, multilingual and hybrid-scoring
+  opt-in); `iterative` wraps `ppr` (the default), `mix` or `local` with
+  follow-up rounds. They share ingestion, indexing, caching, multilingual and hybrid-scoring
   infrastructure; only the retrieval algorithm differs. Every strategy class
   declares its `methodology`; `indexing.methodologies` selects what ingestion
   builds (the stages follow), the build record names what a namespace holds,

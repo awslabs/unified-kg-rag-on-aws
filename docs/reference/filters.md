@@ -24,6 +24,7 @@ Each store accepts the fields its indexer writes:
 | Relationships | `id`, `source_id`, `target_id`, `weight`, `rank`, `text_unit_ids`, `in_schema`, `predicate_iri`, `source_kinds`, `attr_<key>`, `attributes.filters.<key>` |
 | Claims | `id`, `subject_id`, `object_id`, `type`, `status`, `start_date`, `end_date`, `text_unit_ids`, `attr_<key>`, `attributes.filters.<key>` |
 | Community reports | `id`, `community_id`, `rank`, `rating`, `text_unit_ids`, `document_ids`, `level`, `depth`, `min_cut_depth`, `max_cut_depth`, `parent_community_id`, `child_community_ids`, `attr_<key>`, `attributes.filters.<key>` |
+| Summary nodes (the `tree` strategy) | `id`, `level`, `text_unit_ids`, `child_ids`, `n_leaves`, `n_tokens`, `lineage_complete`, `language`, `partition`, `attr_<key>`, `attributes.filters.<key>` |
 | Graph entity vertices (Neptune, SQLite) | `id`, `name` (`name.keyword`), `type`, `rank`, `confidence`, `text_unit_ids`, `community_ids`, `in_schema`, `type_iri`, `iri`, `source_kinds`, `attributes.<key>` |
 
 `name` matches an entity's whole name exactly, on every store (the entities
@@ -132,8 +133,7 @@ graph labels the edge, `RELATED_TO` when untyped) for the context line
 type and leaves relationships unfiltered. `in_schema`, `type_iri` and `predicate_iri` are the
 [extraction schema](../guides/extraction-schema.md#what-is-stored) annotations; `iri` and
 `source_kinds` (`document`, `seed_graph`) come from
-[seed graphs](../guides/seed-graphs.md#retrieval). A range filter takes `{"gte": ..., "lte": ...}`
-through the Python API.
+[seed graphs](../guides/seed-graphs.md#retrieval). A range filter takes `{"gte": ..., "lte": ...}`.
 
 **Dates.** `attr_<key>`, `attributes.filters.<key>` and the
 claim dates are keywords, a date-like value too, so a range on them

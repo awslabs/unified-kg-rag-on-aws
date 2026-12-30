@@ -1,13 +1,15 @@
 # Fixed values
 
 A number that changes what is retrieved, extracted or answered is a
-configuration field with an evidence tag, or one of the fixed values
-listed below as unmeasured. Every number bound to a name in the package is
+configuration field with an evidence tag, or a fixed value. Every number
+bound to a name in the package is
 listed with its reason in `tests/fixtures/numeric_constants.py`, which a
 unit test keeps complete: the module-level constants and the upper-case
 class attributes. None of these is configurable. The upper-case class
 attributes are listed below with their reasons, and so is every unmeasured
-constant (a unit test checks that each unmeasured one is named here).
+constant (a unit test checks that each unmeasured one is named here). A
+number a function holds without a name, such as the neutral importance 0.5
+of an entity whose own is unknown, is in neither list.
 
 **Shape results; no run compared values.** These are candidates for the
 experiment plan. They stay fixed because a setting already covers what a

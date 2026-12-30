@@ -514,14 +514,11 @@ class GraphExpansionRetriever(BaseGraphRAGRetriever):
         out in ``[0.42, 0.5]`` -- and its importance places it inside the band.
         So every nearer node outranks every farther one and importance only
         orders nodes at the same distance: a one-hop hub can never displace a
-        seed the query matched. (Averaging the two terms, as before, let a
-        high-degree neighbour outrank a low-degree seed.) An entity's
+        seed the query matched. An entity's
         importance is its ``importance_key`` value (indexed ``rank`` or
         projected ``degree``) relative to the largest one in the same result,
         neutral 0.5 when absent or without an ``importance_key``
-        (``entity_importance_source: none``). (A query-text term was dropped: graph
-        expansion passes the whole question, which never occurs inside a node
-        name.)
+        (``entity_importance_source: none``).
         """
         raw = (
             safe_float_parse(node.get(importance_key))

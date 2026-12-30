@@ -315,19 +315,19 @@ document, printed while it serves, has no `exit_code`. The document holds:
   and `status` `failed`, and the stage results stand: rerun to retry the
   failed documents.
 
-  And `build_record`, the suffix's build record after the run: `written`,
+  And `build_record`, the namespace's build record after the run: `written`,
   `kept` (the run wrote nothing; the stored one stands), `failed` (no index
   took it; the next run writes it again), `missing` (none stored, none
   written), `unsupported` (a vector store without index metadata), or
   `null` when the indexing stage did not run. Until a record is stored,
   queries take the namespace to hold what their config builds; a run that
   exits `0` with `failed` or `missing` also says so in its summary. And
-  `rebuild_due`: by suffix, the reasons the records it wrote are due for a
+  `rebuild_due`: by namespace, the reasons the records it wrote are due for a
   rebuild (each `kind`, `remedy`, `detail` and `settings`, as
   `run-describe`'s `rebuild`; the run's community drift too), `{}` when none
   is
   ([Incremental indexing: Rebuild due](../guides/incremental.md#rebuild-due)).
-  And `report_coverage`: by suffix, what the community reports leave out by
+  And `report_coverage`: by namespace, what the community reports leave out by
   the records it wrote (`reports`, `uncovered_text_units`,
   `uncovered_documents`), `{}` when it wrote none, the namespace keeps no
   reports or the store could not tell.

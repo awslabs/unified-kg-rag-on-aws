@@ -203,10 +203,9 @@ citations):
   Entities (ids); Sources (ids)]` records. A marker per section is cheaper
   in the prompt than either (no id lists) and maps every graph section to
   its documents after the answer, from lineage the stores already hold.
-- **Evaluation.** The retrieval evaluator adds `citation_precision` (cited
-  citations naming a reference file / cited citations naming a file) and
-  `citation_recall` (references named by a cited citation / references)
-  against `reference_sources` (`evaluation/citation_scoring.py`).
+- **Evaluation.** The retrieval evaluator adds `citation_precision` and
+  `citation_recall` against `reference_sources`, each citation weighted by
+  its files ([`retrieval`](../reference/evaluation-output.md#retrieval)).
 
 ### 7.2 Caller-supplied conversation history
 

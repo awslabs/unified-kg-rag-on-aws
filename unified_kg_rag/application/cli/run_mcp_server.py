@@ -441,7 +441,7 @@ async def warn_of_missing_namespaces(
 ) -> None:
     """WARN of each served namespace nothing was ingested under (a mistyped
     ``--namespace``): the server starts, as one may be ingested while it runs,
-    but every tool call on it fails until then."""
+    but every tool but ``kg_describe_schema`` fails on it until then."""
     for namespace in namespaces:
         try:
             await graph_lookup.require_namespace(chain, namespace)
@@ -449,8 +449,8 @@ async def warn_of_missing_namespaces(
             log_error(
                 logger,
                 logging.WARNING,
-                "Namespace '%s' holds no index, so every tool call on it fails "
-                "until it is ingested: %s",
+                "Namespace '%s' holds no index, so every tool but "
+                "kg_describe_schema fails on it until it is ingested: %s",
                 namespace,
                 error=e,
             )

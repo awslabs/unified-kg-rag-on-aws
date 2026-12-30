@@ -21,10 +21,7 @@ several judge calls per answer for its five metrics, `context_precision` one
 per retrieved context (up to `evaluation.ragas_max_contexts`, 20), and needs
 the `eval` extra; `assertion` needs assertions in the dataset. To add `ragas`:
 `run-eval --evaluators answer_match,retrieval,graph_aware,ragas`, or list it
-in `enabled_evaluators`. The `langchain` evaluator was removed (its
-`correctness` repeated `ragas`' `answer_correctness`); a config that still
-lists it, or sets `evaluation.langchain_metrics`, loads with a warning and
-without it.
+in `enabled_evaluators`.
 
 | Evaluator | LLM | Needs in the dataset | Main metrics |
 |---|---|---|---|

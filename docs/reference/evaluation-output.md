@@ -229,7 +229,7 @@ The console prints the same summary.
   `--retrieval-multiplier`) are not configuration: they are in the CLI
   arguments, not in the hash (`search.search_type`, the search type of a
   run without `--search-type`, is);
-- `index`: per queried suffix, the ingestion run that last wrote its vector
+- `index`: per queried namespace, the ingestion run that last wrote its vector
   indices (`pipeline_id`, `mode`, `built_at`, `documents`, the extraction
   settings, for an incremental run the `full_build` it was applied on,
   and the `communities` counters, see

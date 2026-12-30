@@ -333,7 +333,7 @@ def scope_namespace(scope: str | None) -> str | None:
     """The index namespace of a :func:`registry_scope`.
 
     This is how a record's namespace is read: ``DocStatusRecord.suffix`` is
-    the item suffix the indexers are called with (``index_value``), which
+    the item suffix the indexers are called with, which
     every ``indexing.additional_suffix`` shares, so it cannot tell two
     namespaces in one registry table apart. ``None`` for a record written
     before scopes existed, whose namespace is unknown.

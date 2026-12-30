@@ -653,8 +653,8 @@ class PipelineConfig(BaseModel):
     ) = Field(
         default=None,
         description=(
-            "The ID of a previous pipeline run to resume (lowercase letters, "
-            "digits, hyphens and underscores)."
+            "The ID of a previous pipeline run to resume (letters, digits, "
+            "'.', '_' and '-')."
         ),
     )
     resume_from_stage: str | None = Field(
