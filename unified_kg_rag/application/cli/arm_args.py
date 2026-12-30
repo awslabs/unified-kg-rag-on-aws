@@ -7,11 +7,10 @@ The overlay is a YAML mapping merged over the run's configuration (as the
 environment layer is over a config file), validated like a config file
 (unknown keys refused unless ``--allow-unknown-keys``), the relative paths
 it sets resolved against its own directory (the others stay the run's).
-``namespace=`` (deprecated alias ``suffix=``) queries another
-namespace with the arm (``--namespace``'s, which the overlay's index
-settings otherwise follow). The arm is scored exactly as the base runs are: its
-``evaluation`` section is the run's. ``aa=true`` declares it an A/A arm
-(``is_aa_arm``) whatever its overlay sets.
+``namespace=`` queries another namespace with the arm (``--namespace``'s,
+which the overlay's index settings otherwise follow). The arm is scored
+exactly as the base runs are: its ``evaluation`` section is the run's.
+``aa=true`` declares it an A/A arm (``is_aa_arm``) whatever its overlay sets.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import re
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -31,10 +29,6 @@ from unified_kg_rag.domain.models.config import (
     unknown_key_note,
     unknown_keys,
     without_keys,
-)
-from unified_kg_rag.domain.models.namespace import (
-    DEPRECATED_NAMESPACE_NAMES,
-    deprecated_namespace_warning,
 )
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.utils.validation import format_validation_errors
@@ -70,12 +64,7 @@ def arm_spec(value: str) -> dict[str, Any]:
     aa: bool | None = None
     for option in options:
         key, eq, setting = (part.strip() for part in option.partition("="))
-        if key in ("namespace", "suffix") and eq and setting:
-            if key in DEPRECATED_NAMESPACE_NAMES:
-                print(
-                    f"--arm: warning: {deprecated_namespace_warning(key)}",
-                    file=sys.stderr,
-                )
+        if key == "namespace" and eq and setting:
             if namespace is not None and namespace != setting:
                 raise argparse.ArgumentTypeError(
                     f"'{namespace}' and '{setting}' name different namespaces "

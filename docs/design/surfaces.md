@@ -486,8 +486,7 @@ writes memory, so no reader stop falls after the turn is written; a `[NO_ANSWER]
 (`search.abstention`) is held back by `MarkerStreamFilter` and stripped, so
 a decline is never shown half-written. The first chunk must come within
 `search.model_timeout_seconds`: the query's deadline moves up for that wait
-and back after it. `astream`/`stream` are the text of these events, and the
-deprecated `on_answer_chunk` callback a sink that reads only the chunks, so
+and back after it. `astream`/`stream` are the text of these events, so
 the deadline, the query limits, the guardrail, the metrics, the ids and
 memory apply to every form alike. A streamed
 answer is the unstreamed one: its text is the chunks joined, so

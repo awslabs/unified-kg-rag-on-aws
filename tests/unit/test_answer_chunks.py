@@ -6,8 +6,7 @@ The query streams as typed events: its start, its route, its sources, the
 answer's chunks as the answer model writes them, then the ``RAGOutput``
 ``ainvoke`` returns. Nothing is streamed where the answer may not be shown
 before it is checked (the output guardrail) or no model is asked (an empty
-context); the ``[NO_ANSWER]`` marker is held back and stripped. The
-deprecated ``ainvoke(on_answer_chunk=...)`` reads the same chunks. An
+context); the ``[NO_ANSWER]`` marker is held back and stripped. An
 ``auto`` query reports how it chose its strategy. Fakes as in
 ``test_rag_chain_streaming``.
 """
@@ -114,14 +113,13 @@ async def test_auto_s_route_is_an_event(config: Config) -> None:
     assert routed.routing == _output(events).metadata[ROUTING_KEY]
 
 
-async def test_the_deprecated_callback_reads_the_chunks(config: Config) -> None:
-    chain, _, _ = _make_chain(config)
-    chunks: list[str] = []
-    with pytest.warns(DeprecationWarning, match="aquery_events"):
-        output = await chain.ainvoke(_input(), on_answer_chunk=chunks.append)
-    assert len(chunks) > 1
-    assert "".join(chunks) == output.answer == _ANSWER
-    assert output.sources
+async def test_the_removed_callback_is_refused_not_ignored(config: Config) -> None:
+    chain, factory, _ = _make_chain(config)
+    with pytest.raises(TypeError, match="AnswerChunk events of aquery_events"):
+        await chain.ainvoke(_input(), on_answer_chunk=print)
+    with pytest.raises(TypeError, match="AnswerChunk events of aquery_events"):
+        chain.invoke(_input(), on_answer_chunk=print)
+    assert factory.get_model_calls == 0
 
 
 async def test_without_a_reader_nothing_changes(config: Config) -> None:

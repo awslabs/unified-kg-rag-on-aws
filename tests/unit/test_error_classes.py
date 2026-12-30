@@ -4,7 +4,7 @@
 
 Each surface classified errors by its own ``isinstance`` list: an
 ``InvalidFilterError`` exited 2 from ``run-rag`` and 1 from ``run-eval``, a
-``--suffix`` nothing was ingested under exited 1 under ``ignore_errors``
+``--namespace`` nothing was ingested under exited 1 under ``ignore_errors``
 (the docs promise 2), and the console lost the kind of an absorbed failure.
 ``classify(exc)`` is the one rule; ``EXIT_CODES`` (the CLIs), the MCP
 server's caller classes and the console's kind map its classes. A model
@@ -521,13 +521,13 @@ async def test_run_rag_exits_by_the_class_of_an_absorbed_failure(
     mocker: Any, capsys: pytest.CaptureFixture[str], error_class: str, exit_code: int
 ) -> None:
     # Regression (rv7 unify #9): under processing.ignore_errors the chain
-    # answers its error answer, and a --suffix nothing was ingested under
+    # answers its error answer, and a --namespace nothing was ingested under
     # exited 1 where the docs promise 2.
     from unified_kg_rag.application.retrieval.rag_chain import RAGInput
 
     runner = object.__new__(run_rag_chain.RAGChainRunner)
     runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
-        ["-q", "hi", "--suffix", "tenant-b"]
+        ["-q", "hi", "--namespace", "tenant-b"]
     )
     runner.metrics_sink = mocker.MagicMock()
     output = mocker.MagicMock()

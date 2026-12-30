@@ -51,7 +51,6 @@ from unified_kg_rag.domain.models import (
     ReportCoverage,
     SectionType,
 )
-from unified_kg_rag.domain.models.namespace import namespace_argument
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.filters import TRANSLATED_TEXT_PREFIX
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
@@ -237,10 +236,9 @@ def describe_namespace(
     *,
     providers: Providers | None = None,
     documents: Collection[DocStatus] = (),
-    suffix: str | None = None,
 ) -> NamespaceDescription:
     """What ``namespace`` (default: the config's, else ``default``) holds;
-    see :class:`NamespaceDescription`. ``suffix`` is its deprecated alias.
+    see :class:`NamespaceDescription`.
     ``documents`` lists the registry's documents of those statuses
     (``failed``, ``quarantined``: what the runbook inspects).
 
@@ -249,7 +247,7 @@ def describe_namespace(
             store keeps no index metadata.
         StoreConnectionError: A store cannot be reached.
     """
-    name = resolve_namespace(config, namespace_argument(namespace, suffix))
+    name = resolve_namespace(config, namespace)
     providers = providers or build_providers(config)
     vector = providers.build_vector_indexer()
     try:
@@ -491,10 +489,9 @@ def export_graph(
     max_items: int | None = None,
     include_text: bool = False,
     overwrite: bool = False,
-    suffix: str | None = None,
 ) -> GraphExport:
-    """Write the graph of ``namespace`` (``suffix``: its deprecated alias)
-    to ``path``, streamed from the vector store a page at a time.
+    """Write the graph of ``namespace`` to ``path``, streamed from the
+    vector store a page at a time.
 
     ``jsonl``: one JSON object per line, ``kind`` ``text``, ``entity``,
     ``relationship``, ``community`` (a community report: level, parent and
@@ -541,7 +538,7 @@ def export_graph(
             f"'{target}' exists: pass overwrite=True to replace it, or name "
             "another file"
         )
-    name = resolve_namespace(config, namespace_argument(namespace, suffix))
+    name = resolve_namespace(config, namespace)
     providers = providers or build_providers(config)
     target.parent.mkdir(parents=True, exist_ok=True)
     counts: dict[str, int] = {}

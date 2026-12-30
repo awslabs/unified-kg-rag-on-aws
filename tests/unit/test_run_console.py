@@ -669,4 +669,4 @@ def test_run_console_takes_the_flags_the_other_clis_take() -> None:
         }
     }
     assert len(provider) == 8 and provider <= console
-    assert {"--namespace", "--suffix"} <= console
+    assert "--namespace" in console

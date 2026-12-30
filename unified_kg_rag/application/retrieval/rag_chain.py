@@ -174,10 +174,6 @@ from unified_kg_rag.domain.models import (
     validate_safe_name,
 )
 from unified_kg_rag.domain.models.config import EffortLevel
-from unified_kg_rag.domain.models.namespace import (
-    deprecated_namespace_warning,
-    migrate_namespace_field,
-)
 from unified_kg_rag.domain.pricing import snapshot_cost_usd
 from unified_kg_rag.domain.prompts import (
     BasePrompt,
@@ -283,7 +279,6 @@ from unified_kg_rag.shared.utils.concurrency import (
     gather_bounded,
     settle,
 )
-from unified_kg_rag.shared.utils.deprecation import deprecation_message, warn_deprecated
 
 logger = get_logger(__name__)
 
@@ -522,6 +517,14 @@ class ConversationTurn(BaseModel):
     content: str = Field(description="The message text")
 
 
+# The fields a query had -> the field to set instead, which the refusal of
+# one names (a dataset item's ``metadata`` sets them too).
+REMOVED_INPUT_FIELDS: dict[str, str] = {
+    "suffix": "namespace",
+    "enable_thinking": "effort",
+}
+
+
 class RAGInput(BaseModel):
     """One query to :class:`GraphRAGChain` (a dict with these keys also works).
 
@@ -529,7 +532,6 @@ class RAGInput(BaseModel):
     ``processing.document_parsing.namespace`` the corpus was ingested with.
     ``None`` reads the chain config's, else ``default``
     (``resolve_namespace``), the namespace ingestion with that config wrote.
-    ``suffix``, its old name, is a deprecated alias.
     Set ``conversation_id`` and ``use_memory`` to continue a conversation;
     with ``use_memory`` and no id, a new id is generated and returned on
     :class:`RAGOutput`. A stateless caller passes
@@ -548,7 +550,7 @@ class RAGInput(BaseModel):
         default=None,
         description="Namespace to search (one per tenant or corpus version); "
         "None reads the config's processing.document_parsing.namespace, else "
-        "'default'. suffix, its old name, is a deprecated alias",
+        "'default'",
     )
     effort: EffortLevel | None = Field(
         default=None,
@@ -563,12 +565,6 @@ class RAGInput(BaseModel):
         "configured effort of the answer model's tier "
         "(aws.bedrock.default_effort / fast_effort), on a model that always "
         "reasons",
-    )
-    enable_thinking: bool = Field(
-        default=False,
-        description="Deprecated (a DeprecationWarning): set effort instead. "
-        "True turns the answer model's reasoning on at the configured effort "
-        "of its tier, for a model that opts in",
     )
     search_strategy: SearchStrategy = Field(
         default=SearchStrategy.AUTO,
@@ -652,25 +648,17 @@ class RAGInput(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _deprecated_suffix(cls, data: Any) -> Any:
-        return migrate_namespace_field(data, "suffix")
+    def _no_removed_field(cls, data: Any) -> Any:
+        for old, new in REMOVED_INPUT_FIELDS.items():
+            if isinstance(data, dict) and old in data:
+                raise ValueError(f"'{old}' was removed: set '{new}'")
+        return data
 
     @field_validator("namespace")
     @classmethod
     def _safe_namespace(cls, namespace: str | None) -> str | None:
         # It names store indexes: a wildcard or comma would widen the target.
         return None if namespace is None else validate_safe_name(namespace, "namespace")
-
-    @property
-    def suffix(self) -> str | None:
-        """Deprecated (a ``DeprecationWarning``): read ``namespace``."""
-        warn_deprecated(deprecated_namespace_warning("suffix"))
-        return self.namespace
-
-    @suffix.setter
-    def suffix(self, value: str | None) -> None:
-        warn_deprecated(deprecated_namespace_warning("suffix"))
-        self.namespace = value
 
     @field_validator("query")
     @classmethod
@@ -684,19 +672,6 @@ class RAGInput(BaseModel):
             # from and searched for.
             raise ValueError("The query is empty.")
         return query
-
-    @field_validator("enable_thinking")
-    @classmethod
-    def _deprecated_thinking(cls, enable: bool) -> bool:
-        if enable:
-            warn_deprecated(
-                deprecation_message(
-                    "RAGInput.enable_thinking",
-                    "set RAGInput.effort (low, medium, high, xhigh, max), which "
-                    "turns reasoning on at that level",
-                )
-            )
-        return enable
 
     @model_validator(mode="after")
     def _one_conversation_source(self) -> "RAGInput":
@@ -2668,8 +2643,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         self,
         input: RAGInput,
         config: RunnableConfig | None = None,
-        *,
-        on_answer_chunk: Callable[[str], None] | None = None,
         **kwargs: Any,
     ) -> RAGOutput:
         """Answer one query.
@@ -2678,10 +2651,6 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             input: A :class:`RAGInput` or a dict of its fields.
             config: LangChain run config; its callbacks, tags and metadata
                 reach every nested LLM call.
-            on_answer_chunk: Deprecated (a ``DeprecationWarning``): read the
-                :class:`AnswerChunk` events of :meth:`aquery_events`, which
-                also end with this output. Called with the text of each
-                answer chunk.
 
         Returns:
             A :class:`RAGOutput`: the answer, its sources and the search
@@ -2692,17 +2661,13 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
                 is set, in which case a degraded result with
                 ``metadata["error"] = True`` is returned instead.
         """
-        sink: _EventSink | None = None
-        if on_answer_chunk is not None:
-            warn_deprecated(
-                deprecation_message(
-                    "GraphRAGChain.ainvoke(on_answer_chunk=...)",
-                    "iterate aquery_events() and read its AnswerChunk events "
-                    "(its QueryResult carries the output)",
-                )
+        if "on_answer_chunk" in kwargs:
+            # The other keywords are LangChain's, which no step here reads.
+            raise TypeError(
+                "ainvoke(on_answer_chunk=...) was removed: read the "
+                "AnswerChunk events of aquery_events()"
             )
-            sink = _ChunkCallback(on_answer_chunk)
-        token = _QUERY_EVENTS.set(sink)
+        token = _QUERY_EVENTS.set(None)
         try:
             result = await self._query_called(input, config, search=False)
         finally:
@@ -4101,26 +4066,7 @@ class _ReaderStopped(GeneratorExit):
     frames, never across a task."""
 
 
-class _EventSink:
-    """Where a query's events go (``_QUERY_EVENTS``)."""
-
-    async def send(self, event: QueryEvent) -> None:
-        raise NotImplementedError
-
-
-class _ChunkCallback(_EventSink):
-    """The deprecated ``ainvoke(on_answer_chunk=...)``: each answer chunk's
-    text to ``callback``, the other events dropped."""
-
-    def __init__(self, callback: Callable[[str], None]) -> None:
-        self.callback = callback
-
-    async def send(self, event: QueryEvent) -> None:
-        if isinstance(event, AnswerChunk):
-            self.callback(event.text)
-
-
-class _EventChannel(_EventSink):
+class _EventChannel:
     """The events of one ``aquery_events`` query, handed from the task
     that runs it to the reader one at a time: :meth:`send` returns once the
     reader asks for the event after it (:meth:`next`), so the query never
@@ -4181,10 +4127,9 @@ class _EventChannel(_EventSink):
         stop_as_reader(self.reader_stop)
 
 
-# Where the events of the query running in this context go (``None``: no
-# caller reads them, and the answer is not streamed): aquery_events'
-# channel, or the deprecated on_answer_chunk callback.
-_QUERY_EVENTS: contextvars.ContextVar[_EventSink | None] = contextvars.ContextVar(
+# Where the events of the query running in this context go: aquery_events'
+# channel (``None``: no caller reads them, and the answer is not streamed).
+_QUERY_EVENTS: contextvars.ContextVar[_EventChannel | None] = contextvars.ContextVar(
     "kg_rag_query_events", default=None
 )
 
@@ -4261,7 +4206,7 @@ def _name_stopped_strategy(span: observability.SpanHandle, query: RAGInput) -> N
 
 def _streamed_to(
     answer: Runnable[Any, Any],
-    sink: _EventSink | None,
+    sink: _EventChannel | None,
     *,
     marker: MarkerStreamFilter | None,
     declining: bool,
@@ -4367,16 +4312,15 @@ def check_answer_effort(
 
 
 def answer_reasoning(state: dict[str, Any]) -> dict[str, Any]:
-    """The answer model's reasoning arguments of a query (``RAGInput.effort``,
-    or the deprecated ``enable_thinking``): thinking on at the query's
-    effort, which the model factory sends and sizes the output ceiling's
-    reasoning room by (``LLMFactoryPort.get_model``'s ``effort``); else at
-    the tier's configured effort when thinking is asked for; else off (a
-    model that always reasons still does, at the tier's effort)."""
+    """The answer model's reasoning arguments of a query
+    (``RAGInput.effort``): thinking on at that effort, which the model
+    factory sends and sizes the output ceiling's reasoning room by
+    (``LLMFactoryPort.get_model``'s ``effort``); else off (a model that
+    always reasons still does, at the tier's effort)."""
     effort = state.get("effort")
-    if effort is not None:
-        return {"enable_thinking": True, "effort": effort}
-    return {"enable_thinking": bool(state.get("enable_thinking", False))}
+    if effort is None:
+        return {"enable_thinking": False}
+    return {"enable_thinking": True, "effort": effort}
 
 
 def _turn_message(role: str, content: str) -> BaseMessage:

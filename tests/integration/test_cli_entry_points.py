@@ -269,7 +269,7 @@ def _visualization(workspace: Path) -> None:
             "run-visualization",
             "--config-path",
             "config.yaml",
-            "--suffix",
+            "--namespace",
             "default",
             "--output-directory",
             "viz",
@@ -288,7 +288,7 @@ def _visualization(workspace: Path) -> None:
         "run-visualization",
         "--config-path",
         "config.yaml",
-        "--suffix",
+        "--namespace",
         "nope",
     )
     assert missing.returncode == 2 and "'nope' holds no graph" in missing.stderr

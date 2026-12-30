@@ -816,7 +816,7 @@ class CommandLineInterface:
                 "the arms' deltas are Holm-adjusted in families of their own "
                 "(arm_primary, arm_secondary, arm_cost, arm_pairwise), apart "
                 "from the strategies'. The run manifest records the overlay's "
-                "path and sha256. namespace= (deprecated alias suffix=) queries "
+                "path and sha256. namespace= queries "
                 "another namespace with the arm. An arm whose resolved config equals the run's (cache "
                 "sizes aside) on its own index, or one given aa=true, is an A/A "
                 "arm: its deltas are the noise floor, left out of Holm and of "

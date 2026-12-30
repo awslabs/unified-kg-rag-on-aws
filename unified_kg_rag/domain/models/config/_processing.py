@@ -17,8 +17,6 @@ from pydantic import (
 
 from unified_kg_rag.domain.languages import PROFILES, LanguageCode
 from unified_kg_rag.domain.models.evidence import ESSENTIAL, evidence
-from unified_kg_rag.domain.models.namespace import deprecated_namespace_warning
-from unified_kg_rag.shared.utils.deprecation import warn_deprecated
 
 from ..retrieval import (
     validate_safe_name,
@@ -69,7 +67,7 @@ class DocumentParsingConfig(ConfigSection):
             "run-eval and a RAGInput without a namespace query it too unless "
             "--namespace (RAGInput.namespace in Python) names another. "
             "run-ingestion --namespace sets it for one run. Lowercase "
-            "letters, digits, '-' and '_'. Was index_value (deprecated)."
+            "letters, digits, '-' and '_'."
         ),
         json_schema_extra=ESSENTIAL,
     )
@@ -130,17 +128,6 @@ class DocumentParsingConfig(ConfigSection):
         # Part of every index name: fail at config load, not at indexing
         # after the extraction was paid for.
         return value if value is None else validate_safe_name(value, "namespace")
-
-    @property
-    def index_value(self) -> str | None:
-        """Deprecated (a ``DeprecationWarning``): read ``namespace``."""
-        warn_deprecated(deprecated_namespace_warning("index_value"))
-        return self.namespace
-
-    @index_value.setter
-    def index_value(self, value: str | None) -> None:
-        warn_deprecated(deprecated_namespace_warning("index_value"))
-        self.namespace = value
 
 
 class ChunkingConfig(ConfigSection):

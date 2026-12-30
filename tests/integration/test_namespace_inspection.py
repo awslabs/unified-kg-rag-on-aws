@@ -477,7 +477,9 @@ def test_run_describe_prints_one_json_document(
     # A namespace without an index is a usage error (exit 2), of the type
     # run-rag names it by (it said UsageError).
     monkeypatch.setattr(
-        sys, "argv", ["run-describe", "--suffix", "tenant_x", "--output-format", "json"]
+        sys,
+        "argv",
+        ["run-describe", "--namespace", "tenant_x", "--output-format", "json"],
     )
     with pytest.raises(SystemExit) as exc:
         run_describe.main()
@@ -493,7 +495,7 @@ def test_run_describe_names_a_wrong_suffix_on_stderr(
     config, providers = ingested
     monkeypatch.setattr(run_describe, "load_cli_config", lambda _args: config)
     monkeypatch.setattr(inspection, "build_providers", lambda _c: providers)
-    monkeypatch.setattr(sys, "argv", ["run-describe", "--suffix", "tenant_x"])
+    monkeypatch.setattr(sys, "argv", ["run-describe", "--namespace", "tenant_x"])
     with pytest.raises(SystemExit) as exc:
         run_describe.main()
     assert exc.value.code == 2

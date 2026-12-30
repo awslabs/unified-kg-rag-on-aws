@@ -30,17 +30,15 @@ from pydantic.fields import FieldInfo
 
 from unified_kg_rag.application.config import AWS_ENV_FALLBACKS, ENV_PREFIX
 from unified_kg_rag.domain.models.config import (
-    DEPRECATED_KEYS,
     REMOVED_KEYS,
+    RENAMED_KEYS,
     Config,
-    deprecated_targets,
 )
 from unified_kg_rag.domain.models.evidence import (
     ESSENTIAL,
     EVIDENCE_KINDS,
     EVIDENCE_MEANINGS,
 )
-from unified_kg_rag.shared.utils.deprecation import REMOVED_IN
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = REPO_ROOT / "docs" / "reference" / "configuration.md"
@@ -319,7 +317,7 @@ def render() -> str:
     lines += [
         "- [Long defaults](#long-defaults)",
         "- [Defaults no run compared](#defaults-no-run-compared)",
-        "- [Deprecated keys](#deprecated-keys)",
+        "- [Renamed keys](#renamed-keys)",
         "- [Removed keys](#removed-keys)",
         "",
     ]
@@ -352,18 +350,17 @@ def render() -> str:
             for key, default, info in uncompared
         ],
         "",
-        "## Deprecated keys",
+        "## Renamed keys",
         "",
-        "These keys still load, into the key or keys that replace them, with a "
-        f"WARNING, until {REMOVED_IN} removes them. A key that governed several "
-        "callers loads into each; one set beside a replacement to another value "
-        "fails the load, naming both.",
+        "These keys fail the load, which names the key or keys to set instead. "
+        "A key that governed several callers has one for each: set every one to "
+        "keep what it did.",
         "",
-        "| Deprecated key | Loads into |",
+        "| Former key | Set instead |",
         "|---|---|",
         *[
-            f"| `{old}` | {', '.join(f'`{key}`' for key in deprecated_targets(old))} |"
-            for old in DEPRECATED_KEYS
+            f"| `{old}` | {', '.join(f'`{key}`' for key in targets)} |"
+            for old, targets in RENAMED_KEYS.items()
         ],
         "",
         "## Removed keys",

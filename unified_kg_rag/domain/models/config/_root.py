@@ -3,7 +3,6 @@
 """The root ``Config`` and ``PipelineConfig``."""
 
 import copy
-import functools
 import logging
 from collections.abc import Collection, Mapping
 from pathlib import Path
@@ -51,8 +50,6 @@ from ._mcp import McpServerConfig
 from ._merge import _changes, _plain, merge_over
 from ._migration import (
     _defined_keys_only,
-    deprecated_key_warning,
-    migrate_deprecated_keys,
     unknown_key_note,
     unknown_keys,
 )
@@ -77,11 +74,6 @@ from ._search import SearchConfig
 # One stdlib logger for every module of the config package, named as the
 # package (one module before the split): a filter on it sees them all.
 _logger = logging.getLogger("unified_kg_rag.domain.models.config")
-
-
-@functools.cache
-def _warn_deprecated(old: str) -> None:
-    _logger.warning("%s", deprecated_key_warning(old))
 
 
 def _given_paths(data: Any, prefix: str = "") -> set[str]:
@@ -183,15 +175,10 @@ class Config(_AssignmentChecked):
     def _apply_backend_preset(
         cls, data: Any, handler: ModelWrapValidatorHandler["Config"]
     ) -> "Config":
-        """Load the deprecated keys into their replacements, refuse the
-        unknown keys, fill in the ``backend`` preset under the keys the
-        config sets, and keep the input it was given (with the deprecated
-        keys moved: what it validates as)."""
+        """Refuse the unknown keys, fill in the ``backend`` preset under the
+        keys the config sets, and keep the input it was given."""
         if not isinstance(data, dict):
             return handler(data)
-        data, deprecated = migrate_deprecated_keys(data)
-        for old in deprecated:
-            _warn_deprecated(old)
         if unknown := unknown_keys(data, cls):
             # A misspelled key would leave its setting at the default (a
             # guardrail identifier under the wrong key leaves queries

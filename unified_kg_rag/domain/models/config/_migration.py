@@ -1,9 +1,8 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Deprecated and removed configuration keys, with the warnings they
-raise."""
+"""Renamed and removed configuration keys, and what the refusal of the
+former and the warning of the latter say."""
 
-import copy
 import functools
 import types
 from collections.abc import Iterator
@@ -11,17 +10,16 @@ from typing import Any, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from unified_kg_rag.shared.utils.deprecation import deprecation_message
-
-# Deprecated settings -> the key, or keys, that replace each. A config that
-# sets one still loads: its value is moved into every replacement before
-# validation (:func:`migrate_deprecated_keys`), with a WARNING naming it.
-DEPRECATED_KEYS: dict[str, str | tuple[str, ...]] = {
-    "evaluation.prices": "models.prices",
-    # The namespace's one name (domain/models/namespace.py).
-    "processing.document_parsing.index_value": "processing.document_parsing.namespace",
-    # The flat retry keys of 0.3.0, before the per-caller profiles: each
-    # governed the callers whose profiles it maps to.
+# Settings a release renamed -> the key, or keys, that replace each. A config
+# that sets one does not load: it is an unknown key, whose refusal names the
+# replacement (:func:`unknown_key_note`).
+RENAMED_KEYS: dict[str, tuple[str, ...]] = {
+    "evaluation.prices": ("models.prices",),
+    "processing.document_parsing.index_value": (
+        "processing.document_parsing.namespace",
+    ),
+    # The flat retry keys, before the per-caller profiles: each governed the
+    # callers whose profiles it names.
     "retry.max_attempts": (
         "retry.model.max_attempts",
         "retry.ingestion_item.max_attempts",
@@ -39,31 +37,10 @@ DEPRECATED_KEYS: dict[str, str | tuple[str, ...]] = {
         "retry.model.max_total_seconds",
         "retry.model_server.max_total_seconds",
     ),
-    "retry.model_server_max_attempts": "retry.model_server.max_attempts",
-    "retry.graph_store_max_attempts": "retry.graph_store.max_attempts",
-    "retry.query_store_max_attempts": "retry.query_store.max_attempts",
+    "retry.model_server_max_attempts": ("retry.model_server.max_attempts",),
+    "retry.graph_store_max_attempts": ("retry.graph_store.max_attempts",),
+    "retry.query_store_max_attempts": ("retry.query_store.max_attempts",),
 }
-
-
-def deprecated_targets(old: str) -> tuple[str, ...]:
-    """The keys the deprecated ``old`` loads into."""
-    new = DEPRECATED_KEYS[old]
-    return (new,) if isinstance(new, str) else new
-
-
-def deprecated_key_warning(old: str) -> str:
-    """The warning a config that sets the deprecated ``old`` gets: the
-    loader's log line and the console's settings check say the same."""
-    targets = deprecated_targets(old)
-    if len(targets) == 1:
-        return deprecation_message(
-            f"Config key {old}", f"it loads into {targets[0]}; set that key instead"
-        )
-    return deprecation_message(
-        f"Config key {old}",
-        f"it governed several callers and loads into each of "
-        f"{', '.join(targets)}; set those keys instead",
-    )
 
 
 def removed_key_warning(path: str, where: str | None = None) -> str:
@@ -192,88 +169,6 @@ def _sets(data: Any, path: str) -> bool:
     return _get(data, path) is not _ABSENT
 
 
-def migrate_deprecated_keys(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """``data`` with every deprecated key it sets moved into each key that
-    replaces it (:func:`deprecated_targets`; copied where it changes), and
-    those deprecated keys. A replacement ``data`` sets too keeps its value: a
-    mapping (``models.prices``) keeps its own entries, whole, over the
-    deprecated key's, any other value set otherwise disagrees.
-
-    Raises:
-        ValueError: A deprecated key and a replacement are both set, to
-            different values (naming both).
-    """
-    data, migrated, conflicts = _migrate(data)
-    if conflicts:
-        raise ValueError(
-            "deprecated settings disagree with their replacements: "
-            + "; ".join(
-                f"{old} and {new} are both set, to different values"
-                for old, new in conflicts
-            )
-            + " (set the replacement only)"
-        )
-    return data, migrated
-
-
-def deprecated_keys(data: dict[str, Any]) -> dict[str, list[str]]:
-    """The deprecated keys ``data`` sets, each with the replacements it also
-    sets to a different value (the disagreement
-    :func:`migrate_deprecated_keys` refuses; none when they agree)."""
-    _, migrated, conflicts = _migrate(data)
-    return {
-        old: [new for conflicting, new in conflicts if conflicting == old]
-        for old in migrated
-    }
-
-
-def _migrate(
-    data: dict[str, Any],
-) -> tuple[dict[str, Any], list[str], list[tuple[str, str]]]:
-    """``data`` migrated, the deprecated keys moved and the
-    ``(deprecated, replacement)`` pairs set to different values."""
-    migrated: list[str] = []
-    conflicts: list[tuple[str, str]] = []
-    for old in DEPRECATED_KEYS:
-        if not _sets(data, old):
-            continue
-        if not migrated:
-            data = copy.deepcopy(data)
-        migrated.append(old)
-        conflicts.extend((old, new) for new in _move(data, old))
-    return data, migrated, conflicts
-
-
-def retire_deprecated_key(data: dict[str, Any], old: str) -> dict[str, Any]:
-    """``data`` (copied) without the deprecated ``old``, its value moved
-    into each replacement ``data`` does not set (a mapping merged under the
-    replacement's own entries, as :func:`migrate_deprecated_keys` loads
-    it); a replacement set to another value keeps it, as the refusal of the
-    disagreement asks. ``data`` unchanged when it does not set ``old``."""
-    if not _sets(data, old):
-        return data
-    data = copy.deepcopy(data)
-    _move(data, old)
-    return data
-
-
-def _move(data: dict[str, Any], old: str) -> list[str]:
-    """Move the deprecated ``old`` (which ``data`` sets) into its
-    replacements, in place: the replacements set to a different value,
-    which keep theirs."""
-    value = _pop(data, old)
-    disagree = []
-    for new in deprecated_targets(old):
-        current = _get(data, new)
-        if current is _ABSENT:
-            _put(data, new, copy.deepcopy(value))
-        elif isinstance(current, dict) and isinstance(value, dict):
-            _put(data, new, {**value, **current})
-        elif current != value:
-            disagree.append(new)
-    return disagree
-
-
 def _get(data: Any, path: str) -> Any:
     """The value ``data`` sets at ``path``: a section given as a model (a
     ``RetryPolicy`` object) sets the fields it was given."""
@@ -286,38 +181,12 @@ def _get(data: Any, path: str) -> Any:
     return node
 
 
-def _pop(data: dict[str, Any], path: str) -> Any:
-    *parents, last = path.split(".")
-    node = data
-    for part in parents:
-        node = node[part]
-    return node.pop(last)
-
-
-def _put(data: dict[str, Any], path: str, value: Any) -> None:
-    *parents, last = path.split(".")
-    node = data
-    for part in parents:
-        child = node.get(part)
-        if isinstance(child, BaseModel):
-            # Its set fields, so the value joins them.
-            child = node[part] = child.model_dump(exclude_unset=True)
-        elif not isinstance(child, dict):
-            child = node[part] = {}
-        node = child
-    node[last] = value
-
-
 def removed_keys(data: Any) -> list[str]:
     """The removed settings ``data`` sets (see ``REMOVED_KEYS``)."""
     return [path for path in REMOVED_KEYS if _sets(data, path)]
 
 
 _ABSENT: Any = object()
-
-# The keys no section defines that are not unknown: deprecated (loaded into
-# the replacement) and removed (ignored).
-_GONE = frozenset({*DEPRECATED_KEYS, *REMOVED_KEYS})
 
 
 def nested_model(annotation: Any) -> type[BaseModel] | None:
@@ -332,8 +201,8 @@ def nested_model(annotation: Any) -> type[BaseModel] | None:
 
 def unknown_keys(data: Any, model: type[BaseModel], prefix: str = "") -> list[str]:
     """The config keys in ``data`` the model does not define (pydantic would
-    drop them), as dotted paths. Deprecated keys are left out (loaded into
-    their replacement), and so are removed ones (ignored with a warning)."""
+    drop them), as dotted paths. Removed keys are left out (ignored with a
+    warning)."""
     if not isinstance(data, dict):
         return []
     found: list[str] = []
@@ -341,7 +210,7 @@ def unknown_keys(data: Any, model: type[BaseModel], prefix: str = "") -> list[st
         path = f"{prefix}{key}"
         field = model.model_fields.get(key)
         if field is None:
-            if path not in _GONE:
+            if path not in REMOVED_KEYS:
                 found.extend(_unknown_in_gone_section(path, value))
             continue
         nested = nested_model(field.annotation)
@@ -410,9 +279,12 @@ def subclass_keys(root: type[BaseModel]) -> dict[str, tuple[str, ...]]:
 
 
 def unknown_key_note(path: str, root: type[BaseModel]) -> str:
-    """What a refusal of the unknown key ``path`` adds: the sections that
-    take it, should a section of a subclass of its section's type
+    """What a refusal of the unknown key ``path`` adds: the keys to set in
+    place of a renamed one (:data:`RENAMED_KEYS`), or the sections that take
+    it, should a section of a subclass of its section's type
     (:func:`subclass_keys`)."""
+    if path in RENAMED_KEYS:
+        return f" (renamed: set {' and '.join(RENAMED_KEYS[path])})"
     return _taken_by_note(subclass_keys(root).get(path, ()))
 
 
@@ -438,12 +310,14 @@ def _unknown_in_gone_section(path: str, value: Any) -> list[str]:
     section that only holds removed keys (``graph.analysis``,
     whose last settings went) but the keys in it that are neither, else
     ``path`` itself."""
-    if not isinstance(value, dict) or not any(k.startswith(f"{path}.") for k in _GONE):
+    if not isinstance(value, dict) or not any(
+        k.startswith(f"{path}.") for k in REMOVED_KEYS
+    ):
         return [path]
     found: list[str] = []
     for key, inner in value.items():
         inner_path = f"{path}.{key}"
-        if inner_path not in _GONE:
+        if inner_path not in REMOVED_KEYS:
             found.extend(_unknown_in_gone_section(inner_path, inner))
     return found
 

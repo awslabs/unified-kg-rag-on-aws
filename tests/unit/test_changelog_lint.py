@@ -390,7 +390,7 @@ sys.path.insert(0, str(root))
 import unified_kg_rag
 assert Path(unified_kg_rag.__file__).is_relative_to(root), unified_kg_rag.__file__
 from unified_kg_rag.domain.models.config import Config
-from unified_kg_rag.domain.models.config._migration import DEPRECATED_KEYS, REMOVED_KEYS
+from unified_kg_rag.domain.models.config import _migration
 
 
 def models(annotation):
@@ -410,7 +410,8 @@ def walk(model, prefix):
 
 
 walk(Config, "")
-keys |= set(DEPRECATED_KEYS) | set(REMOVED_KEYS)
+# A release that deprecates no key has no map of them.
+keys |= {*getattr(_migration, "DEPRECATED_KEYS", ()), *_migration.REMOVED_KEYS}
 print("\\n".join(sorted(keys)))
 """
 
@@ -659,13 +660,13 @@ def test_the_new_key_scan() -> None:
 
 
 def test_the_release_keys_hold_the_deprecated_keys_it_loads() -> None:
-    # The minor release after RELEASE removes them: its *Removed* entry
-    # names them as keys RELEASE had, not as keys to move to Added.
+    # The release after RELEASE removes them (``RENAMED_KEYS``): its *Removed*
+    # entry names them as keys RELEASE had, not as keys to move to Added.
     from unified_kg_rag.domain.models import Config
-    from unified_kg_rag.domain.models.config._migration import DEPRECATED_KEYS
+    from unified_kg_rag.domain.models.config import RENAMED_KEYS
 
     known = set(RELEASE_KEYS.read_text(encoding="utf-8").split())
-    keys = ", ".join(f"`{key}`" for key in DEPRECATED_KEYS)
+    keys = ", ".join(f"`{key}`" for key in RENAMED_KEYS)
     removed = f"\n### Removed\n- The deprecated keys are gone: {keys}.\n"
     assert _new_config_keys(removed, known, set(Config.model_fields)) == []
     new = "\n### Removed\n- `retry.flat_knob` and `evaluation.new_knob` are gone.\n"

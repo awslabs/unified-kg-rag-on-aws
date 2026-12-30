@@ -475,17 +475,22 @@ key and `UKR__` variable, which keep working so; its Python attribute (`config.e
 port or base class a custom backend implements (`VectorIndexer.scan_text_units`) may go with no alias, as a
 *Breaking change* with an *Upgrading* step:
 
-- **What is deprecated.** An alias that maps to its replacement in one place (`DEPRECATED_KEYS` for configuration
-  keys, `domain/models/namespace.py` for the namespace's old names); an old and a new name given different values are
-  refused. Behaviour that goes with no replacement is a *Breaking change*, not a deprecation.
+- **What is deprecated.** An alias that maps to its replacement in one place, written with the deprecation that needs
+  it; an old and a new name given different values are refused. Behaviour that goes with no replacement is a
+  *Breaking change*, not a deprecation.
 - **How users are warned.** Each use warns, naming the replacement: a `DeprecationWarning` at the caller's line for
   Python (`shared.utils.deprecation.warn_deprecated`), a WARNING when the configuration loads for a key or variable,
   a stderr line for a CLI flag. The release's `CHANGELOG.md` lists each alias under *Deprecated*, with the release
   that removes it, and *Upgrading* says what to change.
-- **When it is removed.** In the next minor release after the one that deprecates it (deprecated in 0.4, removed in
-  0.5.0), listed under that release's *Breaking changes*. `REMOVED_IN` in `shared/utils/deprecation.py` names that
-  release, and `tests/unit/test_deprecation_policy.py` fails once `__version__` reaches it: remove the aliases then,
-  or move the release and say why in the changelog. The names deprecated now are removed in 0.5.0.
+- **When it is removed.** In the next minor release after the one that deprecates it (deprecated in 0.5,
+  removed in 0.6.0), listed under that release's *Breaking changes*. `REMOVED_IN` in `shared/utils/deprecation.py`
+  names that release (the *Deprecated* introduction in `changelog.d/template.md.j2` too), and
+  `tests/unit/test_deprecation_policy.py` fails once `__version__` reaches it: remove the aliases then, or move the
+  release and say why in the changelog.
+- **What a removed name says.** It is refused, never ignored, and the message names the replacement: a configuration
+  key (and its `UKR__` variable) in `RENAMED_KEYS`, a CLI flag through `add_removed_flag`, a query's field in
+  `REMOVED_INPUT_FIELDS`. `REMOVED_KEYS`, ignored with a WARNING, is for a setting that went with no key to
+  take its value.
 
 ### Releasing
 

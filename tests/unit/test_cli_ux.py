@@ -54,7 +54,7 @@ def test_ingestion_namespace_flags_override_the_config_for_the_run(
         mocker,
         tmp_path,
         config,
-        "--suffix",
+        "--namespace",
         "tenant-a",
         "--methodologies",
         "lightrag, raptor",
@@ -83,7 +83,7 @@ def test_ingestion_without_namespace_flags_keeps_the_config(mocker, tmp_path) ->
     [
         (["--methodologies", "lightrg"], "unknown methodology 'lightrg'"),
         (["--methodologies", "lightrag,,raptor"], "empty methodology name"),
-        (["--suffix", "Bad Name"], "--suffix"),
+        (["--namespace", "Bad Name"], "--namespace"),
     ],
     ids=["unknown-methodology", "empty-name", "bad-suffix"],
 )
@@ -122,7 +122,7 @@ def test_ingestion_refuses_a_listed_stage_no_methodology_needs(
 
 def test_ingestion_banner_names_the_namespace_as_run_rag_does(mocker, tmp_path) -> None:
     config = Config(indexing={"additional_suffix": "v2"})
-    runner = _ingestion_runner(mocker, tmp_path, config, "--suffix", "tenant-a")
+    runner = _ingestion_runner(mocker, tmp_path, config, "--namespace", "tenant-a")
     printed = mocker.patch.object(run_ingestion_pipeline.console, "print")
     runner._display_run_info()
     (panel,), _ = printed.call_args
@@ -634,7 +634,7 @@ async def test_run_rag_exits_2_for_a_suffix_nothing_was_ingested_under(
 
     runner = object.__new__(run_rag_chain.RAGChainRunner)
     runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
-        ["-q", "hi", "--suffix", "tenant-b"]
+        ["-q", "hi", "--namespace", "tenant-b"]
     )
     runner.metrics_sink = mocker.MagicMock()
     runner.rag_chain = mocker.MagicMock()
@@ -655,7 +655,7 @@ async def test_run_rag_names_the_ingested_suffixes_of_a_typod_one(
 
     runner = object.__new__(run_rag_chain.RAGChainRunner)
     runner.args = run_rag_chain.CommandLineInterface._setup_arguments().parse_args(
-        ["-q", "hi", "--suffix", "tenant-b"]
+        ["-q", "hi", "--namespace", "tenant-b"]
     )
     runner.metrics_sink = mocker.MagicMock()
     runner.rag_chain = mocker.MagicMock()

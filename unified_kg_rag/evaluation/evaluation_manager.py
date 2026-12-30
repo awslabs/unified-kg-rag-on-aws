@@ -36,6 +36,7 @@ from unified_kg_rag.application.bootstrap import (
 )
 from unified_kg_rag.application.retrieval.citations import citations_enabled
 from unified_kg_rag.application.retrieval.rag_chain import (
+    REMOVED_INPUT_FIELDS,
     GraphRAGChain,
     RAGInput,
     RAGOutput,
@@ -176,9 +177,11 @@ _WARM_UP_QUESTION = "What does the indexed collection cover?"
 
 def _rag_input_fields(metadata: dict[str, Any]) -> dict[str, Any]:
     """The keys of an item's metadata the chain takes (``RAGInput``'s
-    fields); the rest (``answer_aliases``, ``answerable``, ...) is the
-    evaluation's own, and ``RAGInput`` refuses an unknown key."""
-    return {k: v for k, v in metadata.items() if k in RAGInput.model_fields}
+    fields) or took (which ``RAGInput`` refuses, naming the field to set);
+    the rest (``answer_aliases``, ``answerable``, ...) is the evaluation's
+    own, and ``RAGInput`` refuses an unknown key."""
+    names = {*RAGInput.model_fields, *REMOVED_INPUT_FIELDS}
+    return {k: v for k, v in metadata.items() if k in names}
 
 
 _WARM_UP_KEYS = (

@@ -125,8 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
     add_namespace_argument(
         parser,
         "Namespace to describe (default: the config's "
-        "processing.document_parsing.namespace, else 'default'). --suffix is "
-        "its deprecated alias",
+        "processing.document_parsing.namespace, else 'default')",
     )
     parser.add_argument(
         "--output-path",

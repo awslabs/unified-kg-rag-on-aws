@@ -122,7 +122,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Upgrading
 From 0.3.0. The runbook's [Upgrading the library](docs/operations.md#upgrading-the-library) links here.
 1. Move what the load's WARNINGs name: the flat `retry` keys to their profiles
-   ([Deprecated keys](docs/reference/configuration.md#deprecated-keys) lists where each one goes) and
+   ([Deprecated keys](https://github.com/awslabs/unified-kg-rag-on-aws/blob/v0.4.0/docs/reference/configuration.md#deprecated-keys) lists where each one goes) and
    `evaluation.prices` to `models.prices`. Python code that reads or sets them, or reads
    `EvaluationResult.enable_thinking`, needs the change now (*Breaking changes*); replace the deprecated Python names
    (`on_answer_chunk`, `RAGInput.enable_thinking`, `TransientRetryConfig`) before 0.5.0 removes them. The load's
@@ -579,7 +579,7 @@ Each name below warns and still works, and is removed in 0.5.0
   `processing.document_parsing.index_value` (file key, `UKR__` variable and Python attribute),
   `run-eval --arm ...,suffix=`, the `suffix=` keyword of `describe_namespace` and `export_graph`, and the console's
   `index_value` and `suffix` (a `DeprecationWarning`, a WARNING for the config key, a stderr line for a flag). Each
-  maps to `namespace` in one place (`domain/models/namespace.py`), and an old and a new name given different values
+  maps to `namespace` in one place, and an old and a new name given different values
   are refused. `RAGInput.suffix` maps when a `RAGInput` is built or validated (`RAGInput(suffix=...)`,
   `model_validate`) and when the attribute is read or set, not through `model_copy(update={"suffix": ...})`, which
   pydantic does not validate: the copy keeps its `namespace` and no warning is given (update `namespace`).

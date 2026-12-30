@@ -70,18 +70,6 @@ async def test_without_an_effort_the_answer_is_built_as_before(config: Config) -
     assert kwargs["enable_thinking"] is False and "effort" not in kwargs
 
 
-async def test_enable_thinking_is_a_deprecated_alias(config: Config) -> None:
-    with pytest.warns(DeprecationWarning, match="RAGInput.effort"):
-        rag_input = _input(enable_thinking=True)
-    kwargs = await _answer_kwargs(config, rag_input)
-    # Thinking on at the tier's configured effort: none is sent per call.
-    assert kwargs["enable_thinking"] is True and "effort" not in kwargs
-    # An effort wins over it.
-    with pytest.warns(DeprecationWarning):
-        both = _input(enable_thinking=True, effort="high")
-    assert (await _answer_kwargs(config, both))["effort"] == "high"
-
-
 def test_an_unknown_effort_is_refused_before_any_call() -> None:
     with pytest.raises(InvalidArgumentError, match="effort"):
         RAGInput.checked(query="q", effort="extreme")
@@ -267,35 +255,6 @@ def test_an_effort_never_raises_max_tokens_past_the_model_s_maximum(
     assert kwargs["max_tokens"] == 20000
 
 
-def test_the_deprecation_is_shown_under_the_default_warning_filters() -> None:
-    # Regression: stacklevel=2 inside the pydantic validator
-    # named a pydantic frame, which Python's default filters hide: a caller
-    # setting enable_thinking saw nothing. The warning names the caller's
-    # line, so the default filters show it (as from __main__).
-    import os
-    import subprocess
-    import sys
-
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONWARNINGS"}
-    code = (
-        "from unified_kg_rag import RAGInput\n"
-        "RAGInput(query='q', enable_thinking=True)\n"
-        "RAGInput.model_validate({'query': 'q', 'enable_thinking': True})\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=120,
-    )
-    assert done.returncode == 0, done.stderr
-    shown = [line for line in done.stderr.splitlines() if "DeprecationWarning" in line]
-    assert len(shown) == 2 and all(
-        line.startswith("<string>:") for line in shown
-    ), done.stderr
-
-
 async def test_a_search_takes_an_effort_it_never_spends(config: Config) -> None:
     # A search makes no answer, so an effort the answer model
     # cannot apply is no reason to refuse it.
@@ -303,45 +262,6 @@ async def test_a_search_takes_an_effort_it_never_spends(config: Config) -> None:
     chain, _, _ = _make_chain(config, factory=factory)
     found = await chain.asearch(_input(effort="low"))
     assert found.search_results.results
-
-
-def test_the_deprecation_is_shown_through_a_symlinked_install(tmp_path) -> None:
-    # W2 re-check low 1: the package and pydantic paths were compared
-    # resolved against the frames' unresolved file names, so through a
-    # symlinked venv or checkout no frame matched and the warning named
-    # a pydantic frame again, hidden by the default filters.
-    import os
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    import pydantic
-
-    import unified_kg_rag
-
-    linked = tmp_path / "site"
-    linked.mkdir()
-    for module in (unified_kg_rag, pydantic):
-        package = Path(module.__file__).resolve().parent
-        (linked / package.name).symlink_to(package, target_is_directory=True)
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONWARNINGS"}
-    env["PYTHONPATH"] = str(linked)
-    code = (
-        "import pydantic, unified_kg_rag\n"
-        f"assert unified_kg_rag.__file__.startswith({str(linked)!r})\n"
-        "from unified_kg_rag import RAGInput\n"
-        "RAGInput(query='q', enable_thinking=True)\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", code],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=120,
-    )
-    assert done.returncode == 0, done.stderr
-    shown = [line for line in done.stderr.splitlines() if "DeprecationWarning" in line]
-    assert len(shown) == 1 and shown[0].startswith("<string>:"), done.stderr
 
 
 @pytest.mark.parametrize(

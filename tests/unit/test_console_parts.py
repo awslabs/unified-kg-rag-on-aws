@@ -6,7 +6,6 @@ handling, the ingestion stage plan, job helpers and the dashboard."""
 from __future__ import annotations
 
 import json
-import logging
 import re
 import time
 from pathlib import Path
@@ -42,7 +41,6 @@ from unified_kg_rag.domain.models import (
     Source,
 )
 from unified_kg_rag.domain.models.config import ObservabilityBackend
-from unified_kg_rag.shared.utils.deprecation import REMOVED_IN
 
 pytestmark = pytest.mark.unit
 
@@ -239,106 +237,54 @@ def test_a_preview_validates_like_a_run(tmp_path: Path) -> None:
     assert not unknown["valid"] and unknown["unknown_keys"] == ["search.nope"]
 
 
-def test_a_preview_names_each_deprecated_and_removed_key_as_the_loader_warns(
+def test_a_removed_key_is_named_on_load_and_in_a_review_as_the_loader_warns(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The deprecation warning reached only the server log: the Settings
-    page, where the config is edited, said nothing (rv33)."""
+    """The warning reached only the server log: the Settings page, where the
+    config is edited, said nothing."""
     from unified_kg_rag.application import config as loader
-    from unified_kg_rag.domain.models.config import DEPRECATED_KEYS, _root
 
-    logged: set[str] = set()
-
-    class _Logger:
-        """What the loader logs."""
-
-        def __init__(self, logger: logging.Logger) -> None:
-            self.logger = logger
-
-        def warning(self, message: str, *args: object) -> None:
-            logged.add(message % args)
-
-        def __getattr__(self, name: str) -> object:
-            return getattr(self.logger, name)
-
-    monkeypatch.setattr(_root, "_logger", _Logger(_root._logger))
-    monkeypatch.setattr(loader, "_logger", _Logger(loader._logger))
-    # The loader warns of a deprecated key once a process.
-    _root._warn_deprecated.cache_clear()
-    text = (
-        "retry:\n  max_attempts: 3\n  query_store_max_attempts: 2\n"
-        "evaluation:\n  prices: {}\nfixing:\n  enabled: true\n"
+    logged: list[str] = []
+    monkeypatch.setattr(
+        loader._logger, "warning", lambda message, *args: logged.append(message % args)
     )
-    loaded = settings_api.SettingsFile(tmp_path / "config.yaml").preview(
-        text=text, changes=None
-    )
-    assert loaded["valid"], loaded
-    deprecated = loaded["deprecated_keys"]
-    assert [d["key"] for d in deprecated] == [
-        k
-        for k in DEPRECATED_KEYS
-        if k
-        in ("evaluation.prices", "retry.max_attempts", "retry.query_store_max_attempts")
-    ]
-    assert deprecated[1]["replacements"] == [
-        "retry.model.max_attempts",
-        "retry.ingestion_item.max_attempts",
-    ]
-    # The loader's own text, each; the removed key too.
-    assert {d["message"] for d in deprecated} <= logged
-    assert [r["key"] for r in loaded["removed_keys"]] == ["fixing"]
+    path = tmp_path / "config.yaml"
+    path.write_text("fixing:\n  enabled: true\n")
+    file = settings_api.SettingsFile(path)
+    view = file.view()
+    assert view["load_error"] is None
+    [removed] = view["removed_keys"]
+    assert removed["key"] == "fixing"
     assert any(
-        m.startswith("Config key 'fixing' (in ")
-        and m.endswith(loaded["removed_keys"][0]["reason"])
+        m.startswith("Config key 'fixing' (in ") and m.endswith(removed["reason"])
         for m in logged
     )
+    preview = file.preview(text=path.read_text() + "logging: {}\n", changes=None)
+    assert preview["valid"], preview
+    assert preview["removed_keys"] == [removed]
     # Apart from the other warnings, which the page shows as the server words them.
-    assert loaded["warnings"] == []
+    assert preview["warnings"] == []
     clean = settings_api.validate({"retry": {"model": {"max_attempts": 3}}}, None)
-    assert clean["deprecated_keys"] == [] and clean["removed_keys"] == []
+    assert clean["removed_keys"] == []
 
 
-def test_the_settings_view_names_deprecated_keys_on_load(tmp_path: Path) -> None:
-    """The deprecated keys a file sets were listed only by a review, which
-    the form allows only with a change pending; and keys that disagree with
-    their replacements were listed as none (rv42)."""
+def test_a_renamed_key_keeps_the_config_from_loading_and_names_its_replacement(
+    tmp_path: Path,
+) -> None:
     path = tmp_path / "config.yaml"
-    path.write_text(
-        "retry:\n  model_server_max_attempts: 2\nfixing:\n  enabled: true\n"
+    path.write_text("retry:\n  model_server_max_attempts: 2\n")
+    file = settings_api.SettingsFile(path)
+    says = (
+        f"retry.model_server_max_attempts' (in '{path}') "
+        "(renamed: set retry.model_server.max_attempts)"
     )
-    view = settings_api.SettingsFile(path).view()
-    assert view["load_error"] is None
-    assert view["effective"]["retry"]["model_server"]["max_attempts"] == 2
-    assert view["deprecated_keys"] == [
-        {
-            "key": "retry.model_server_max_attempts",
-            "replacements": ["retry.model_server.max_attempts"],
-            "conflicts": [],
-            "values": {"retry.model_server.max_attempts": 2},
-            "message": settings_api.deprecated_key_warning(
-                "retry.model_server_max_attempts"
-            ),
-            "removed_in": REMOVED_IN,
-        }
-    ]
-    assert [r["key"] for r in view["removed_keys"]] == ["fixing"]
-    # A deprecated key and its replacement set to different values fail the
-    # load; the page names the pair instead of listing nothing.
-    path.write_text(
-        "retry:\n  model_server_max_attempts: 2\n  model_server:\n    max_attempts: 4\n"
+    assert says in file.view()["load_error"]
+    kept = file.preview(text=path.read_text() + "logging: {}\n", changes=None)
+    assert not kept["valid"] and says in kept["errors"][0]
+    fixed = file.preview(
+        text="retry:\n  model_server:\n    max_attempts: 2\n", changes=None
     )
-    conflict = settings_api.SettingsFile(path).view()
-    assert "disagree" in conflict["load_error"]
-    assert conflict["deprecated_keys"][0]["conflicts"] == [
-        "retry.model_server.max_attempts"
-    ]
-    # The same value agrees.
-    path.write_text(
-        "retry:\n  model_server_max_attempts: 2\n  model_server:\n    max_attempts: 2\n"
-    )
-    agree = settings_api.SettingsFile(path).view()
-    assert agree["load_error"] is None
-    assert agree["deprecated_keys"][0]["conflicts"] == []
+    assert fixed["valid"], fixed
 
 
 def test_the_settings_view_applies_the_console_s_flags(tmp_path: Path) -> None:
@@ -353,138 +299,20 @@ def test_the_settings_view_applies_the_console_s_flags(tmp_path: Path) -> None:
     assert view["effective"]["backend"] == "local"
 
 
-@pytest.mark.parametrize(
-    ("text", "changes", "saved", "in_force"),
-    [
-        # One replacement: the edit replaces the deprecated key.
-        (
-            "retry:\n  model_server_max_attempts: 2\n",
-            [{"path": "retry.model_server.max_attempts", "value": 4}],
-            {"retry": {"model_server": {"max_attempts": 4}}},
-            {"model_server": 4},
-        ),
-        # The same value: still only the new key.
-        (
-            "retry:\n  model_server_max_attempts: 2\n",
-            [{"path": "retry.model_server.max_attempts", "value": 2}],
-            {"retry": {"model_server": {"max_attempts": 2}}},
-            {"model_server": 2},
-        ),
-        # Several: the others keep the deprecated key's value.
-        (
-            "retry:\n  max_attempts: 1\n",
-            [{"path": "retry.model.max_attempts", "value": 2}],
-            {
-                "retry": {
-                    "model": {"max_attempts": 2},
-                    "ingestion_item": {"max_attempts": 1},
-                }
-            },
-            {"model": 2, "ingestion_item": 1},
-        ),
-        # A replacement the file sets keeps its value.
-        (
-            "retry:\n  max_attempts: 1\n  ingestion_item:\n    max_attempts: 1\n",
-            [{"path": "retry.model.max_attempts", "value": 5}],
-            {
-                "retry": {
-                    "ingestion_item": {"max_attempts": 1},
-                    "model": {"max_attempts": 5},
-                }
-            },
-            {"model": 5, "ingestion_item": 1},
-        ),
-        # The notice's Remove: the value moves, nothing in force changes.
-        (
-            "retry:\n  max_attempts: 1\n",
-            [{"path": "retry.max_attempts", "unset": True}],
-            {
-                "retry": {
-                    "model": {"max_attempts": 1},
-                    "ingestion_item": {"max_attempts": 1},
-                }
-            },
-            {"model": 1, "ingestion_item": 1},
-        ),
-        # "Use the default" on a replacement the deprecated key also feeds:
-        # the value in force stayed the deprecated key's 3 (rv48).
-        (
-            "retry:\n  max_attempts: 3\n  model:\n    max_attempts: 3\n",
-            [{"path": "retry.model.max_attempts", "unset": True}],
-            {"retry": {"ingestion_item": {"max_attempts": 3}}},
-            {"model": 5, "ingestion_item": 3},
-        ),
-        # ... and on one only the deprecated key sets.
-        (
-            "retry:\n  max_attempts: 3\n",
-            [{"path": "retry.model.max_attempts", "unset": True}],
-            {"retry": {"ingestion_item": {"max_attempts": 3}}},
-            {"model": 5, "ingestion_item": 3},
-        ),
-    ],
-)
-def test_editing_a_field_a_deprecated_key_sets_saves_only_new_keys(
-    tmp_path: Path,
-    text: str,
-    changes: list[dict[str, object]],
-    saved: dict[str, object],
-    in_force: dict[str, int],
-) -> None:
-    """The form names the deprecated key a field is set by, but an edit of
-    the field disagreed with it: the review said "would not load" and Save
-    stayed off; only the YAML tab could save it (rv43)."""
-    import yaml
-
-    path = tmp_path / "config.yaml"
-    path.write_text(text)
-    file = settings_api.SettingsFile(path)
-    preview = file.preview(text=None, changes=changes)
-    assert preview["valid"], preview["errors"]
-    assert preview["deprecated_keys"] == []
-    assert yaml.safe_load(preview["text"]) == saved
-    file.save(text=preview["text"], base_sha=settings_api.digest(text))
-    retry = file.view()["effective"]["retry"]
-    assert {name: retry[name]["max_attempts"] for name in in_force} == in_force
-
-
-def test_using_the_default_on_a_mapping_only_a_deprecated_key_sets(
-    tmp_path: Path,
-) -> None:
-    """The form offers "Use the default" on a field only a deprecated key
-    feeds (rv49): the reset retires the key, so the saved file sets
-    neither and the field takes its default."""
-    import yaml
-
-    price = {"input_per_million_tokens": 1.0, "output_per_million_tokens": 2.0}
-    text = yaml.safe_dump({"evaluation": {"prices": {"m1": price}}})
-    path = tmp_path / "config.yaml"
-    path.write_text(text)
-    file = settings_api.SettingsFile(path)
-    assert set(file.view()["effective"]["models"]["prices"]) == {"m1"}
-    preview = file.preview(
-        text=None, changes=[{"path": "models.prices", "unset": True}]
-    )
-    assert preview["valid"], preview["errors"]
-    assert preview["deprecated_keys"] == []
-    assert yaml.safe_load(preview["text"]) in (None, {})
-    file.save(text=preview["text"], base_sha=settings_api.digest(text))
-    assert file.view()["effective"]["models"]["prices"] == {}
-
-
 def test_the_settings_view_names_the_keys_the_environment_sets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A UKR__ variable wins over the file, but the field read "default" and
     an edit of it passed review with no effect (rv43)."""
-    monkeypatch.setenv("UKR__RETRY__MODEL_SERVER_MAX_ATTEMPTS", "2")
+    monkeypatch.setenv("UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS", "2")
     monkeypatch.setenv("UKR__LOGGING__LEVEL", "warning")
     path = tmp_path / "config.yaml"
     path.write_text("logging:\n  level: INFO\n")
     file = settings_api.SettingsFile(path)
     view = file.view()
-    # The deprecated variable by the key it loads into; names, never values.
+    # Names, never values.
     assert view["environment_keys"] == {
-        "retry.model_server.max_attempts": "UKR__RETRY__MODEL_SERVER_MAX_ATTEMPTS",
+        "retry.model_server.max_attempts": "UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS",
         "logging.level": "UKR__LOGGING__LEVEL",
     }
     assert view["effective"]["retry"]["model_server"]["max_attempts"] == 2
@@ -499,7 +327,7 @@ def test_the_settings_view_names_the_keys_the_environment_sets(
     assert preview["environment_overrides"] == [
         {
             "path": "retry.model_server.max_attempts",
-            "variable": "UKR__RETRY__MODEL_SERVER_MAX_ATTEMPTS",
+            "variable": "UKR__RETRY__MODEL_SERVER__MAX_ATTEMPTS",
         }
     ]
 
@@ -546,97 +374,6 @@ def test_removing_a_key_a_fallback_variable_fills_is_not_called_no_effect(
         text=None, changes=[{"path": "aws.region_name", "value": "ap-northeast-2"}]
     )
     assert edited["environment_overrides"] == edited["environment_fills"] == []
-
-
-def test_editing_a_price_keeps_the_deprecated_prices() -> None:
-    """A mapping: the edit joins the deprecated key's entries."""
-    data = {
-        "evaluation": {
-            "prices": {
-                "m1": {"input_per_million_tokens": 1, "output_per_million_tokens": 2}
-            }
-        }
-    }
-    result = settings_api.apply_changes(
-        data,
-        [
-            {
-                "path": "models.prices.m2",
-                "value": {
-                    "input_per_million_tokens": 3,
-                    "output_per_million_tokens": 4,
-                },
-            }
-        ],
-    )
-    assert result == {
-        "models": {
-            "prices": {
-                "m1": {"input_per_million_tokens": 1, "output_per_million_tokens": 2},
-                "m2": {"input_per_million_tokens": 3, "output_per_million_tokens": 4},
-            }
-        }
-    }
-    # An unrelated edit keeps the deprecated key.
-    kept = settings_api.apply_changes(data, [{"path": "search.top_k", "value": 5}])
-    assert kept["evaluation"] == data["evaluation"]
-    # Removing models.prices removes the entries the deprecated key feeds
-    # it too, which otherwise stayed in force (rv48).
-    both = {**data, "models": {"prices": result["models"]["prices"]}}
-    assert (
-        settings_api.apply_changes(
-            both, [{"path": "models.prices", "value": None, "unset": True}]
-        )
-        == {}
-    )
-
-
-def test_a_price_field_both_price_keys_set_starts_from_their_merged_prices(
-    tmp_path: Path,
-) -> None:
-    """With models.prices and the deprecated evaluation.prices both set,
-    the field showed the file's models.prices alone, and a save of an edit
-    of it dropped the evaluation.prices entries the load had merged (rv44).
-    The view gives each replacement's value with the deprecated key moved
-    into it, which the form starts the field from."""
-    import yaml
-
-    price = {"input_per_million_tokens": 1, "output_per_million_tokens": 2}
-    path = tmp_path / "config.yaml"
-    path.write_text(
-        yaml.safe_dump(
-            {
-                "evaluation": {"prices": {"extra-model": price, "m1": price}},
-                "models": {"prices": {"m1": {**price, "input_per_million_tokens": 5}}},
-            }
-        )
-    )
-    file = settings_api.SettingsFile(path)
-    view = file.view()
-    merged = view["effective"]["models"]["prices"]
-    assert set(merged) == {"extra-model", "m1"}
-    (deprecated,) = view["deprecated_keys"]
-    assert deprecated["values"] == {
-        "models.prices": {
-            "extra-model": price,
-            "m1": {**price, "input_per_million_tokens": 5},
-        }
-    }
-    # The form's edit: the merged map plus a new entry.
-    edited = {**deprecated["values"]["models.prices"], "m3": price}
-    preview = file.preview(
-        text=None, changes=[{"path": "models.prices", "value": edited}]
-    )
-    assert preview["valid"], preview["errors"]
-    saved = yaml.safe_load(preview["text"])
-    assert "evaluation" not in saved
-    assert set(saved["models"]["prices"]) == {"extra-model", "m1", "m3"}
-    file.save(text=preview["text"], base_sha=view["sha"])
-    assert set(file.view()["effective"]["models"]["prices"]) == {
-        "extra-model",
-        "m1",
-        "m3",
-    }
 
 
 def test_moving_a_served_directory_is_saved_only_when_confirmed(
@@ -1023,7 +760,7 @@ def test_the_dashboard_prices_usage_and_leaves_unpriced_models_out(
     )
     config = Config.model_validate(
         {
-            "evaluation": {
+            "models": {
                 "prices": {
                     "m": {
                         "input_per_million_tokens": 3,
@@ -1539,8 +1276,7 @@ def test_every_error_class_is_named_in_every_locale() -> None:
 
 def test_every_removed_key_reason_is_named_in_the_page_s_language() -> None:
     """The reason a removed key is gone stayed the server's English in every
-    locale, where the deprecated-key messages are the page's (rv48): each
-    reason has its message, the English one the loader's own words."""
+    locale: each reason has its message, the English one the loader's own words."""
     from unified_kg_rag.domain.models.config import REMOVED_KEYS
 
     catalog = json.loads(

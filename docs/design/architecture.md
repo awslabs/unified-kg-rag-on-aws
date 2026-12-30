@@ -373,9 +373,7 @@ degree (§4.5), so with no seed graph the rank is the plain degree.
 `<prefix>-<namespace>[-<additional_suffix>]`: ingestion writes
 `processing.document_parsing.namespace`, queries select `RAGInput.namespace`
 (`run-rag` / `run-eval`: `--namespace`, else the config's), all `default`
-when unset; one namespace per tenant or corpus version. The old names
-(`--suffix`, `RAGInput.suffix`, `index_value`) are deprecated aliases
-mapped in one place (`domain/models/namespace.py`); the code keeps calling
+when unset; one namespace per tenant or corpus version. The code calls
 the value a store request's `suffix`.
 
 **Display names and identity keys.**
@@ -433,7 +431,8 @@ checks that its values are the defaults and each key is in the reference).
   sets any key, resolved against the model tree (no variable table to keep in
   step); `AWS_PROFILE` / `AWS_REGION` fill only keys the file leaves unset. Unknown keys fail the
   load (`Config`'s own validator refuses them, `unknown_keys`) unless
-  `allow_unknown_keys`, which drops them first; a removed key (`REMOVED_KEYS`)
+  `allow_unknown_keys`, which drops them first, and the refusal of a renamed one
+  (`RENAMED_KEYS`) names the key to set; a removed key (`REMOVED_KEYS`)
   logs a warning and is ignored. `Config` keeps the input it was validated
   from, without the preset's values, so `Config.updated` rebuilds from it plus
   every later change, and another `backend` drops only what the old preset

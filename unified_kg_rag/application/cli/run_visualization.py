@@ -388,8 +388,7 @@ def _build_parser() -> argparse.ArgumentParser:
         parser,
         "Namespace to render without --data-path (the name run-ingestion "
         "--namespace wrote it under; default: the config's "
-        "processing.document_parsing.namespace, else 'default'). --suffix is "
-        "its deprecated alias",
+        "processing.document_parsing.namespace, else 'default')",
     )
     parser.add_argument(
         "--cache-directory",

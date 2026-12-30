@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import sys
 from typing import Any, get_args
 
 from unified_kg_rag.application.cli.conventions import add_removed_flag
@@ -16,10 +15,6 @@ from unified_kg_rag.domain.models import (
     validate_safe_name,
 )
 from unified_kg_rag.domain.models.config import EffortLevel
-from unified_kg_rag.domain.models.namespace import (
-    DEPRECATED_NAMESPACE_NAMES,
-    deprecated_namespace_warning,
-)
 from unified_kg_rag.domain.retrieval.store_names import resolve_namespace
 
 
@@ -40,8 +35,7 @@ def namespace_arg(value: str) -> str:
 
 
 class _NamespaceFlag(argparse.Action):
-    """``--namespace``, or its deprecated alias ``--suffix`` (a warning on
-    stderr): given twice, both must name the same namespace."""
+    """``--namespace``: given twice, both must name the same namespace."""
 
     def __call__(
         self,
@@ -52,11 +46,6 @@ class _NamespaceFlag(argparse.Action):
     ) -> None:
         given = str(values)
         previous: str | None = getattr(namespace, self.dest)
-        if option_string in DEPRECATED_NAMESPACE_NAMES:
-            print(
-                f"{parser.prog}: warning: {deprecated_namespace_warning(option_string)}",
-                file=sys.stderr,
-            )
         if previous is not None and previous != given:
             parser.error(
                 f"'{previous}' and '{given}' name different namespaces; give "
@@ -66,21 +55,12 @@ class _NamespaceFlag(argparse.Action):
 
 
 def add_namespace_argument(parser: Any, help: str) -> None:
-    """Add ``--namespace`` (``help``) and its deprecated alias ``--suffix``
-    (left out of ``--help``) to ``parser`` (or an argument group), both
-    into ``args.namespace``."""
+    """Add ``--namespace`` (``help``) to ``parser`` (or an argument group),
+    and refuse ``--suffix``, the name it had."""
     parser.add_argument(
         "--namespace", type=namespace_arg, action=_NamespaceFlag, help=help
     )
-    for old, new in DEPRECATED_NAMESPACE_NAMES.items():
-        if new == "--namespace":
-            parser.add_argument(
-                old,
-                type=namespace_arg,
-                action=_NamespaceFlag,
-                dest="namespace",
-                help=argparse.SUPPRESS,
-            )
+    add_removed_flag(parser, "--suffix", "name the namespace with --namespace")
 
 
 def query_namespace(args: argparse.Namespace, config: Config) -> str:
@@ -147,8 +127,7 @@ def add_query_arguments(
         parser,
         "Namespace to query (default: the config's "
         "processing.document_parsing.namespace, as ingestion writes, else "
-        "'default'); must match the namespace the corpus was ingested into. "
-        "--suffix is its deprecated alias",
+        "'default'); must match the namespace the corpus was ingested into",
     )
     efforts = get_args(EffortLevel)
     parser.add_argument(

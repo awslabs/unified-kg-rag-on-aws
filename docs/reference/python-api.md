@@ -59,7 +59,7 @@ links its group):
 | `PipelineStageType` | enum | `unified_kg_rag.domain.models.config._common` | Ingestion stages, declared in pipeline order. |
 | `InputDocument` | class | `unified_kg_rag.domain.models.document` | A document given from memory to `DataIngestionPipeline.insert_documents`. |
 | `describe_namespace` | function | `unified_kg_rag.application.storage.inspection` | What `namespace` (default: the config's, else `default`) holds; see `NamespaceDescription`. |
-| `export_graph` | function | `unified_kg_rag.application.storage.inspection` | Write the graph of `namespace` (`suffix`: its deprecated alias) to `path`, streamed from the vector store a page at a time. |
+| `export_graph` | function | `unified_kg_rag.application.storage.inspection` | Write the graph of `namespace` to `path`, streamed from the vector store a page at a time. |
 | `MetricsSink` | protocol | `unified_kg_rag.shared.metrics` | Receives a named group of metrics and optional dimensions. |
 
 ## Querying

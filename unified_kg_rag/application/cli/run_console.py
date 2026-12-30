@@ -185,8 +185,7 @@ def _build_parser() -> argparse.ArgumentParser:
         parser,
         "Namespace the pages and jobs start with (default: the config's "
         "processing.document_parsing.namespace, else 'default'); the header's "
-        "picker switches Ask, Evaluate and Graph to another. --suffix is its "
-        "deprecated alias",
+        "picker switches Ask, Evaluate and Graph to another",
     )
     add_provider_arguments(parser)
     add_config_arguments(parser)

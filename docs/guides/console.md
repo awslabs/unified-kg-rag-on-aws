@@ -367,18 +367,11 @@ rate: it was neither answered nor declined. Clear question history deletes
 the recorded questions.
 
 **Settings.** The config file, as fields or as YAML. Above them, from the
-moment the page opens, a notice lists each deprecated or removed key the
-file sets (and a deprecated key set beside its replacement to another
-value, which keeps the file from loading); its Remove moves a deprecated
-key's value into each replacement the file does not set and drops the key,
-so nothing in force changes. Fields come from the
+moment the page opens, a notice lists each removed key the file sets
+(ignored), with a Remove. A renamed key keeps the file from loading, and the
+error names the key to set. Fields come from the
 configuration's schema with each key's description as help, its default
-and whether the file sets it, or a deprecated key the file sets loads into
-it (set by that key, showing the value in force: a mapping the file sets
-too, such as `models.prices` beside `evaluation.prices`, shows both
-merged); find one by key or description. Editing a field a deprecated key sets, or using its
-default, replaces that key the same way: the saved file holds only the new keys, and a field reset to
-its default takes it (removing `models.prices` removes `evaluation.prices` too). A field a `UKR__`
+and whether the file sets it; find one by key or description. A field a `UKR__`
 environment variable of the console sets names the variable: its value
 wins over the file's, so the review lists a change to it as one that has
 no effect while the variable is set (`AWS_PROFILE` and `AWS_REGION` fill
@@ -387,10 +380,8 @@ review lists removing such a key as handing it to the variable, which takes
 effect). Changes
 collect on the right; Review checks them as a run would load the file
 (unknown keys and the `UKR__` environment included) and shows the diff of
-the file, its errors and warnings, and each deprecated key the file sets
-(loaded into its replacement, with the loader's warning: set the
-replacement instead) or removed key (ignored, with the reason, in the page's
-language). An edit made after the review needs a review of its own before
+the file, its errors and warnings, and each removed key the file sets
+(ignored, with the reason, in the page's language). An edit made after the review needs a review of its own before
 Save shows again. Save writes it, refused if the file
 changed on disk meanwhile, and leaves the edits of the other tab pending
 (the YAML as edited before a save from the fields is the older text: its

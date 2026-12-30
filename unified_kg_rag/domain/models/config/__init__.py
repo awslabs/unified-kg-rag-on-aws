@@ -87,16 +87,11 @@ from ._indexing import (
 from ._mcp import MCP_TOOLS, McpServerConfig, McpToolName
 from ._merge import merge_over
 from ._migration import (
-    DEPRECATED_KEYS,
     REMOVED_KEYS,
-    deprecated_key_warning,
-    deprecated_keys,
-    deprecated_targets,
-    migrate_deprecated_keys,
+    RENAMED_KEYS,
     nested_model,
     removed_key_warning,
     removed_keys,
-    retire_deprecated_key,
     subclass_keys,
     unknown_key_note,
     unknown_keys,
@@ -142,7 +137,7 @@ from ._prompts import (
     CustomPromptConfig,
     _warn_missing_output_tags,
 )
-from ._root import Config, PipelineConfig, _warn_deprecated
+from ._root import Config, PipelineConfig
 from ._runtime import (
     CacheConfig,
     LLMResponseCacheConfig,
@@ -173,7 +168,6 @@ from ._strategies import (
 )
 
 __all__ = [
-    "_warn_deprecated",
     "_warn_missing_output_tags",
     "_warn_retired_bucket",
     "_warn_seed_floor_inert",
@@ -213,7 +207,6 @@ __all__ = [
     "DEFAULT_LANGUAGE_ANALYZERS",
     "DEFAULT_VECTOR_SEARCH",
     "DEFAULT_MODEL_ID",
-    "DEPRECATED_KEYS",
     "DescriptionSummarizationConfig",
     "DocumentParsingConfig",
     "DriftSearchConfig",
@@ -260,11 +253,6 @@ __all__ = [
     "ModelsConfig",
     "ModelTier",
     "bare_model_id",
-    "deprecated_key_warning",
-    "deprecated_keys",
-    "deprecated_targets",
-    "migrate_deprecated_keys",
-    "retire_deprecated_key",
     "NeptuneConfig",
     "nested_model",
     "NeptuneIndexingConfig",
@@ -280,6 +268,7 @@ __all__ = [
     "RDF_SEED_MAX_BYTES",
     "REMOVED_EVALUATORS",
     "REMOVED_KEYS",
+    "RENAMED_KEYS",
     "removed_key_warning",
     "removed_keys",
     "ReportGenerationConfig",
