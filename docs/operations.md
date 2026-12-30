@@ -1177,8 +1177,9 @@ deployed stack:
 A renamed configuration key, CLI flag or Python name keeps working for one
 minor release as a deprecated alias, with a WARNING (or a
 `DeprecationWarning`) that names its replacement, and is removed in the next
-one, where it is refused with an error that names its replacement; the
-changelog lists the names under *Deprecated*
+one, where a configuration key, a flag or a query's field is refused with an
+error that names its replacement (another Python name with Python's own
+error); the changelog lists the names under *Deprecated*
 ([deprecation policy](../CONTRIBUTING.md#deprecating-a-public-name)). Move
 them when step 3 warns, so the release that removes them needs no change.
 

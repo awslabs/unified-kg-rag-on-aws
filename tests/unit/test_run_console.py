@@ -535,6 +535,56 @@ def test_the_settings_page_judges_a_base_url_with_the_flags_applied(
     assert sorted(reloaded) == (sorted(logged) if ignored else [])
 
 
+@requires_console
+def test_the_settings_page_takes_the_unknown_keys_the_console_was_told_to_allow(
+    tmp_path: Path,
+) -> None:
+    """``run-console --allow-unknown-keys`` answers questions from a file the
+    Settings page called an error, and refused to save, naming that flag."""
+    from fastapi.testclient import TestClient
+
+    from unified_kg_rag.application.cli.console.server import (
+        ConsoleOptions,
+        create_app,
+    )
+
+    path = tmp_path / "config.yaml"
+    path.write_text("search:\n  top_kk: 3\n", encoding="utf-8")
+    edited = path.read_text() + "retry:\n  max_attempts: 2\n"
+    headers = {"X-Console-Request": "1"}
+    for allowed in (False, True):
+        options = ConsoleOptions(
+            workspace=tmp_path,
+            cache_directory=tmp_path / "cache",
+            config_path=path,
+            allow_unknown_keys=allowed,
+        )
+        with TestClient(create_app(options), base_url="http://127.0.0.1") as client:
+            view = client.get("/api/config").json()
+            preview = client.post(
+                "/api/config/preview", json={"text": edited}, headers=headers
+            ).json()
+            saved = client.post(
+                "/api/config/save",
+                json={"text": edited, "base_sha": view["sha"]},
+                headers=headers,
+            )
+            jobs = client.app.state.console.jobs  # type: ignore[attr-defined]
+        # A job loads the same file.
+        assert ("--allow-unknown-keys" in jobs._config_args()) is allowed
+        assert (view["load_error"] is None) is allowed, view["load_error"]
+        assert (view["effective"] is not None) is allowed
+        assert preview["valid"] is allowed, preview["errors"]
+        assert (saved.status_code == 200) is allowed, saved.text
+    assert path.read_text() == edited
+    # Each is named as the loader's WARNING names it: a new one may be a typo.
+    assert preview["warnings"] == [
+        "Unknown config key 'search.top_kk' is ignored",
+        "Unknown config key 'retry.max_attempts' (renamed: set "
+        "retry.model.max_attempts and retry.ingestion_item.max_attempts) is ignored",
+    ]
+
+
 def test_the_console_server_loads_no_store_or_model_backend() -> None:
     """The server and its services import the application and evaluation
     layers and the public extension registries only: no vendor binding, no

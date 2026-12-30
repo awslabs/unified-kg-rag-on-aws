@@ -64,6 +64,9 @@ keeps it in an HttpOnly cookie, and every request without it is refused.
   the local flow of [Getting started](../getting-started/local.md) without a
   config file. The Settings page saves the file as written, and
   applies the flags where it shows or checks the configuration a run gets.
+- `--allow-unknown-keys` applies to every page and job as well: a file with
+  keys the configuration does not define loads and saves, and a review names
+  each as ignored.
 - `--namespace` is the namespace the pages start with (default: the
   config's); the header's picker switches to another.
 

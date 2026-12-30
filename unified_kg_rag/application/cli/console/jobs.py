@@ -386,8 +386,8 @@ class JobManager:
         )
 
     def _config_args(self) -> list[str]:
-        """The config file and run-console's provider flags, as a job's CLI
-        takes them."""
+        """The config file and run-console's own flags, as a job's CLI takes
+        them."""
         given = ["--config-path", str(self.config_path)] if self.config_path else []
         return [*given, *self.cli_flags]
 
