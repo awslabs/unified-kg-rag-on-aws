@@ -349,8 +349,9 @@ A concept implemented in two places drifts, so each shared one has an owner modu
   concept that is none), headed by the guard, the module it stands in and what the guard must do: `copy`, `clean`,
   `missed: why` or `flagged: why`; the `tuned_` files were a held-out set until the finders were tuned on them. The
   finders were written against all of them, so they pin behaviour, not measure it: a measurement of what a guard
-  misses needs forms written after it, kept out of the repository. Keep a form the finder still misses as
-  `missed`: the test fails when the finder starts to see it, so the header moves to `copy`.
+  misses needs forms written after it, kept out of the repository. There is one file for each part of a finder that
+  no other file or pinned form exercises (a call it names, a condition, a folder it reads): add one only for a new
+  part, not for another spelling of a copy the finder already sees.
 
 ### Code conventions
 
