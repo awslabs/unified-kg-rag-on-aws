@@ -46,6 +46,10 @@ _ROUND = 6
 # k-means solves directly (kmeans): its distance matrix is n x k.
 _BLOCK_ROWS = 8192
 _DIRECT_KMEANS = 4_000_000
+# Dimensions the vectors are reduced to, unless the settings name a number.
+# RAPTOR's 10 is of UMAP, which keeps neighbours together; the first 10
+# principal axes do not, and 100 do. A mixture of full covariances needs few.
+_REDUCTION_DIMS = {"kmeans": 100, "gmm": 10}
 # Values the bounded BIC grid compares at most.
 _BOUNDED_GRID = 8
 # RAPTOR's max_clusters: BIC compares 1 .. min(50, n) - 1 clusters.
@@ -66,7 +70,7 @@ class TreeSettings:
     algorithm: str = _default("algorithm")
     target_children: int = _default("target_children")
     soft_threshold: float = _default("soft_threshold")
-    reduction_dims: int = _default("reduction_dims")
+    reduction_dims: int | None = _default("reduction_dims")
     max_levels: int = _default("max_levels")
     min_nodes_to_cluster: int = _default("min_nodes_to_cluster")
     min_level_shrink: float = _default("min_level_shrink")
@@ -80,6 +84,10 @@ class TreeSettings:
     # _BOUNDED_GRID values around n / target_children; "upstream": 1 to 49,
     # as RAPTOR's code (slow on large levels), only to compare with it.
     bic_grid: str = "bounded"
+
+    @property
+    def dims(self) -> int:
+        return self.reduction_dims or _REDUCTION_DIMS[self.algorithm]
 
     @classmethod
     def from_config(cls, config: SummaryTreeConfig) -> TreeSettings:
@@ -608,9 +616,9 @@ def gmm_clusters(
 ) -> list[list[int]]:
     """RAPTOR's two-step clustering: a global mixture over the reduced
     vectors, then a local one inside every global cluster of more than
-    ``reduction_dims + 1`` members (over those members' own reduction)."""
+    ``dims + 1`` members (over those members' own reduction)."""
     n = len(vectors)
-    dims = settings.reduction_dims
+    dims = settings.dims
     global_points = reduce_dimensions(vectors, min(dims, max(1, n - 2)))
     # The global and local counts multiply to about n / target_children.
     k = choose_k(
@@ -656,7 +664,7 @@ def kmeans_clusters(
     if split:
         k = max(k, 2)
     labels = kmeans(
-        reduce_dimensions(vectors, settings.reduction_dims),
+        reduce_dimensions(vectors, settings.dims),
         k,
         settings.random_state,
         keys,

@@ -418,6 +418,10 @@ route to `tree` (adding it loads with a WARNING that cites this section).
   cost $0.22 to build.
 - **Why opt-in.** `mix` and `local` gained 19 and 18 points over `naive` on
   the same questions, and this is one repeat of 100 questions on one corpus.
+- **Clusters.** `kmeans` groups the vectors on 100 principal axes: on 10, the
+  summaries nearest to a multi-hop question covered 12.8 points less of its
+  supporting text ([the runs](./evidence-runs.md#raptor-summary-tree)). The
+  answers above are of 10.
 - **Not measured.** A `[raptor]`-only namespace (the measured one also held
   the graph, which `tree` fuses), long documents, `scope: document` and
   `algorithm: gmm`.

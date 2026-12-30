@@ -6379,23 +6379,23 @@
     },
     "hybrid/simple": {
      "answers": {
-      "structural-0-0001": "b02625f222-885e61e723",
-      "structural-0-0025": "dea8948293-5a0638b6e7",
-      "structural-0-0037": "1c79140d22-f21284d978",
-      "structural-0-0040": "063c803ca2-b1d697fd60",
-      "structural-0-0045": "21badc79cd-784d229992",
-      "structural-0-0070": "566e04447f-bb5bbbbde9",
-      "structural-0-0095": "47303d25b4-492a6a2409",
-      "structural-0-0119": "862290c4c1-66c4df9b6a",
-      "structural-0-0131": "2f985b1003-3ca1ad81de",
-      "structural-0-0156": "de83e30199-09c446f7a6",
-      "structural-0-0181": "9e030588e6-2551f52fee",
-      "structural-0-0185": "3a4ecc27d2-1e797c5459"
+      "structural-0-0001": "06115e9ad3-150b750022",
+      "structural-0-0025": "5f7b10bec6-978b0a1449",
+      "structural-0-0037": "47ebf47118-5f819c5d05",
+      "structural-0-0040": "575297fa6a-90734dc8d1",
+      "structural-0-0045": "29ca80626e-a21a6014a9",
+      "structural-0-0070": "ff239077ce-b969022c57",
+      "structural-0-0095": "6bcbb527e9-d320e1ae07",
+      "structural-0-0119": "947a11b547-75c3c8ec48",
+      "structural-0-0131": "709f9f2914-2083340227",
+      "structural-0-0156": "d889e619e3-f105871f34",
+      "structural-0-0181": "d6fba86c03-16bcf3da0e",
+      "structural-0-0185": "e50fc67d9e-65e28d8f16"
      },
      "failed": 0,
      "metrics": {
       "answer_contains": 0.0,
-      "attributable_fraction": 0.875,
+      "attributable_fraction": 0.8833333333333333,
       "citation_precision": 1.0,
       "citation_precision_passages": 1.0,
       "citation_recall": 1.0,
@@ -6441,22 +6441,22 @@
     },
     "hybrid/tree": {
      "answers": {
-      "structural-0-0001": "6c3f1907cb-e1da422ad7",
-      "structural-0-0025": "24a9608db3-14e223f43a",
-      "structural-0-0037": "a67e2a447a-a4973b0ab3",
-      "structural-0-0040": "946c52eb60-546ea06bcc",
-      "structural-0-0045": "e02e346a50-b6016642f1",
-      "structural-0-0070": "6ad469f97f-5ca5e6f466",
-      "structural-0-0095": "ebe3feac9c-2ea70d2ae6",
-      "structural-0-0119": "b7c9d2bae8-2827c1907e",
-      "structural-0-0131": "6f04049166-8e0b144845",
-      "structural-0-0156": "07ab2f2d16-d678ec0ef5",
-      "structural-0-0181": "c97788b26d-cecdee5afa",
-      "structural-0-0185": "3f2695fefd-aefc6b03d2"
+      "structural-0-0001": "db374d5b15-d71c86f22a",
+      "structural-0-0025": "40d4e83c2b-f14aa1582c",
+      "structural-0-0037": "8bb56aa132-8cffc47c58",
+      "structural-0-0040": "3f0f9933f2-851b590831",
+      "structural-0-0045": "0cad6bcf89-9ec9e9bee7",
+      "structural-0-0070": "4b0960ac1b-ce1ec74690",
+      "structural-0-0095": "0009b902a5-975fff8a41",
+      "structural-0-0119": "1e0a2ba8f5-41d095add1",
+      "structural-0-0131": "c061cc43f8-d6684e4839",
+      "structural-0-0156": "3b6641c049-d66f54a5f9",
+      "structural-0-0181": "e71788336c-00f40ac154",
+      "structural-0-0185": "d0b57fb7f9-45275145a5"
      },
      "failed": 0,
      "metrics": {
-      "answer_contains": 0.0,
+      "answer_contains": 0.08333333333333333,
       "attributable_fraction": 1.0,
       "citation_precision": 1.0,
       "citation_precision_passages": 1.0,
@@ -6466,7 +6466,7 @@
       "mrr": 1.0,
       "ndcg_at_k": 1.0,
       "recall_at_k": 1.0,
-      "token_f1": 0.0
+      "token_f1": 0.009009009009009009
      },
      "queries": 12
     }
@@ -6803,23 +6803,23 @@
     },
     "hybrid/simple": {
      "answers": {
-      "structural-0-0000": "1efdd52c71-57c086bbfe",
-      "structural-0-0026": "4073e60951-aa123ed133",
-      "structural-0-0039": "2dc17ddbff-ebfc6b202f",
-      "structural-0-0041": "7c32067aa4-8c29854228",
-      "structural-0-0046": "9f5f3ceb04-e6fd072683",
-      "structural-0-0071": "74a8f4d884-42f21ce33d",
-      "structural-0-0096": "96d51b9ce6-fcd6fe5b80",
-      "structural-0-0122": "06d8ab6173-09f0ca2d39",
-      "structural-0-0134": "dcdcb09443-f1f0133c94",
-      "structural-0-0158": "1a21ae9904-5502428cdb",
-      "structural-0-0182": "76c57902ff-96980d1c23",
-      "structural-0-0188": "edab218aca-1a77671cee"
+      "structural-0-0000": "d9d9ee15ce-83400ce619",
+      "structural-0-0026": "cd975f5574-379247948b",
+      "structural-0-0039": "bd2a54ff5c-96889263c3",
+      "structural-0-0041": "c5508dca85-38521eb686",
+      "structural-0-0046": "e5c87bfbdb-3fe13cb32d",
+      "structural-0-0071": "64508c82bf-030e385843",
+      "structural-0-0096": "310eb5cc1f-5146ea42e8",
+      "structural-0-0122": "27d9e4978d-31f8039b46",
+      "structural-0-0134": "be37643101-fa73de41e3",
+      "structural-0-0158": "574d6aed19-1c5d81a2da",
+      "structural-0-0182": "489a5c8540-3447daa153",
+      "structural-0-0188": "d9907397e4-406fbfebca"
      },
      "failed": 0,
      "metrics": {
       "answer_contains": 0.08333333333333333,
-      "attributable_fraction": 0.9083333333333333,
+      "attributable_fraction": 0.8916666666666667,
       "citation_precision": 1.0,
       "citation_precision_passages": 1.0,
       "citation_recall": 1.0,
@@ -6865,18 +6865,18 @@
     },
     "hybrid/tree": {
      "answers": {
-      "structural-0-0000": "98dcf68654-dc3bcbc556",
-      "structural-0-0026": "e1e9919dab-f39625347c",
-      "structural-0-0039": "a35743243f-28ae71c2c1",
-      "structural-0-0041": "4a5ede76c1-19407bae2c",
-      "structural-0-0046": "6964612c55-6fb4dc8eb2",
-      "structural-0-0071": "3f01fc1626-71616f17d2",
-      "structural-0-0096": "130245c247-c3e1f11010",
-      "structural-0-0122": "228f1ec2f8-10336c786e",
-      "structural-0-0134": "387a70c038-e95b9b3fe3",
-      "structural-0-0158": "7b26259174-a817ff5059",
-      "structural-0-0182": "81e8de1b21-53911492e9",
-      "structural-0-0188": "d99b631e92-b8ced8434a"
+      "structural-0-0000": "aa43cfc9c9-09649cd2a9",
+      "structural-0-0026": "7290c51b7d-85d16ad527",
+      "structural-0-0039": "3adf35ebe8-9eb611cf3b",
+      "structural-0-0041": "32f1fa642f-6e5120cc6a",
+      "structural-0-0046": "518c5233b7-54f2877263",
+      "structural-0-0071": "ff439613fc-a2ab96b710",
+      "structural-0-0096": "0ccac01345-cdf97473e3",
+      "structural-0-0122": "33bac1af90-9f64db9086",
+      "structural-0-0134": "bf9f747b54-bec0e79482",
+      "structural-0-0158": "72ced12d73-af9c950a33",
+      "structural-0-0182": "81be2d34ba-01ebe071b7",
+      "structural-0-0188": "dd10e47856-2794e729cd"
      },
      "failed": 0,
      "metrics": {
@@ -7201,18 +7201,18 @@
     },
     "hybrid/simple": {
      "answers": {
-      "structural-0-0001": "d46d502442-bf85ab04ce",
-      "structural-0-0025": "4f7b14064e-15f2cb4996",
-      "structural-0-0037": "37069590a3-40653fb6b2",
-      "structural-0-0040": "658923e8f0-0544a368be",
-      "structural-0-0045": "67ee7da546-eaac229070",
-      "structural-0-0070": "e35609207b-78f5f47af1",
-      "structural-0-0095": "14c6491fb3-d795909905",
-      "structural-0-0119": "6fb6ecf07b-e387f5d8a1",
-      "structural-0-0131": "ceb35473fc-4d40d00312",
-      "structural-0-0156": "7f05febc75-7fc89d4f70",
-      "structural-0-0181": "68cb3d28ba-1cbd9a94e9",
-      "structural-0-0185": "31914af1b1-a62517ad4e"
+      "structural-0-0001": "4689eabdfe-ef0b776bad",
+      "structural-0-0025": "104e3e04aa-d5b72322f0",
+      "structural-0-0037": "b973526fef-5ca57de708",
+      "structural-0-0040": "017a2096fd-dcc134960a",
+      "structural-0-0045": "bd13974d00-e2a6d2ac05",
+      "structural-0-0070": "353b596a68-3772263825",
+      "structural-0-0095": "3947079b55-ebfaa022b1",
+      "structural-0-0119": "4b598d952e-3e2719006b",
+      "structural-0-0131": "1a8dcabd5a-4d40d00312",
+      "structural-0-0156": "1ee61b4cd3-1c4b3cdcdd",
+      "structural-0-0181": "01101fab57-fec49b2625",
+      "structural-0-0185": "35f2a17539-bcd5f1d698"
      },
      "failed": 0,
      "metrics": {
@@ -7263,18 +7263,18 @@
     },
     "hybrid/tree": {
      "answers": {
-      "structural-0-0001": "77f61e8324-0c187fa49d",
-      "structural-0-0025": "c21d07aacb-82a58094d3",
-      "structural-0-0037": "1742d944f7-ca607b677a",
-      "structural-0-0040": "9f4af80caf-9fab8562a3",
-      "structural-0-0045": "df28481bb1-8e8fffc9e0",
-      "structural-0-0070": "9abf6542e0-b9d2bdb88d",
-      "structural-0-0095": "b9fbac75aa-6081f5a73e",
-      "structural-0-0119": "8a5b6eda25-5f43ade14b",
-      "structural-0-0131": "8adae20f3c-813114ad56",
-      "structural-0-0156": "f88ee675e5-b8a8228971",
-      "structural-0-0181": "5c9c91e638-959d7f837b",
-      "structural-0-0185": "44e1ad5f57-4caf2da693"
+      "structural-0-0001": "a37c544463-ef1b5cec19",
+      "structural-0-0025": "21cb21bb5e-695b02240c",
+      "structural-0-0037": "82586da7a5-49ced64945",
+      "structural-0-0040": "37cc3632ab-369b103a34",
+      "structural-0-0045": "66e12c8834-301e13e774",
+      "structural-0-0070": "839a067074-5b6bdde14f",
+      "structural-0-0095": "8335f3315c-6ac996956f",
+      "structural-0-0119": "3fd42a067b-f52980791f",
+      "structural-0-0131": "df0efd9d81-c1917824aa",
+      "structural-0-0156": "727df1b466-899734d144",
+      "structural-0-0181": "a774f9b298-e8e8fc6f38",
+      "structural-0-0185": "d95f1126e7-6d31bd068d"
      },
      "failed": 0,
      "metrics": {
@@ -7597,23 +7597,23 @@
     },
     "hybrid/simple": {
      "answers": {
-      "structural-0-0000": "b43b98b3dd-98067769d3",
-      "structural-0-0026": "36ea96034f-937af18993",
-      "structural-0-0039": "e0aa5a929d-ed283fe268",
-      "structural-0-0041": "70fe987dbf-1fac4be4c4",
-      "structural-0-0046": "ae1556bb1d-d878c0e271",
-      "structural-0-0071": "51c1a15ef8-69a4cded5f",
-      "structural-0-0096": "8865137db9-bc17c56ef0",
-      "structural-0-0122": "feeab6a5ef-8bb9d9610e",
-      "structural-0-0134": "a6a34060cf-c8196bc570",
-      "structural-0-0158": "9ebb380c36-e7d25fb123",
-      "structural-0-0182": "647b7b491d-d37f69a336",
-      "structural-0-0188": "ba41071bd8-486eb4344f"
+      "structural-0-0000": "e367fc7efe-8af59690c7",
+      "structural-0-0026": "2b0587497e-4842c93ad8",
+      "structural-0-0039": "e1337db96f-85542caae5",
+      "structural-0-0041": "28368cf64c-08adb2b2e0",
+      "structural-0-0046": "8d0e4003de-2da4b82a50",
+      "structural-0-0071": "2594d231b9-14e95bc9bd",
+      "structural-0-0096": "b48dc2cc0a-e97a22460f",
+      "structural-0-0122": "b89fa3f974-feb2cf1e51",
+      "structural-0-0134": "223a15babc-cc60cd6218",
+      "structural-0-0158": "7c7c18e533-c5ba84877a",
+      "structural-0-0182": "64ceffddd2-1460b14374",
+      "structural-0-0188": "374b1e5a5b-dc89122a5f"
      },
      "failed": 0,
      "metrics": {
       "answer_contains": 0.08333333333333333,
-      "attributable_fraction": 0.9166666666666666,
+      "attributable_fraction": 0.9083333333333333,
       "citation_precision": 1.0,
       "citation_precision_passages": 1.0,
       "citation_recall": 1.0,
@@ -7659,18 +7659,18 @@
     },
     "hybrid/tree": {
      "answers": {
-      "structural-0-0000": "1fc8ff11f5-58b38c6d10",
-      "structural-0-0026": "e72673bb75-e7d4025538",
-      "structural-0-0039": "ed7071a0bc-51d5b5035a",
-      "structural-0-0041": "b2882a85a9-2ebc70d940",
-      "structural-0-0046": "fd91337e3f-6c63c75826",
-      "structural-0-0071": "b04afdd0c5-47dbd4aeea",
-      "structural-0-0096": "33ef93b729-17be8722de",
-      "structural-0-0122": "df68be9a0c-d6cec485b2",
-      "structural-0-0134": "4a7a2f569b-4f4b6a1534",
-      "structural-0-0158": "95cb7fc518-fb5748dcfa",
-      "structural-0-0182": "60af9e76c4-dda97255ac",
-      "structural-0-0188": "f5c8d63b7e-efe43e3ebd"
+      "structural-0-0000": "2b7face650-ba583f4a0c",
+      "structural-0-0026": "ffe10ca90d-8952c84550",
+      "structural-0-0039": "c2ae4a8574-1a90f96ff1",
+      "structural-0-0041": "2fe3bb4f68-c8d0e9d218",
+      "structural-0-0046": "99cc313bf1-860a2e31a0",
+      "structural-0-0071": "fe8d17e766-827baeb0f2",
+      "structural-0-0096": "491578c0e8-dc84a495d7",
+      "structural-0-0122": "f066c1a8ae-fe7d37a08d",
+      "structural-0-0134": "889469819e-e320c49346",
+      "structural-0-0158": "2697fc510c-928641d4c1",
+      "structural-0-0182": "a688885d78-d0529c6139",
+      "structural-0-0188": "9d5cf5c1c7-276b15bd38"
      },
      "failed": 0,
      "metrics": {
@@ -7684,7 +7684,7 @@
       "mrr": 1.0,
       "ndcg_at_k": 1.0,
       "recall_at_k": 1.0,
-      "token_f1": 0.05077330077330077
+      "token_f1": 0.025132275132275134
      },
      "queries": 12
     }
