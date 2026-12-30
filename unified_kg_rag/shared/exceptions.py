@@ -3,7 +3,7 @@
 import signal
 from collections.abc import Collection, Iterator, Sequence
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self, TypeVar
+from typing import Any, Literal, NamedTuple, Self, TypeVar
 
 _E = TypeVar("_E", bound=BaseException)
 
@@ -267,26 +267,6 @@ class InvalidArgumentError(GraphRAGException, ValueError):
     conflicting argument, a strategy outside a chain's
     ``allowed_strategies``, or an output file that exists. Raised before any
     model call (error class ``invalid_argument``)."""
-
-
-# The name before 0.3.0 (MCP's): deprecated, the same class, read through
-# the module's __getattr__ so each use warns.
-if TYPE_CHECKING:
-    ToolArgumentError = InvalidArgumentError
-else:
-
-    def __getattr__(name: str) -> Any:
-        if name == "ToolArgumentError":
-            from .utils.deprecation import deprecation_message, warn_deprecated
-
-            warn_deprecated(
-                deprecation_message(
-                    "ToolArgumentError",
-                    "catch InvalidArgumentError, the same class",
-                )
-            )
-            return InvalidArgumentError
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class LanguageModelError(ModelError):
