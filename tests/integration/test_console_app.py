@@ -1491,6 +1491,23 @@ def test_an_api_request_with_an_unknown_key_or_parameter_is_refused(
         headers=HEADERS,
     )
     assert saved.status_code == 422 and "confirm" in saved.json()["error"]
+    # A field 0.4.0 deprecated names the one to set, wherever it was taken.
+    asked = {"query": "Who?", "suffix": "v2"}
+    for old, refused in (
+        ("suffix", client.post("/api/ask", json=asked, headers=HEADERS)),
+        ("suffix", client.get("/api/strategies?suffix=v2")),
+        ("suffix", client.get("/api/namespace/methodologies?suffix=v2")),
+        (
+            "index_value",
+            client.post(
+                "/api/jobs/ingest",
+                json={"corpus": "workspace:docs", "index_value": "v2"},
+                headers=HEADERS,
+            ),
+        ),
+    ):
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["error"] == f"'{old}' was removed: set 'namespace'"
     # A missing entity is still a caller error with its class.
     missing = client.get("/api/evaluations/questions", params={"ref": "outputs:nope"})
     assert missing.json()["error_class"] == "invalid_argument"

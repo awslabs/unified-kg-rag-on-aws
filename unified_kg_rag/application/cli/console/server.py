@@ -168,6 +168,19 @@ class _Request(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# The fields and query parameters the API had -> the one to set instead, which
+# the refusal of one names, as RAGInput's does (REMOVED_INPUT_FIELDS).
+_REMOVED_FIELDS = {"suffix": "namespace", "index_value": "namespace"}
+
+
+def _invalid_field(error: dict[str, Any]) -> str:
+    """What the 422 says of one field of a request."""
+    name = ".".join(str(p) for p in error.get("loc", ())[1:]) or "body"
+    if new := _REMOVED_FIELDS.get(name):
+        return f"'{name}' was removed: set '{new}'"
+    return f"{name}: {error.get('msg')}"
+
+
 # The query parameters any route takes besides its own: the access token.
 _ANY_ROUTE_QUERY = frozenset({"token"})
 
@@ -301,7 +314,11 @@ class ConsoleState:
         )
         if options.namespace:
             self._flags["processing.document_parsing.namespace"] = options.namespace
-        self.settings_file = SettingsFile(options.config_path, self._flags)
+        self.settings_file = SettingsFile(
+            options.config_path,
+            self._flags,
+            allow_unknown_keys=options.allow_unknown_keys,
+        )
         self._config: Config | None = None
         self.config_error: str | None = None
         options.console_directory.mkdir(parents=True, exist_ok=True)
@@ -322,7 +339,10 @@ class ConsoleState:
             load_config=self.load_config,
             on_ingest_end=self.ask.reset,
             read_held=self._held,
-            cli_flags=list(options.provider_flags),
+            cli_flags=[
+                *options.provider_flags,
+                *(["--allow-unknown-keys"] if options.allow_unknown_keys else []),
+            ],
         )
         self.graphs = graph_api.GraphBuilder(options.cache_directory)
         self._build_roots()
@@ -686,12 +706,7 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def _invalid_body(_: Request, e: RequestValidationError) -> JSONResponse:
         # As every other refusal: a message the page can show, not a list.
-        details = "; ".join(
-            f"{'.'.join(str(p) for p in error.get('loc', ())[1:]) or 'body'}: "
-            f"{error.get('msg')}"
-            for error in e.errors()
-        )
-        return _error(422, "invalid", details)
+        return _error(422, "invalid", "; ".join(map(_invalid_field, e.errors())))
 
     @app.exception_handler(JobConflict)
     async def _conflict(_: Request, e: JobConflict) -> JSONResponse:

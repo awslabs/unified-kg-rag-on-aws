@@ -34,6 +34,7 @@ from unified_kg_rag.domain.models.config import (
     REMOVED_KEYS,
     removed_key_warning,
     removed_keys,
+    unknown_key_note,
     unknown_keys,
 )
 from unified_kg_rag.shared import get_logger
@@ -356,13 +357,15 @@ def _load(
     data: dict[str, Any],
     config_path: Path | None,
     flags: Mapping[str, Any] | None,
+    allow_unknown_keys: bool,
 ) -> Config:
     """``data`` loaded as the file at ``config_path`` would be (relative
     paths resolve against its directory), with the same layers, checks and
     errors as a run: a loader whose file read returns ``data``, under
-    ``flags`` (the console's own flags). It logs no setting as ignored: the
-    page lists its own warnings (:func:`validate`), and the console logs
-    those of the config it runs with when it loads it."""
+    ``flags`` and ``allow_unknown_keys`` (the console's own flags). It logs
+    no setting nothing reads: the page lists its own warnings
+    (:func:`validate`), and the console logs those of the config it runs
+    with when it loads it."""
 
     class _DataLoader(ConfigLoader):
         @staticmethod
@@ -373,6 +376,7 @@ def _load(
     # directory, as a run without --config-path resolves against it.
     return _DataLoader(
         config_path or Path("console-config.yaml"),
+        allow_unknown_keys=allow_unknown_keys,
         warn_ineffective=False,
         flags=flags,
     ).load_config()
@@ -382,6 +386,7 @@ def validate(
     data: dict[str, Any],
     config_path: Path | None,
     flags: Mapping[str, Any] | None = None,
+    allow_unknown_keys: bool = False,
 ) -> dict[str, Any]:
     """Whether ``data`` loads as a run would load it (unknown keys and the
     ``UKR__`` environment included), with the errors and warnings; the
@@ -394,10 +399,14 @@ def validate(
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)
     try:
-        config = _load(data, config_path, flags)
+        config = _load(data, config_path, flags, allow_unknown_keys)
     except ConfigurationError as e:
         errors.append(str(e))
     else:
+        warnings.extend(
+            f"Unknown config key '{p}'{unknown_key_note(p, Config)} is ignored"
+            for p in unknown
+        )
         warnings.extend(
             f"'{p}' is ignored: its provider is not the one selected"
             for p in config.inactive_provider_settings()
@@ -480,13 +489,19 @@ def dump(data: dict[str, Any]) -> str:
 
 class SettingsFile:
     """The config file the console was started with (or none); a
-    run's configuration has ``flags`` (the console's own) applied."""
+    run's configuration has ``flags`` and ``allow_unknown_keys`` (the
+    console's own) applied."""
 
     def __init__(
-        self, path: Path | None, flags: Mapping[str, Any] | None = None
+        self,
+        path: Path | None,
+        flags: Mapping[str, Any] | None = None,
+        *,
+        allow_unknown_keys: bool = False,
     ) -> None:
         self.path = path
         self.flags = flags
+        self.allow_unknown_keys = allow_unknown_keys
 
     def read(self) -> str:
         if self.path is None or not self.path.exists():
@@ -510,7 +525,9 @@ class SettingsFile:
         effective: dict[str, Any] | None = None
         load_error = None
         try:
-            effective = _load(data, self.path, self.flags).model_dump(mode="json")
+            effective = _load(
+                data, self.path, self.flags, self.allow_unknown_keys
+            ).model_dump(mode="json")
         except ConfigurationError as e:
             load_error = str(e)
         return {
@@ -581,7 +598,7 @@ class SettingsFile:
             "directory_changes": directory_changes(base, new_data),
             "changed": new_text != current,
             "comments_dropped": comments_dropped,
-            **validate(new_data, self.path, self.flags),
+            **validate(new_data, self.path, self.flags, self.allow_unknown_keys),
         }
 
     def save(
@@ -615,7 +632,7 @@ class SettingsFile:
         data = parse(text)
         if secrets := set_secrets(data):
             raise _secret_error(secrets)
-        result = validate(data, self.path, self.flags)
+        result = validate(data, self.path, self.flags, self.allow_unknown_keys)
         if not result["valid"]:
             raise InvalidArgumentError("; ".join(result["errors"]))
         changed = [c["path"] for c in endpoint_changes(parse(current), data)]
