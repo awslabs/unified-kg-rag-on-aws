@@ -10,8 +10,8 @@ takes that node's summary and makes no call.
 
 The prompt's length hint comes from the token counter that bounds the
 summary: the counter's tokens per word (per character for Japanese, Chinese
-and Korean) over the cluster's own texts turn ``max_summary_tokens`` into a
-word or character count, so a model that writes what it is asked for stays
+and Korean) of the index language turn ``max_summary_tokens`` into a word or
+character count, so a model that writes what it is asked for stays
 within the budget whatever the counter (a script-aware estimate scaled for
 the model's tokenizer, or tiktoken) and the language. A summary still over
 the budget is cut at its last sentence end within it
@@ -34,7 +34,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     tree_summary_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.summary_tree import Cluster, summary_input_key
-from unified_kg_rag.domain.languages import profiles
+from unified_kg_rag.domain.languages import profile, profiles
 from unified_kg_rag.domain.models import (
     Config,
     LanguageCode,
@@ -111,14 +111,18 @@ class TreeSummarizer:
         return self.token_counter.count_tokens(text) if text else 0
 
     def length_hint(self, texts: Sequence[str]) -> str:
-        """How long a summary of ``texts`` (a cluster's children, in the
-        index language) may be, as the prompt says it: the words or
-        characters that ``max_summary_tokens`` (times ``_HINT_FILL``) holds
-        at the token counter's rate over ``texts``."""
+        """How long a summary of ``texts`` (a cluster's children) may be, as
+        the prompt says it: the words or characters that
+        ``max_summary_tokens`` (times ``_HINT_FILL``) holds at the token
+        counter's rate for the index language. The summary is written in that
+        language, but the texts may not be (an untranslated Chinese document
+        of an English index), so the rate is that of the language's own
+        sentence, of ``texts`` only for a language without a profile."""
         unit, count = "words", lambda text: len(text.split())
         if LanguageCode(self.language_code) in _CHARACTER_LANGUAGES:
             unit, count = "characters", lambda text: len("".join(text.split()))
-        sample = "\n\n".join(texts)
+        index = profile(LanguageCode(self.language_code))
+        sample = index.decline if index.script is not None else "\n\n".join(texts)
         units = count(sample)
         budget = self.tree_config.max_summary_tokens * _HINT_FILL
         if not units:
