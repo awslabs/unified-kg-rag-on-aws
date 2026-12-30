@@ -1428,8 +1428,6 @@ class BaseSearchStrategy(ABC):
         self,
         query: SearchQuery,
         results: Iterable[RetrievalResult],
-        *,
-        failures: list[Exception] | None = None,
     ) -> dict[str, dict[str, list[str]]]:
         """The lineage of each community report among ``results`` (by its
         ``source``) from its findings: the text units and documents of the
@@ -1447,9 +1445,9 @@ class BaseSearchStrategy(ABC):
         (``citations.aresolve_documents``), so a unit they exclude is never
         named. Read under the filters, a cited record of another document
         was missing, and the report fell back to its membership: the
-        caller's documents, which its findings may not cite. ``failures``
-        collects the errors of the reads that failed (those reports keep
-        their membership); each is recorded as ``findings_lineage``, apart
+        caller's documents, which its findings may not cite. A report whose
+        read failed keeps its membership; the error is recorded as
+        ``findings_lineage``, apart
         from the degraded steps (``citations_unresolved``) when the query's
         answers do not cite (``search.citations``): only its reported
         sources rest on the lineage then.
@@ -1499,7 +1497,6 @@ class BaseSearchStrategy(ABC):
                     source_fields=["id", "text_unit_ids", "document_ids"],
                 ),
                 "Report findings records",
-                failures=failures,
                 step=DegradationStep.FINDINGS_LINEAGE,
                 unresolved=unresolved,
             )

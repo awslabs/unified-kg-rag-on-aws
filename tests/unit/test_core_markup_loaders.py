@@ -24,8 +24,17 @@ from unified_kg_rag.application.ingestion.pipeline_stages import (
     DocumentParsingStage,
 )
 from unified_kg_rag.domain.models import Config
+from unified_kg_rag.shared.utils.files import list_files
 
 pytestmark = pytest.mark.unit
+
+
+def _discovered(stage: DocumentParsingStage) -> tuple[list[Path], list[str]]:
+    return stage._discover_source_files(
+        list_files(
+            stage.source_directory, stage._owned_dirs, stage.supported_extensions
+        )
+    )
 
 
 def test_html_text_keeps_the_content_and_drops_the_rest() -> None:
@@ -130,7 +139,7 @@ def test_a_skipped_format_names_the_extra_that_reads_it(
     stage = DocumentParsingStage(Config(), source_directory=tmp_path)
 
     with caplog.at_level(logging.WARNING):
-        files, skipped = stage._discover_source_files()
+        files, skipped = _discovered(stage)
 
     assert [f.name for f in files] == ["notes.md"]
     assert sorted(Path(s).name for s in skipped) == ["data.xyz", "report.docx"]

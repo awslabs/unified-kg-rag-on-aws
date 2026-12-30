@@ -23,10 +23,19 @@ from unified_kg_rag.domain.models import (
     PipelineStageStatus,
 )
 from unified_kg_rag.shared import PipelineStageError
+from unified_kg_rag.shared.utils.files import list_files
 
 pytestmark = pytest.mark.unit
 
 _OPTIONAL = {".docx"}
+
+
+def _discovered(stage: DocumentParsingStage) -> tuple[list[Path], list[str]]:
+    return stage._discover_source_files(
+        list_files(
+            stage.source_directory, stage._owned_dirs, stage.supported_extensions
+        )
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +67,7 @@ def test_skipped_files_are_warned_once_with_counts_and_remedies(
         (tmp_path / name).write_text("Vendor ships goods to Buyer.")
 
     with caplog.at_level(logging.WARNING):
-        files, skipped = _stage(tmp_path)._discover_source_files()
+        files, skipped = _discovered(_stage(tmp_path))
 
     # Markdown needs no extra.
     assert sorted(f.name for f in files) == ["keep.txt", "notes.md"]
@@ -157,9 +166,7 @@ def test_files_under_hidden_directories_are_neither_parsed_nor_fingerprinted(
     hidden = tmp_path / ".drafts" / "note.txt"
     hidden.write_text("Draft text.")
 
-    assert [f.name for f in _stage(tmp_path)._discover_source_files()[0]] == [
-        "keep.txt"
-    ]
+    assert [f.name for f in _discovered(_stage(tmp_path))[0]] == ["keep.txt"]
     before = corpus_manifest_fingerprint(tmp_path, [".txt"])
     hidden.write_text("Edited draft text.")
     assert corpus_manifest_fingerprint(tmp_path, [".txt"]) == before
@@ -184,7 +191,7 @@ def test_symlinks_leading_out_of_the_corpus_are_skipped_with_a_warning(
     (root / "alias.txt").symlink_to(root / "keep.txt")
 
     with caplog.at_level(logging.WARNING):
-        files, skipped = _stage(root)._discover_source_files()
+        files, skipped = _discovered(_stage(root))
 
     assert sorted(f.name for f in files) == ["alias.txt", "keep.txt"]
     assert skipped == []
@@ -198,7 +205,7 @@ def test_symlinks_leading_out_of_the_corpus_are_skipped_with_a_warning(
     # A corpus reached through a symlinked root is the corpus.
     linked_root = tmp_path / "linked-root"
     linked_root.symlink_to(root, target_is_directory=True)
-    assert sorted(f.name for f in _stage(linked_root)._discover_source_files()[0]) == [
+    assert sorted(f.name for f in _discovered(_stage(linked_root))[0]) == [
         "alias.txt",
         "keep.txt",
     ]
@@ -225,7 +232,7 @@ def test_a_scan_resolves_only_the_paths_with_a_symlink(
         return resolve(self, strict)
 
     monkeypatch.setattr(Path, "resolve", counted)
-    files, _ = _stage(root)._discover_source_files()
+    files, _ = _discovered(_stage(root))
     assert len(files) == 20
     assert {name for name in resolved if name.endswith(".txt")} == {"outside.txt"}
     resolved.clear()
@@ -237,7 +244,7 @@ def test_hidden_corpus_root_is_not_excluded(tmp_path: Path) -> None:
     root = tmp_path / ".cache" / "corpus"
     root.mkdir(parents=True)
     (root / "keep.txt").write_text("Vendor ships goods to Buyer.")
-    assert [f.name for f in _stage(root)._discover_source_files()[0]] == ["keep.txt"]
+    assert [f.name for f in _discovered(_stage(root))[0]] == ["keep.txt"]
 
 
 def test_first_stage_with_no_parseable_files_names_the_source_directory(

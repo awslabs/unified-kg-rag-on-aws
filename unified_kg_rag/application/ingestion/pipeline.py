@@ -1634,6 +1634,7 @@ class DataIngestionPipeline:
             context.incremental_delta,
             context.incremental_fingerprints,
             scope=context.incremental_scope,
+            suffix=resolve_namespace(self.config, None),
             written_by=context.pipeline_id,
         )
 

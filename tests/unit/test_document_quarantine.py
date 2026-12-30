@@ -1004,7 +1004,11 @@ def test_a_resumed_run_opens_its_attempts_as_its_pipeline_id() -> None:
         incremental_scope=None,
         pipeline_id="P1",
     )
-    _resumed_pipeline(harness.store)._open_resumed_attempts(context, "graph_extraction")
+    pipe = _resumed_pipeline(harness.store)
+    pipe.config.processing.document_parsing.namespace = "tenant-a"
+    pipe._open_resumed_attempts(context, "graph_extraction")
+    # In the run's namespace, as the attempts of a fresh run.
+    assert {r.suffix for r in all_records(harness.store)} == {"tenant-a"}
     records = all_records(harness.store)
     assert records and {r.written_by for r in records} == {"P1"}
     assert {r.attempt_batch is not None for r in records} == {True}

@@ -1599,14 +1599,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
             # The caller's own conversation (RAGInput.history), bounded and
             # screened at the query's edge (_admit_history).
             state["history"] = history_buffer(
-                [
-                    (
-                        HumanMessage(content=t["content"])
-                        if t["role"] == "user"
-                        else AIMessage(content=t["content"])
-                    )
-                    for t in turns
-                ],
+                [_turn_message(t["role"], t["content"]) for t in turns],
                 max_answer_chars=HISTORY_ANSWER_CHARS,
             )
             return state
@@ -3357,11 +3350,7 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         messages: list[BaseMessage] = []
         bounded: list[ConversationTurn] = []
         for turn in reversed(kept):
-            message: BaseMessage = (
-                HumanMessage(content=turn.content)
-                if turn.role == "user"
-                else AIMessage(content=turn.content)
-            )
+            message = _turn_message(turn.role, turn.content)
             text = history_buffer([message, *messages], HISTORY_ANSWER_CHARS)
             if estimate_token_count(text) > budget:
                 break
@@ -4388,6 +4377,11 @@ def answer_reasoning(state: dict[str, Any]) -> dict[str, Any]:
     if effort is not None:
         return {"enable_thinking": True, "effort": effort}
     return {"enable_thinking": bool(state.get("enable_thinking", False))}
+
+
+def _turn_message(role: str, content: str) -> BaseMessage:
+    """A turn of the caller's conversation as the rewrite reads it."""
+    return (HumanMessage if role == "user" else AIMessage)(content=content)
 
 
 def _conversation_key(
