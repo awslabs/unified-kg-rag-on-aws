@@ -134,6 +134,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
     }
   }
   const abort = useRef<AbortController | null>(null);
+  const questionBox = useRef<HTMLTextAreaElement>(null);
   const counter = useRef(0);
   // The docked composer's height, as the page's bottom scroll padding: a
   // focused control (a suggested question, a citation) scrolls above the
@@ -288,6 +289,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
                 </label>
                 <textarea
                   id="question"
+                  ref={questionBox}
                   className="textarea"
                   value={query}
                   placeholder={t("ask.placeholder")}
@@ -346,7 +348,15 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
                   </label>
                   <div className="row">
                     {busy ? (
-                      <button type="button" className="button" onClick={() => abort.current?.abort()}>
+                      <button
+                        type="button"
+                        className="button"
+                        onClick={() => {
+                          abort.current?.abort();
+                          // The button goes: focus stays in the composer.
+                          questionBox.current?.focus();
+                        }}
+                      >
                         {t("ask.stop")}
                       </button>
                     ) : null}
