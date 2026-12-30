@@ -8,25 +8,31 @@ import { SettingsPage } from "./SettingsPage";
 /** A file of two numbers. A review's text is the request it was made from,
  * so what a save writes names the edits it holds. */
 let saved: string[];
+let bases: string[];
 let hold: { preview?: Promise<void>; save?: Promise<void> };
 
 beforeEach(async () => {
   saved = [];
+  bases = [];
   hold = {};
   const schema = { type: "object", properties: { alpha: { type: "integer", default: 1 }, beta: { type: "integer", default: 1 } } };
   const view = { path: "c.yaml", writable: true, sha: "s", text: "alpha: 1\n", data: {}, secrets_in_file: [], parse_error: null, load_error: null, effective: { alpha: 1, beta: 1 }, methodologies: [], tracing_environment: {}, otel_installed: false };
+  // The file as it is on disk: a save changes its digest.
+  let sha = "s0";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : null;
-      let answer: unknown = String(url).includes("config/schema") ? schema : view;
+      let answer: unknown = String(url).includes("config/schema") ? schema : { ...view, sha };
       if (String(url).includes("config/preview")) {
         await hold.preview;
         answer = { text: JSON.stringify(body), diff: "+b\n", changed: true, valid: true, errors: [], warnings: [], unknown_keys: [], endpoint_changes: [] };
       } else if (String(url).includes("config/save")) {
         saved.push(body.text);
+        bases.push(body.base_sha);
         await hold.save;
-        answer = {};
+        sha = `s${saved.length}`;
+        answer = { sha };
       }
       return new Response(JSON.stringify(answer), { status: 200 });
     }),
@@ -106,7 +112,60 @@ describe("an edit made after a review", () => {
   });
 });
 
+describe("a field", () => {
+  it("shows the file's value again once its change is undone", async () => {
+    set("alpha", "2");
+    expect(pending()).toEqual(["alpha"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    const input = screen.getByRole("textbox", { name: "alpha" });
+    expect(input).toHaveValue("1");
+    // Passing through it changes nothing.
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(pending()).toEqual([]);
+  });
+
+  it("drops what it said of a value once its change is undone", async () => {
+    set("alpha", "2");
+    set("alpha", "two");
+    expect(screen.getByRole("textbox", { name: "alpha" })).toBeInvalid();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("textbox", { name: "alpha" })).toHaveValue("1");
+    expect(screen.getByRole("textbox", { name: "alpha" })).toBeValid();
+  });
+});
+
 describe("a save", () => {
+  it("of a YAML draft names the file the draft was started from", async () => {
+    tab("YAML");
+    fireEvent.change(screen.getByRole("textbox", { name: "YAML" }), { target: { value: "alpha: 14\n" } });
+    tab("Fields");
+    set("beta", "3");
+    review();
+    await save();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    tab("YAML");
+    review();
+    await save();
+    await waitFor(() => expect(bases).toEqual(["s0", "s0"])); // Not "s1": the server refuses it.
+  });
+
+  it("of the YAML makes the saved file the base of what was typed meanwhile", async () => {
+    let answer!: () => void;
+    hold.save = new Promise((resolve) => (answer = resolve));
+    tab("YAML");
+    const box = screen.getByRole("textbox", { name: "YAML" });
+    fireEvent.change(box, { target: { value: "alpha: 14\n" } });
+    review();
+    await save();
+    fireEvent.change(box, { target: { value: "alpha: 15\n" } });
+    await act(async () => answer());
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    review();
+    await save();
+    await waitFor(() => expect(bases).toEqual(["s0", "s1"]));
+  });
+
   it("of the YAML keeps the fields' pending changes", async () => {
     set("beta", "3");
     tab("YAML");

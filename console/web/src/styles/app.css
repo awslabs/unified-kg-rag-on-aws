@@ -862,6 +862,9 @@ td > .link-button:only-child {
   border-left-color: var(--good);
   background: var(--good-wash);
 }
+.main > .notice + .notice {
+  margin-top: var(--space-4);
+}
 .notice-title {
   font-weight: var(--weight-strong);
 }
