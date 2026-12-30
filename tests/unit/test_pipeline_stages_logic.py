@@ -21,6 +21,7 @@ from unified_kg_rag.domain.models import (
     PipelineContext,
     PipelineStageStatus,
     PipelineStageType,
+    TextUnit,
 )
 from unified_kg_rag.ports.indexer import IndexingStats
 from unified_kg_rag.shared import PipelineStageError
@@ -232,7 +233,9 @@ def test_indexing_stage_computes_relationships_indexed_metric(mocker) -> None:
     # partial-failure gate. Disable the gate so metrics are tested in isolation.
     stage, _mgr = _indexing_stage(mocker, results, max_failure_rate=1.0)
 
-    input_count, total_indexed, metrics = stage._execute_core(_context())
+    context = _context()
+    context.text_units = [TextUnit(id="t1", text="a")]
+    input_count, total_indexed, metrics = stage._execute_core(context)
 
     # relationships_indexed sums successes across every key containing
     # "relationship": neptune (4) + opensearch (2) = 6.
@@ -247,6 +250,7 @@ def test_indexing_stage_records_each_entitys_level0_community(mocker) -> None:
 
     stage, mgr = _indexing_stage(mocker, {})
     ctx = _context()
+    ctx.text_units = [TextUnit(id="t1", text="a")]
     ctx.resolved_entities = [Entity(id="e1", name="A"), Entity(id="e2", name="B")]
     ctx.communities = [
         Community(
@@ -283,7 +287,9 @@ def test_the_parsing_success_rate_is_a_fraction(tmp_path, mocker) -> None:
 
 def test_indexing_stage_success_rate_zero_when_nothing(mocker) -> None:
     stage, _mgr = _indexing_stage(mocker, {})
-    _in, total, metrics = stage._execute_core(_context())
+    context = _context()
+    context.text_units = [TextUnit(id="t1", text="a")]
+    _in, total, metrics = stage._execute_core(context)
     assert total == 0
     assert metrics["success_rate"] == 0
     assert metrics["relationships_indexed"] == 0

@@ -3286,6 +3286,14 @@ class IndexingStage(_RegistryStage):
                 record_build,
             )
         else:
+            if not text_units:
+                raise PipelineStageError(
+                    "This run built no text unit, so a full build has nothing "
+                    "to replace the namespace with; nothing was changed. Check "
+                    "--pipeline-id and --enabled-stages; documents that failed "
+                    "or are quarantined build none.",
+                    own_text=True,
+                )
             rebuild = None
             if context.incremental_delta is not None:
                 # Reset with the registry enabled: record the rebuilt corpus
