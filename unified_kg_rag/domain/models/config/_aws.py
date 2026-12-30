@@ -414,7 +414,7 @@ class BedrockConfig(ConfigSection):
         default=True,
         description=(
             "Invoke a model by its global cross-region inference profile where "
-            "it has one. Off: by the profile of the region's country (jp., au., "
+            "it has one: any commercial region may process the request. Off: by the profile of the region's country (jp., au., "
             "in., ca.) or geography (us., eu., apac.), so the requests stay "
             "there. Claude 4.7+ and OpenAI GPT models are invocable only "
             "through a profile, which needs bedrock:ListInferenceProfiles."

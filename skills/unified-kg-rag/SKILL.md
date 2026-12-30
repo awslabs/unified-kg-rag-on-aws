@@ -62,6 +62,8 @@ run-rag --query "lidar vendor" --mode search --top-k 10 \
   ask again with `mix`, which searches the documents.
 - `degraded` lists the steps the answer was given without (each `step`,
   `reason`, `error_type`): the answer is partial; say so.
+- `uncovered_text_units` of a `global` answer is how many text units no
+  community report covers: `global` read none of them; say so.
 - The answer cites its sources with `[n]` markers; `sources` names their
   documents and pages. Quote the markers with the answer.
 - Filters: `--filters key:value` or `--filters-json '{"key": ["a", "b"]}'`;
@@ -99,14 +101,13 @@ answers without answering again: `run-eval --from-results <directory>
 | `exit_code` | Meaning | What to do |
 |---|---|---|
 | `0` | Success (a declined answer included) | Read the result |
-| `1` | The run failed | Read `error_class`; retry only `timeout`, `store_unreachable`, `model_unreachable` |
+| `1` | The run failed | Read `error_class`; retry when `retryable` is `true` |
 | `2` | Usage or configuration error | Fix the command or the config; do not retry as is |
 | `130`, `143` | Stopped by Ctrl-C or SIGTERM | Rerun; `run-ingestion` resumes with `--pipeline-id` |
 
-`error_class` values: `invalid_filter`, `invalid_argument`, `not_indexed`,
-`index_not_found` and `configuration` (exit `2`); `timeout`,
-`limit_exceeded`, `store_unreachable`, `model_unreachable` and `failure`
-(exit `1`). A new class may be added; a value is never renamed.
+A failure's JSON also holds `retryable`: whether the same command can succeed
+later. The `error_class` values are listed in
+`docs/reference/exit-codes-and-json.md`; one may be added, none is renamed.
 
 ## MCP instead of the CLIs
 

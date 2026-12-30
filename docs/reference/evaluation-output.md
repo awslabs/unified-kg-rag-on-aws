@@ -176,7 +176,7 @@ The console prints the same summary.
   with `--repeats` `repeat_extractions` (`resample` or `reuse`), and
   `repeat` (1-based; the interleaved runs share a start time, so a
   rebuilt comparison pairs repeat r with repeat r by it); with `--arm`,
-  the run's `arm` (`name`, `overlay` path, `overlay_sha256`, `suffix`: the arm's namespace) and
+  the run's `arm` (`name`, `overlay` path, `overlay_sha256`, `namespace`) and
   `compared_runs`, the run labels in comparison order; after
   `--rescore`, `rescored` (when, from which file, by which code and with
   which dataset; the rest of the manifest is the answering run's, with the

@@ -13,11 +13,11 @@ model is called. From Python the same are `describe_namespace` and
 run-describe --config-path config.yaml
 
 # Another namespace, as one JSON document
-run-describe --namespace tenant_a --output-format json
+run-describe --config-path config.yaml --namespace tenant_a --output-format json
 
 # Export its graph as GraphML (Gephi, Cytoscape, networkx) or JSON Lines
-run-describe --namespace tenant_a --output-path graph.graphml --export-format graphml
-run-describe --namespace tenant_a --output-path graph.jsonl --max-items 10000
+run-describe --config-path config.yaml --namespace tenant_a --output-path graph.graphml --export-format graphml
+run-describe --config-path config.yaml --namespace tenant_a --output-path graph.jsonl --max-items 10000
 ```
 
 `--documents failed,quarantined` (any of `failed`, `quarantined`,
@@ -86,10 +86,10 @@ Describing creates no store file where nothing was ingested.
 ```bash
 # The entities named "Acme Robotics" (by id, else the exact name, else the
 # closest names)
-run-describe --namespace tenant_a --entity "Acme Robotics"
+run-describe --config-path config.yaml --namespace tenant_a --entity "Acme Robotics"
 
 # The entities within one hop of it and the relationships among them
-run-describe --namespace tenant_a --entity "Acme Robotics" --max-hops 1 --output-format json
+run-describe --config-path config.yaml --namespace tenant_a --entity "Acme Robotics" --max-hops 1 --output-format json
 ```
 
 The value is tried as an entity id first, then as a name. `--limit` caps the

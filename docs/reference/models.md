@@ -101,10 +101,13 @@ Four things differ for Claude 4.7-and-later models:
 
 - **Inference profiles are mandatory.** They ship without `ON_DEMAND`
   throughput, so the bare model id is not invocable — a cross-region profile
-  must resolve. Keep `enable_global_profile: true` and grant
+  must resolve. Grant
   `bedrock:ListInferenceProfiles`; the adapter fails fast with the remedy if no
-  profile resolves. Note that in `ap-northeast-2` only `global.` profiles exist
-  for Claude 5 (no `apac.`), so disabling the global profile leaves no path.
+  profile resolves. With `enable_global_profile` on (the default) the `global.`
+  profile is used, whose calls may be processed in any commercial region
+  ([Where model calls are processed](../getting-started/aws.md#where-model-calls-are-processed)).
+  In `ap-northeast-2` the default Claude models have no other, so turning it
+  off leaves them no path.
   With it off, the profile of the region's country is used (`jp.`, `au.`,
   `in.`, `ca.`), else its geography's (`us.`, `us-gov.`, `eu.`, `apac.`). One
   that takes the requests to another geography is not: where only that one is
@@ -112,7 +115,7 @@ Four things differ for Claude 4.7-and-later models:
   and configuring its id as the model chooses it.
 - **`effort` replaces the thinking token budget.** `thinking_budget_tokens` is
   ignored for these models (the old `budget_tokens` request shape is rejected
-  with a 400); set `bedrock.default_effort` / `bedrock.fast_effort` instead.
+  with a 400); set `aws.bedrock.default_effort` / `aws.bedrock.fast_effort` instead.
   A call uses `fast_effort` when its model is the fast tier's (`models.fast`,
   when that differs from `models.default`), otherwise `default_effort`; the shipped fast model,
   Claude Haiku 5.5, thinks adaptively, so `fast_effort` (default `low`) sets
@@ -150,8 +153,8 @@ Four things differ for Claude 4.7-and-later models:
 OpenAI GPT models differ from Claude in these ways:
 
 - They always go through the Converse API on a `us.`/`global.` inference
-  profile (no `apac.`/`eu.` geo profiles; keep `enable_global_profile: true`
-  outside the US). The tier's effort (`bedrock.default_effort` /
+  profile (no `apac.`/`eu.` geo profiles, so outside the US they
+  need `enable_global_profile: true`). The tier's effort (`aws.bedrock.default_effort` /
   `fast_effort`) is sent as
   `reasoning: {effort: ...}` (the flat `reasoning_effort` field is rejected).
 - No Anthropic-only fields are sent (`thinking`, `output_config`,

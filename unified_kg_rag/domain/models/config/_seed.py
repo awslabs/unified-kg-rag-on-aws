@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""The seed graph configuration (``processing.seed_graph``)."""
+"""The seed graph configuration (``processing.seed_graphs``)."""
 
 import math
 from typing import Any, Literal

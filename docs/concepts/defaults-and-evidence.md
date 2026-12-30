@@ -1059,8 +1059,8 @@ how much a reset reuses, not what it costs with your models and corpus.
 
 The runbook's [capacity sizing](../operations.md#capacity-sizing) scales
 these figures. A full local build of 5,000 to 60,000 short text units
-(about 200 characters, two or three entities each) with fake models and
-the embedded stores measured:
+(about 200 characters, two or three entities each) with fake models,
+64-dimension embeddings and the embedded stores measured:
 
 - **Memory.** About 42 KiB of resident memory per text unit on top of about
   0.2 GiB, growing linearly with the units of the run.
@@ -1093,7 +1093,9 @@ the default methodologies and 564-587 MiB with all four (7 builds): about
 Neither figure above predicts it: the per-unit points interpolate to about
 83 KiB a unit there (2.3 times low), and 6 KiB a raw item to about 310 MiB
 (1.8 times low). So the cost of a raw item is not one number either
-(6-20 KiB across these builds), and a real model is denser still: the real
+(6-20 KiB across these builds). A build of 33,165 such paragraphs with about
+4 raw items per unit and 256-dimension embeddings peaked at 4.5 GiB, 136 KiB
+per unit: three times the 42 KiB of the short units. And a real model is denser still: the real
 build of the same paragraphs extracted about 27 raw items per unit, gleaning
 included. The runbook's per-unit figure is an estimate bracketing these
 builds until a real-model build's task memory measures it.

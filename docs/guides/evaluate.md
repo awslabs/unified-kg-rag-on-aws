@@ -603,7 +603,8 @@ delete its partial files and run all N.
 # Stopped during naive (run with --run-order sequential --repeats 3): run it
 # alone into the same directory with the same --repeats, then rebuild from
 # both run subdirectories.
-run-eval --data-path eval.json --search-strategy naive --repeats 3 --output-directory out/
+run-eval --config-path config.yaml --data-path eval.json --search-strategy naive \
+  --repeats 3 --output-directory out/
 run-eval --from-results out/ --output-directory out/
 
 # Re-judge the saved answers with another judge model (no answer call).
@@ -614,7 +615,7 @@ run-eval --from-results out/ --pairwise-judge --judge-model <judge-model-id>
 run-eval --from-results out/ --rescore new_eval.json --output-directory rescored/
 
 # CI: compare this run with an earlier one and fail on a supported regression.
-run-eval --data-path eval.json --search-strategy local \
+run-eval --config-path config.yaml --data-path eval.json --search-strategy local \
   --baseline-results ci/previous/ --output-directory ci/current/ \
   --fail-if "answer_match/token_f1:ci_high<-0.02" \
   --fail-if "usage/total_tokens:mean_delta>500"
