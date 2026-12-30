@@ -19,8 +19,9 @@ from unified_kg_rag.application.cli.conventions import status_error_class
 from unified_kg_rag.domain.models import Config, RerankStatus
 from unified_kg_rag.domain.models.audit import AuditOutcome
 from unified_kg_rag.domain.models.usage import LLMUsage, LLMUsageCounts
-from unified_kg_rag.domain.pricing import price_of, usage_cost_usd
+from unified_kg_rag.domain.pricing import price_of, snapshot_cost_usd, usage_cost_usd
 from unified_kg_rag.domain.retrieval.abstention import REASON_QUERY_LIMIT
+from unified_kg_rag.shared.usage import merge_usage
 
 if TYPE_CHECKING:
     from unified_kg_rag.application.cli.console.store import ConsoleStore
@@ -31,11 +32,6 @@ _COUNTERS = tuple(LLMUsageCounts.model_fields)
 # The counters of a request a price applies to: a model with one and no
 # price is named unpriced.
 _PRICED_REQUESTS = ("llm_calls", "rerank_calls", "embedding_calls")
-
-
-def _add(target: dict[str, float], counts: Mapping[str, Any]) -> None:
-    for name in _COUNTERS:
-        target[name] = target.get(name, 0) + int(counts.get(name) or 0)
 
 
 # Questions whose reader left before the answer (the page closed, or Stop):
@@ -322,9 +318,13 @@ def summarize(
         for model, counts in models
         if any(counts[name] for name in _PRICED_REQUESTS)
     }
-    # An ingestion's result names the models it had no price for.
+    # An ingestion's result names the models it had no price for; those of a
+    # job that recorded no cost (an evaluation) are read from its usage.
     for job in jobs:
-        called.update((job.get("result") or {}).get("unpriced_models") or ())
+        result = job.get("result") or {}
+        called.update(result.get("unpriced_models") or ())
+        if result.get("cost_usd") is None:
+            called.update(snapshot_cost_usd(_job_usage(job), config.models.prices)[1])
     unpriced = sorted(
         model for model in called if price_of(config.models.prices, model) is None
     )
@@ -409,41 +409,26 @@ def _job_row(job: Mapping[str, Any], config: Config, now: float) -> dict[str, An
 
 
 def _job_usage(job: Mapping[str, Any]) -> dict[str, Any]:
+    """The usage snapshot of every model call ``job`` made: an ingestion's; an
+    evaluation's answers and scoring, per run, and its pairwise judge's."""
     result = job.get("result") or {}
-    if job.get("kind") == "ingest":
-        return dict(result.get("token_usage") or {})
-    total: dict[str, float] = {}
+    parts = [
+        result.get("token_usage"),
+        (result.get("comparison") or {}).get("pairwise_usage"),
+    ]
     for run in result.get("runs") or []:
-        usage = run.get("usage") or {}
-        # Per phase (answer_generation, scoring), each with the counters.
-        phases = [usage] if "llm_calls" in usage else list(usage.values())
-        for phase in phases:
-            if isinstance(phase, dict):
-                _add(total, phase)
-    return total
+        parts.extend((run.get("usage") or {}).values())
+    return merge_usage(made) if (made := [part for part in parts if part]) else {}
 
 
 def job_cost(job: Mapping[str, Any], config: Config) -> float | None:
     """A job's USD, when priced: the one its run recorded (``cost_usd``, at
-    the prices then), else an ingestion's from its model usage at
-    ``models.prices`` (a run stopped at its budget included), an
-    evaluation's from its comparison's cost block."""
-    result = job.get("result") or {}
-    if isinstance(result.get("cost_usd"), int | float):
-        return float(result["cost_usd"])
-    if job.get("kind") == "ingest":
-        by_model = (result.get("token_usage") or {}).get("by_model") or {}
-        if not by_model:
-            return None
-        usd, _ = usage_cost_usd(
-            LLMUsage.model_validate({"by_model": by_model}), config.models.prices
-        )
-        return usd
-    comparison = result.get("comparison") or {}
-    strategies = (comparison.get("cost") or {}).get("strategies") or {}
-    totals = [
-        s.get("usd_total")
-        for s in strategies.values()
-        if s.get("usd_total") is not None
-    ]
-    return float(sum(totals)) if totals else None
+    the prices then), else that of its model usage at ``models.prices`` (a run
+    stopped at its budget included)."""
+    recorded = (job.get("result") or {}).get("cost_usd")
+    if isinstance(recorded, int | float):
+        return float(recorded)
+    usage = _job_usage(job)
+    if not usage.get("by_model"):
+        return None
+    return snapshot_cost_usd(usage, config.models.prices)[0]
