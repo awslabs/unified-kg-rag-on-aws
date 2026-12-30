@@ -129,7 +129,6 @@ def community_properties(comm: Community, max_length: int) -> dict[str, Any]:
             "level": comm.level,
             "parent": comm.parent,
             "size": comm.size,
-            "period": comm.period,
             "children": comm.children,
             # Found by them when its documents are removed.
             "text_unit_ids": comm.text_unit_ids,
@@ -314,7 +313,6 @@ def community_from_vertex(value_map: Mapping[Any, Any]) -> Community | None:
         children=_vertex_list(value_map.get("children")) or [],
         text_unit_ids=_vertex_list(value_map.get("text_unit_ids")),
         size=_single(value_map.get("size")),
-        period=_single(value_map.get("period")),
         attributes=_attributes(value_map),
     )
 

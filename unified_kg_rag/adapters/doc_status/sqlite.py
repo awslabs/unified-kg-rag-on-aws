@@ -45,7 +45,6 @@ from unified_kg_rag.domain.models import (
     ExtractionSettings,
     StoredDocument,
 )
-from unified_kg_rag.domain.retrieval.store_names import namespace_suffix
 from unified_kg_rag.shared import DocStatusRegistryError, get_logger
 from unified_kg_rag.shared.utils import error_name
 from unified_kg_rag.shared.utils.processes import process_gone
@@ -385,10 +384,7 @@ class SQLiteDocStatusStore:
         With ``scope``, only the scope's namespace is read; the partition is
         ``DocumentDelta.classify``, as for every registry.
         """
-        columns = (
-            "doc_id, content_hash, status, scope, extraction_fingerprint, "
-            "json_extract(record, '$.suffix')"
-        )
+        columns = "doc_id, content_hash, status, scope, extraction_fingerprint"
         namespace = scope_namespace(scope)
         with self._lock, self._registry_errors("read the records"):
             if namespace is None:
@@ -405,9 +401,7 @@ class SQLiteDocStatusStore:
                     (namespace,),
                 ).fetchall()
         stored = {
-            doc_id: StoredDocument(
-                content_hash, stored_scope, status, extraction, namespace_suffix(suffix)
-            )
-            for doc_id, content_hash, status, stored_scope, extraction, suffix in rows
+            doc_id: StoredDocument(content_hash, stored_scope, status, extraction)
+            for doc_id, content_hash, status, stored_scope, extraction in rows
         }
         return DocumentDelta.classify(incoming, stored, scope, extraction_fingerprint)
