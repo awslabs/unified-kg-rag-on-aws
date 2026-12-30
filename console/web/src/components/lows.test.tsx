@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { modelIds } from "../App";
-import { I18nProvider, makeI18n, translate } from "../i18n/i18n";
+import { I18nProvider, LOCALES, makeI18n, translate, type Locale } from "../i18n/i18n";
 import { contentLang } from "../lib/contentLang";
 import type { Source } from "../lib/types";
 import { EvidenceTrace } from "./EvidenceTrace";
@@ -249,6 +249,26 @@ describe("a query's limits, a run's budget and removed keys", () => {
   it("names the declines the limits and a namespace without reports cause", () => {
     for (const reason of ["query_limit", "no_reports", "no_relevant_report"]) {
       for (const t of [en, ko]) expect(t(`ask.abstention.${reason}`)).not.toBe(`ask.abstention.${reason}`);
+    }
+  });
+
+  it("does not tell a namespace built with GraphRAG that ingesting with it gives reports", () => {
+    // A corpus too small for communities holds none after a GraphRAG run.
+    const small = {
+      en: /if the index was built without .*too small/,
+      ko: /방법론 없이 만든 인덱스라면.*작은 코퍼스/,
+      ja: /使わずに作成したインデックスなら.*小さいコーパス/,
+      zh: /没有使用 GraphRAG.*太小/,
+      de: /falls der Index ohne sie.*zu klein/,
+      fr: /si l’index a été construit sans.*trop petit/,
+      es: /si el índice se construyó sin.*demasiado pequeño/,
+      it: /se l’indice è stato costruito senza.*troppo piccolo/,
+      pt: /se o índice foi construído sem.*pequeno demais/,
+      ru: /если индекс построен без.*слишком мал/,
+    } as const;
+    expect(Object.keys(small).sort()).toEqual(Object.keys(LOCALES).sort());
+    for (const [locale, says] of Object.entries(small)) {
+      expect(makeI18n(locale as Locale, () => undefined).t("ask.abstention.no_reports"), locale).toMatch(says);
     }
   });
 
