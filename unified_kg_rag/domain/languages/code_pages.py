@@ -132,11 +132,10 @@ _PAGES = {
     "mac_iceland": _WESTERN,
     "mac_latin2": _CENTRAL,
     "mac_turkish": _TURKISH,
-    # Greek and Cyrillic
+    # Greek and Cyrillic (not mac_greek: it reads a Russian menu as Greek)
     "cp1253": _GREEK,
     "cp1251": _CYRILLIC,
     "iso8859_7": _GREEK,
-    "mac_greek": _GREEK,
     "iso8859_5": _CYRILLIC,
     "koi8_r": _CYRILLIC,
     "koi8_u": _CYRILLIC,
