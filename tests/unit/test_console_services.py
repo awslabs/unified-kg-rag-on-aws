@@ -17,6 +17,7 @@ import time
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -50,6 +51,7 @@ from unified_kg_rag.domain.models import (
     SearchResult,
     SearchStrategy,
 )
+from unified_kg_rag.shared import observability
 from unified_kg_rag.shared.exceptions import (
     INTERNAL_ERROR_MESSAGE,
     IndexNotFoundError,
@@ -449,6 +451,38 @@ async def test_a_reset_during_a_chain_build_rebuilds_from_the_new_config(
     await asyncio.sleep(0.05)
     assert built[0][1].closed == 1  # the stale build is closed, not kept
     await service.close()
+
+
+async def test_a_build_the_save_lands_during_does_not_switch_tracing_on_again(
+    tmp_path: Path,
+) -> None:
+    started, release = threading.Event(), threading.Event()
+
+    def factory(config: str) -> _Chain:
+        if config == "traced":  # a slow build the save lands during
+            started.set()
+            release.wait(5)
+            observability.install(SimpleNamespace(shutdown=lambda: None))  # type: ignore[arg-type]
+        return _Chain(_output())
+
+    configs = iter(["traced", "untraced"])
+    service = AskService(
+        lambda: next(configs),  # type: ignore[arg-type,return-value]
+        ConsoleStore(tmp_path / "s.sqlite3"),
+        chain_factory=factory,  # type: ignore[arg-type]
+    )
+    pending = asyncio.create_task(service.chain())
+    await asyncio.to_thread(started.wait, 5)
+    service.reset()
+    off = asyncio.create_task(service.tracing_off())
+    await asyncio.wait({off}, timeout=0.2)  # not before the build ends
+    release.set()
+    await asyncio.gather(pending, off)
+    try:
+        assert not observability.is_enabled()
+    finally:
+        observability.uninstall()
+        await service.close()
 
 
 async def test_a_blocked_answer_is_recorded_as_blocked(tmp_path: Path) -> None:
@@ -950,7 +984,6 @@ async def test_the_question_s_span_names_the_namespace_it_searched(
 
     from unified_kg_rag.application.observability import configure_observability
     from unified_kg_rag.domain.models import ObservabilityConfig
-    from unified_kg_rag.shared import observability
 
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
