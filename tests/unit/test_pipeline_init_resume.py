@@ -3,10 +3,10 @@
 """Unit tests for DataIngestionPipeline orchestration helpers (AWS-free).
 
 Complements ``test_pipeline_resume`` (which covers
-``_prepare_context_for_resume`` canonical ordering) by exercising the OTHER
+``resume.prepare_context_for_resume`` canonical ordering) by exercising the OTHER
 helpers: stage enable/disable from config, pipeline-id resolution/generation,
 completed-stage skipping in ``_execute_pipeline_stages``, ``get_stage_metric``,
-and ``_create_pipeline_metrics`` field population. Heavy stage classes are
+and ``pipeline_metrics.create_pipeline_metrics`` field population. Heavy stage classes are
 replaced with lightweight stubs so no adapters/boto sessions are built.
 """
 
@@ -24,6 +24,10 @@ from tests.fixtures.unlistable_folders import unlistable
 from unified_kg_rag.adapters.providers import Providers
 from unified_kg_rag.application.ingestion import pipeline_metrics
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.application.ingestion.pipeline_metrics import (
+    create_pipeline_metrics,
+    emit_metrics,
+)
 from unified_kg_rag.domain.models import (
     Config,
     Methodology,
@@ -448,7 +452,7 @@ def test_calculate_stage_performance_durations_and_throughput() -> None:
     assert throughput == {"a": 5.0}
 
 
-# --- _create_pipeline_metrics --------------------------------------------
+# --- create_pipeline_metrics --------------------------------------------
 
 
 def test_create_pipeline_metrics_populates_counts_and_stage_metrics(
@@ -496,7 +500,7 @@ def test_create_pipeline_metrics_populates_counts_and_stage_metrics(
         )
     ]
 
-    metrics = DataIngestionPipeline._create_pipeline_metrics(pipe, ctx)
+    metrics = create_pipeline_metrics(pipe, ctx)
 
     assert metrics.pipeline_id == ctx.pipeline_id
     assert metrics.total_duration_seconds == 12.5
@@ -532,7 +536,7 @@ def test_create_pipeline_metrics_surfaces_extraction_failures() -> None:
     )
     ctx.duration_seconds = 1.0
 
-    metrics = DataIngestionPipeline._create_pipeline_metrics(pipe, ctx)
+    metrics = create_pipeline_metrics(pipe, ctx)
 
     assert metrics.total_extraction_failures == 3
     assert metrics.total_gleaning_failures == 2
@@ -557,7 +561,7 @@ def test_create_pipeline_metrics_surfaces_unstored_records_and_underived_items()
     )
     ctx.duration_seconds = 1.0
 
-    metrics = DataIngestionPipeline._create_pipeline_metrics(pipe, ctx)
+    metrics = create_pipeline_metrics(pipe, ctx)
 
     assert metrics.total_records_not_stored == 3
     assert metrics.underived_items == 4
@@ -582,7 +586,7 @@ def test_a_partial_summary_tree_reaches_the_emf_metrics() -> None:
         ]
     )
     ctx.duration_seconds = 1.0
-    metrics = DataIngestionPipeline._create_pipeline_metrics(pipe, ctx)
+    metrics = create_pipeline_metrics(pipe, ctx)
     assert metrics.total_tree_summaries_failed == 2
     assert metrics.total_tree_uncovered_leaves == 7
 
@@ -595,7 +599,7 @@ def test_a_partial_summary_tree_reaches_the_emf_metrics() -> None:
     pipe.metrics_sink = Sink()
     pipe.stages = [SimpleNamespace(name=n) for n in ("indexing", "summary_tree")]
     for stage in ("indexing", "summary_tree", None):
-        DataIngestionPipeline._emit_metrics(pipe, metrics, "pid", stage)
+        emit_metrics(pipe, metrics, "pid", stage)
     # Emitted once, as the summary_tree stage finishes.
     tree = ("total_tree_summaries_failed", "total_tree_uncovered_leaves")
     assert {name: emitted["summary_tree"][name] for name in tree} == {
@@ -631,7 +635,7 @@ def test_create_pipeline_metrics_surfaces_corpus_coverage() -> None:
     ctx.retrying_doc_ids = ["a"]
     ctx.claims_missing_doc_ids = ["c", "d", "e"]
 
-    metrics = DataIngestionPipeline._create_pipeline_metrics(pipe, ctx)
+    metrics = create_pipeline_metrics(pipe, ctx)
 
     assert metrics.total_files_failed == 3
     assert metrics.total_files_skipped == 3
@@ -685,7 +689,7 @@ def test_coverage_metrics_are_emitted_once_by_the_stage_that_completes_them() ->
     )
     for stage in ("document_parsing", "document_loading", "indexing", None):
         sink.stage = stage
-        DataIngestionPipeline._emit_metrics(pipe, metrics, "pid", stage)
+        emit_metrics(pipe, metrics, "pid", stage)
 
     emitted = {
         name: stage

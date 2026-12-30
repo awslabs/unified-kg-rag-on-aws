@@ -10,7 +10,7 @@ unreachable. Scheduling the resume from the status alone then starts downstream
 of the invalidated stage on an empty context.
 
 These tests drive the real ``CacheManager``, ``PipelineStateManager`` and
-``PipelineResumeManager`` through ``DataIngestionPipeline._prepare_resume`` and
+``PipelineResumeManager`` through ``resume.prepare_resume`` and
 into ``_execute_pipeline_stages`` (stage execution stubbed), and pin that a run
 either recomputes from the first stage the cache no longer backs or fails before
 any downstream stage executes. Never an empty restored context.
@@ -31,6 +31,7 @@ from unified_kg_rag.application.ingestion.pipeline_manager import (
     PipelineResumeManager,
     PipelineStateManager,
 )
+from unified_kg_rag.application.ingestion.resume import prepare_resume
 from unified_kg_rag.domain.ingestion.cache_keys import extraction_settings
 from unified_kg_rag.domain.models import (
     Config,
@@ -91,7 +92,7 @@ def _context() -> PipelineContext:
 def _pipeline(config: Config, root: Path) -> DataIngestionPipeline:
     """A pipeline with ``__init__`` bypassed, wired to real managers on tmp_path.
 
-    Holds what the save path, ``_prepare_resume`` and
+    Holds what the save path, ``resume.prepare_resume`` and
     ``_execute_pipeline_stages`` read; no adapters or boto session are built.
     """
     cache_manager = CacheManager(config=config, cache_directory=root)
@@ -151,7 +152,7 @@ def _resume(
     mocker.patch.object(pipeline, "_execute_stage", side_effect=fake_execute_stage)
     mocker.patch.object(pipeline, "_should_stop_pipeline", return_value=False)
 
-    context, start = pipeline._prepare_resume(PIPELINE_ID, resume_from)
+    context, start = prepare_resume(pipeline, PIPELINE_ID, resume_from)
     pipeline._execute_pipeline_stages(context, start)
     return start, context, executed
 
@@ -287,7 +288,7 @@ class TestExplicitResume:
         executed = mocker.patch.object(pipeline, "_execute_stage")
 
         with pytest.raises(PipelineExecutionError, match=EXTRACTION):
-            pipeline._prepare_resume(PIPELINE_ID, GLEANING)
+            prepare_resume(pipeline, PIPELINE_ID, GLEANING)
 
         executed.assert_not_called()
 
@@ -299,7 +300,7 @@ class TestExplicitResume:
         executed = mocker.patch.object(pipeline, "_execute_stage")
 
         with pytest.raises(PipelineExecutionError, match=EXTRACTION):
-            pipeline._prepare_resume(PIPELINE_ID, GLEANING)
+            prepare_resume(pipeline, PIPELINE_ID, GLEANING)
 
         executed.assert_not_called()
 

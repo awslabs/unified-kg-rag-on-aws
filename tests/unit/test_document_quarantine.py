@@ -35,6 +35,7 @@ from unified_kg_rag.application.ingestion.incremental import (
     delta_still_applies,
     open_attempts,
 )
+from unified_kg_rag.application.ingestion.resume import delta_is_stale
 from unified_kg_rag.domain.ingestion.attempts import (
     closed_attempt,
     settled_attempts,
@@ -1044,9 +1045,9 @@ def test_a_resume_checks_its_delta_under_the_runs_extraction_settings() -> None:
         pipeline_id=None,
     )
     pipe = _resumed_pipeline(harness.store)
-    assert pipe._delta_is_stale(context, "graph_extraction")
+    assert delta_is_stale(pipe, context, "graph_extraction")
     context.incremental_extraction_fingerprint = "other"
-    assert not pipe._delta_is_stale(context, "graph_extraction")
+    assert not delta_is_stale(pipe, context, "graph_extraction")
 
 
 def test_a_resume_checks_its_delta_under_the_report_settings_of_its_config() -> None:
@@ -1083,7 +1084,7 @@ def test_a_resume_checks_its_delta_under_the_report_settings_of_its_config() -> 
                 written_by="P1",
             )
         )
-        return bool(pipe._delta_is_stale(context, "graph_extraction"))
+        return bool(delta_is_stale(pipe, context, "graph_extraction"))
 
     assert not stale("other")
     assert stale(report_settings_fingerprint(pipe.config))

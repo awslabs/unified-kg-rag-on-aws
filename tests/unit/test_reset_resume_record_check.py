@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The stage a reset resumed past the extraction-record stages starts from.
 
-``DataIngestionPipeline._rewind_on_missing_records`` checks that the
+``resume.rewind_on_missing_records`` checks that the
 extraction records the restored text units name are still stored, and moves
 the resume back to the first stage whose records another pipeline id
 replaced. The integration tests (``test_reset_rerun_records.py``) cover the
@@ -20,6 +20,7 @@ import pytest
 
 from unified_kg_rag.application.ingestion import resume as resume_module
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.application.ingestion.resume import rewind_on_missing_records
 from unified_kg_rag.domain.ingestion.contributions import RECORD_KEYS_ATTRIBUTE
 from unified_kg_rag.domain.models import Config, Constants, TextUnit
 from unified_kg_rag.ports import VectorIndexer
@@ -92,8 +93,8 @@ def _rewind(
     pipeline.config = _reset_config()
     pipeline.providers = SimpleNamespace(build_vector_indexer=lambda: indexer)  # type: ignore[assignment]
     context = SimpleNamespace(translated_units=None, text_units=units)
-    rewound = pipeline._rewind_on_missing_records(
-        context, _INDEXING, list(_DONE)  # type: ignore[arg-type]
+    rewound = rewind_on_missing_records(
+        pipeline, context, _INDEXING, list(_DONE)  # type: ignore[arg-type]
     )
     assert indexer.closed
     return rewound
@@ -140,8 +141,8 @@ def test_a_start_before_the_gone_records_stage_is_not_moved_forward(
     start = "graph_resolution"
     assert _ORDER.index(start) < _ORDER.index("claim_extraction")
     assert (
-        pipeline._rewind_on_missing_records(
-            context, start, list(_DONE)  # type: ignore[arg-type]
+        rewind_on_missing_records(
+            pipeline, context, start, list(_DONE)  # type: ignore[arg-type]
         )
         is None
     )

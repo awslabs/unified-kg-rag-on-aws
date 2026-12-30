@@ -29,6 +29,7 @@ from unified_kg_rag.application.ingestion.pipeline_stages import (
     CommunityDetectionStage,
     GraphAnalysisStage,
 )
+from unified_kg_rag.application.ingestion.resume import prepare_resume
 from unified_kg_rag.domain.models import (
     Community,
     Config,
@@ -178,7 +179,7 @@ def test_rerun_with_the_same_pipeline_id_resumes_at_community_detection(
     analysis = GraphAnalysisStage(config)
     analysis_run = mocker.spy(analysis, "_execute_core")
     second = _pipeline(config, tmp_path, [analysis, _community_stage(config, detector)])
-    resumed, start = second._prepare_resume(PIPELINE_ID, None)
+    resumed, start = prepare_resume(second, PIPELINE_ID, None)
     assert start == COMMUNITY_DETECTION
     assert resumed.knowledge_graph is None
 

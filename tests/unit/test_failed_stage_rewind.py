@@ -16,6 +16,11 @@ import pytest
 
 from tests.fixtures.fakes.doc_status import FakeDocStatusStore
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
+from unified_kg_rag.application.ingestion.resume import (
+    drop_unrun_failures,
+    rewind_to_failed_stage,
+    rewind_to_unrun_stage,
+)
 from unified_kg_rag.domain.models.pipeline import PipelineContext
 from unified_kg_rag.shared import PipelineResumeError
 
@@ -37,7 +42,7 @@ def _context(failed: dict[str, list[str]]) -> PipelineContext:
 
 
 def test_two_failing_stages_rewind_to_the_earliest() -> None:
-    got = DataIngestionPipeline._rewind_to_failed_stage(
+    got = rewind_to_failed_stage(
         _pipeline(ORDER),
         _context({"claim_extraction": ["u2"], "graph_extraction": ["u1"]}),
         "indexing",
@@ -49,7 +54,7 @@ def test_two_failing_stages_rewind_to_the_earliest() -> None:
 def test_a_disabled_or_uncompleted_stage_is_not_a_rewind_target() -> None:
     enabled = [name for name in ORDER if name != "graph_extraction"]
     failed = _context({"graph_extraction": ["u1"]})
-    rewind = DataIngestionPipeline._rewind_to_failed_stage
+    rewind = rewind_to_failed_stage
     assert rewind(_pipeline(enabled), failed, "indexing", DONE) is None
     partial = [name for name in DONE if name != "graph_extraction"]
     assert rewind(_pipeline(ORDER), failed, "indexing", partial) is None
@@ -62,7 +67,7 @@ def test_an_explicit_resume_past_a_failed_stage_warns_of_the_failure_limit(
     # run counts the documents again: past indexing.max_document_failures
     # that resume excludes them instead of retrying them.
     failed = _context({"graph_extraction": ["u1"]})
-    rewind = DataIngestionPipeline._rewind_to_failed_stage
+    rewind = rewind_to_failed_stage
     with caplog.at_level("WARNING"):
         assert rewind(_pipeline(ORDER), failed, "indexing", DONE, explicit=True) is None
     assert "one more run toward indexing.max_document_failures" in caplog.text
@@ -77,7 +82,7 @@ def test_a_completed_stage_run_again_on_a_disabled_stages_failures_is_refused(
     # more without retrying them.
     finished = [*DONE, "indexing"]
     failed = _context({"graph_extraction": ["u1"]})
-    rewind = DataIngestionPipeline._rewind_to_failed_stage
+    rewind = rewind_to_failed_stage
     with pytest.raises(PipelineResumeError, match="'graph_extraction' failed on 1"):
         rewind(_pipeline(["indexing"]), failed, "indexing", finished)
     with caplog.at_level("WARNING"):
@@ -103,7 +108,7 @@ def test_a_completed_stage_run_again_on_a_disabled_stages_failures_is_refused(
     assert "'graph_extraction' failed on 1" in caplog.text
     # Its first run (a phased run's indexing window) records them once.
     assert rewind(_pipeline(["indexing"]), failed, "indexing", DONE) is None
-    # A stage at or after the start is not restored (_drop_unrun_failures).
+    # A stage at or after the start is not restored (drop_unrun_failures).
     late = _context({"claim_extraction": ["u1"]})
     assert rewind(_pipeline([]), late, "graph_resolution", finished) is None
 
@@ -116,7 +121,7 @@ def test_the_refusal_holds_when_an_enabled_stage_also_failed() -> None:
     finished = [*DONE, "indexing"]
     enabled = ORDER[ORDER.index("claim_extraction") :]
     both = _context({"graph_extraction": ["u1"], "claim_extraction": ["u2"]})
-    rewind = DataIngestionPipeline._rewind_to_failed_stage
+    rewind = rewind_to_failed_stage
     with pytest.raises(PipelineResumeError, match="'graph_extraction' failed on 1"):
         rewind(_pipeline(enabled), both, "indexing", finished)
     # Its first run still rewinds: the indexing stage records them once.
@@ -151,7 +156,7 @@ def test_failures_of_stages_the_resume_neither_runs_nor_restores_are_dropped() -
         },
         item_failed_text_unit_ids={"graph_extraction": ["u1"], claims: ["u2"]},
     )
-    _pipeline([resolution, later, "indexing"])._drop_unrun_failures(context, resolution)
+    drop_unrun_failures(_pipeline([resolution, later, "indexing"]), context, resolution)
     assert context.failed_text_unit_ids == {"graph_extraction": ["u1"], later: ["u3"]}
     assert context.item_failed_text_unit_ids == {"graph_extraction": ["u1"]}
 
@@ -164,8 +169,6 @@ def test_a_rewind_to_an_unrun_stage_restores_only_the_stages_before_it() -> None
     completed = [name for name in DONE if name != gleaning]
     later = [n for n in completed if ORDER.index(n) > ORDER.index(gleaning)]
     assert later, "a completed stage after gleaning"
-    start, restored = DataIngestionPipeline._rewind_to_unrun_stage(
-        _pipeline(ORDER), "indexing", completed
-    )
+    start, restored = rewind_to_unrun_stage(_pipeline(ORDER), "indexing", completed)
     assert start == gleaning
     assert restored == completed[: completed.index(later[0])]

@@ -21,7 +21,7 @@ from tests.fixtures.fakes.embeddings import HashingEmbeddingFactory
 from tests.fixtures.fakes.stores import FakeGraphStore, FakeVectorStore
 from unified_kg_rag.adapters.local.search_engine import SQLiteSearchEngine
 from unified_kg_rag.adapters.storage.opensearch_indexer import OpenSearchIndexer
-from unified_kg_rag.application.ingestion import extraction_store
+from unified_kg_rag.application.ingestion import extraction_store, pipeline_metrics
 from unified_kg_rag.application.ingestion.extraction_store import (
     ExtractionStore,
     with_record_keys,
@@ -1074,7 +1074,7 @@ class TestRunIndexCreationCheck:
             "_check_index_creation",
             side_effect=lambda context, **_: order.append("check"),
         )
-        mocker.patch.object(pipe, "_emit_stage_metrics")
+        mocker.patch.object(pipeline_metrics, "emit_stage_metrics")
         mocker.patch.object(pipe, "_should_stop_pipeline", return_value=False)
         mocker.patch.object(pipe, "_start_index", return_value=0)
         pipe._execute_pipeline_stages(_run_context(), None)
