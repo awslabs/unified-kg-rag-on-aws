@@ -16,6 +16,7 @@ import difflib
 import functools
 import hashlib
 import importlib.util
+import io
 import os
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -28,6 +29,7 @@ from unified_kg_rag.application.config import (
     ConfigLoader,
     env_var,
     environment_keys,
+    yaml_error_text,
 )
 from unified_kg_rag.domain.models import Config, Methodology
 from unified_kg_rag.domain.models.config import (
@@ -343,9 +345,9 @@ def parse(text: str) -> dict[str, Any]:
         InvalidArgumentError: Not YAML, or not a mapping.
     """
     try:
-        data = yaml.safe_load(text) if text.strip() else {}
+        data = yaml.safe_load(io.StringIO(text)) if text.strip() else {}
     except yaml.YAMLError as e:
-        raise InvalidArgumentError(f"not valid YAML: {e}") from e
+        raise InvalidArgumentError(f"not valid YAML: {yaml_error_text(e)}") from e
     if data is None:
         return {}
     if not isinstance(data, dict):
@@ -534,9 +536,10 @@ class SettingsFile:
             "path": str(self.path) if self.path else None,
             "writable": self.path is not None,
             "sha": digest(text),
-            # The text itself only when it holds no secret: masking YAML
-            # text in place could not be trusted to catch every form.
-            "text": text if not secrets else None,
+            # The text itself only when it holds no secret, which one that
+            # does not parse may: masking YAML text in place could not be
+            # trusted to catch every form.
+            "text": None if secrets or parse_error else text,
             "data": masked(data),
             "secrets_in_file": secrets,
             "parse_error": parse_error,
@@ -568,12 +571,12 @@ class SettingsFile:
         """
         current = self.read()
         base = parse(current)
+        if secrets := set_secrets(base):  # the diff would show it
+            raise _secret_error(secrets)
         if text is not None:
             new_data = parse(text)
             new_text = text
         else:
-            if set_secrets(base):
-                raise _secret_error(set_secrets(base))
             new_data = apply_changes(base, changes or [])
             new_text = dump(new_data)
         if secrets := set_secrets(new_data):

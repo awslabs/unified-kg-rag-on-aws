@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Annotated, Any, cast, get_args, get_origin
 import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
+from yaml.composer import ComposerError
+from yaml.constructor import ConstructorError
 
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
@@ -237,6 +239,17 @@ def warn_ineffective_settings(config: Config) -> None:
         _logger.warning("Config: %s", message)
 
 
+def yaml_error_text(error: yaml.YAMLError) -> str:
+    """What is wrong in a config read from a stream (the error of a string
+    quotes the line), and where. An alias, a node name or a tag is told by its
+    place alone: a password that starts with "*", "&" or "!" reads as one."""
+    text = str(error)
+    if isinstance(error, ComposerError | ConstructorError) or "tag handle" in text:
+        mark = getattr(error, "problem_mark", None) or ""
+        text = f"a value that starts with '*', '&' or '!' needs quotes{mark}"
+    return text
+
+
 class ConfigLoader:
     """Loads the config from its layers: defaults < ``backend`` preset < file
     < environment (``UKR__`` variables; ``AWS_PROFILE`` / ``AWS_REGION`` only
@@ -377,7 +390,8 @@ class ConfigLoader:
         except yaml.YAMLError as e:
             # One line: the YAML error names the file, line and column.
             raise ConfigurationError(
-                f"Invalid YAML in configuration file: {' '.join(str(e).split())}"
+                "Invalid YAML in configuration file: "
+                f"{' '.join(yaml_error_text(e).split())}"
             ) from e
         if not isinstance(config_data, dict):
             raise ConfigurationError(
