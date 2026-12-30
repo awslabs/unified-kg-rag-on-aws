@@ -182,7 +182,8 @@ names them as skipped to stay within the limits, apart from the steps that
 failed. A declined
 answer says why (no context, the model's `[NO_ANSWER]`, an insufficient
 context under the decline policy, the query's limits leaving no room to find
-a context, a namespace without the community reports `global` answers from);
+a context, a namespace without the community reports `global` answers from,
+nothing in the reports it read that answers the question);
 a blocked one says the guardrail blocked it. The answer's citation markers (`[1]`, `[2, 3]`) open the
 source they cite in the provenance trace, and the sources the answer cites
 are listed under it with their file and pages; a number the context did
@@ -410,7 +411,8 @@ temporary file beside it, renamed over it). The Methodologies
 tab edits `indexing.methodologies`; the Tracing tab edits `observability`
 and shows which `LANGFUSE_*`, `PHOENIX_*` and `OTEL_*` variables are set,
 never their values. The Effective tab shows the configuration a run gets.
-The next question and job use the saved file.
+The next question and job use the saved file; the console's own log follows
+`logging.*` from its next start.
 
 ## What it reads and writes
 
