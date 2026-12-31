@@ -946,3 +946,35 @@ def test_leaving_out_raptor_beside_another_scope_is_refused_without_a_rebuild(
         "notes.txt",
         "more.txt",
     }
+
+
+def test_a_deleted_document_leaves_a_raptor_only_namespace_with_claims(
+    tmp_path: Path, no_aws  # noqa: F811 - the fixture
+) -> None:
+    """The entities extracted for the claims are no artifact of this
+    namespace: written, the one both documents name kept the deleted text,
+    since removal finds what a text unit states in the graph, which
+    ``raptor`` alone does not build."""
+    config, providers, _, _ = _claims_setup(tmp_path)
+    config.indexing.methodologies = [Methodology.RAPTOR]
+    source = _claims_corpus(tmp_path)
+    claims = config.indexing.opensearch.claims_index_prefix
+
+    def stored() -> str:
+        with sqlite3.connect(config.providers.vector.sqlite_path) as connection:
+            return "\n".join(connection.iterdump())
+
+    def subjects() -> set[str]:
+        hits = e2e._stored(config, providers, claims)
+        return {hit["_source"]["subject_name"] for hit in hits}
+
+    context = e2e._ingest(config, providers, source, tmp_path / "run-1")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    assert "a.txt" in stored() and "Acme supplies Buyer." in stored()
+    assert subjects() == {"Acme", "Globex"}
+    (source / "a.txt").unlink()
+    context = e2e._ingest(config, providers, source, tmp_path / "run-2")
+    assert context.status is PipelineStageStatus.COMPLETED, e2e._errors(context)
+    assert "a.txt" not in stored() and "Acme supplies Buyer." not in stored()
+    assert "b.txt" in stored()
+    assert subjects() == {"Globex"}

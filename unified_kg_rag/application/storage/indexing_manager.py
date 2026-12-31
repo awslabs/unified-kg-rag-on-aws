@@ -550,6 +550,11 @@ class IndexingManager:
         start_time = time.time()
         self._enrich_text_units(text_units, communities)
         attach_report_hierarchy(community_reports, communities)
+        built = artifacts_to_build(self.config)
+        if IndexArtifact.ENTITIES not in built:
+            # Extracted for the claims alone. Written, they would keep the text
+            # of removed documents: a removal finds its entities in the graph.
+            entities = None
         if entities is not None:
             entities = self._annotated_entities(entities)
         if relationships is not None:
@@ -590,8 +595,7 @@ class IndexingManager:
                 self._upsert_vector_relationships,
                 (
                     relationships
-                    if IndexArtifact.RELATIONSHIP_VECTORS
-                    in artifacts_to_build(self.config)
+                    if IndexArtifact.RELATIONSHIP_VECTORS in built
                     else None
                 ),
                 "vector_relationships",
