@@ -1023,9 +1023,9 @@ class StructuredSearchConfig(ConfigSection):
         default=3000,
         ge=200,
         description=(
-            "Budget of the planner's schema text, in the answer model's "
-            "tokens; the least frequent patterns, properties and types are "
-            "cut first."
+            "Budget of the planner's schema text in the answer model's tokens; at "
+            "most 50 entity types, 50 relationship types, 100 patterns and 30 "
+            "properties are listed whatever it is, the least frequent cut first."
         ),
         json_schema_extra=evidence("operational"),
     )

@@ -21,7 +21,10 @@ constants, by where they act:
   embeds the whole query). The `structured` strategy's supporting passages
   (`structured_search.py`) are ranked among `supporting_chunks` x
   `_CITED_POOL_FACTOR` (2) cited and x `_SEARCHED_POOL_FACTOR` (10)
-  searched ones (no graph-shaped question set to measure them on). A cut context text breaks at a space only within its last
+  searched ones (no graph-shaped question set to measure them on), and its
+  planner is shown at most 50 entity types, 50 relationship types, 100
+  patterns and 30 properties (the defaults of `schema_text`,
+  `graph_query.py`) before `search.structured.max_schema_tokens` cuts. A cut context text breaks at a space only within its last
   `_TRUNCATION_BACKOFF_RATIO` (0.2) (`token_manager.py`), and a follow-up
   rewrite reads each earlier answer's first `HISTORY_ANSWER_CHARS` (1000)
   characters (`memory_manager.py`).

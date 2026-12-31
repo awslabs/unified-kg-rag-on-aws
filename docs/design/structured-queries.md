@@ -99,10 +99,12 @@ the model-written plan text the output guardrail screens).
 2. *Plan*: one call, model role `graph_query` (default tier, ceiling
    `search.output_ceilings.graph_query`), prompt `GraphQueryPlanPrompt`
    (`custom_prompts.graph_query_system`/`_human`) with the schema text
-   (capped at `max_schema_tokens` by the configured token counter, least
-   frequent entries cut first), the grammar, nine neutral few-shot plans
-   (one of them unanswerable) and the question in `<question>` tags marked
-   as data. Mentions, the entity names and themes and the string values of
+   (at most 50 entity types, 50 relationship types, 100 patterns and 30
+   properties whatever the budget, then capped at `max_schema_tokens` by the
+   configured token counter, least frequent entries cut first; the metadata's
+   `schema_cut` says that either left something out), the grammar, nine
+   neutral few-shot plans (one of them unanswerable) and the question in
+   `<question>` tags marked as data. Mentions, the entity names and themes and the string values of
    conditions are written as the data writes them (the index language,
    `data_language`), whatever language the question is in: a Korean
    question on an English corpus names its entities in English, so they
