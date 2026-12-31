@@ -1067,6 +1067,18 @@ def test_index_settings_refuse_the_knn_keys(settings: dict) -> None:
         OpenSearchIndexingConfig(index_settings=settings)
 
 
+def test_vector_search_refuses_a_key_it_does_not_read() -> None:
+    # Misspelled, a parameter kept its default without a word.
+    from pydantic import ValidationError
+
+    from unified_kg_rag.domain.models.config import OpenSearchIndexingConfig
+
+    with pytest.raises(ValidationError, match=r"unknown keys: ef_serach \(known: ef_"):
+        OpenSearchIndexingConfig(vector_search={"ef_serach": 200})
+    known = {"name": "hnsw", "engine": "faiss", "space_type": "l2", "ef_search": 200}
+    assert OpenSearchIndexingConfig(vector_search=known).vector_search == known
+
+
 def test_index_settings_refuse_one_setting_spelled_twice() -> None:
     from pydantic import ValidationError
 
