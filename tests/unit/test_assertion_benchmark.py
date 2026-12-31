@@ -530,6 +530,27 @@ def _cli_argv(corpus: Path, out: Path) -> list[str]:
     ]
 
 
+def test_the_cli_calls_no_model_for_a_directory_it_cannot_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    prompts: list[str] = []
+
+    def recording(system: str, human: str) -> str:
+        prompts.append(human)
+        return respond(system, human)
+
+    monkeypatch.setattr(
+        "unified_kg_rag.application.cli.assertion_benchmark.build_providers",
+        lambda cfg: _providers(cfg, recording),
+    )
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_info:
+        prepare_benchmark.main(
+            _cli_argv(_corpus_directory(tmp_path), tmp_path / "file" / "bench")
+        )
+    assert exit_info.value.code == 2 and prompts == []
+
+
 def test_the_cli_fails_when_no_question_was_generated(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:

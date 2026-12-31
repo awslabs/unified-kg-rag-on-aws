@@ -17,6 +17,7 @@ from typing import Any
 from unified_kg_rag.application.bootstrap import build_providers
 from unified_kg_rag.application.cli.config_args import (
     add_config_arguments,
+    check_writable,
     exit_on_config_error,
     load_cli_config,
 )
@@ -206,6 +207,7 @@ def run_assertion_benchmark(args: argparse.Namespace) -> dict[str, Any]:
         usage_error(str(e))
     with exit_on_config_error():
         config = load_cli_config(args)
+        check_writable(args.output_directory)
     setup_cli_logging(config, args)
     settings = autoq.GenerationSettings(
         questions_per_class=args.questions_per_class,

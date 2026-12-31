@@ -13,7 +13,8 @@ Each `run-eval` invocation writes into a subdirectory of its own of the
 outputs directory (`--output-directory`, else `evaluation.outputs_directory`),
 named `run_<YYYYMMDD_HHMMSS>_<8 hex characters>`, the run manifest's
 `run_id` (`evaluation.run_subdirectories: false` writes into the directory
-itself, as before). Results are written as `evaluation_{results,reports,summary}_<strategy>_<timestamp>.json`
+itself, as before). A directory that cannot be written is refused before the
+first model call (exit 2). Results are written as `evaluation_{results,reports,summary}_<strategy>_<timestamp>.json`
 when every query asked for, or used, one strategy (an `auto` run is
 `..._auto_...`), and as `evaluation_{results,reports,summary}_<timestamp>.json`
 otherwise; the results and reports only with `evaluation.save_detailed_results`
