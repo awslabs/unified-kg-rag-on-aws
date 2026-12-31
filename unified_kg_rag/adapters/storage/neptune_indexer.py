@@ -8,6 +8,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping
 from concurrent.futures import as_completed
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
 from gremlin_python.process.graph_traversal import (
@@ -184,6 +185,20 @@ def _stale_vertices(
     return select
 
 
+@contextmanager
+def _store_errors(failed: str) -> Iterator[None]:
+    """An untyped failure as an ``AWSServiceError`` saying ``failed``. An
+    error of the package keeps its class (an unreachable store is
+    ``store_unreachable``, which a caller may retry; a refused caller a
+    configuration to change)."""
+    try:
+        yield
+    except GraphRAGException:
+        raise
+    except Exception as e:
+        raise AWSServiceError.caused_by(failed, e) from e
+
+
 class NeptuneIndexer(GraphIndexer):
     # Emit a progress line every N edges during the per-edge relationship write
     # so a large run (tens of thousands of edges) is distinguishable from a hang.
@@ -249,7 +264,7 @@ class NeptuneIndexer(GraphIndexer):
             if label in self._checked_labels:
                 return
             mode = self.neptune_config.vertex_ids
-            try:
+            with _store_errors(f"Neptune vertex-id check of '{label}' failed"):
                 switching = self._execute_with_retries(
                     vertex_id_switch_query(label),
                     f"Reading the vertex-id switch of '{label}'",
@@ -265,14 +280,6 @@ class NeptuneIndexer(GraphIndexer):
                         fenced=False,
                     ),
                 )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:
-                if isinstance(e, GraphRAGException):
-                    raise
-                raise AWSServiceError.caused_by(
-                    f"Neptune vertex-id check of '{label}' failed", e
-                ) from e
             if self._rebuild_tag is not None:
                 if switching or stored not in (None, mode):
                     self._write_vertex_id_switch(label, mode)
@@ -366,7 +373,7 @@ class NeptuneIndexer(GraphIndexer):
         if not ids:
             return []
         entity_label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune read_entities failed"):
             rows = self._read_batches(
                 ids,
                 lambda g, batch: self._vertices(g, (entity_label,), batch).valueMap(),
@@ -374,8 +381,6 @@ class NeptuneIndexer(GraphIndexer):
             )
             entities = [entity_from_vertex(row) for row in rows]
             return [entity for entity in entities if entity is not None]
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune read_entities failed", e) from e
 
     def read_communities(
         self, ids: list[str], suffix: str | None = None
@@ -388,14 +393,12 @@ class NeptuneIndexer(GraphIndexer):
         if not ids:
             return []
         label = self._label(self.neptune_config.community_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune read_communities failed"):
             rows = self._read_batches(
                 ids,
                 lambda g, batch: self._vertices(g, (label,), batch).valueMap(),
                 "read_communities",
             )
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune read_communities failed", e) from e
         found = {
             community.id: community
             for community in (community_from_vertex(row) for row in rows)
@@ -418,7 +421,7 @@ class NeptuneIndexer(GraphIndexer):
         if not ids:
             return []
         entity_label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune read_relationships failed"):
             # source_id/target_id are edge TOPOLOGY (endpoint vertex ids) and
             # the type is the edge label, so neither is in valueMap().
             rows = self._read_batches(
@@ -443,10 +446,6 @@ class NeptuneIndexer(GraphIndexer):
                 for row in rows
             ]
             return [rel for rel in rels if rel is not None]
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune read_relationships failed", e
-            ) from e
 
     def find_ids_citing(
         self,
@@ -469,7 +468,7 @@ class NeptuneIndexer(GraphIndexer):
             else self.neptune_config.entity_label_prefix
         )
         label = self._label(prefix, suffix)
-        try:
+        with _store_errors("Neptune find_ids_citing failed"):
             rows = self._read_batches(
                 text_unit_ids,
                 lambda g, batch: g.V()
@@ -481,8 +480,6 @@ class NeptuneIndexer(GraphIndexer):
                 .by(__.values("text_unit_ids").fold()),
                 "find_ids_citing",
             )
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune find_ids_citing failed", e) from e
         return {
             str(row["id"]): [str(u) for u in row.get("text_unit_ids") or []]
             for row in rows
@@ -503,7 +500,7 @@ class NeptuneIndexer(GraphIndexer):
         if not text_unit_ids:
             return {}
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune find_relationship_ids_citing failed"):
             rows = self._read_batches(
                 list(dict.fromkeys(text_unit_ids)),
                 lambda g, batch: g.V()
@@ -521,10 +518,6 @@ class NeptuneIndexer(GraphIndexer):
                 .by("text_unit_ids"),
                 "find_relationship_ids_citing",
             )
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune find_relationship_ids_citing failed", e
-            ) from e
         return {
             str(row["id"]): edge_text_unit_ids(row.get("text_unit_ids"))
             for row in rows
@@ -543,7 +536,7 @@ class NeptuneIndexer(GraphIndexer):
         if not name_keys:
             return []
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune find_entity_ids_by_name_key failed"):
             rows = self._read_batches(
                 name_keys,
                 lambda g, batch: g.V()
@@ -552,10 +545,6 @@ class NeptuneIndexer(GraphIndexer):
                 .values("id"),
                 "find_entity_ids_by_name_key",
             )
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune find_entity_ids_by_name_key failed", e
-            ) from e
         return sorted({str(row) for row in rows})
 
     def read_neighbor_ids(
@@ -586,7 +575,7 @@ class NeptuneIndexer(GraphIndexer):
                 .otherV()
             )
 
-        try:
+        with _store_errors("Neptune read_neighbor_ids failed"):
             rows = self._read_batches(
                 entity_ids,
                 lambda g, batch: self._vertices(g, (entity_label,), batch)
@@ -596,10 +585,6 @@ class NeptuneIndexer(GraphIndexer):
                 "read_neighbor_ids",
             )
             return {str(row["id"]): [str(n) for n in row["neighbors"]] for row in rows}
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune read_neighbor_ids failed", e
-            ) from e
 
     def count_neighbors(
         self,
@@ -619,7 +604,7 @@ class NeptuneIndexer(GraphIndexer):
             distinct = __.both().hasLabel(entity_label).values("id").dedup()
             return distinct if at_most is None else distinct.limit(at_most)
 
-        try:
+        with _store_errors("Neptune count_neighbors failed"):
             rows = self._read_batches(
                 entity_ids,
                 lambda g, batch: self._vertices(g, (entity_label,), batch)
@@ -629,8 +614,6 @@ class NeptuneIndexer(GraphIndexer):
                 "count_neighbors",
             )
             return {str(row["id"]): int(row["count"]) for row in rows}
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune count_neighbors failed", e) from e
 
     def read_entity_names(self, suffix: str | None = None) -> list[tuple[str, str]]:
         """Project ``(id, name)`` for all existing entities in the suffix's label.
@@ -643,7 +626,7 @@ class NeptuneIndexer(GraphIndexer):
         the ``aws`` test marker.
         """
         entity_label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune read_entity_names failed"):
             rows = self._execute_with_retries(
                 lambda g: g.V()
                 .hasLabel(entity_label)
@@ -659,10 +642,6 @@ class NeptuneIndexer(GraphIndexer):
                 if isinstance(row, dict) and "id" in row and "name" in row:
                     pairs.append((str(row["id"]), str(row["name"])))
             return pairs
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune read_entity_names failed", e
-            ) from e
 
     def read_schema_annotations(
         self, kind: AnnotatedKind, suffix: str | None = None
@@ -681,7 +660,7 @@ class NeptuneIndexer(GraphIndexer):
         """
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
         iri = IRI_PROPERTY[kind]
-        try:
+        with _store_errors("Neptune read_schema_annotations failed"):
             ids = self._stored_ids(kind, label, "read_schema_annotations (ids)")
             if kind == "entities":
                 rows = self._read_batches(
@@ -705,12 +684,6 @@ class NeptuneIndexer(GraphIndexer):
                     "read_schema_annotations",
                 )
                 pairs = [(row.get("props") or {}, row.get("label")) for row in rows]
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune read_schema_annotations failed", e
-            ) from e
         annotations: dict[str, StoredAnnotation] = {}
         for value_map, item_type in pairs:
             item_id = value_map.get("id")
@@ -764,12 +737,8 @@ class NeptuneIndexer(GraphIndexer):
             AWSServiceError: A read failed.
         """
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune scan_census_rows failed"):
             ids = self._stored_ids(kind, label, "scan_census_rows (ids)")
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune scan_census_rows failed", e) from e
         size = max(page_size or self.neptune_config.batch_size, 1)
         return self._census_pages(kind, label, ids, size)
 
@@ -797,19 +766,13 @@ class NeptuneIndexer(GraphIndexer):
             def build(g: GraphTraversalSource, batch: list[str] = batch) -> Traversal:
                 return query(g, batch)
 
-            try:
+            with _store_errors("Neptune scan_census_rows failed"):
                 rows = self._execute_with_retries(
                     build,
                     "scan_census_rows",
                     results=True,
                     fenced=False,
                 )
-            except NamespaceLeaseError:
-                raise
-            except Exception as e:
-                raise AWSServiceError.caused_by(
-                    "Neptune scan_census_rows failed", e
-                ) from e
             page = (
                 (
                     census_row_from_vertex(row)
@@ -834,17 +797,13 @@ class NeptuneIndexer(GraphIndexer):
             AWSServiceError: The read failed.
         """
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune holds_any_item failed"):
             found = self._execute_with_retries(
                 lambda g: g.V().hasLabel(label).limit(1).id_(),
                 "holds_any_item",
                 results=True,
                 fenced=False,
             )
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by("Neptune holds_any_item failed", e) from e
         return bool(found)
 
     def count_communities(self, suffix: str | None = None) -> int:
@@ -855,19 +814,13 @@ class NeptuneIndexer(GraphIndexer):
             AWSServiceError: The read failed.
         """
         label = self._label(self.neptune_config.community_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune count_communities failed"):
             found = self._execute_with_retries(
                 lambda g: g.V().hasLabel(label).count(),
                 "count_communities",
                 results=True,
                 fenced=False,
             )
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune count_communities failed", e
-            ) from e
         return int(found[0]) if found else 0
 
     def holds_any_relationship(self, suffix: str | None = None) -> bool:
@@ -880,7 +833,7 @@ class NeptuneIndexer(GraphIndexer):
             AWSServiceError: The read failed.
         """
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune holds_any_relationship failed"):
             found = self._execute_with_retries(
                 lambda g: g.V()
                 .hasLabel(label)
@@ -892,12 +845,6 @@ class NeptuneIndexer(GraphIndexer):
                 results=True,
                 fenced=False,
             )
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune holds_any_relationship failed", e
-            ) from e
         return bool(found)
 
     def write_schema_annotations(
@@ -1303,7 +1250,7 @@ class NeptuneIndexer(GraphIndexer):
         item_ids = sorted({i for rel in rels for i in (rel.source_id, rel.target_id)})
         if self._custom_ids:
             return {i: vertex_id(entity_label, i) for i in item_ids}
-        try:
+        with _store_errors("Neptune read of the relationship endpoints failed"):
             rows = self._read_batches(
                 item_ids,
                 lambda g, batch: self._rewritten(
@@ -1315,12 +1262,6 @@ class NeptuneIndexer(GraphIndexer):
                 .by(__.id_()),
                 "Reading edge endpoints",
             )
-        except NamespaceLeaseError:
-            raise
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune read of the relationship endpoints failed", e
-            ) from e
         found: dict[str, Any] = {}
         for row in sorted(rows, key=lambda r: str(r["vertex"])):
             vid = row["vertex"]
@@ -1477,7 +1418,7 @@ class NeptuneIndexer(GraphIndexer):
         if not entity_ids:
             return []
         label = self._label(self.neptune_config.entity_label_prefix, suffix)
-        try:
+        with _store_errors("Neptune find_incident_relationship_ids failed"):
             rows = self._read_batches(
                 entity_ids,
                 lambda g, batch: self._vertices(g, (label,), batch)
@@ -1487,10 +1428,6 @@ class NeptuneIndexer(GraphIndexer):
                 "find_incident_relationship_ids",
             )
             return sorted({str(rid) for rid in rows if rid is not None})
-        except Exception as e:
-            raise AWSServiceError.caused_by(
-                "Neptune find_incident_relationship_ids failed", e
-            ) from e
 
     def delete_by_id(self, ids: list[str], suffix: str | None = None) -> IndexingStats:
         """Delete vertices and edges by their ``id`` property (delta removals).
