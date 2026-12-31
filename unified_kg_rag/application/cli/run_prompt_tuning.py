@@ -251,7 +251,6 @@ def main() -> int:
             yaml.safe_dump(result, sort_keys=False, allow_unicode=True),
         )
         logger.info("Wrote tuned prompts to '%s'", args.output_path)
-        logger.info("Detected domain: '%s'", result["profile"]["domain"])
         summary = {"output_path": str(args.output_path), "profile": result["profile"]}
         if draft is not None:
             atomic_write_text(
