@@ -560,10 +560,9 @@ def track_event_streams(client: Any, service: str) -> None:
 
 
 class BedrockCrossRegionModelHelper:
-    # Cache the system-defined inference-profile id set per region. Resolving a
-    # model id used to call list_inference_profiles on EVERY get_model() (twice
-    # when enable_global_profile) — once per model creation across the whole
-    # pipeline. The set is process-stable, so fetch it once per region.
+    # The system-defined inference-profile ids, per region: every model a
+    # pipeline creates resolves its id against them (twice with
+    # enable_global_profile), and they do not change while a process runs.
     _profiles_by_region: ClassVar[dict[str, set[str]]] = {}
     # The models a region serves itself (on-demand throughput), once asked
     # (None: the role may not): only without the global profile, where no

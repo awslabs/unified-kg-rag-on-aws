@@ -2,13 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Graph-aware evaluator: entity/relationship coverage of generated answers.
 
-Consumes the previously-unused ``EvaluationGroundTruth.expected_entities`` and
-``expected_relationships`` fields. For each query it measures how many of the
+Reads ``EvaluationGroundTruth.expected_entities`` and
+``expected_relationships``. For each query it measures how many of the
 expected graph artifacts the generated answer actually surfaces (as a phrase,
 by the answer-match evaluator's reader: ``text_matching.phrase_in_text``),
-reporting
-coverage (= recall) — a deterministic, LLM-free
-signal complementing the RAGAS text-similarity scores. Precision/F1 are
+reporting coverage (= recall) — a deterministic, LLM-free signal
+complementing the RAGAS text-similarity scores. Precision/F1 are
 deliberately NOT reported: they would require enumerating every entity in a
 free-text answer (not reliably possible), so emitting them would only duplicate
 the recall signal under another name.

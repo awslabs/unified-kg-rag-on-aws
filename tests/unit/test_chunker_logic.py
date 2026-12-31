@@ -273,6 +273,9 @@ class TestLineBoundaryProcessor:
 
     def test_single_chunk_request_returns_empty(self) -> None:
         assert self._p().extract_line_numbers({"single_chunk": "true"}) == []
+        # The whole text is asked for; the lines beside it are no boundaries.
+        both = {"single_chunk": "true", "line_number": ["4", "7"]}
+        assert self._p().extract_line_numbers(both) == []
 
     def test_boundaries_are_sorted_and_deduped(self) -> None:
         nums = self._p().extract_line_numbers({"line_number": ["3", "2", "5", "3"]})

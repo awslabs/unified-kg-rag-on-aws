@@ -3,7 +3,6 @@
 """The root ``Config`` and ``PipelineConfig``."""
 
 import copy
-import logging
 from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Annotated, Any
@@ -69,10 +68,6 @@ from ._processing import _CHUNK_SIZE_FIELDS, ChunkingConfig, ProcessingConfig
 from ._prompts import CustomPromptConfig
 from ._runtime import CacheConfig, LoggingConfig, MemoryConfig, ObservabilityConfig
 from ._search import SearchConfig
-
-# One stdlib logger for every module of the config package, named as the
-# package (one module before the split): a filter on it sees them all.
-_logger = logging.getLogger("unified_kg_rag.domain.models.config")
 
 
 def _given_paths(data: Any, prefix: str = "") -> set[str]:

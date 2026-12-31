@@ -2889,8 +2889,8 @@ class OpenSearchIndexer(VectorIndexer):
         swap (or, for a swap whose cleanup a killed run never ran, before the
         next run's writes: ``_reap_left_indices``).
 
-        Matches indices by *name* (an alias lookup on ``<alias>-*`` matches
-        nothing, which is how stale indices used to leak). Only indices of this
+        Matches indices by *name*: an alias lookup on ``<alias>-*`` matches
+        nothing, as no alias is named so. Only indices of this
         alias's exact naming scheme that are older than ``live_index`` and no
         longer carry the alias are deleted, so a sibling suffix's indices and a
         newer concurrent build are left alone. A cleanup failure is logged, not

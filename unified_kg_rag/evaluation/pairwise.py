@@ -22,7 +22,7 @@ has no answer to prefer.
 
 The win rate scores each decided pair 1 (candidate), 0.5 (tie) or 0
 (baseline) and comes with a bootstrap interval over those per-query scores
-(``comparison.bootstrap_ci``: 2,000 resamples, 95%, seed 0). It is ``None``
+(``comparison.bootstrap_ci``: ``evaluation.resamples``, 95%, seed 0). It is ``None``
 when the judge decided no pair, since the pairs decided by a failed answer
 alone say nothing about the judge's preference. With
 ``evaluation.pairwise_overall`` the judge also names an ``overall`` winner,

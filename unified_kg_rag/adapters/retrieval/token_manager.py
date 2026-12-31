@@ -38,7 +38,7 @@ EMPTY_CONTEXT_PLACEHOLDER = "No relevant information found."
 _TRUNCATION_BREAK = re.compile(f"[\\s{UNSPACED_STOPS}{CLAUSE_MARKS}]")
 # A break is only taken from this trailing share of the kept prefix; further
 # back it would throw away most of the room (one space early in Japanese text
-# used to leave a few characters), so the cut falls at the character instead.
+# would leave a few characters), so the cut falls at the character instead.
 _TRUNCATION_BACKOFF_RATIO = 0.2
 # The marker a numbered section is counted with before the numbers are
 # known (optimize_context(number_sections=True)), and the last number given:
