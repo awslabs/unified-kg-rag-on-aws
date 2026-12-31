@@ -369,7 +369,7 @@ def _build(module: str, config: Config, factory: _RecordingFactory) -> None:
 def test_ingestion_chains_request_the_derived_floor(
     module: str, prompt: Any, fixing: str | None
 ) -> None:
-    config = Config(fixing={"enabled": True}, models={"roles": {"fixing": fixing}})
+    config = Config(models={"roles": {"fixing": fixing}})
     factory = _RecordingFactory()
     _build(module, config, factory)
     # The chain and its output fixer both reserve the derived floor, each

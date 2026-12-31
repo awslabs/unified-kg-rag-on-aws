@@ -151,13 +151,6 @@ def add_query_arguments(
             else "A search (--mode search) makes no answer and ignores it"
         ),
     )
-    add_removed_flag(
-        parser,
-        "--enable-thinking",
-        f"set the answer's reasoning effort with --effort {{{','.join(efforts)}}} "
-        "(RAGInput.effort); the default models (Claude 5.x) always reason, at "
-        "aws.bedrock.default_effort / fast_effort in the config",
-    )
     if multiple_strategies:
         parser.add_argument(
             "--search-strategy",

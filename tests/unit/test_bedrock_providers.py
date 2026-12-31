@@ -530,7 +530,7 @@ def test_no_model_call_gets_the_guardrail_attached(purpose: ModelPurpose) -> Non
     # The removed apply_to: all attached the guardrail to ingestion and
     # evaluation calls; the guardrail now screens the query and answer only.
     config = Config.model_validate(
-        {"aws": {"bedrock": {"guardrail": {"identifier": "gid-1", "apply_to": "all"}}}}
+        {"aws": {"bedrock": {"guardrail": {"identifier": "gid-1"}}}}
     )
     factory = _factory(config)
     for cross_region in (True, False):

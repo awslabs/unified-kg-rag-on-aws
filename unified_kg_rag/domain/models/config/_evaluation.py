@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``evaluation`` section."""
 
-import logging
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
@@ -18,21 +17,6 @@ from ..evaluation import EvaluationMetricType, EvaluatorType, RagasMetricType
 from ._common import ConfigSection
 from ._models import EffortLevel
 
-# One stdlib logger for every module of the config package, named as the
-# package (one module before the split): a filter on it sees them all.
-_logger = logging.getLogger("unified_kg_rag.domain.models.config")
-
-
-# Evaluator types no longer built -> why; enabled_evaluators drops them with
-# a warning (EvaluatorType keeps the member, so saved runs holding their
-# reports still load for run-eval --from-results).
-REMOVED_EVALUATORS: dict[str, str] = {
-    "langchain": (
-        "its correctness and partial_correctness repeated ragas' "
-        "answer_correctness: enable ragas for an LLM-judged correctness score"
-    ),
-}
-
 
 def _ragas_metric_names(value: Any) -> Any:
     """``evaluation.ragas_metrics`` checked against the ragas metrics by
@@ -46,25 +30,6 @@ def _ragas_metric_names(value: Any) -> Any:
                     f"{name!r} is not a ragas metric; use one of: " + ", ".join(allowed)
                 )
     return value
-
-
-def _without_removed_evaluators(value: Any) -> Any:
-    """``enabled_evaluators`` without the removed types, each warned about."""
-    if not isinstance(value, list | tuple):
-        return value
-    kept = []
-    for item in value:
-        name = item.value if isinstance(item, Enum) else item
-        if isinstance(name, str) and name in REMOVED_EVALUATORS:
-            _logger.warning(
-                "evaluation.enabled_evaluators: the '%s' evaluator is removed "
-                "and ignored: %s",
-                name,
-                REMOVED_EVALUATORS[name],
-            )
-            continue
-        kept.append(item)
-    return kept
 
 
 def _cutoffs(value: Any) -> Any:
@@ -102,9 +67,7 @@ class EvaluationConfig(ConfigSection):
             "itself (the behaviour before)."
         ),
     )
-    enabled_evaluators: Annotated[
-        list[EvaluatorType], BeforeValidator(_without_removed_evaluators)
-    ] = Field(
+    enabled_evaluators: list[EvaluatorType] = Field(
         default=[
             EvaluatorType.ANSWER_MATCH,
             EvaluatorType.RETRIEVAL,
@@ -118,9 +81,7 @@ class EvaluationConfig(ConfigSection):
             "The LLM judges are opt-in (add them to this list): ragas (the "
             "eval extra; answer_correctness and four more metrics, several "
             "judge calls per answer, context_precision one per context up to "
-            "ragas_max_contexts) and assertion. 'langchain' was removed "
-            "(ragas' answer_correctness measures its correctness): a list "
-            "that names it loads with a warning and without it."
+            "ragas_max_contexts) and assertion."
         ),
     )
     ragas_metrics: Annotated[

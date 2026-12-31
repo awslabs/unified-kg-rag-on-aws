@@ -221,7 +221,7 @@ def test_saving_from_fields_keeps_the_file_s_key_order(tmp_path: Path) -> None:
 
 def test_a_preview_validates_like_a_run(tmp_path: Path) -> None:
     path = tmp_path / "config.yaml"
-    path.write_text("# my comment\nsearch:\n  reranking:\n    enabled: true\n")
+    path.write_text("# my comment\nsearch:\n  reranking:\n    top_k: 50\n")
     file = settings_api.SettingsFile(path)
     preview = file.preview(
         text=None, changes=[{"path": "logging.level", "value": "DEBUG"}]
@@ -235,37 +235,6 @@ def test_a_preview_validates_like_a_run(tmp_path: Path) -> None:
         file.preview(text="- 1\n", changes=None)
     unknown = file.preview(text="search:\n  nope: 1\n", changes=None)
     assert not unknown["valid"] and unknown["unknown_keys"] == ["search.nope"]
-
-
-def test_a_removed_key_is_named_on_load_and_in_a_review_as_the_loader_warns(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The warning reached only the server log: the Settings page, where the
-    config is edited, said nothing."""
-    from unified_kg_rag.application import config as loader
-
-    logged: list[str] = []
-    monkeypatch.setattr(
-        loader._logger, "warning", lambda message, *args: logged.append(message % args)
-    )
-    path = tmp_path / "config.yaml"
-    path.write_text("fixing:\n  enabled: true\n")
-    file = settings_api.SettingsFile(path)
-    view = file.view()
-    assert view["load_error"] is None
-    [removed] = view["removed_keys"]
-    assert removed["key"] == "fixing"
-    assert any(
-        m.startswith("Config key 'fixing' (in ") and m.endswith(removed["reason"])
-        for m in logged
-    )
-    preview = file.preview(text=path.read_text() + "logging: {}\n", changes=None)
-    assert preview["valid"], preview
-    assert preview["removed_keys"] == [removed]
-    # Apart from the other warnings, which the page shows as the server words them.
-    assert preview["warnings"] == []
-    clean = settings_api.validate({"retry": {"model": {"max_attempts": 3}}}, None)
-    assert clean["removed_keys"] == []
 
 
 def test_a_renamed_key_keeps_the_config_from_loading_and_names_its_replacement(
@@ -1291,35 +1260,6 @@ def test_every_error_class_is_named_in_every_locale() -> None:
         catalog = json.loads(path.read_text(encoding="utf-8"))
         missing = [c.value for c in ErrorClass if f"ask.error.{c.value}" not in catalog]
         assert missing == [], path.name
-
-
-def test_every_removed_key_reason_is_named_in_the_page_s_language() -> None:
-    """The reason a removed key is gone stayed the server's English in every
-    locale: each reason has its message, the English one the loader's own words."""
-    from unified_kg_rag.domain.models.config import REMOVED_KEYS
-
-    catalog = json.loads(
-        (Path(__file__).parents[2] / "console/web/src/i18n/locales/en.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    worded = {
-        path: catalog.get(
-            f"settings.removedReason.{settings_api.removed_reason_id(path)}"
-        )
-        for path in REMOVED_KEYS
-    }
-    assert {
-        path: text for path, text in worded.items() if text != REMOVED_KEYS[path]
-    } == {}
-    # One message per reason: the keys of a removed section share it.
-    ids = {settings_api.removed_reason_id(path) for path in REMOVED_KEYS}
-    assert len(ids) == len(set(REMOVED_KEYS.values()))
-    assert sorted(
-        k.removeprefix("settings.removedReason.")
-        for k in catalog
-        if k.startswith("settings.removedReason.")
-    ) == sorted(ids)
 
 
 def _reason_heads() -> set[str]:

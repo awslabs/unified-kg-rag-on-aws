@@ -342,17 +342,17 @@ def test_rag_runner_accepts_query(config, mocker) -> None:
 
 
 @pytest.mark.parametrize(
-    ("cli", "flag", "says"),
+    ("cli", "flag"),
     [
-        ("run-rag", "--enable-thinking", "--effort {low,medium,high,xhigh,max}"),
-        ("run-eval", "--enable-thinking", "--effort {low,medium,high,xhigh,max}"),
-        ("run-rag", "--use-memory", "--interactive"),
-        ("run-eval", "--verbose", "--log-level DEBUG"),
-        ("run-eval", "-v", "--log-level DEBUG"),
+        ("run-rag", "--enable-thinking"),
+        ("run-eval", "--enable-thinking"),
+        ("run-rag", "--use-memory"),
+        ("run-eval", "--verbose"),
+        ("run-eval", "-v"),
     ],
 )
-def test_a_removed_flag_is_a_usage_error_saying_why(
-    cli: str, flag: str, says: str, capsys: pytest.CaptureFixture[str]
+def test_a_flag_gone_before_0_3_0_is_an_unknown_flag(
+    cli: str, flag: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     build, required = (
         (_rag_parser, ["-q", "hi"])
@@ -362,9 +362,7 @@ def test_a_removed_flag_is_a_usage_error_saying_why(
     with pytest.raises(SystemExit) as stopped:
         build().parse_args([*required, flag])
     assert stopped.value.code == 2
-    err = capsys.readouterr().err
-    assert f"{flag} was removed" in err and says in err
-    assert not re.search(rf"(?<![\w-]){flag}(?![\w-])", build().format_help())
+    assert f"unrecognized arguments: {flag}" in capsys.readouterr().err
 
 
 def test_rag_runner_json_mode_routes_decorations_and_logs_to_stderr(
@@ -1094,7 +1092,7 @@ def test_eval_evaluators_flag_picks_the_run_evaluators(config, capsys) -> None:
     assert default.evaluators is None
     assert run_evaluation.with_evaluators(config, None) is config
     for value, message in [
-        ("langchain", "langchain evaluator is removed"),
+        ("langchain", "invalid evaluator langchain"),
         ("answer_match,nope", "invalid evaluator nope"),
         ("retrieval,retrieval", "listed twice"),
         ("retrieval,", "invalid evaluator"),
@@ -1336,9 +1334,9 @@ def test_eval_exceeds_failure_budget(total, failed, budget, expected) -> None:
     [
         # A metric that failed on every attempted query fails the run even
         # though every answer was generated.
-        ({"langchain": {"correctness": {"scored": 0, "failed": 3}}}, 1.0, True),
-        ({"langchain": {"correctness": {"scored": 2, "failed": 1}}}, 1.0, False),
-        ({"langchain": {"correctness": {"scored": 2, "failed": 1}}}, 0.2, True),
+        ({"ragas": {"answer_correctness": {"scored": 0, "failed": 3}}}, 1.0, True),
+        ({"ragas": {"answer_correctness": {"scored": 2, "failed": 1}}}, 1.0, False),
+        ({"ragas": {"answer_correctness": {"scored": 2, "failed": 1}}}, 0.2, True),
         ({"ragas": {"faithfulness": {"scored": 9, "failed": 1}}}, 0.2, False),
         # Skipped (not applicable) is not a failure.
         (

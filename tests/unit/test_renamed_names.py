@@ -27,7 +27,6 @@ from unified_kg_rag.application.retrieval.rag_chain import (
 )
 from unified_kg_rag.domain.models import Config
 from unified_kg_rag.domain.models.config import (
-    REMOVED_KEYS,
     RENAMED_KEYS,
     unknown_keys,
 )
@@ -40,7 +39,10 @@ from unified_kg_rag.shared.exceptions import (
 
 pytestmark = pytest.mark.unit
 
-KEYS_0_4_0 = Path(__file__).parents[1] / "fixtures" / "config_keys_0_4_0.txt"
+_FIXTURES = Path(__file__).parents[1] / "fixtures"
+KEYS_0_4_0 = _FIXTURES / "config_keys_0_4_0.txt"
+# Those 0.4.0 ignored with a WARNING: gone before the first release.
+IGNORED_BY_0_4_0 = _FIXTURES / "config_keys_gone_before_0_3_0.txt"
 _PRICE = {"m": {"input_per_million_tokens": 1.0, "output_per_million_tokens": 2.0}}
 _VALUES: dict[str, Any] = {
     "evaluation.prices": _PRICE,
@@ -111,13 +113,13 @@ def test_a_variable_under_a_renamed_mapping_names_the_same_entry_of_the_new_one(
         ConfigLoader().load_config()
 
 
-def test_every_key_of_0_4_0_loads_or_says_what_became_of_it() -> None:
+def test_every_key_of_0_4_0_loads_but_the_renamed_and_the_ignored_ones() -> None:
     # A 0.4.0 configuration that names only current keys loads as it did.
     keys = KEYS_0_4_0.read_text(encoding="utf-8").split()
     leaves = [k for k in keys if not any(o.startswith(f"{k}.") for o in keys)]
     unknown = {k for k in leaves if unknown_keys(_nested(k, None), Config)}
-    assert unknown == set(RENAMED_KEYS)
-    assert set(REMOVED_KEYS) <= set(keys)
+    ignored = IGNORED_BY_0_4_0.read_text(encoding="utf-8").split()
+    assert unknown == {*RENAMED_KEYS, *ignored}
 
 
 @pytest.mark.parametrize(("old", "new"), REMOVED_INPUT_FIELDS.items())

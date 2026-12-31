@@ -330,10 +330,9 @@ def test_communities_and_claims_follow_the_merge_remap() -> None:
 
 
 def test_an_entity_an_unchanged_document_states_survives_its_removal() -> None:
-    # With the removed indexing.cross_run_merge: false, run 2 overwrote the
-    # shared entity with b's text units only, and removing b in run 3 then
-    # deleted it although a still stated it.
-    config = Config.model_validate({"indexing": {"cross_run_merge": False}})
+    # Were run 2 to overwrite the shared entity with b's text units only,
+    # removing b in run 3 would delete it although a still states it.
+    config = Config()
     graph = FakeGraphStore()
     vector = FakeVectorStore(opensearch_config=config.indexing.opensearch)
     incremental = IncrementalIndexer(

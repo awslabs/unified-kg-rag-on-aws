@@ -30,7 +30,6 @@ from unified_kg_rag.domain.models import (
     SearchStrategy,
     SectionType,
 )
-from unified_kg_rag.domain.models.config import removed_keys
 from unified_kg_rag.shared.exceptions import IndexNotFoundError
 
 pytestmark = pytest.mark.unit
@@ -213,9 +212,8 @@ def test_per_type_quota_is_search_local_search_type_quota(config: Config) -> Non
         "claim": 2,
     }
     assert strategy._per_type_quota(top_k=5)["text"] == 30
-    # A config file sets it as before its removal, no longer a removed key.
+    # A config file sets it.
     data = {"search": {"local_search": {"type_quota": {"text_floor": 4}}}}
-    assert removed_keys(data) == []
     assert (
         Config.model_validate(data).search.local_search.type_quota.slots(1)["text"] == 4
     )

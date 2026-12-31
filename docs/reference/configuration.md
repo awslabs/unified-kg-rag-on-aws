@@ -29,8 +29,7 @@ the keys most deployments set.
   The defaults a run never compared are listed in
   [Defaults no run compared](#defaults-no-run-compared).
 - **Unknown keys** fail the load (`--allow-unknown-keys` turns that into a
-  warning). Removed keys load with a warning and are ignored; see
-  [Removed keys](#removed-keys).
+  warning).
 
 ## Contents
 
@@ -53,7 +52,6 @@ the keys most deployments set.
 - [Long defaults](#long-defaults)
 - [Defaults no run compared](#defaults-no-run-compared)
 - [Renamed keys](#renamed-keys)
-- [Removed keys](#removed-keys)
 
 ## Top-level keys
 
@@ -655,7 +653,7 @@ Search result fusion configuration
 |---|---|---|---|---|
 | `rrf_k` | integer (≥ 1) | `60` | upstream: reciprocal rank fusion's k, 60 (Cormack et al., 2009) | The k constant of reciprocal rank fusion: each result adds 1 / (rrf_k + rank). |
 | `diversity_lambda` | number (≥ 0.0, ≤ 1.0) | `0.5` | [measured](../concepts/defaults-and-evidence.md#lightrag-chunk-picking-and-mmr-diversity) | MMR lambda for diversity filtering: score = lambda*relevance - (1-lambda)*max_similarity, with relevance min-max normalized to [0, 1] over the fused candidates. 1.0 = pure relevance (no diversity), 0.0 = maximum diversity. Lower values penalize redundant results more strongly. Filtering is skipped at 1.0 (no diversity benefit). On 200 MuSiQue mix questions 0.7 and 1.0 measured no significant answer difference against 0.5 (answer_contains -1.0 points [-3.75, +1.5] and -2.25 [-5.25, +0.5]). |
-| `fusion_weights` | dict[string, number] | `{}` |  | Per-source-bucket weights: reciprocal rank fusion scales each bucket's 1/(rrf_k + rank) term; simple's min-max fusion weighs each bucket's min-max normalized score in the weighted mean (divided by the weights' sum). Keys are the source buckets the search strategies emit: local (graph_entities, text_units, relationships, bridge_relationships, community_reports, claims), LightRAG (lightrag_entities, lightrag_relationships, lightrag_endpoint_entities, lightrag_incident_relationships, lightrag_chunks, lightrag_linked_chunks (the chunks the entities cite), lightrag_relation_chunks (those the relationships cite)), simple (simple_text_units, simple_entities, simple_relationships, simple_claims, simple_community_reports, simple_summary_nodes: one per index), global (text_units), drift (results), iterative (iterative_round_<n>, round n's base search, 0 the first; iterative_round_<n>_text, its follow-up queries' text units; fused once more over the rounds, the base's own buckets fused within each), ppr (ppr_passages, ppr_seed_text_units, ppr_facts), tree (tree_text_units, tree_summaries, tree_graph_summaries, tree_graph_text_units) and structured (structured_query_result, structured_entities, structured_relationships, structured_text_units, structured_text_hits, structured_fallback). A bucket without a key weighs 1.0 (the default: none); a weight is 0 or more (0 drops the bucket's contribution). A weight on a retired bucket (opensearch_all, vector_all, opensearch_community_reports, opensearch_candidate_community_reports, opensearch_expanded_community_reports) is dropped, with a warning. |
+| `fusion_weights` | dict[string, number] | `{}` |  | Per-source-bucket weights: reciprocal rank fusion scales each bucket's 1/(rrf_k + rank) term; simple's min-max fusion weighs each bucket's min-max normalized score in the weighted mean (divided by the weights' sum). Keys are the source buckets the search strategies emit: local (graph_entities, text_units, relationships, bridge_relationships, community_reports, claims), LightRAG (lightrag_entities, lightrag_relationships, lightrag_endpoint_entities, lightrag_incident_relationships, lightrag_chunks, lightrag_linked_chunks (the chunks the entities cite), lightrag_relation_chunks (those the relationships cite)), simple (simple_text_units, simple_entities, simple_relationships, simple_claims, simple_community_reports, simple_summary_nodes: one per index), global (text_units), drift (results), iterative (iterative_round_<n>, round n's base search, 0 the first; iterative_round_<n>_text, its follow-up queries' text units; fused once more over the rounds, the base's own buckets fused within each), ppr (ppr_passages, ppr_seed_text_units, ppr_facts), tree (tree_text_units, tree_summaries, tree_graph_summaries, tree_graph_text_units) and structured (structured_query_result, structured_entities, structured_relationships, structured_text_units, structured_text_hits, structured_fallback). A bucket without a key weighs 1.0 (the default: none); a weight is 0 or more (0 drops the bucket's contribution). |
 
 ### `search.reranking`
 
@@ -1036,7 +1034,7 @@ Evaluation configuration
 |---|---|---|---|---|
 | `outputs_directory` | string \| path | `"outputs/evaluation"` |  | Directory the evaluation results are written to. |
 | `run_subdirectories` | boolean | `true` |  | Write each run-eval invocation's files into a subdirectory of outputs_directory (or --output-directory) of its own, named run_<timestamp>_<id> (the run manifest's run_id), so the runs of different invocations are never mixed in one directory. run-eval --from-results and --baseline-results read a directory and its run subdirectories. false writes into the directory itself (the behaviour before). |
-| `enabled_evaluators` | list[`"langchain"` \| `"ragas"` \| `"graph_aware"` \| `"retrieval"` \| `"answer_match"` \| `"assertion"`] | `["answer_match", "retrieval", "graph_aware"]` |  | List of evaluator types to enable for this evaluation run (run-eval --evaluators overrides it). The default is the deterministic ones (answer_match, retrieval, graph_aware): free, no extra, and each skips a query that lacks its dataset fields. The LLM judges are opt-in (add them to this list): ragas (the eval extra; answer_correctness and four more metrics, several judge calls per answer, context_precision one per context up to ragas_max_contexts) and assertion. 'langchain' was removed (ragas' answer_correctness measures its correctness): a list that names it loads with a warning and without it. |
+| `enabled_evaluators` | list[`"ragas"` \| `"graph_aware"` \| `"retrieval"` \| `"answer_match"` \| `"assertion"`] | `["answer_match", "retrieval", "graph_aware"]` |  | List of evaluator types to enable for this evaluation run (run-eval --evaluators overrides it). The default is the deterministic ones (answer_match, retrieval, graph_aware): free, no extra, and each skips a query that lacks its dataset fields. The LLM judges are opt-in (add them to this list): ragas (the eval extra; answer_correctness and four more metrics, several judge calls per answer, context_precision one per context up to ragas_max_contexts) and assertion. |
 | `ragas_metrics` | list[`"answer_correctness"` \| `"answer_relevancy"` \| `"context_precision"` \| `"context_recall"` \| `"faithfulness"`] | see [Long defaults](#long-defaults) |  | The metrics the ragas evaluator scores: answer_correctness, answer_relevancy, context_precision, context_recall and faithfulness. Another metric fails the load. |
 | `max_context_tokens` | integer \| null (≥ 1) | `null` |  | Token cap on the retrieved context passed to the RAGAS judges. null (default) uses the answer model's budget (search.token_manager.max_context_tokens), so faithfulness and context_recall judge the answer against the context it was given; with that budget derived from the model window too, no extra cap applies (the contexts are already the answer model's selection). A value below the answer budget logs a warning: the judge then sees less context than the answer model did. |
 | `judge_effort` | `"low"` \| `"medium"` \| `"high"` \| `"xhigh"` \| `"max"` \| null | `"low"` |  | Reasoning effort for the LLM judges (ragas, assertion, --pairwise-judge and the answer_span 'extracted' calls) on adaptive-thinking models (Claude 4.7+). Judge prompts are short extraction/classification calls, so a low effort keeps each metric well inside the RAGAS timeout. null inherits the effort of the judge model's tier (aws.bedrock.default_effort by default). Ignored by models without adaptive thinking. |
@@ -1370,42 +1368,3 @@ These keys fail the load, which names the key or keys to set instead. A key that
 | `retry.model_server_max_attempts` | `retry.model_server.max_attempts` |
 | `retry.graph_store_max_attempts` | `retry.graph_store.max_attempts` |
 | `retry.query_store_max_attempts` | `retry.query_store.max_attempts` |
-
-## Removed keys
-
-These keys, and any key under them, load with a WARNING and are ignored.
-
-| Former key | Why |
-|---|---|
-| `aws.bedrock.guardrail.apply_to` | the guardrail screens the user query and the answer only; ingestion and evaluation models are never guarded |
-| `indexing.cross_run_merge` | an incremental run always merges its delta into the stored graph; without the merge (false, 0.2.3's default) a run overwrote entities other documents still cite |
-| `graph.visualization.enabled` | ingestion no longer renders visualizations; run-visualization renders the visualization_data.json it writes (graph.visualization.export_data), with a spring layout |
-| `graph.visualization.embedding_method` | ingestion no longer renders visualizations; run-visualization renders the visualization_data.json it writes (graph.visualization.export_data), with a spring layout |
-| `graph.visualization.layout_method` | ingestion no longer renders visualizations; run-visualization renders the visualization_data.json it writes (graph.visualization.export_data), with a spring layout |
-| `graph.visualization.layout` | ingestion no longer renders visualizations; run-visualization renders the visualization_data.json it writes (graph.visualization.export_data), with a spring layout |
-| `graph.visualization.embeddings` | ingestion no longer renders visualizations; run-visualization renders the visualization_data.json it writes (graph.visualization.export_data), with a spring layout |
-| `indexing.opensearch.persist_embedding_cache` | the persisted S3 embedding cache is gone; an incremental run (providers.doc_status.enabled) embeds only the documents it re-indexes |
-| `indexing.opensearch.embedding_cache_s3_key` | the persisted S3 embedding cache is gone; an incremental run (providers.doc_status.enabled) embeds only the documents it re-indexes |
-| `cache.chunking` | a stage-cache entry of more than 1,000 items or 50 MB is always written in chunk files |
-| `search.lightrag_search.structured_keyword_output` | keyword extraction parses the model's text answer; the structured output pilot was removed before any release |
-| `search.global_search.reduce_with_llm` | global search runs no reduce call: the ranked key points go to the answer model as one context section (0.2.3 reduced them with map_reduce_model_id by default) |
-| `search.global_search.map_reduce_model_id` | global search runs no reduce call: the ranked key points go to the answer model as one context section (0.2.3 reduced them with map_reduce_model_id by default) |
-| `models.roles.global_reduce` | global search runs no reduce call: the ranked key points go to the answer model as one context section (0.2.3 reduced them with map_reduce_model_id by default) |
-| `search.fusion.method` | results are always fused by reciprocal rank fusion (rrf, the default before); weighted fusion is gone |
-| `graph.visualization.centrality.calculate_closeness` | the visualization computes degree, betweenness and PageRank centrality; closeness and eigenvector centrality were never displayed |
-| `graph.visualization.centrality.calculate_eigenvector` | the visualization computes degree, betweenness and PageRank centrality; closeness and eigenvector centrality were never displayed |
-| `graph.visualization.centrality.eigenvector_max_iter` | the visualization computes degree, betweenness and PageRank centrality; closeness and eigenvector centrality were never displayed |
-| `graph.visualization.centrality.eigenvector_tol` | the visualization computes degree, betweenness and PageRank centrality; closeness and eigenvector centrality were never displayed |
-| `search.reranking.enabled` | providers.rerank.kind picks the reranker, so reranking stays on; set providers.rerank.kind: none to turn it off |
-| `graph.analysis.statistics.calculate_density` | the graph_analysis stage computes the density and the connected components; no stage read the average clustering coefficient or the diameter, which are no longer computed |
-| `graph.analysis.statistics.calculate_clustering` | the graph_analysis stage computes the density and the connected components; no stage read the average clustering coefficient or the diameter, which are no longer computed |
-| `graph.analysis.statistics.calculate_components` | the graph_analysis stage computes the density and the connected components; no stage read the average clustering coefficient or the diameter, which are no longer computed |
-| `graph.analysis.statistics.calculate_average_clustering` | the graph_analysis stage computes the density and the connected components; no stage read the average clustering coefficient or the diameter, which are no longer computed |
-| `graph.analysis.statistics.calculate_diameter` | the graph_analysis stage computes the density and the connected components; no stage read the average clustering coefficient or the diameter, which are no longer computed |
-| `fixing` | output fixing is always on (the default before); models.roles.fixing picks its model |
-| `evaluation.warm_up_query` | run-eval always answers one untimed, unscored warm-up query per strategy and run (the default before) |
-| `graph.community_detection.auto_resolution` | the modularity sweep is gone (it merged unrelated communities on the upper levels); set graph.community_detection.resolution |
-| `graph.community_detection.auto_resolution_candidates` | the modularity sweep is gone (it merged unrelated communities on the upper levels); set graph.community_detection.resolution |
-| `graph.community_detection.auto_resolution_max_nodes` | the modularity sweep is gone (it merged unrelated communities on the upper levels); set graph.community_detection.resolution |
-| `aws.dynamodb.billing_mode` | a table the library creates is on-demand (PAY_PER_REQUEST, the only value that worked); provision the table yourself, with aws.dynamodb.create_table_if_missing: false, for another mode |
-| `evaluation.langchain_metrics` | the langchain evaluator is removed; ragas' answer_correctness (evaluation.ragas_metrics) scores correctness against the answer |

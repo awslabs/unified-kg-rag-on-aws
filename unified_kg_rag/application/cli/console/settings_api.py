@@ -33,9 +33,6 @@ from unified_kg_rag.application.config import (
 )
 from unified_kg_rag.domain.models import Config, Methodology
 from unified_kg_rag.domain.models.config import (
-    REMOVED_KEYS,
-    removed_key_warning,
-    removed_keys,
     unknown_key_note,
     unknown_keys,
 )
@@ -393,10 +390,7 @@ def validate(
     """Whether ``data`` loads as a run would load it (unknown keys and the
     ``UKR__`` environment included), with the errors and warnings; the
     settings nothing reads are judged under ``flags`` (the console's own: a
-    ``base_url`` under ``--backend local`` is read), as the CLIs judge them.
-
-    The removed keys it sets (ignored) are listed apart
-    (:func:`removed_key_notes`)."""
+    ``base_url`` under ``--backend local`` is read), as the CLIs judge them."""
     errors: list[str] = []
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)
@@ -419,31 +413,7 @@ def validate(
         "errors": errors,
         "warnings": warnings,
         "unknown_keys": unknown,
-        "removed_keys": removed_key_notes(data),
     }
-
-
-def removed_key_notes(data: dict[str, Any]) -> list[dict[str, str]]:
-    """The removed keys ``data`` sets, each with the warning the loader logs
-    (``message``) and its reason's id, so the page words them in its
-    language."""
-    return [
-        {
-            "key": path,
-            "reason": REMOVED_KEYS[path],
-            "reason_id": removed_reason_id(path),
-            "message": removed_key_warning(path),
-        }
-        for path in removed_keys(data)
-    ]
-
-
-def removed_reason_id(path: str) -> str:
-    """The id the page words the reason the removed ``path`` is gone by
-    (``settings.removedReason.<id>``): the first removed key with the same
-    reason, so the keys of one removed section share their message."""
-    reason = REMOVED_KEYS[path]
-    return next(key for key, why in REMOVED_KEYS.items() if why == reason)
 
 
 def apply_changes(
@@ -512,8 +482,7 @@ class SettingsFile:
 
     def view(self) -> dict[str, Any]:
         """The file (masked) and its digest, the effective config (masked),
-        the removed keys it sets (:func:`removed_key_notes`), the
-        methodologies and the tracing environment.
+        the methodologies and the tracing environment.
         """
         text = self.read()
         secrets: list[str] = []
@@ -545,8 +514,6 @@ class SettingsFile:
             "parse_error": parse_error,
             "load_error": load_error,
             "effective": masked(effective) if effective else None,
-            # Shown on load, not only in a review.
-            "removed_keys": removed_key_notes(data),
             # The Fields form marks the fields a variable sets (its value wins
             # over the file's).
             "environment_keys": environment_keys(data),

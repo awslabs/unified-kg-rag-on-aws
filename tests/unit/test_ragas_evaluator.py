@@ -854,7 +854,7 @@ class TestMetricChoice:
         assert set(get_args(RagasMetricType)) == set(RagasEvaluator.RAGAS_METRICS)
 
     @pytest.mark.parametrize(
-        "metric", [EvaluationMetricType.CORRECTNESS, "hit_at_k", "token_f1"]
+        "metric", [EvaluationMetricType.MRR, "hit_at_k", "token_f1"]
     )
     def test_another_metric_fails_the_load(self, metric: Any) -> None:
         # The evaluator dropped it at run time (or refused it after the

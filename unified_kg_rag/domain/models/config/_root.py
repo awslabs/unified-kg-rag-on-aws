@@ -49,7 +49,6 @@ from ._indexing import IndexingConfig
 from ._mcp import McpServerConfig
 from ._merge import _changes, _plain, merge_over
 from ._migration import (
-    _defined_keys_only,
     unknown_key_note,
     unknown_keys,
 )
@@ -188,10 +187,7 @@ class Config(_AssignmentChecked):
                 + ", ".join(path + unknown_key_note(path, cls) for path in unknown)
                 + " (fix or remove them)"
             )
-        # What is left that no section defines is a removed setting, ignored
-        # (the loader warns of it): the sections refuse a key they do not
-        # define.
-        config = handler(apply_backend_preset(_defined_keys_only(data, cls)))
+        config = handler(apply_backend_preset(data))
         config._input = _plain(data)
         return config
 

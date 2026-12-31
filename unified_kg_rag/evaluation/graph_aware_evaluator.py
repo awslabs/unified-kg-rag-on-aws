@@ -8,7 +8,7 @@ expected graph artifacts the generated answer actually surfaces (as a phrase,
 by the answer-match evaluator's reader: ``text_matching.phrase_in_text``),
 reporting
 coverage (= recall) — a deterministic, LLM-free
-signal complementing the LangChain/RAGAS text-similarity scores. Precision/F1 are
+signal complementing the RAGAS text-similarity scores. Precision/F1 are
 deliberately NOT reported: they would require enumerating every entity in a
 free-text answer (not reliably possible), so emitting them would only duplicate
 the recall signal under another name.

@@ -49,7 +49,6 @@ from unified_kg_rag.application.cli.conventions import (
     EXIT_USAGE,
     ArgumentParser,
     add_output_format_argument,
-    add_removed_flag,
     exits_on_sigterm,
     failure_fields,
     failure_rate,
@@ -98,7 +97,6 @@ from unified_kg_rag.domain.models import (
     SearchStrategy,
     model_id_value,
 )
-from unified_kg_rag.domain.models.config import REMOVED_EVALUATORS
 from unified_kg_rag.domain.models.evaluation import JUDGE_EVALUATORS
 from unified_kg_rag.domain.pricing import ModelPrice
 from unified_kg_rag.evaluation.benchmarks import SPLITS
@@ -392,12 +390,7 @@ def with_judge_model(config: Config, model_id: str | None) -> Config:
 def _evaluator_list(value: str) -> list[EvaluatorType]:
     """A comma-separated list of distinct evaluators (``answer_match,ragas``)."""
     names = [name.strip() for name in value.split(",")]
-    valid = [t.value for t in EvaluatorType if t.value not in REMOVED_EVALUATORS]
-    removed = [name for name in names if name in REMOVED_EVALUATORS]
-    if removed:
-        raise argparse.ArgumentTypeError(
-            f"the {removed[0]} evaluator is removed: {REMOVED_EVALUATORS[removed[0]]}"
-        )
+    valid = [t.value for t in EvaluatorType]
     unknown = [name for name in names if name and name not in valid]
     if "" in names or unknown:
         raise argparse.ArgumentTypeError(
@@ -838,13 +831,6 @@ class CommandLineInterface:
                 "queries, all attempts of a metric, or all of those, failed."
             ),
         )
-        for flag in ("--verbose", "-v"):
-            add_removed_flag(
-                parser,
-                flag,
-                "use --log-level DEBUG (every CLI's log level flag; --verbose "
-                "means more of a result's detail in run-rag)",
-            )
         add_config_arguments(parser)
         add_output_format_argument(parser)
         add_provider_arguments(parser)

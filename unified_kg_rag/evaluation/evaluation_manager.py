@@ -61,7 +61,7 @@ from unified_kg_rag.domain.models import (
     SectionType,
     model_id_value,
 )
-from unified_kg_rag.domain.models.config import REMOVED_EVALUATORS, RetryPolicy
+from unified_kg_rag.domain.models.config import RetryPolicy
 from unified_kg_rag.domain.models.evaluation import JUDGE_EVALUATORS
 from unified_kg_rag.domain.retrieval import source_fields
 from unified_kg_rag.domain.retrieval.abstention import (
@@ -291,8 +291,9 @@ class EvaluationManager:
     @staticmethod
     def _resolve_evaluator_class(
         evaluator_type: EvaluatorType,
-    ) -> Callable[..., BaseGraphRAGEvaluator] | None:
-        """The evaluator class for ``evaluator_type``.
+    ) -> Callable[..., BaseGraphRAGEvaluator]:
+        """The evaluator class for ``evaluator_type`` (mypy fails one without
+        a branch).
 
         The ragas evaluator is imported here, on use: ragas takes seconds
         to import, and every CLI imports this module (``application.cli``
@@ -301,16 +302,8 @@ class EvaluationManager:
         Raises:
             ConfigurationError: The evaluator's part of the ``eval`` extra is
                 not installed (not dropped under ``processing.ignore_errors``:
-                a missing package is a setting to fix), or the type is a
-                removed one (``REMOVED_EVALUATORS``; ``enabled_evaluators``
-                drops it on load, so only a config built around validation
-                gets here).
+                a missing package is a setting to fix).
         """
-        if evaluator_type.value in REMOVED_EVALUATORS:
-            raise ConfigurationError(
-                f"The '{evaluator_type.value}' evaluator is removed: "
-                f"{REMOVED_EVALUATORS[evaluator_type.value]}"
-            )
         _require_eval_extra(evaluator_type)
         if evaluator_type is EvaluatorType.RAGAS:
             from unified_kg_rag.adapters.evaluators.ragas_evaluator import (
@@ -326,9 +319,6 @@ class EvaluationManager:
             return AnswerMatchEvaluator
         if evaluator_type is EvaluatorType.ASSERTION:
             return AssertionEvaluator
-        # Defensive: a future EvaluatorType with no mapping resolves to None and
-        # is skipped by the caller.
-        return None
 
     def __init__(
         self,
@@ -393,11 +383,6 @@ class EvaluationManager:
         self.dropped_evaluators: dict[str, str] = {}
         for evaluator_type in self.config.evaluation.enabled_evaluators:
             evaluator_class = self._resolve_evaluator_class(evaluator_type)
-            if not evaluator_class:
-                logger.warning("Unknown evaluator type: '%s'", evaluator_type)
-                self.dropped_evaluators[str(evaluator_type)] = "unknown evaluator type"
-                continue
-
             cause: Exception | None = None
             try:
                 evaluator = evaluator_class(

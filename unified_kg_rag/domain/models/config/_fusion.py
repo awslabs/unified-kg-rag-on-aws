@@ -150,31 +150,6 @@ class HybridConfig(ConfigSection):
         return self
 
 
-# Buckets no strategy emits any more: a weight keyed by one is dropped, with
-# a warning (global search fuses only its text units; 0.2.3's emitted the
-# candidate and expanded report buckets, and its template listed all three;
-# simple fuses one bucket per index, where one weight on all of them would
-# change no order).
-RETIRED_FUSION_BUCKETS: frozenset[str] = frozenset(
-    {
-        "opensearch_all",
-        "vector_all",
-        "opensearch_community_reports",
-        "opensearch_candidate_community_reports",
-        "opensearch_expanded_community_reports",
-    }
-)
-
-
-@functools.cache
-def _warn_retired_bucket(old: str) -> None:
-    _logger.warning(
-        "search.fusion.fusion_weights: no search strategy emits bucket '%s'; "
-        "its weight is ignored (remove the key)",
-        old,
-    )
-
-
 class FusionConfig(ConfigSection):
     rrf_k: int = Field(
         default=60,
@@ -232,27 +207,9 @@ class FusionConfig(ConfigSection):
             "structured_relationships, structured_text_units, "
             "structured_text_hits, structured_fallback). A "
             "bucket without a key weighs 1.0 (the default: none); a weight is "
-            "0 or more (0 drops the bucket's contribution). A weight on "
-            "a retired bucket (opensearch_all, vector_all, "
-            "opensearch_community_reports, "
-            "opensearch_candidate_community_reports, "
-            "opensearch_expanded_community_reports) is dropped, with a warning."
+            "0 or more (0 drops the bucket's contribution)."
         ),
     )
-
-    @field_validator("fusion_weights", mode="before")
-    @classmethod
-    def _retired_buckets(cls, value: Any) -> Any:
-        """Load a weight keyed by a retired bucket (a dict key the
-        moved-key mechanism cannot reach) with a warning."""
-        if not isinstance(value, dict):
-            return value
-        weights = dict(value)
-        for old in RETIRED_FUSION_BUCKETS:
-            if old in weights:
-                _warn_retired_bucket(old)
-                weights.pop(old)
-        return weights
 
 
 class RerankingConfig(ConfigSection):

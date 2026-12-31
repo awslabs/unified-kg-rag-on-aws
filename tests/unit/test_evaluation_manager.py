@@ -13,14 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import shutil
 import sys
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 import unified_kg_rag
 from tests.fixtures.extras import requires_eval
@@ -310,49 +309,14 @@ class TestInitialization:
             EvaluatorType.GRAPH_AWARE,
         ]
 
-    def test_the_removed_langchain_evaluator_is_dropped_with_a_warning(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with caplog.at_level(logging.WARNING):
-            evaluation = EvaluationConfig(
-                enabled_evaluators=["langchain", "answer_match"]
-            )
-        assert evaluation.enabled_evaluators == [EvaluatorType.ANSWER_MATCH]
-        assert "'langchain' evaluator is removed" in caplog.text
-        assert "answer_correctness" in caplog.text
-
-    def test_the_removed_langchain_metrics_key_loads_with_a_warning(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        from unified_kg_rag.application.config import get_config
-
-        path = tmp_path / "config.yaml"
-        path.write_text(
-            "evaluation:\n  langchain_metrics: [correctness]\n"
-            "  enabled_evaluators: [langchain, retrieval]\n"
-        )
-        with caplog.at_level(logging.WARNING):
-            config = get_config(path)
-        assert config.evaluation.enabled_evaluators == [EvaluatorType.RETRIEVAL]
-        assert "evaluation.langchain_metrics" in caplog.text
-        assert "answer_correctness" in caplog.text
-
-    def test_a_removed_evaluator_built_around_validation_is_refused(self) -> None:
-        with pytest.raises(ConfigurationError, match="langchain.*removed"):
-            EvaluationManager._resolve_evaluator_class(EvaluatorType.LANGCHAIN)
+    def test_an_evaluator_gone_before_0_3_0_is_refused_as_an_unknown_one(self) -> None:
+        with pytest.raises(ValidationError, match="'ragas'") as refused:
+            EvaluationConfig(enabled_evaluators=["langchain", "answer_match"])
+        assert "enabled_evaluators.0" in str(refused.value)
 
     def test_only_enabled_evaluators_initialized(self, config: Config) -> None:
         manager = _graph_aware_manager(config)
         assert set(manager.evaluators) == {EvaluatorType.GRAPH_AWARE}
-
-    def test_unknown_evaluator_type_skipped(self, config: Config, mocker) -> None:
-        # A type the resolver returns None for is skipped, not fatal.
-        config.evaluation.enabled_evaluators = [EvaluatorType.GRAPH_AWARE]
-        mocker.patch.object(
-            EvaluationManager, "_resolve_evaluator_class", return_value=None
-        )
-        manager = EvaluationManager(config, rag_chain=object())
-        assert manager.evaluators == {}
 
     def test_init_failure_aborts_by_default(self, config: Config, mocker) -> None:
         config.evaluation.enabled_evaluators = [EvaluatorType.GRAPH_AWARE]
