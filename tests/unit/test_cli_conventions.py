@@ -13,6 +13,7 @@ import os
 import re
 import signal
 import sys
+import weakref
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,6 +42,7 @@ from unified_kg_rag.application.cli.conventions import (
     interruptible,
     json_output,
     print_json,
+    signal_stopped_server,
     stoppable,
 )
 from unified_kg_rag.application.cli.display import console
@@ -3471,6 +3473,63 @@ def test_a_run_starts_with_the_process_stop_mark_cleared() -> None:
         mark_process_stopping(False)
     assert stop.is_set() and stop.cause is StopCause.READER
     assert not process_stopping()
+
+
+def _sigterm_in_a_weakref_callback() -> None:
+    """A SIGTERM whose handler runs where Python drops what it raises, as in
+    the callbacks of the import locks."""
+
+    class Lock:
+        pass
+
+    lock = Lock()
+    reference = weakref.ref(lock, lambda _: os.kill(os.getpid(), signal.SIGTERM))
+    del lock
+    assert reference() is None
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_a_stop_python_dropped_ends_the_run_at_its_loop() -> None:
+    # Regression: the SystemExit was "ignored in" the callback and the CLI
+    # ran on, for the 100 s of the watchdog.
+    finished = []
+
+    async def run() -> int:
+        await asyncio.sleep(5)
+        finished.append(True)
+        return 0
+
+    @exits_on_sigterm
+    def main() -> int:
+        _sigterm_in_a_weakref_callback()
+        return asyncio.run(stoppable(run()))
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 143
+    assert finished == []
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+def test_a_stop_python_dropped_ends_the_server_it_starts() -> None:
+    uvicorn = pytest.importorskip("uvicorn")
+    stopping = []
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        pytest.fail("nothing asks it")
+
+    @exits_on_sigterm
+    def main() -> int:
+        _sigterm_in_a_weakref_callback()
+        server = signal_stopped_server(uvicorn.Config(app, port=0, lifespan="off"))
+        with server.capture_signals():
+            stopping.append(server.should_exit)
+        pytest.fail("the server did not raise the signal again")
+
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 143
+    assert stopping == [True]
 
 
 async def test_stoppable_makes_a_signal_wake_its_loop_and_restores_the_wakeup(
