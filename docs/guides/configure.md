@@ -58,7 +58,8 @@ limit is lifted with `null`), invalid YAML, a missing
 are usage errors (exit 2). Unknown keys are refused because a misspelled key
 silently keeps its default (`Config.model_validate` in Python refuses them
 too); `--allow-unknown-keys` (`allow_unknown_keys=True` for `get_config`) logs
-a WARNING per key and drops it instead.
+a WARNING per key and drops it instead. A renamed key is refused either way,
+naming the key to set.
 A setting that loads but does nothing is named in a WARNING: a provider
 setting the configured provider does not read (`providers.llm.temperature`
 with Bedrock models, the Bedrock model knobs with a local one,
@@ -130,7 +131,7 @@ in any case, for booleans; JSON for a list or mapping, e.g. `UKR__SEARCH__AUTO_R
 `models.fast` the file sets; on any other key it is the text `null`).
 An invalid value, or a `UKR__` variable that names no key, is a usage error
 (exit 2) naming the variable; `--allow-unknown-keys` turns the unknown name
-into a WARNING. The message for a renamed key's variable names the one to set.
+into a WARNING. A renamed key's variable is refused either way, naming the one to set.
 
 - `AWS_PROFILE` and `AWS_REGION` fill `aws.profile_name` and
   `aws.region_name` only when the file leaves them unset, so a shell that

@@ -83,6 +83,9 @@ def test_the_overlay_merges_over_the_run_config_but_not_its_scoring(
     overlay.write_text(yaml.safe_dump({"search": {"no_such_key": 1}}))
     with pytest.raises(ConfigurationError, match="no_such_key"):
         arm_config(base, arm_spec(f"a={overlay}"))
+    # Dropped on request, and said: the arm is then the run's configuration.
+    _, warnings = arm_config(base, arm_spec(f"a={overlay}"), allow_unknown_keys=True)
+    assert any("'search.no_such_key' is ignored" in w for w in warnings)
 
 
 @pytest.mark.parametrize(

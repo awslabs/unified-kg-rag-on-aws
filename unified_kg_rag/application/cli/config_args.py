@@ -83,7 +83,8 @@ def add_config_arguments(
             "Ignore config keys (and UKR__ environment variables) the "
             "configuration does not define, with a warning each, instead of "
             "failing: the load fails on one by default, since a misspelled key "
-            "would leave its setting at the default"
+            "would leave its setting at the default. A renamed key fails with "
+            "the flag too, naming the key to set"
         ),
     )
 

@@ -5,8 +5,9 @@ configuration arm.
 
 The overlay is a YAML mapping merged over the run's configuration (as the
 environment layer is over a config file), validated like a config file
-(unknown keys refused unless ``--allow-unknown-keys``), the relative paths
-it sets resolved against its own directory (the others stay the run's).
+(unknown keys refused unless ``--allow-unknown-keys``, renamed ones always),
+the relative paths it sets resolved against its own directory (the others
+stay the run's).
 ``namespace=`` queries another namespace with the arm (``--namespace``'s,
 which the overlay's index settings otherwise follow). The arm is scored
 exactly as the base runs are: its ``evaluation`` section is the run's.
@@ -26,6 +27,7 @@ from pydantic import ValidationError
 from unified_kg_rag.application.config import ConfigLoader, resolve_relative_paths
 from unified_kg_rag.domain.models import Config, ModelRole
 from unified_kg_rag.domain.models.config import (
+    RENAMED_KEYS,
     unknown_key_note,
     unknown_keys,
     without_keys,
@@ -136,24 +138,31 @@ def arm_config(
     """The arm's configuration: ``base`` with the overlay merged over it, the
     run's ``evaluation`` section and scoring models (``models.roles``
     ``evaluation`` and ``answer_span``, resolved) kept; and the warnings (an
-    overlay that set either, ignored).
+    unknown key, or an overlay that set either, ignored).
 
     Raises:
         ConfigurationError: The overlay is no YAML mapping, sets an unknown
-            key (unless ``allow_unknown_keys``) or makes the config invalid.
+            key (unless ``allow_unknown_keys``; a renamed one always) or
+            makes the config invalid.
     """
     path = Path(spec["overlay"])
     data = ConfigLoader._read_file(path)
     unknown = unknown_keys(data, Config)
-    if unknown and not allow_unknown_keys:
+    renamed = not RENAMED_KEYS.keys().isdisjoint(unknown)
+    if renamed or (unknown and not allow_unknown_keys):
         raise ConfigurationError(
             f"--arm {spec['name']}: unknown config keys "
             f"{', '.join(repr(k) + unknown_key_note(k, Config) for k in unknown)} "
-            f"in '{path}' (fix or remove "
-            "them, or pass --allow-unknown-keys)"
+            f"in '{path}' (fix or remove them"
+            + (")" if renamed else ", or pass --allow-unknown-keys)")
         )
     data = without_keys(data, unknown)
     warnings = []
+    for key in unknown:
+        warnings.append(
+            f"--arm {spec['name']}: unknown config key "
+            f"'{key}'{unknown_key_note(key, Config)} is ignored."
+        )
     if "evaluation" in data:
         warnings.append(
             f"--arm {spec['name']}: the overlay's 'evaluation' section is "

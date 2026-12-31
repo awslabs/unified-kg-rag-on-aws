@@ -247,7 +247,7 @@ class ConfigLoader:
     file names is judged on the provider a variable or a flag selects, and
     all of them are the input the config keeps (``Config.as_input``).
     Unknown keys, in the file or as ``UKR__`` variables, are an error unless
-    ``allow_unknown_keys`` (then a WARNING each).
+    ``allow_unknown_keys`` (then a WARNING each); a renamed one always is.
     """
 
     def __init__(
@@ -296,7 +296,12 @@ class ConfigLoader:
             raise self._refusal(e, config_data, env_data, env_paths) from e
         self._check_unknown(
             [f"'{path}'{where}{unknown_key_note(path, Config)}" for path in unknown]
-            + [_unknown_variable(name) for name in unknown_env]
+            + [_unknown_variable(name) for name in unknown_env],
+            renamed=any(
+                path in unknown
+                or any(_under_variable(n, path) is not None for n in unknown_env)
+                for path in RENAMED_KEYS
+            ),
         )
         if self.warn_ineffective:
             warn_ineffective_settings(config)
@@ -331,8 +336,11 @@ class ConfigLoader:
             return ConfigurationError(f"Invalid provider settings: {message}")
         return ConfigurationError(f"Configuration validation error: {message}{where}")
 
-    def _check_unknown(self, unknown: list[str]) -> None:
-        """Refuse unknown keys, or warn on them with ``allow_unknown_keys``.
+    def _check_unknown(self, unknown: list[str], *, renamed: bool) -> None:
+        """Refuse unknown keys, or warn on them with ``allow_unknown_keys``;
+        a ``renamed`` one among them is refused either way: the run would
+        ignore a setting it was given (the old name of the namespace: it
+        would write another one).
 
         A misspelled key would otherwise leave its setting at the default
         (a guardrail identifier under the wrong key leaves queries
@@ -340,12 +348,10 @@ class ConfigLoader:
         """
         if not unknown:
             return
-        if not self.allow_unknown_keys:
+        if renamed or not self.allow_unknown_keys:
+            flag = "" if renamed else ", or pass --allow-unknown-keys to ignore them"
             raise ConfigurationError(
-                "Unknown config keys: "
-                + ", ".join(unknown)
-                + " (fix or remove them, or pass --allow-unknown-keys to "
-                "ignore them)"
+                f"Unknown config keys: {', '.join(unknown)} (fix or remove them{flag})"
             )
         for item in unknown:
             _logger.warning("Unknown config key %s is ignored", item)
@@ -715,7 +721,8 @@ def get_config(
 
     Raises:
         ConfigurationError: An unknown key is set (unless
-            ``allow_unknown_keys``) or a value is invalid.
+            ``allow_unknown_keys``; a renamed one always) or a value is
+            invalid.
     """
     return ConfigLoader(
         Path(config_path) if config_path is not None else None,

@@ -550,7 +550,7 @@ def test_the_settings_page_takes_the_unknown_keys_the_console_was_told_to_allow(
 
     path = tmp_path / "config.yaml"
     path.write_text("search:\n  top_kk: 3\n", encoding="utf-8")
-    edited = path.read_text() + "retry:\n  max_attempts: 2\n"
+    edited = path.read_text() + "retry:\n  max_attempt: 2\n"
     headers = {"X-Console-Request": "1"}
     for allowed in (False, True):
         options = ConsoleOptions(
@@ -564,6 +564,11 @@ def test_the_settings_page_takes_the_unknown_keys_the_console_was_told_to_allow(
             preview = client.post(
                 "/api/config/preview", json={"text": edited}, headers=headers
             ).json()
+            renamed = client.post(
+                "/api/config/preview",
+                json={"text": edited.replace("max_attempt:", "max_attempts:")},
+                headers=headers,
+            ).json()
             saved = client.post(
                 "/api/config/save",
                 json={"text": edited, "base_sha": view["sha"]},
@@ -576,12 +581,14 @@ def test_the_settings_page_takes_the_unknown_keys_the_console_was_told_to_allow(
         assert (view["effective"] is not None) is allowed
         assert preview["valid"] is allowed, preview["errors"]
         assert (saved.status_code == 200) is allowed, saved.text
+        # A renamed key loads in no run, so not here either.
+        assert not renamed["valid"]
+        assert "set retry.model.max_attempts" in renamed["errors"][0]
     assert path.read_text() == edited
     # Each is named as the loader's WARNING names it: a new one may be a typo.
     assert preview["warnings"] == [
         "Unknown config key 'search.top_kk' is ignored",
-        "Unknown config key 'retry.max_attempts' (renamed: set "
-        "retry.model.max_attempts and retry.ingestion_item.max_attempts) is ignored",
+        "Unknown config key 'retry.max_attempt' is ignored",
     ]
 
 

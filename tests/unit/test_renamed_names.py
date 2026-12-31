@@ -11,7 +11,6 @@ would write another namespace or answer without the effort it asked for.
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 import unified_kg_rag
+from unified_kg_rag.application.cli.arm_args import arm_config
 from unified_kg_rag.application.config import ConfigLoader, env_var, environment_keys
 from unified_kg_rag.application.retrieval.rag_chain import (
     REMOVED_INPUT_FIELDS,
@@ -66,7 +66,7 @@ def _at(config: Config, path: str) -> Any:
 
 @pytest.mark.parametrize("old", RENAMED_KEYS)
 def test_a_renamed_key_is_refused_naming_each_replacement(
-    old: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    old: str, tmp_path: Path
 ) -> None:
     targets, value = RENAMED_KEYS[old], _VALUES.get(old, 3)
     says = f"(renamed: set {' and '.join(targets)})"
@@ -78,11 +78,18 @@ def test_a_renamed_key_is_refused_naming_each_replacement(
     with pytest.raises(ConfigurationError) as unloaded:
         ConfigLoader(config_file).load_config()
     assert f"'{old}' (in '{config_file}') {says}" in str(unloaded.value)
-    # Ignored on request only, and the WARNING says the same.
-    with caplog.at_level(logging.WARNING):
-        config = ConfigLoader(config_file, allow_unknown_keys=True).load_config()
-    assert config == Config()
-    assert any(says in r.getMessage() for r in caplog.records)
+    # Also when unknown keys may be ignored, and a refusal the flag does not
+    # lift does not name it. An --arm overlay is refused alike.
+    for load in (
+        lambda: ConfigLoader(config_file, allow_unknown_keys=True).load_config(),
+        lambda: arm_config(
+            Config(), {"name": "a", "overlay": config_file}, allow_unknown_keys=True
+        ),
+    ):
+        with pytest.raises(ConfigurationError) as refused_too:
+            load()
+        assert says in str(refused_too.value)
+        assert "allow-unknown-keys" not in str(refused_too.value)
     # What the refusal says to do loads, in every place it names.
     for target in targets:
         config_file.write_text(yaml.safe_dump(_nested(target, value)))
@@ -97,11 +104,12 @@ def test_a_renamed_variable_is_refused_naming_the_variables_to_set(
 ) -> None:
     monkeypatch.setenv(env_var(old), "3")
     says = " and ".join(env_var(target) for target in RENAMED_KEYS[old])
-    with pytest.raises(ConfigurationError) as refused:
-        ConfigLoader().load_config()
-    assert f"environment variable {env_var(old)} (renamed: set {says})" in str(
-        refused.value
-    )
+    for allow in (False, True):
+        with pytest.raises(ConfigurationError) as refused:
+            ConfigLoader(allow_unknown_keys=allow).load_config()
+        assert f"environment variable {env_var(old)} (renamed: set {says})" in str(
+            refused.value
+        )
     assert environment_keys({}).keys() & RENAMED_KEYS.keys() == set()
 
 

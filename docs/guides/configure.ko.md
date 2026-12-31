@@ -51,7 +51,7 @@ run-ingestion --config-path config.yaml --show-config --origin
 `UKR__` 변수)는 사용법 오류(종료 코드 2)입니다. 철자가 틀린 키는 아무 표시 없이 설정을
 기본값으로 남기므로 알 수 없는 키를 거부하며(Python의 `Config.model_validate`도 거부합니다),
 `--allow-unknown-keys`(`get_config`에서는 `allow_unknown_keys=True`)를 주면 키마다 WARNING을
-남기고 그 키를 버립니다.
+남기고 그 키를 버립니다. 이름이 바뀐 키는 이 플래그를 주어도 거부하며, 대신 설정할 키를 알려 줍니다.
 불러오기는 되지만 아무 효과가 없는 설정은 WARNING으로 알립니다. 설정한 제공자가 읽지 않는
 제공자 설정(Bedrock 모델에서 `providers.llm.temperature`, 로컬 모델에서 Bedrock 모델 설정,
 `providers.rerank.kind: none`에서 `models.rerank`)과, 아무것도 읽지 않는 곳에 기본값이 아닌 값으로 준
@@ -114,7 +114,7 @@ retry:
 `UKR__MODELS__FAST=null`은 파일이 설정한 `models.fast`를 지웁니다. 다른 키에서는 `null`이라는 문자열입니다). 값이 잘못되었거나 어떤
 키도 가리키지 않는 `UKR__` 변수는 그 변수를 밝힌 사용법 오류(종료 코드 2)이며,
 `--allow-unknown-keys`를 주면 알 수 없는 변수는 WARNING만 남깁니다. 이름이 바뀐 키의
-변수라면 메시지가 대신 설정할 변수를 알려 줍니다.
+변수는 플래그를 주어도 거부하며, 메시지가 대신 설정할 변수를 알려 줍니다.
 
 - `AWS_PROFILE`과 `AWS_REGION`은 파일이 `aws.profile_name`과 `aws.region_name`을
   지정하지 않았을 때만 그 값을 채우므로, 셸이 `AWS_REGION`을 내보내도(SSO 도우미와
