@@ -659,6 +659,16 @@ def test_schema_out_writes_the_same_loadable_draft_each_run(
     ]
 
 
+def test_an_output_folder_that_cannot_be_written_is_refused_before_the_calls(
+    tmp_path: Path, mocker
+) -> None:
+    (tmp_path / "file").write_text("")  # no folder, for root too
+    with pytest.raises(SystemExit) as refused:
+        _main(tmp_path, mocker, "file/schema.yaml")
+    assert refused.value.code == 2
+    run_prompt_tuning.PromptTuner.assert_not_called()  # type: ignore[attr-defined]
+
+
 def test_schema_out_must_be_yaml(tmp_path: Path, mocker) -> None:
     with pytest.raises(SystemExit) as exc:
         _main(tmp_path, mocker, "schema.json")

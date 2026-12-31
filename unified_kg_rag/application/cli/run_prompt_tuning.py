@@ -22,6 +22,7 @@ import yaml
 
 from unified_kg_rag.application.cli.config_args import (
     add_config_arguments,
+    check_writable,
     exit_on_config_error,
     load_cli_config,
 )
@@ -225,6 +226,9 @@ def main() -> int:
         )
         if error := missing_extras_error(config, seeds=False):
             usage_error(error)
+        with exit_on_config_error():
+            for output in filter(None, (args.output_path, args.schema_out)):
+                check_writable(output.parent)
         setup_cli_logging(config, args)
         # Loads the schema source: a broken one fails before any model call.
         _load_tuner()
