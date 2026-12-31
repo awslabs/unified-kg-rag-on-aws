@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
 from tests.fixtures.bare_objects import bare_pipeline
 from tests.fixtures.unlistable_folders import unlistable
@@ -228,6 +229,15 @@ def test_pipeline_rejects_components_given_twice(tmp_path) -> None:
             providers=Providers(config, MagicMock()),
             doc_status=object(),  # type: ignore[arg-type]
         )
+
+
+def test_pipeline_refuses_settings_that_do_not_go_together(tmp_path) -> None:
+    # An assignment skips the checks across the chunk sizes: the run paid for
+    # the extraction and failed at indexing.
+    config = Config()
+    config.processing.chunking.min_chunk_size = 100
+    with pytest.raises(ValidationError, match="chunk_overlap must be less"):
+        DataIngestionPipeline(config, PipelineConfig(), source_directory=tmp_path)
 
 
 # --- _resolve_pipeline_id / _generate_pipeline_id ------------------------

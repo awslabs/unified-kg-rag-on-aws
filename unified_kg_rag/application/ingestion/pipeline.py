@@ -467,7 +467,13 @@ class DataIngestionPipeline:
                 components are both given.
             SchemaSourceError: The extraction schema source cannot be loaded.
             SeedGraphError: A seed graph cannot be imported.
+            pydantic.ValidationError: ``config`` was assigned settings that
+                do not go together (a ``min_chunk_size`` under
+                ``chunk_overlap``).
         """
+        # Validated whole, as at load: assigned chunk sizes are not checked
+        # together, and indexing, after every paid stage, was the first to.
+        config.updated()
         # Loaded once: every stage reads the schema from the inline keys. A
         # source's AWS calls use the run's session.
         config = resolve_extraction_schema(config, providers=providers)
