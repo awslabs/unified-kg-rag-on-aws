@@ -95,12 +95,12 @@ Each entry of the next release is one file in [`changelog.d/`](./changelog.d/REA
 holds only towncrier's start marker (`tests/unit/test_changelog_fragments.py` fails on an entry written there). Two
 pull requests no longer edit the same lines, so their entries never conflict.
 
-- Name the file `<pull request number>.<type>.md`, the type one of `breaking`, `upgrading`, `added`, `changed`,
+- Name the file `<pull request number>.<type>.md`, the type one of `upgrading`, `breaking`, `added`, `changed`,
   `deprecated`, `removed`, `fixed` and `security` (the sections, in that order). Before the pull request has a number,
   `+<short-name>.<type>.md` works; rename it once the number is known: fragments render in number order, so a new
   entry is appended and the *Upgrading* steps keep their numbers, while an unnumbered one sorts last. A second entry
   of the same type in one pull request is `<number>.<type>.1.md`.
-- Write the entry's text only, with no indent, wrapped at 118 characters (117 for an `upgrading` step): the template
+- Write the entry's text only, with no indent, wrapped at 118 characters (116 for an `upgrading` step): the template
   adds the bullet (or the step number) and indents the continuation lines, and the rendered lines stay within 120. Links are relative to the repository root, where `CHANGELOG.md` is.
 - `uv run towncrier build --draft --version Unreleased` shows the section the fragments make;
   `uv run python scripts/compile_changelog.py` prints the whole file with it in `[Unreleased]`, which the changelog
@@ -508,8 +508,8 @@ The version lives in one place, `__version__` in `unified_kg_rag/__init__.py`; `
    way).
 2. Build the changelog: `uv run towncrier build --version X.Y.Z --date YYYY-MM-DD --yes` writes the fragments as
    `## [X.Y.Z] - YYYY-MM-DD` under the empty `## [Unreleased]` and deletes them. Add the *Highlights* (and the
-   section's introduction) above its first subsection by hand, move the template's `From X.Y.Z.` line
-   (`changelog.d/template.md.j2`) to this version, and update the link references at the bottom: `[Unreleased]`
+   section's introduction) above its first subsection by hand, set the template's `From X.Y.Z.` line
+   (`changelog.d/template.md.j2`) to this version alone, and update the link references at the bottom: `[Unreleased]`
    compares `vX.Y.Z...HEAD`, and `[X.Y.Z]` compares the previous tag with `vX.Y.Z` (the first tagged release links to
    `releases/tag/vX.Y.Z` instead). No other test needs editing: the changelog tests
    (`tests/unit/test_changelog_lint.py`, `tests/unit/test_changelog_section.py`) read `[Unreleased]` while fragments

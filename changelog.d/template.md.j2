@@ -11,7 +11,7 @@
 {% if category == "deprecated" %}Each name below warns and still works, and is removed in 0.6.0
 ([deprecation policy](CONTRIBUTING.md#deprecating-a-public-name)).
 
-{% endif %}{% if category == "upgrading" %}From 0.4.0.
+{% endif %}{% if category == "upgrading" %}From 0.4.0. Do steps 1-12 before you upgrade; 13-15 are about the first run, the others about what comes after.
 {% for text, values in sections[section][category].items() %}{{ loop.index }}. {{ text | indent(3) }}
 {% endfor %}{% else %}{% for text, values in sections[section][category].items() %}- {{ text | indent(2) }}
 {% endfor %}{% endif %}{% endfor %}{% endfor %}

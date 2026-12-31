@@ -105,7 +105,7 @@ _FRAGMENTS = {
 }
 # The release step moves the template's release.
 _LEAD = re.findall(
-    r"From \d+\.\d+\.\d+\.",
+    r"From \d+\.\d+\.\d+\..*",
     (REPO_ROOT / _CONFIG["template"]).read_text(encoding="utf-8"),
 )[-1]
 _SECTION = (
