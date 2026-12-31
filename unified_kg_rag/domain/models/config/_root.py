@@ -399,11 +399,7 @@ class Config(_AssignmentChecked):
             if role is ModelRole.EVALUATION:
                 return self.judge_model_choice()[0]
             return self.tier_model_id(ROLE_TIERS[role])
-        if chosen == "default":
-            return self.tier_model_id("default")
-        if chosen == "fast":
-            return self.tier_model_id("fast")
-        return chosen
+        return self.model_id_for_choice(chosen)
 
     def judge_model_choice(
         self, answer_models: Collection[str] | None = None
