@@ -11,6 +11,8 @@ size limit and the key schema check.
 
 from __future__ import annotations
 
+from typing import Any
+
 import boto3
 import pytest
 from moto import mock_aws
@@ -471,6 +473,30 @@ def test_the_annotation_record_is_read_strongly_consistent(
     assert ddb_store.get_annotation_digest("ns") == "d"
     assert spy.call_args_list
     assert all(c.kwargs.get("ConsistentRead") is True for c in spy.call_args_list)
+
+
+def test_records_are_read_strongly_consistent(
+    ddb_store: DynamoDBDocStatusStore,
+) -> None:
+    # The end of a run writes back the open attempts it reads right after the
+    # commit: the record of a moment before would undo the commit.
+    ddb_store.put(DocStatusRecord(doc_id="ns#a", content_hash="h"))
+    read: list[bool] = []
+
+    def note(params: dict[str, Any], model: Any, **_: Any) -> None:
+        if model.name in ("GetItem", "Query", "Scan"):
+            read.append(params.get("ConsistentRead", False))
+        elif model.name == "BatchGetItem":
+            read.extend(
+                r.get("ConsistentRead", False) for r in params["RequestItems"].values()
+            )
+
+    ddb_store.client.meta.events.register("provide-client-params.dynamodb.*", note)
+    ddb_store.get("ns#a")
+    ddb_store.get_many(["ns#a"])
+    ddb_store.diff({"ns#a": "h"})
+    ddb_store.list_namespace("ns")
+    assert len(read) == 4 and all(read)
 
 
 @pytest.mark.parametrize("environment_region", [None, "us-east-1"])
