@@ -152,6 +152,10 @@ own report. A weekly [`hypothesis-explore`](./.github/workflows/hypothesis-explo
 from random seeds with a larger budget (`HYPOTHESIS_PROFILE=explore`); pull requests stay derandomized (`ci`). A weekly
 [`fidelity`](./.github/workflows/fidelity.yml) run installs the original HippoRAG 2, RAPTOR and BenchmarkQED at pinned
 commits and versions (outside the lock) and runs the parity tests that skip without them, failing if any still skips.
+A weekly [`version-bounds`](./.github/workflows/version-bounds.yml) run installs the newest and then the lowest
+versions that the ranges in `pyproject.toml` allow, where every other job installs `uv.lock`, and runs the suite on
+each: a failure on `newest` is a release to support or to cap, one on `lowest` a floor to raise. No branch
+protection requires it.
 A nightly [`load-test`](./.github/workflows/load-test.yml) run (`scripts/loadtest/nightly.py`) sweeps, soaks and
 chaos-tests the embedded stores with fake models and gates on errors, event-loop lag, RSS growth and convergence; it
 only reports, no branch protection requires it ([Load testing](./docs/guides/load-testing.md)).

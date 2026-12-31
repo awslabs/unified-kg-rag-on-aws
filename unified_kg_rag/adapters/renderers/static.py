@@ -349,7 +349,7 @@ class StaticRenderer:
                 share = (value - low) / (high - low)
             return frame.x0 + share * (frame.x1 - frame.x0)
 
-        y_max, y_ticks = _y_ticks(float(hist.max()), integer=True)
+        y_max, y_ticks = _y_ticks(float(np.max(hist)), integer=True)
         parts = self._open_chart(frame, title)
         parts += self._y_axis(frame, y_max, y_ticks, y_label, _fmt_number)
         for tick in _x_ticks(low, high, log):

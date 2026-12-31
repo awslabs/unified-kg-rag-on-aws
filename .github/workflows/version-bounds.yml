@@ -1,0 +1,78 @@
+name: version-bounds
+
+# Weekly: the suite on the newest and on the lowest versions that the ranges in
+# pyproject.toml allow. Every other job installs uv.lock, one
+# version of each package: a new pip install gets the newest releases
+# instead, and an environment that holds older ones keeps every version a
+# floor admits. A failure on `newest` is a release to support or to cap, one
+# on `lowest` a floor to raise. Not a required check: a release published
+# upstream must not hold a pull request.
+
+on:
+  schedule:
+    - cron: "11 5 * * 1" # Mondays 05:11 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HYPOTHESIS_PROFILE: ci
+
+concurrency:
+  group: version-bounds
+  cancel-in-progress: false
+
+jobs:
+  version-bounds:
+    name: version-bounds (${{ matrix.versions }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - versions: newest
+            resolution: highest
+            python-version: "3.12"
+          # requires-python's floor itself. The deselected tests compare with
+          # what a later release prints, not with what the package needs: the
+          # drawn coordinates of networkx 3.6 (3.4 differs in the third
+          # decimal) and the exit code of uvicorn 0.50.
+          - versions: lowest
+            resolution: lowest-direct
+            python-version: "3.11.5"
+            pytest-args: >-
+              --deselect tests/unit/test_graph_layout.py::test_the_layout_is_the_golden_one
+              --deselect tests/unit/test_graph_layout.py::test_the_layout_does_not_move_with_the_hash_seed
+              --deselect tests/unit/test_served_ports.py::test_a_server_that_cannot_bind_fails_with_an_assertion_not_an_exit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Releases of the last days run here: no token in .git/config.
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install from the ranges, not from uv.lock
+        # The extras the quality job installs, and local. uv.lock stays as
+        # committed: some tests read it.
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install --resolution ${{ matrix.resolution }} --group dev \
+            --editable ".[otel,eval,viz,ontology,mcp,docx,console,local]"
+          uv pip freeze
+
+      - name: mypy
+        # Not on the lowest: NumPy's stubs before 2.2 want type arguments that
+        # later ones default.
+        if: matrix.versions == 'newest'
+        run: uv run --no-sync mypy unified_kg_rag scripts
+
+      - name: pytest
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync pytest -q -n logical ${{ matrix.pytest-args }}
