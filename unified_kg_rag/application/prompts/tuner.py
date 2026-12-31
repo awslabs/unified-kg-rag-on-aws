@@ -842,8 +842,7 @@ class PromptTuner:
         text_units, records = self.extract_examples(texts, entity_types)
         profile.few_shot_examples = self.render_examples(text_units, records)
         logger.info(
-            "Corpus profile: domain='%s', language='%s', %d entity types, examples=%s",
-            profile.domain,
+            "Corpus profile: language='%s', %d entity types, examples=%s",
             profile.language,
             len(profile.entity_types),
             "yes" if profile.few_shot_examples else "no",

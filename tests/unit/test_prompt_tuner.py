@@ -216,8 +216,10 @@ class TestSampleAndParse:
         assert profile.domain == "general knowledge"
 
     async def test_tune_returns_profile_and_custom_prompts(
-        self, tuner: PromptTuner, mocker
+        self, tuner: PromptTuner, mocker, caplog: pytest.LogCaptureFixture
     ) -> None:
+        caplog.set_level("INFO")
+
         async def _fake_profile(_texts):
             return CorpusProfile(domain="finance", entity_types=["TICKER"])
 
@@ -229,6 +231,8 @@ class TestSampleAndParse:
         )
         result = await tuner.tune(["some financial text"])
         assert result["profile"]["domain"] == "finance"
+        # The model's words about the corpus are no log text (SECURITY.md).
+        assert "Corpus profile" in caplog.text and "finance" not in caplog.text
         assert "graph_extraction_system" in result["custom_prompts"]
         assert "DOMAIN EXAMPLE" in result["custom_prompts"]["graph_extraction_system"]
 
