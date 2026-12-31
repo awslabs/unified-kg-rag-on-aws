@@ -244,21 +244,9 @@ _GLEANING_MISSING = (
     "indexed with the ungleaned extraction and its claims of some text "
     "units, whose gleaning failed; the next run extracts and gleans them again"
 )
-# The text unreleased builds before it wrote for the same record (it read
-# the claims as missing), still read as one by the registry's readers
-# (_PARTLY_INDEXED, _same_failure). Drop it in 0.5.0: no release wrote it.
-_GLEANING_MISSING_BEFORE = (
-    "indexed without the gleaning (and claims) of some text units, whose "
-    "gleaning failed; the next run extracts and gleans them again"
-)
-# Each partial record's texts as stored, the current one first.
-_STORED_INFOS: dict[str, frozenset[str]] = {
-    _CLAIMS_MISSING: frozenset({_CLAIMS_MISSING}),
-    _GLEANING_MISSING: frozenset({_GLEANING_MISSING, _GLEANING_MISSING_BEFORE}),
-}
 # The partial records: the document is indexed, uncounted; neither is a
 # failure of the run (recorded_failed_doc_ids).
-_PARTLY_INDEXED = frozenset().union(*_STORED_INFOS.values())
+_PARTLY_INDEXED = frozenset({_CLAIMS_MISSING, _GLEANING_MISSING})
 _WRITE_AHEAD_INFO = (
     "indexing in progress (write-ahead record); a run that ends with this "
     "record re-extracts the document, or removes its artifacts if it is gone"
@@ -2154,10 +2142,7 @@ def _same_failure(
         existing is not None
         # A partly indexed record holds no report settings.
         and same_failure(existing, content_hash, extraction_fingerprint, None)
-        and (
-            error_info is None
-            or existing.error_info in _STORED_INFOS.get(error_info, {error_info})
-        )
+        and error_info in (None, existing.error_info)
     )
 
 

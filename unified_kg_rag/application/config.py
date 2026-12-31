@@ -420,8 +420,6 @@ class ConfigLoader:
         defaults = Config()
         for name, path in overrides.items():
             value = os.environ[name]
-            if path == ("logging", "level"):
-                value = value.upper()  # logging accepts any case
             try:
                 _set_env_value(layer, defaults, path, value, file_data)
             except (ValueError, ValidationError) as e:
