@@ -272,19 +272,19 @@ class TestLineBoundaryProcessor:
         assert self._p().extract_line_numbers({}) == []
 
     def test_single_chunk_request_returns_empty(self) -> None:
-        assert self._p().extract_line_numbers({"single_chunk": True}) == []
+        assert self._p().extract_line_numbers({"single_chunk": "true"}) == []
 
-    def test_extract_from_chunk_boundaries_list_of_ints(self) -> None:
-        nums = self._p().extract_line_numbers({"chunk_boundaries": [3, 2, 5]})
+    def test_boundaries_are_sorted_and_deduped(self) -> None:
+        nums = self._p().extract_line_numbers({"line_number": ["3", "2", "5", "3"]})
         # filtered to > 1, deduped and sorted.
         assert nums == [2, 3, 5]
 
     def test_line_number_one_filtered_out(self) -> None:
-        assert self._p().extract_line_numbers({"chunk_boundaries": [1, 4]}) == [4]
+        assert self._p().extract_line_numbers({"line_number": ["1", "4"]}) == [4]
 
     def test_text_key_ints_parsed(self) -> None:
         nums = self._p().extract_line_numbers(
-            {"chunk_boundaries": [{"#text": "7"}, {"#text": "3"}]}
+            {"line_number": [{"@reason": "a", "#text": "7"}, {"#text": "3"}]}
         )
         assert nums == [3, 7]
 
@@ -297,10 +297,14 @@ class TestLineBoundaryProcessor:
             # The root element left out: every boundary still counts.
             "<line_number>4</line_number>\n<line_number>7</line_number>\n"
             "</chunk_boundaries>",
+            # A section per boundary, under one root: the parser lists them.
+            "<output><chunk_boundaries><line_number>4</line_number>"
+            "</chunk_boundaries><chunk_boundaries><line_number>7</line_number>"
+            "</chunk_boundaries></output>",
         ],
     )
     def test_parsed_response_yields_every_boundary(self, response) -> None:
-        parsed = RobustXMLOutputParser().parse(response)
+        parsed = RobustXMLOutputParser(tags=["chunk_boundaries"]).parse(response)
         assert self._p().extract_line_numbers(parsed) == [4, 7]
 
     def test_prompt_does_not_leave_an_open_root_element(self) -> None:
@@ -497,8 +501,10 @@ class TestLineBoundaryProcessorExtra:
     def test_line_number_field_string(self) -> None:
         assert self._p().extract_line_numbers({"line_number": "9"}) == [9]
 
-    def test_top_level_list_of_ints_and_dicts(self) -> None:
-        nums = self._p().extract_line_numbers([3, {"line_number": 5}, 1])
+    def test_a_list_of_sections(self) -> None:
+        nums = self._p().extract_line_numbers(
+            [{"line_number": "3"}, {"line_number": ["5", "1"]}]
+        )
         assert nums == [3, 5]  # 1 filtered (must be > 1)
 
     def test_chunk_boundaries_dict_with_line_number(self) -> None:
@@ -626,7 +632,7 @@ class TestIntelligentChunkerHelpers:
         # reaches the one boundary handler: WARNING and the size fallback.
         mocker.patch.object(
             LineBasedBoundaryProcessor,
-            "_extract_from_line_number_field",
+            "extract_line_numbers",
             side_effect=RuntimeError("parser bug"),
         )
         with caplog.at_level("WARNING", logger=chunker_module.logger.name):
@@ -641,7 +647,7 @@ class TestIntelligentChunkerHelpers:
     def test_chunk_with_boundaries_splits(self, intelligent_chunker) -> None:
         text = "first line here\nsecond chunk begins now and is fairly long indeed"
         out = intelligent_chunker._chunk_with_llm_boundaries(
-            text, {"chunk_boundaries": [2]}
+            text, {"chunk_boundaries": {"line_number": "2"}}
         )
         assert out is not None
         assert len(out) == 2
@@ -654,7 +660,7 @@ class TestIntelligentChunkerHelpers:
         intelligent_chunker.chunk_processor.min_chunk_size = 30
         text = "short head\nthe body of the chunk follows here"
         out = intelligent_chunker._chunk_with_llm_boundaries(
-            text, {"chunk_boundaries": [2]}
+            text, {"chunk_boundaries": {"line_number": "2"}}
         )
         assert out == [text]
 
@@ -662,7 +668,7 @@ class TestIntelligentChunkerHelpers:
         intelligent_chunker.line_boundary_processor.max_line_miss_rate = 0.0
         # Line numbers far beyond the text -> all missed -> error rate > 0 -> None.
         out = intelligent_chunker._chunk_with_llm_boundaries(
-            "a\nb", {"chunk_boundaries": [50, 60]}
+            "a\nb", {"chunk_boundaries": {"line_number": [50, 60]}}
         )
         assert out is None
 
@@ -747,7 +753,7 @@ class TestIntelligentChunkerPipeline:
     def test_chunk_single_document_llm_path(self, intelligent_chunker, mocker) -> None:
         # The chain returns a boundary at line 2 for the single pre-chunk.
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         text = "alpha beta gamma delta\nepsilon zeta eta theta iota kappa lambda"
         units = intelligent_chunker._chunk_single_document(_doc(text))
@@ -845,7 +851,7 @@ class TestIntelligentChunkerPipeline:
     ) -> None:
         long_text = "alpha beta gamma delta\nepsilon zeta eta theta iota kappa"
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         out = intelligent_chunker._process_pre_chunks(["tiny", long_text], "f.txt")
         sent = [c.args[0] for c in intelligent_chunker.chunker.invoke.call_args_list]
@@ -859,7 +865,7 @@ class TestIntelligentChunkerPipeline:
             {},
             {"chunk_boundaries": []},
             {"chunk_boundaries": {"single_chunk": "true"}},
-            {"chunk_boundaries": [1]},
+            {"chunk_boundaries": {"line_number": [1]}},
         ],
     )
     def test_llm_chunks_never_exceed_max_chunk_size(
@@ -875,7 +881,7 @@ class TestIntelligentChunkerPipeline:
     def test_documents_share_one_boundary_batch(self, intelligent_chunker, mocker):
         batch = mocker.Mock()
         batch.execute_with_fallback.side_effect = lambda items_to_process, **kw: [
-            {"chunk_boundaries": [2]} for _ in items_to_process
+            {"chunk_boundaries": {"line_number": [2]}} for _ in items_to_process
         ]
         intelligent_chunker.batch_processor = batch
         text = "alpha beta gamma delta\nepsilon zeta eta theta iota kappa lambda"
@@ -1020,7 +1026,9 @@ def _jittering(mocker):
     temperature control): line 2, then line 3, then line 2, ..."""
     calls = iter(range(1000))
     return mocker.Mock(
-        side_effect=lambda _inputs: {"chunk_boundaries": [2 + next(calls) % 2]}
+        side_effect=lambda _inputs: {
+            "chunk_boundaries": {"line_number": 2 + next(calls) % 2}
+        }
     )
 
 
@@ -1055,7 +1063,7 @@ class TestBoundaryRecords:
         from unified_kg_rag.shared.usage import usage_scope
 
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         intelligent_chunker.chunk_documents([_doc(_LONG)])
         with usage_scope() as meter:
@@ -1078,7 +1086,7 @@ class TestBoundaryRecords:
             resolved_model_id=lambda model_id: f"global.{model_id}"
         )
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         intelligent_chunker.chunk_documents([_doc(_LONG)])
         with usage_scope() as meter:
@@ -1092,7 +1100,7 @@ class TestBoundaryRecords:
         self, intelligent_chunker, records, mocker
     ) -> None:
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         intelligent_chunker.chunk_documents([_doc(_LONG)])
         edited = _doc(_LONG.replace("kappa", "KAPPA"))
@@ -1118,7 +1126,9 @@ class TestBoundaryRecords:
             chunker = IntelligentTextChunker(
                 config, show_progress=False, boundary_records=records
             )
-            chunker.chunker.invoke = mocker.Mock(return_value={"chunk_boundaries": [2]})
+            chunker.chunker.invoke = mocker.Mock(
+                return_value={"chunk_boundaries": {"line_number": [2]}}
+            )
             chunker.chunk_documents([_doc(_LONG)])
             chunkers.append(chunker)
         assert [c.chunker.invoke.call_count for c in chunkers] == [1, 1]
@@ -1137,7 +1147,7 @@ class TestBoundaryRecords:
     ) -> None:
         # Lines that do not exist: rejected, the pre-chunk is split by size.
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [40, 41, 42]}
+            return_value={"chunk_boundaries": {"line_number": [40, 41, 42]}}
         )
         units = intelligent_chunker.chunk_documents([_doc(_LONG)])
         assert intelligent_chunker.stats.fallback_chunks_used
@@ -1145,7 +1155,7 @@ class TestBoundaryRecords:
         assert all(RECORD_KEYS_ATTRIBUTE not in u.attributes for u in units)
 
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         intelligent_chunker.chunk_documents([_doc(_LONG)])
         assert intelligent_chunker.chunker.invoke.call_count == 1
@@ -1155,16 +1165,18 @@ class TestBoundaryRecords:
     ) -> None:
         # An earlier release kept rejected answers.
         key = intelligent_chunker.boundary_key(_LONG)
-        records.stored[("default", key)] = {"response": {"chunk_boundaries": [40]}}
+        records.stored[("default", key)] = {
+            "response": {"chunk_boundaries": {"line_number": [40]}}
+        }
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
 
         units = intelligent_chunker.chunk_documents([_doc(_LONG)])
 
         assert intelligent_chunker.chunker.invoke.call_count == 1
         assert records.stored == {
-            ("default", key): {"response": {"chunk_boundaries": [2]}}
+            ("default", key): {"response": {"chunk_boundaries": {"line_number": [2]}}}
         }
         assert all(
             u.attributes[RECORD_KEYS_ATTRIBUTE] == {CHUNKS_RECORD_KIND: key}
@@ -1173,7 +1185,7 @@ class TestBoundaryRecords:
 
     def test_without_records_nothing_is_read(self, intelligent_chunker, mocker) -> None:
         intelligent_chunker.chunker.invoke = mocker.Mock(
-            return_value={"chunk_boundaries": [2]}
+            return_value={"chunk_boundaries": {"line_number": [2]}}
         )
         intelligent_chunker.chunk_documents([_doc(_LONG)])
         intelligent_chunker.chunk_documents([_doc(_LONG)])
