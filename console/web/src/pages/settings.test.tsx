@@ -10,7 +10,7 @@ import { SettingsPage } from "./SettingsPage";
  * so what a save writes names the edits it holds. */
 let saved: string[];
 let bases: string[];
-let hold: { preview?: Promise<void>; save?: Promise<void> };
+let hold: { preview?: Promise<void>; save?: Promise<void>; edited?: { sha: string; text: string } };
 
 beforeEach(async () => {
   saved = [];
@@ -32,7 +32,7 @@ beforeEach(async () => {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : null;
-      let answer: unknown = String(url).includes("config/schema") ? schema : { ...view, sha };
+      let answer: unknown = String(url).includes("config/schema") ? schema : { ...view, sha, ...hold.edited };
       if (String(url).includes("config/preview")) {
         await hold.preview;
         answer = { text: JSON.stringify(body), diff: "+b\n", changed: true, valid: true, errors: [], warnings: [], unknown_keys: [], endpoint_changes: [] };
@@ -191,6 +191,20 @@ describe("a save", () => {
     review();
     await save();
     await waitFor(() => expect(bases).toEqual(["s0", "s0"])); // Not "s1": the server refuses it.
+  });
+
+  it("is not refused again once the YAML draft is undone", async () => {
+    tab("YAML");
+    const box = screen.getByRole("textbox", { name: "YAML" });
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "alpha: 14\n" } });
+    hold.edited = { sha: "s7", text: "alpha: 7\n" }; // Edited outside the console.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(box).toHaveValue("alpha: 7\n"));
+    fireEvent.change(box, { target: { value: "alpha: 15\n" } });
+    review();
+    await save();
+    await waitFor(() => expect(bases).toEqual(["s7"]));
   });
 
   it("of the YAML makes the saved file the base of what was typed meanwhile", async () => {

@@ -188,6 +188,18 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
                     <button className="button button-primary" disabled={!data.writable || previewing} onClick={() => void review(true)}>
                       {t("settings.review")}
                     </button>
+                    {yaml !== null ? (
+                      // Back to the file, read again: another edit of it is why a draft is refused.
+                      <button
+                        className="link-button"
+                        onClick={() => {
+                          setYaml(null);
+                          void view.reload();
+                        }}
+                      >
+                        {t("settings.undo")}
+                      </button>
+                    ) : null}
                     <span className="field-help">{t("settings.yamlHelp")}</span>
                   </div>
                 </div>
