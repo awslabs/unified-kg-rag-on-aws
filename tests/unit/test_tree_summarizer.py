@@ -222,6 +222,10 @@ def test_the_hint_counts_characters_for_dense_languages_and_words_otherwise() ->
         summarizer = _summarizer(language, _Writer(language, 1.0))
         hint = summarizer.length_hint(_cluster(language).child_texts)
         assert hint.endswith(f" {unit}"), (language, hint)
+    # No profile, and no spaces between words either: "3 words".
+    for code, word in [("km", "ព្រះចន្ទ"), ("lo", "ດວງຈັນ"), ("my", "ကမ္ဘာ")]:
+        summarizer = _summarizer(LanguageCode(code), lambda system, human: "")
+        assert summarizer.length_hint([word * 40]).endswith(" characters"), code
 
 
 @pytest.mark.parametrize("sample", MATRIX, ids=MATRIX_IDS)
@@ -260,6 +264,9 @@ def test_the_hint_of_a_language_without_a_profile_is_measured_on_its_texts() -> 
         ("Москва большая. Казань тоже.", [15, 28]),
         ("गोदाम बड़ा है। बैंक भी।", [14, 23]),
         ("المستودع كبير؟ نعم.", [14, 19]),
+        ("Պահեստը մեծ է։ Բանկն էլ։", [14, 24]),
+        ("መጋዘኑ ትልቅ ነው። ባንኩም።", [12, 18]),
+        ("ཁང་པ་ཆེན་པོ་རེད། དེ་ཡང་རེད།", [16, 27]),
         ("A heading\nA line.", [9, 17]),
         ("No stop at all", []),
     ],
