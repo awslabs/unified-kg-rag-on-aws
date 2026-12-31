@@ -388,7 +388,7 @@ Save shows again. Save writes it, refused if the file
 changed on disk meanwhile, and leaves the edits of the other tab pending
 (the YAML as edited before a save from the fields is the older text, which
 would take that save back: saving it is refused too, so copy your lines,
-reload the page and add them again). Saving from fields rewrites the YAML in its key order
+take the text back to the file with Undo and add them again). Saving from fields rewrites the YAML in its key order
 but without its comments (the review says so); the YAML tab keeps them. A change to where
 a provider sends its requests (`providers.*.base_url`,
 `aws.neptune.endpoint`, `aws.opensearch.endpoint`, their ports) is listed in
