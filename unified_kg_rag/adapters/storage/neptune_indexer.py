@@ -910,7 +910,7 @@ class NeptuneIndexer(GraphIndexer):
     ) -> IndexingStats:
         """Rebuild each suffix's entity label: clear it, then write the entities.
 
-        Written with the upsert builder (:meth:`_entity_vertex_builder`): a
+        Written with the upsert builder (:meth:`_vertex_builder`): a
         retry after a batch whose response was lost finds the vertices it
         wrote instead of adding them a second time.
         """
@@ -918,16 +918,22 @@ class NeptuneIndexer(GraphIndexer):
             entities,
             "Entity",
             self.neptune_config.entity_label_prefix,
-            self._entity_vertex_builder,
+            self._entity_properties,
             clear_first=True,
             suffixes=suffixes,
-            properties=self._entity_properties,
         )
 
     def index_communities(
         self, communities: list[Community], *, suffixes: Collection[str] = ()
     ) -> IndexingStats:
-        return self._index_communities(communities, upsert=False, suffixes=suffixes)
+        return self._index_generic(
+            communities,
+            "Community",
+            self.neptune_config.community_label_prefix,
+            self._community_properties,
+            clear_first=True,
+            suffixes=suffixes,
+        )
 
     def upsert_communities(self, communities: list[Community]) -> IndexingStats:
         """Idempotently merge communities into the live graph (delta semantics).
@@ -938,73 +944,13 @@ class NeptuneIndexer(GraphIndexer):
         by id (fold/coalesce). Membership is not written as edges: no query
         reads it (an entity names its communities, ``community_ids``).
         """
-        return self._index_communities(communities, upsert=True)
-
-    def _index_communities(
-        self,
-        communities: list[Community],
-        *,
-        upsert: bool,
-        suffixes: Collection[str] = (),
-    ) -> IndexingStats:
-        if not communities and not suffixes:
-            return IndexingStats()
-
-        total_stats = IndexingStats()
-        grouped_items = self._group_items_by_suffix(communities, suffixes)
-
-        for suffix, comms in grouped_items.items():
-            stats = IndexingStats()
-            start_time = time.time()
-            community_label = self._get_label(
-                self.neptune_config.community_label_prefix, suffix
-            )
-
-            if not upsert and self._rebuild_tag is None:
-                self._clear_existing_data_by_label(community_label)
-            else:
-                self._check_vertex_ids(community_label)
-            if not comms:
-                continue
-
-            def community_vertex_builder(
-                g: GraphTraversalSource,
-                batch: list[Community],
-                community_label: str = community_label,
-            ) -> GraphTraversal:
-                # Create-or-match by id, so neither an incremental re-run nor
-                # a retry after a lost response adds a duplicate vertex.
-                t: Any = g
-                for comm in batch:
-                    t = self._upsert_vertex(t, community_label, comm.id)
-                    self._set_properties_on_traversal(
-                        t,
-                        community_properties(
-                            comm, self.neptune_config.property_max_length
-                        ),
-                    )
-                return cast(GraphTraversal, t)
-
-            logger.info(
-                "Indexing %s communities for '%s'...", len(comms), community_label
-            )
-            vertex_stats = self._execute_batch_traversal(
-                comms, community_vertex_builder, "Community vertex indexing"
-            )
-            self._add_set_values(
-                community_label,
-                comms,
-                lambda comm: community_properties(
-                    comm, self.neptune_config.property_max_length
-                ),
-                vertex_stats,
-            )
-            stats.merge(vertex_stats)
-            stats.processing_time = time.time() - start_time
-            total_stats.merge(stats)
-
-        self._log_indexing_summary("communities", total_stats)
-        return total_stats
+        return self._index_generic(
+            communities,
+            "Community",
+            self.neptune_config.community_label_prefix,
+            self._community_properties,
+            clear_first=False,
+        )
 
     def upsert_entities(self, entities: list[Entity]) -> IndexingStats:
         """Idempotently merge entities into the live graph (delta semantics).
@@ -1017,33 +963,35 @@ class NeptuneIndexer(GraphIndexer):
             entities,
             "Entity",
             self.neptune_config.entity_label_prefix,
-            self._entity_vertex_builder,
+            self._entity_properties,
             clear_first=False,  # upsert is non-destructive
-            properties=self._entity_properties,
         )
 
-    def _entity_vertex_builder(
-        self, label: str
-    ) -> Callable[[GraphTraversalSource, list[Entity]], GraphTraversal]:
-        """Build one traversal that creates or updates a batch of entity vertices.
+    def _vertex_builder(
+        self, label: str, properties: Callable[[Any], dict[str, Any]]
+    ) -> Callable[[GraphTraversalSource, list[Any]], GraphTraversal]:
+        """Build one traversal that creates or updates a batch of vertices.
 
         ``V().has(label, 'id', x).fold().coalesce(unfold(), addV(label))``
-        matches an existing vertex or creates it, and its properties are
+        matches an existing vertex or creates it, and its ``properties`` are
         replaced (:meth:`_set_properties_on_traversal`), so running the same
         batch twice leaves the graph as running it once.
         """
 
-        def builder(g: GraphTraversalSource, batch: list[Entity]) -> GraphTraversal:
+        def builder(g: GraphTraversalSource, batch: list[Any]) -> GraphTraversal:
             t: Any = g
-            for entity in batch:
-                t = self._upsert_vertex(t, label, entity.id)
-                self._set_properties_on_traversal(t, self._entity_properties(entity))
+            for item in batch:
+                t = self._upsert_vertex(t, label, item.id)
+                self._set_properties_on_traversal(t, properties(item))
             return cast(GraphTraversal, t)
 
         return builder
 
     def _entity_properties(self, entity: Entity) -> dict[str, Any]:
         return entity_properties(entity, self.neptune_config.property_max_length)
+
+    def _community_properties(self, community: Community) -> dict[str, Any]:
+        return community_properties(community, self.neptune_config.property_max_length)
 
     def _upsert_vertex(self, t: Any, label: str, item_id: str) -> GraphTraversal:
         """Continue ``t`` with the vertex ``label``/``item_id``, created if missing.
@@ -1627,11 +1575,10 @@ class NeptuneIndexer(GraphIndexer):
         items: list[Any],
         item_type_name: str,
         label_prefix: str,
-        traversal_builder_func: Callable[..., Any],
+        properties: Callable[[Any], dict[str, Any]],
         *,
         clear_first: bool,
         suffixes: Collection[str] = (),
-        properties: Callable[[Any], dict[str, Any]] | None = None,
     ) -> IndexingStats:
         if not items and not suffixes:
             return IndexingStats()
@@ -1651,19 +1598,22 @@ class NeptuneIndexer(GraphIndexer):
             start_time = time.time()
 
             logger.info(
-                "Indexing %s %ss for '%s'...", len(chunk), item_type_name.lower(), label
+                "Indexing %s %s vertices for '%s'...",
+                len(chunk),
+                item_type_name.lower(),
+                label,
             )
-            traversal_builder = traversal_builder_func(label=label)
             stats = self._execute_batch_traversal(
-                chunk, traversal_builder, f"{item_type_name} indexing"
+                chunk,
+                self._vertex_builder(label, properties),
+                f"{item_type_name} indexing",
             )
-            if properties is not None:
-                self._add_set_values(label, chunk, properties, stats)
+            self._add_set_values(label, chunk, properties, stats)
 
             stats.processing_time = time.time() - start_time
             total_stats.merge(stats)
 
-        self._log_indexing_summary(f"{item_type_name.lower()}s", total_stats)
+        self._log_indexing_summary(f"{item_type_name.lower()} vertices", total_stats)
         return total_stats
 
     def _clear_existing_data_by_label(self, label: str) -> None:
