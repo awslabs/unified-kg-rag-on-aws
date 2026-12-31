@@ -328,13 +328,13 @@ underlines = ["", "", ""]
 all_bullets = false
 
 [[tool.towncrier.type]]
-directory = "breaking"
-name = "Breaking changes"
+directory = "upgrading"
+name = "Upgrading"
 showcontent = true
 
 [[tool.towncrier.type]]
-directory = "upgrading"
-name = "Upgrading"
+directory = "breaking"
+name = "Breaking changes"
 showcontent = true
 
 [[tool.towncrier.type]]
