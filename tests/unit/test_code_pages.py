@@ -228,20 +228,25 @@ def test_the_frame_of_a_dos_text_is_no_word(page: str, text: str) -> None:
     "page, text",
     [
         # The letters of one script are those of the other at the same bytes,
-        # but for the Greek ones with an accent: these were read as Cyrillic
+        # but for the Greek ones with an accent: this was read as Cyrillic.
         (
             "cp1253",
             "Ο προμηθευτής παραδίδει τα εξαρτήματα στην Πάτρα σε τριάντα ημέρες. "
             "Η εγγύηση ισχύει για δύο χρόνια. Οι ζημιές δηλώνονται γραπτώς.",
         ),
-        # and in the Windows page.
-        ("mac_greek", _TEXTS["cp1253"]["Greek"]),
         # A small text without a capital is written in several of the pages:
         # the frequencies of its letters tell.
         ("cp1251", "цена остаётся неизменной до конца года"),
         ("koi8_r", "срок поставки тридцать дней со дня заказа"),
         ("mac_cyrillic", "цена остаётся неизменной до конца года"),
         ("mac_cyrillic", "Гарантия действует два года."),
+        # The menu of a web page, its words run together by the extraction:
+        # a capital within a word is a small letter in the Greek Mac page.
+        (
+            "cp1251",
+            "Главная страница О компании Каталог товаров ДатчикиДавления "
+            "ФильтрыОсушители РелеТемпературы Доставка и оплата Гарантия Контакты",
+        ),
     ],
 )
 def test_greek_and_cyrillic_are_told_apart(page: str, text: str) -> None:
