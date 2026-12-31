@@ -126,3 +126,63 @@ describe("the conversation", () => {
     ]);
   });
 });
+
+describe("the keyboard's place", () => {
+  const place = () => document.activeElement as HTMLElement;
+  const start = () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        // The answer never comes.
+        if (String(url).endsWith("/api/ask")) return new Promise(() => undefined);
+        const body = { config_path: "c.yaml", namespace: "default", jobs: [], sample_questions: ["Who ships parts?"], strategies: [], namespaces: ["default"], indexed: true };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    window.history.pushState(null, "", "/ask");
+    step = 0;
+    render(
+      <I18nProvider initial="en">
+        <TrailProvider>
+          <App />
+        </TrailProvider>
+      </I18nProvider>,
+    );
+  };
+  const press = (control: HTMLElement) => {
+    control.focus();
+    fireEvent.click(control);
+  };
+
+  it("stays around a control its own action removes", async () => {
+    start();
+    const sample = await screen.findByRole("button", { name: "Who ships parts?" });
+    press(sample);
+    await waitFor(() => expect(sample).not.toBeInTheDocument());
+    await waitFor(() => expect(place()).toHaveClass("thread"));
+    // Then around the next one, not where the last was lost.
+    press(screen.getByRole("button", { name: "New conversation" }));
+    await waitFor(() => expect(place()).toHaveClass("page-head"));
+  });
+
+  it("stays around a control its own action disables", async () => {
+    start();
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "And how fast?" } });
+    const ask = screen.getByRole("button", { name: "Ask" });
+    press(ask);
+    await waitFor(() => expect(ask).toBeDisabled());
+    await waitFor(() => expect(place()).toContainElement(ask));
+    expect(place()).toContainElement(screen.getByRole("button", { name: "Stop" }));
+    expect(place()).not.toBe(document.body);
+  });
+
+  it("is left alone while the control is there", async () => {
+    start();
+    const box = await screen.findByLabelText("Question");
+    box.focus();
+    fireEvent.change(box, { target: { value: "And how fast?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByRole("button", { name: "Stop" });
+    expect(box).toHaveFocus();
+  });
+});
