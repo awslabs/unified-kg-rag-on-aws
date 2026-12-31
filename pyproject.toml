@@ -573,8 +573,8 @@ test = [
     "langchain-ollama>=1.0.0,<2.0.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.0.0",
-    # 3.13.0 adds spy_return_list.
-    "pytest-mock>=3.13.0",
+    # 3.14.0 undoes both of two patches that install one object.
+    "pytest-mock>=3.14.0",
     "pytest-timeout>=2.4.0",
     # Parallel runs (`pytest -n logical`, as CI runs the suite).
     "pytest-xdist>=3.8.0",
