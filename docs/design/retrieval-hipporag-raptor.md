@@ -407,8 +407,9 @@ flip a tie):
 
 - *Reduce.* L2-normalize, center, project onto the top
   `min(reduction_dims, n - 1)` principal axes, 100 for `kmeans` and 10 for
-  `gmm` unless the config names a number (an eigendecomposition of
-  the covariance with numpy, equivalent to an SVD of the centered points; each axis's
+  `gmm` unless the config names a number (with numpy: an SVD of the
+  centered points where they are fewer than their dimensions, else the
+  same axes from an eigendecomposition of the covariance; each axis's
   largest loading made positive). This replaces UMAP. RAPTOR's 10 dimensions
   are of UMAP, which keeps neighbours together; the first 10 principal axes
   put related text units into different clusters, and 100 group them about

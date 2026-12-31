@@ -309,24 +309,32 @@ def reduce_dimensions(vectors: np.ndarray, dims: int) -> np.ndarray:
     ``min(dims, n - 1)`` principal axes (each axis's largest loading made
     positive), rounded (``_ROUND``). Replaces RAPTOR's UMAP.
 
-    The axes are the eigenvectors of the covariance, accumulated a block of
-    rows at a time, so a large level is never copied whole in float64."""
+    The axes are the eigenvectors of the covariance. With at least as many
+    rows as dimensions it is accumulated a block of rows at a time, so a
+    large level is never copied whole in float64."""
     points = _normalized(np.asarray(vectors, dtype=np.float32))
     n, width = points.shape
     d = max(1, min(dims, n - 1, width))
     if n < 2:
         return np.zeros((n, d))
     mean = points.mean(axis=0, dtype=np.float64)
-    covariance = np.zeros((width, width))
-    for start in range(0, n, _BLOCK_ROWS):
-        block = points[start : start + _BLOCK_ROWS].astype(np.float64) - mean
-        covariance += block.T @ block
-    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
-    # Largest first; a tie keeps the lower index.
-    order = sorted(range(width), key=lambda i: (-round(float(eigenvalues[i]), 12), i))
-    axes = eigenvectors[:, order[:d]].T
-    # Signs are arbitrary in an eigendecomposition: fix each by its largest
-    # loading.
+    if n < width:
+        # A small tree or cluster: the same axes, without decomposing a
+        # width x width matrix (6 s at 3,072 dimensions, however few the rows).
+        centered = points.astype(np.float64) - mean
+        axes = np.linalg.svd(centered, full_matrices=False)[2][:d]
+    else:
+        covariance = np.zeros((width, width))
+        for start in range(0, n, _BLOCK_ROWS):
+            block = points[start : start + _BLOCK_ROWS].astype(np.float64) - mean
+            covariance += block.T @ block
+        eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+        # Largest first; a tie keeps the lower index.
+        order = sorted(
+            range(width), key=lambda i: (-round(float(eigenvalues[i]), 12), i)
+        )
+        axes = eigenvectors[:, order[:d]].T
+    # Signs are arbitrary in either: fix each by its largest loading.
     largest = np.argmax(np.abs(axes), axis=1)
     signs = np.sign(axes[np.arange(len(axes)), largest])
     signs[signs == 0] = 1.0
