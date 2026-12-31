@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n/i18n";
 import { SettingsPage } from "./SettingsPage";
 
-/** A file of two numbers. A review's text is the request it was made from,
+/** Two numbers the file leaves unset, a limit it sets to 9, and a choice;
+ * the last two may also be null. A review's text is the request it was made from,
  * so what a save writes names the edits it holds. */
 let saved: string[];
 let bases: string[];
@@ -15,8 +16,16 @@ beforeEach(async () => {
   saved = [];
   bases = [];
   hold = {};
-  const schema = { type: "object", properties: { alpha: { type: "integer", default: 1 }, beta: { type: "integer", default: 1 } } };
-  const view = { path: "c.yaml", writable: true, sha: "s", text: "alpha: 1\n", data: {}, secrets_in_file: [], parse_error: null, load_error: null, effective: { alpha: 1, beta: 1 }, methodologies: [], tracing_environment: {}, otel_installed: false };
+  const schema = {
+    type: "object",
+    properties: {
+      alpha: { type: "integer", default: 1 },
+      beta: { type: "integer", default: 1 },
+      limit: { anyOf: [{ type: "integer" }, { type: "null" }], default: 4 },
+      route: { anyOf: [{ enum: ["near", "far"], type: "string" }, { type: "null" }], default: "near" },
+    },
+  };
+  const view = { path: "c.yaml", writable: true, sha: "s", text: "alpha: 1\n", data: { limit: 9 }, secrets_in_file: [], parse_error: null, load_error: null, effective: { alpha: 1, beta: 1, limit: 9, route: "near" }, methodologies: [], tracing_environment: {}, otel_installed: false };
   // The file as it is on disk: a save changes its digest.
   let sha = "s0";
   vi.stubGlobal(
@@ -56,7 +65,7 @@ const review = () => fireEvent.click(screen.getAllByRole("button", { name: "Revi
 const save = async () => fireEvent.click(await screen.findByRole("button", { name: /^Save/ }));
 const noSave = () => expect(screen.queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
 /** The pending fields the page lists. */
-const pending = () => ["alpha", "beta"].filter((name) => screen.queryAllByText(name, { selector: ".list-plain .mono" }).length);
+const pending = () => ["alpha", "beta", "limit", "route"].filter((name) => screen.queryAllByText(name, { selector: ".list-plain .mono" }).length);
 
 describe("an edit made after a review", () => {
   it("of a field needs a review of its own", async () => {
@@ -132,6 +141,40 @@ describe("a field", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(screen.getByRole("textbox", { name: "alpha" })).toHaveValue("1");
     expect(screen.getByRole("textbox", { name: "alpha" })).toBeValid();
+  });
+
+  it("shows the file's value again once its clearing is undone", () => {
+    set("limit", "");
+    expect(screen.getByRole("textbox", { name: "limit" })).toHaveValue("");
+    expect(pending()).toEqual(["limit"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    const input = screen.getByRole("textbox", { name: "limit" });
+    expect(input).toHaveValue("9");
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(pending()).toEqual([]);
+  });
+
+  it("shows the default it is set back to", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Use the default" }));
+    const input = screen.getByRole("textbox", { name: "limit" });
+    expect(input).toHaveValue("4");
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    review();
+    await save();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(saved).toEqual([JSON.stringify({ changes: [{ path: "limit", unset: true }] })]);
+  });
+
+  it("sends null for the choice of none, and shows it", async () => {
+    const choice = screen.getByRole("combobox", { name: "route" });
+    fireEvent.change(choice, { target: { value: "" } });
+    expect(choice).toHaveValue("");
+    review();
+    await save();
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(saved).toEqual([JSON.stringify({ changes: [{ path: "route", value: null }] })]);
   });
 });
 

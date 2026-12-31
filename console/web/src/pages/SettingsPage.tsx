@@ -376,7 +376,7 @@ function FieldsEditor({
     <div className="stack">
       <label className="field">
         <span className="field-label">{t("settings.find")}</span>
-        <input className="input" type="search" value={query} placeholder="search.top_k, rerank, language…" onChange={(e) => setQuery(e.target.value)} />
+        <input className="input" type="search" value={query} placeholder="search.reranking.top_k, rerank, language…" onChange={(e) => setQuery(e.target.value)} />
       </label>
       <div className="config-tree" tabIndex={0} aria-label={t("settings.tab.fields")}>
         {q ? (
@@ -430,11 +430,12 @@ function FieldEditor({
   const { t } = useI18n();
   const inFile = valueAt(data.data, field.path);
   const effective = valueAt(data.effective, field.path);
-  const current = change ? (change.unset ? undefined : change.value) : inFile;
+  // What the field holds: null is a value (none), not a key left unset.
+  const current = change ? (change.unset ? field.defaultValue : change.value) : inFile === undefined ? effective : inFile;
   // An environment variable that sets this field, or a key of its mapping,
   // wins over the file.
   const variable = Object.entries(data.environment_keys ?? {}).find(([key]) => key === field.path || key.startsWith(`${field.path}.`))?.[1];
-  const shown = display(current ?? effective);
+  const shown = current === null ? "" : display(current);
   const [text, setText] = useState(shown);
   const [problem, setProblem] = useState<string | null>(null);
   // Another value to show (a change undone, a file read again) replaces the
@@ -459,13 +460,13 @@ function FieldEditor({
   } else if (field.kind === "boolean") {
     editor = (
       <label className="check">
-        <input id={id} type="checkbox" checked={Boolean(current ?? effective)} onChange={(e) => commit(e.target.checked)} />
-        <span>{current ?? effective ? t("settings.on") : t("settings.off")}</span>
+        <input id={id} type="checkbox" checked={Boolean(current)} onChange={(e) => commit(e.target.checked)} />
+        <span>{current ? t("settings.on") : t("settings.off")}</span>
       </label>
     );
   } else if (field.kind === "enum") {
     editor = (
-      <select id={id} className="select" value={display(current ?? effective)} onChange={(e) => commit(field.options.find((o) => display(o) === e.target.value) ?? e.target.value)}>
+      <select id={id} className="select" value={shown} onChange={(e) => commit(field.options.find((o) => display(o) === e.target.value) ?? null)}>
         {field.nullable ? <option value="">{t("settings.none")}</option> : null}
         {field.options.map((o) => (
           <option key={display(o)} value={display(o)}>
