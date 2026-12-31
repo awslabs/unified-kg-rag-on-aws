@@ -34,6 +34,7 @@ from unified_kg_rag.domain.models import (
     TextUnit,
 )
 from unified_kg_rag.ports.indexer import IndexingStats
+from unified_kg_rag.shared import PipelineStageError
 
 pytestmark = pytest.mark.unit
 
@@ -399,13 +400,12 @@ def test_a_reset_writes_the_records_it_drops_from_its_listing(
     assert first[dropped.doc_id].text_unit_ids == dropped.text_unit_ids
 
 
-def test_a_reset_with_nothing_to_rebuild_still_writes_the_records_it_drops(
+def test_a_reset_with_nothing_to_rebuild_keeps_the_records_it_would_drop(
     mocker,
 ) -> None:
-    # Every document of the corpus is gone or quarantined: the reset
-    # processes none, and still replaces the stores, so the dropped
-    # records go PENDING first (an interrupted rebuild leaves none
-    # PROCESSED over stores that no longer hold them).
+    # Every document left is quarantined: the reset has nothing to replace
+    # the stores with, so the removed document's text is still there and its
+    # record must stay for the next run to delete it by.
     store = FakeDocStatusStore()
     dropped = DocStatusRecord(
         doc_id=compute_doc_id("gone.txt", "default", "/"),
@@ -421,9 +421,8 @@ def test_a_reset_with_nothing_to_rebuild_still_writes_the_records_it_drops(
     context.documents, _ = _loading_stage(config, store)._apply_incremental_filter(
         [], context
     )
-    written = mocker.spy(store, "put_many")
 
-    stage._execute_core(context)
+    with pytest.raises(PipelineStageError, match="quarantined"):
+        stage._execute_core(context)
 
-    first = {r.doc_id: r for r in written.call_args_list[0].args[0]}
-    assert first[dropped.doc_id].status is DocStatus.PENDING
+    assert all_records(store) == [dropped]

@@ -30,6 +30,7 @@ from unified_kg_rag.domain.models import (
     PipelineStageResult,
     PipelineStageStatus,
     PipelineStageType,
+    TextUnit,
 )
 from unified_kg_rag.shared import DocStatusRegistryError, PipelineStageError
 
@@ -142,11 +143,38 @@ def test_indexing_without_the_registry_still_runs_the_full_path(mocker) -> None:
         status=PipelineStageStatus.RUNNING,
         start_time=datetime(2026, 1, 1),
         source_directory="/",
+        text_units=[TextUnit(id="t1", text="a")],
     )
 
     indexing._execute_core(context)
 
     manager.index_all_data.assert_called_once()
+
+
+@pytest.mark.parametrize("registry", [True, False])
+def test_a_full_build_without_a_text_unit_fails_before_it_writes(
+    mocker, registry: bool
+) -> None:
+    # The indexing stage alone, under a mistyped pipeline id: it completed,
+    # and wrote a build record that names no methodology, so every query of
+    # the namespace was refused.
+    config = _config() if registry else Config()
+    config.indexing.reset = True
+    store = FakeDocStatusStore() if registry else None
+    indexing, manager = _indexing_stage(config, store, mocker)
+    context = PipelineContext(
+        pipeline_id="typo",
+        config={},
+        status=PipelineStageStatus.RUNNING,
+        start_time=datetime(2026, 1, 1),
+        source_directory="/",
+    )
+
+    with pytest.raises(PipelineStageError, match="built no text unit"):
+        indexing._execute_core(context)
+
+    manager.index_all_data.assert_not_called()
+    manager.vector_indexer.record_build.assert_not_called()
 
 
 def test_loading_stage_drops_a_delta_restored_from_previous_run_metadata(
