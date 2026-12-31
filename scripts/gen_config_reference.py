@@ -76,7 +76,7 @@ the keys most deployments set.
   The defaults a run never compared are listed in
   [Defaults no run compared](#defaults-no-run-compared).
 - **Unknown keys** fail the load (`--allow-unknown-keys` turns that into a
-  warning).
+  warning, except for a [renamed key](#renamed-keys)).
 """
 
 
@@ -349,7 +349,8 @@ def render() -> str:
         "",
         "## Renamed keys",
         "",
-        "These keys fail the load, which names the key or keys to set instead. "
+        "These keys fail the load, with `--allow-unknown-keys` too, and the "
+        "error names the key or keys to set instead. "
         "A key that governed several callers has one for each: set every one to "
         "keep what it did.",
         "",

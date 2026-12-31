@@ -66,7 +66,7 @@ keeps it in an HttpOnly cookie, and every request without it is refused.
   applies the flags where it shows or checks the configuration a run gets.
 - `--allow-unknown-keys` applies to every page and job as well: a file with
   keys the configuration does not define loads and saves, and a review names
-  each as ignored.
+  each as ignored. A renamed key is an error with it too.
 - `--namespace` is the namespace the pages start with (default: the
   config's); the header's picker switches to another.
 
