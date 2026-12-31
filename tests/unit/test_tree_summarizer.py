@@ -18,6 +18,12 @@ import numpy as np
 import pytest
 
 from tests.fixtures.fakes.chat_models import ScriptedLLMFactory
+from tests.fixtures.language_matrix import (
+    MATRIX,
+    MATRIX_IDS,
+    UNPROFILED_SCRIPT_QUESTIONS,
+    LanguageSample,
+)
 from unified_kg_rag.adapters.aws.token_counter import BedrockTokenCounter
 from unified_kg_rag.adapters.ingestion.tree_summarizer import TreeSummarizer
 from unified_kg_rag.adapters.local.token_counter import LocalTokenCounter
@@ -216,6 +222,32 @@ def test_the_hint_counts_characters_for_dense_languages_and_words_otherwise() ->
         summarizer = _summarizer(language, _Writer(language, 1.0))
         hint = summarizer.length_hint(_cluster(language).child_texts)
         assert hint.endswith(f" {unit}"), (language, hint)
+
+
+@pytest.mark.parametrize("sample", MATRIX, ids=MATRIX_IDS)
+def test_the_hint_is_the_index_language_s_whatever_the_texts_are_in(
+    sample: LanguageSample,
+) -> None:
+    # Regression: an English index counted the words of untranslated Japanese
+    # by its spaces and asked for "2 words"; a Japanese index of English
+    # texts asked for three times what the budget holds.
+    index = sample.code
+    summarizer = _summarizer(index, lambda system, human: "")
+    others = [other.text for other in MATRIX if other.code is not index]
+    others += [*UNPROFILED_SCRIPT_QUESTIONS.values(), '{"id":1,"qty":[1,2,3]}' * 40]
+    [hint] = {summarizer.length_hint([text]) for text in [sample.text, *others]}
+    asked, unit = hint.split()
+    text = sample.text if unit == "words" else "".join(sample.text.split())
+    units = len(text.split()) if unit == "words" else len(text)
+    tokens = int(asked) * summarizer.count_tokens(sample.text) / units
+    assert 0.8 * 210 <= tokens <= 1.2 * 210, (hint, tokens)
+
+
+def test_the_hint_of_a_language_without_a_profile_is_measured_on_its_texts() -> None:
+    summarizer = _summarizer(LanguageCode("ka"), lambda system, human: "")
+    text = UNPROFILED_SCRIPT_QUESTIONS["georgian"]
+    tokens_per_word = summarizer.count_tokens(text) / len(text.split())
+    assert summarizer.length_hint([text]) == f"{int(210 / tokens_per_word)} words"
 
 
 @pytest.mark.parametrize(
