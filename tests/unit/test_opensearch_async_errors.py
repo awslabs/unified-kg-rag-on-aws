@@ -90,3 +90,21 @@ async def test_a_read_s_own_error_propagates_unchanged(error: BaseException) -> 
         with pytest.raises(type(error)) as raised:
             await read()
         assert raised.value is error
+
+
+async def test_a_search_takes_no_answer_from_part_of_the_shards() -> None:
+    # Unless told not to, OpenSearch answers 200 from the shards that are left:
+    # a question was answered from a part of the index, and nothing said so.
+    asked: list[dict[str, Any]] = []
+
+    async def answer(**kwargs: Any) -> dict[str, Any]:
+        asked.append(kwargs)
+        return {}
+
+    client = _client(RuntimeError())
+    client._async_client.search = answer
+    client._client = MagicMock()
+    client._client.search = lambda **kwargs: asked.append(kwargs) or {}
+    await client.asearch(index=INDEX, body={})
+    client.search(index=INDEX, body={})
+    assert [kwargs["allow_partial_search_results"] for kwargs in asked] == [False] * 2
