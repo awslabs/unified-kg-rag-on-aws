@@ -119,6 +119,19 @@ def test_reduction_is_sign_fixed_rounded_and_scale_free() -> None:
     assert reduce_dimensions(vectors[:5], 10).shape == (5, 4)
 
 
+def test_fewer_rows_than_dimensions_take_the_covariance_axes_without_its_matrix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    vectors = _blobs(40, dims=64, centers=4)
+    points = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    centered = points.astype(np.float64) - points.mean(axis=0, dtype=np.float64)
+    _, axes = np.linalg.eigh(centered.T @ centered)
+    expected = np.abs(centered @ axes[:, ::-1][:, :10])  # signs are arbitrary
+    # A small cluster of 3,072-dimension vectors took 6 s in it.
+    monkeypatch.setattr(np.linalg, "eigh", None)
+    assert np.allclose(np.abs(reduce_dimensions(vectors, 10)), expected, atol=1e-5)
+
+
 def test_kmeans_groups_by_what_the_first_ten_axes_do_not_show() -> None:
     # 60 topics of 6 units each, a direction a topic, under ten axes every
     # unit varies along whatever its topic: those are the first ten principal
