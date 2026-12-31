@@ -66,11 +66,17 @@ class GraphRAGException(Exception):
         or a library's, which may quote a document, a prompt or an ARN. A
         surface and an INFO+ record show the own text, so an unexpected
         failure still says what failed; ``log_error`` logs the rest at
-        DEBUG."""
-        from .utils.common import error_name
+        DEBUG. A validation error, whose text quotes the refused values, is
+        told by its keys (``format_validation_errors``) in both."""
+        from pydantic import ValidationError
 
-        error = cls(f"{context}: {cause}", **kwargs)
-        own = own_text(cause)
+        from .utils.common import error_name
+        from .utils.validation import format_validation_errors
+
+        said, own = str(cause), own_text(cause)
+        if isinstance(cause, ValidationError):
+            said = own = format_validation_errors("", cause, root=None)
+        error = cls(f"{context}: {said}", **kwargs)
         error.own_text = f"{context}: {error_name(cause) if own is None else own}"
         return error
 

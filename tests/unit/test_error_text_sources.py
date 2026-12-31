@@ -372,6 +372,32 @@ def test_a_refused_data_file_names_the_key_it_missed() -> None:
     assert refused_data_reason(KeyError()) == "KeyError"
 
 
+def test_a_refused_evaluation_file_names_its_keys_not_their_values(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A validation error quotes the refused value and, for a removed field,
+    # the whole item: a dataset's question, a saved run's gold and answer.
+    from unified_kg_rag.evaluation.evaluation_manager import EvaluationManager
+    from unified_kg_rag.evaluation.saved_results import load_saved_run
+    from unified_kg_rag.shared import EvaluationException
+
+    item = {"question": MARKER, "answer": "Vendor", "metadata": {"suffix": "t"}}
+    with pytest.raises(EvaluationException) as dataset:
+        EvaluationManager._parse_item(0, item, {})
+    results = tmp_path / "evaluation_results_local_20260101_000000_0123abcd.json"
+    results.write_text(json.dumps([{"ground_truth": MARKER}]), encoding="utf-8")
+    results.with_name(results.name.replace("results", "reports")).write_text("[]")
+    with pytest.raises(EvaluationException) as saved:
+        load_saved_run(results)
+    with caplog.at_level(logging.DEBUG):
+        for raised in (dataset, saved):
+            log_error(get_logger("probe"), logging.ERROR, "%s", error=raised.value)
+    _assert_no_marker(str(dataset.value), str(saved.value), _info_text(caplog))
+    assert "index 0 (query_id 'q_0'): " in str(dataset.value)
+    assert "suffix" in str(dataset.value) and "'namespace'" in str(dataset.value)
+    assert f"'{results}': query_id: Field required" in str(saved.value)
+
+
 def test_a_saved_result_names_a_wrapped_failures_cause_once() -> None:
     from botocore.exceptions import ClientError
 
