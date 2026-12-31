@@ -11,6 +11,7 @@ import { effectiveNamespace, storedNamespace, storeNamespace } from "./lib/names
 import type { NamespaceHeld, NamespaceList, Status } from "./lib/types";
 import { useApi } from "./lib/useApi";
 import { NAV_FOLDED, useCompactNav } from "./lib/useCompactNav";
+import { useKeptFocus } from "./lib/useKeptFocus";
 import { usePublishedHeight } from "./lib/usePublishedHeight";
 import { AskPage } from "./pages/AskPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -31,6 +32,7 @@ export function App() {
   // reaches (Shift+Tab, a zoomed page) scrolls below the bar, not under it.
   const header = useRef<HTMLElement>(null);
   usePublishedHeight(header, "--top-bar-height");
+  useKeptFocus();
   // The row compacts in steps (tagline, field labels) and folds the links
   // into the menu only when it still does not fit, whatever the width.
   // The namespaces the picker offers (again as jobs start and end: an
