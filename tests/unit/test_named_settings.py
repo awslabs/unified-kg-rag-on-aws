@@ -1,6 +1,6 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Every setting a string of the package names exists.
+"""Every setting a string of the package or a console page names exists.
 
 An error, a hint or a field description names the setting to change by its
 config key. One that names none (``aws.bedrock_region``, the Python property,
@@ -11,6 +11,7 @@ as unknown.
 from __future__ import annotations
 
 import ast
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -26,6 +27,7 @@ from unified_kg_rag.domain.models.config._migration import nested_model
 pytestmark = pytest.mark.unit
 
 _PACKAGE = Path(unified_kg_rag.__file__).parent
+_CONSOLE = Path(__file__).parents[2] / "console/web/src"
 _NAME = re.compile(rf"(?<![\w./-])(?:{'|'.join(Config.model_fields)})(?:\.\w+)+")
 
 # Files whose dotted strings are other names.
@@ -94,3 +96,19 @@ def test_every_setting_a_string_names_exists() -> None:
         if path not in _OTHER_NAMES and name not in _NO_SETTINGS and not _exists(name)
     ]
     assert not unknown, "no such setting:\n" + "\n".join(unknown)
+
+
+def test_every_setting_the_console_names_exists() -> None:
+    # What its pages show: the English catalog, and the examples in the boxes.
+    catalog = json.loads((_CONSOLE / "i18n/locales/en.json").read_text("utf-8"))
+    examples = [
+        example
+        for page in _CONSOLE.rglob("*.tsx")
+        for example in re.findall(r'placeholder="([^"]*)"', page.read_text("utf-8"))
+    ]
+    named = {
+        name for text in [*catalog.values(), *examples] for name in _NAME.findall(text)
+    }
+    assert len(named) > 5
+    unknown = sorted(n for n in named if n not in _NO_SETTINGS and not _exists(n))
+    assert not unknown, f"no such setting: {unknown}"
