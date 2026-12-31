@@ -790,7 +790,7 @@ LightRAG-only corpus never pays for GraphRAG's communities and reports.
   `processing.claim_extraction.enabled` (claims are per-document extraction
   output, recorded in each document's extraction settings, so their switch
   alone governs them; with no selected methodology reading them a WARNING
-  says so). For the default union every stage but `summary_tree` is selected
+  says so, and the entities extracted for them are not stored). For the default union every stage but `summary_tree` is selected
   (claims as their switch says), and
   `indexing.methodologies` keys no stage cache and, at its default, no
   evaluation manifest (`cache_keys._KEYED_ONCE_SET`), so default users see
