@@ -473,6 +473,7 @@
   "metric.answer_length": "Lunghezza della risposta in caratteri, accanto alle metriche di copertura (che crescono con essa).",
   "metric.hit_at_k": "1 se un file di riferimento è tra i primi k file delle fonti.",
   "metric.recall_at_k": "Quota dei file di riferimento tra i primi k file delle fonti.",
+  "metric.ndcg_at_k": "Quanto in alto si trovano i file di riferimento tra i primi k file delle fonti (nDCG): 1 se vengono per primi.",
   "metric.mrr": "Inverso del rango del primo file di riferimento tra le fonti.",
   "metric.attributable_fraction": "Quota delle fonti attribuibili a un file: quanto del contesto vedono le metriche di rango.",
   "metric.citation_precision": "Quota delle citazioni della risposta che nominano un file di riferimento.",

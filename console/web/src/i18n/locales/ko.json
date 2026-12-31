@@ -439,6 +439,7 @@
   "metric.answer_length": "답변 길이(문자 수). 길수록 커지는 커버리지 지표 옆에 보여 줍니다.",
   "metric.hit_at_k": "보고한 소스의 상위 k개 파일에 정답 파일이 있으면 1.",
   "metric.recall_at_k": "보고한 소스의 상위 k개 파일에 든 정답 파일의 비율.",
+  "metric.ndcg_at_k": "보고한 소스의 상위 k개 파일에서 정답 파일이 얼마나 앞에 오는지(nDCG). 맨 앞에 오면 1.",
   "metric.mrr": "보고한 소스에서 첫 정답 파일 순위의 역수.",
   "metric.attributable_fraction": "파일로 귀속되는 보고 소스의 비율. 순위 지표가 맥락의 얼마를 보는지 나타냅니다.",
   "metric.citation_precision": "답변의 인용 중 정답 파일을 가리키는 비율.",

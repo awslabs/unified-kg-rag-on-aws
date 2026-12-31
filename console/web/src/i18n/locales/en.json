@@ -456,6 +456,7 @@
   "metric.answer_length": "Answer length in characters, next to the coverage metrics (which rise with it).",
   "metric.hit_at_k": "1 when a reference file is among the top k files of the reported sources.",
   "metric.recall_at_k": "Share of the reference files among the top k files of the reported sources.",
+  "metric.ndcg_at_k": "How high the reference files rank among the top k files of the reported sources (nDCG): 1 when they come first.",
   "metric.mrr": "Reciprocal rank of the first reference file among the reported sources.",
   "metric.attributable_fraction": "Share of the reported sources attributable to a file: how much of the context the rank metrics see.",
   "metric.citation_precision": "Share of the answer's citations that name a reference file.",

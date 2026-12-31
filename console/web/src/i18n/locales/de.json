@@ -456,6 +456,7 @@
   "metric.answer_length": "Länge der Antwort in Zeichen, neben den Abdeckungsmetriken (die mit ihr steigen).",
   "metric.hit_at_k": "1, wenn eine Referenzdatei unter den ersten k Dateien der Quellen ist.",
   "metric.recall_at_k": "Anteil der Referenzdateien unter den ersten k Dateien der Quellen.",
+  "metric.ndcg_at_k": "Wie weit vorn die Referenzdateien unter den ersten k Dateien der Quellen stehen (nDCG): 1, wenn sie zuerst kommen.",
   "metric.mrr": "Kehrwert des Rangs der ersten Referenzdatei unter den Quellen.",
   "metric.attributable_fraction": "Anteil der Quellen, die einer Datei zuzuordnen sind: wie viel des Kontexts die Rangmetriken sehen.",
   "metric.citation_precision": "Anteil der Zitate der Antwort, die eine Referenzdatei nennen.",

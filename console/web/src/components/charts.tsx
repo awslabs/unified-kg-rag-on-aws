@@ -22,10 +22,11 @@ export function higherIsBetter(metric: string): boolean | null {
 }
 
 /** The catalog key of a metric's description: `metric.<type>` (the
- * abstention measures `metric.abstention_<type>`). */
+ * abstention measures `metric.abstention_<type>`), a rank metric's the same
+ * at every cutoff (`hit_at_10` as `hit_at_k`). */
 function metricKey(metric: string): string {
   const [evaluator, type] = metric.includes("/") ? metric.split("/", 2) : ["", metric];
-  return evaluator === "abstention" ? `metric.abstention_${type}` : `metric.${type}`;
+  return evaluator === "abstention" ? `metric.abstention_${type}` : `metric.${type?.replace(/_at_\d+$/, "_at_k")}`;
 }
 
 /** A metric's name, its description and which way is better on hover, and

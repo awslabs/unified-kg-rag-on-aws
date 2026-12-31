@@ -351,7 +351,10 @@ budget included, which the Ingest page's job card shows too; an evaluation's
 answers, scoring and judges, where its comparison's cost is the answers'
 alone). Costs need `models.prices`
 ([Cost and prices](./evaluate.md#comparing-strategies)); a model without a
-price is listed and left out instead of counted as free. A cancelled
+price is listed and left out instead of counted as free. A price saved
+in Settings applies at once to the model rows and to the evaluation jobs, past ones too;
+the questions (their total and their strategies' rows) and the ingestions
+keep the cost recorded at the prices they ran with. A cancelled
 question (its page closed or stopped it before the answer) is counted apart,
 in a Cancelled column of its strategy's row too (the one it was routed to, else
 the one it asked for):

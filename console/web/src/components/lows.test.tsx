@@ -210,6 +210,20 @@ describe("a query's limits and a run's budget", () => {
     }
   });
 
+  it.each(["hit", "recall", "ndcg"])("explains %s at every cutoff as at the first", (name) => {
+    for (const cutoff of ["k", "10"]) {
+      const { container, unmount } = render(
+        <I18nProvider initial="en">
+          <MetricName metric={`retrieval/${name}_at_${cutoff}`} />
+        </I18nProvider>,
+      );
+      const title = (container.querySelector(".metric-name") as HTMLElement).title;
+      expect(title, cutoff).toBe(`${translate("en", `metric.${name}_at_k`)} ${translate("en", "evaluate.higherBetter")}`);
+      expect(title, cutoff).toContain("top k files");
+      unmount();
+    }
+  });
+
   it("says the limits, not the filters, left auto one strategy", () => {
     const routing = { decided_by: "only_candidate" as const, candidates: ["local"], over_limits: ["mix", "global"] };
     expect(routingNote(routing, "local", en)).toBe("Auto used local: the query's limits leave no room for the other strategies (mix, global).");

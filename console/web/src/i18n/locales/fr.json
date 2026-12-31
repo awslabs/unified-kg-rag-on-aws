@@ -473,6 +473,7 @@
   "metric.answer_length": "Longueur de la réponse en caractères, à côté des mesures de couverture (qui croissent avec elle).",
   "metric.hit_at_k": "1 si un fichier de référence figure parmi les k premiers fichiers des sources.",
   "metric.recall_at_k": "Part des fichiers de référence parmi les k premiers fichiers des sources.",
+  "metric.ndcg_at_k": "Qualité du classement des fichiers de référence parmi les k premiers fichiers des sources (nDCG) : 1 s’ils arrivent en tête.",
   "metric.mrr": "Inverse du rang du premier fichier de référence parmi les sources.",
   "metric.attributable_fraction": "Part des sources attribuables à un fichier : ce que les mesures de rang voient du contexte.",
   "metric.citation_precision": "Part des citations de la réponse qui nomment un fichier de référence.",
