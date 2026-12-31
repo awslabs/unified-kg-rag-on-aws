@@ -108,20 +108,20 @@ class Review(NamedTuple):
 _NVIDIA_REASON = "NVIDIA CUDA runtime libraries, pulled in by torch in [cross-encoder]"
 _NVIDIA = {
     "nvidia-cublas": "LicenseRef-NVIDIA-Proprietary",
-    "nvidia-cuda-cupti": "Other/Proprietary License",
-    "nvidia-cuda-nvrtc": "Other/Proprietary License",
+    "nvidia-cuda-cccl": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cuda-cupti": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cuda-nvrtc": "LicenseRef-NVIDIA-Proprietary",
     "nvidia-cuda-runtime": "LicenseRef-NVIDIA-Proprietary",
     "nvidia-cudnn-cu13": "LicenseRef-NVIDIA-Proprietary",
-    "nvidia-cufft": "Other/Proprietary License",
-    "nvidia-cufile": "Other/Proprietary License",
-    "nvidia-curand": "Other/Proprietary License",
-    "nvidia-cusolver": "Other/Proprietary License",
-    "nvidia-cusparse": "Other/Proprietary License",
+    "nvidia-cufft": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cufile": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cusolver": "LicenseRef-NVIDIA-Proprietary",
+    "nvidia-cusparse": "LicenseRef-NVIDIA-Proprietary",
     "nvidia-cusparselt-cu13": "NVIDIA Proprietary Software",
     "nvidia-nccl-cu13": "LicenseRef-NVIDIA-Proprietary",
     "nvidia-nvjitlink": "LicenseRef-NVIDIA-Proprietary",
     "nvidia-nvshmem-cu13": "LicenseRef-NVIDIA-Proprietary",
-    "nvidia-nvtx": "Other/Proprietary License",
+    "nvidia-nvtx": "LicenseRef-NVIDIA-Proprietary",
 }
 
 # The fonts the console's web client bundles, each under OFL-1.1 in its

@@ -114,7 +114,7 @@ _REVIEWED = [
     ("meteorjson", "MPL-2.0 AND (Apache-2.0 OR MIT)"),
     ("tqdm", "MPL-2.0 AND MIT"),
     ("nvidia-cublas", "LicenseRef-NVIDIA-Proprietary"),
-    ("nvidia-cuda-cupti", "Other/Proprietary License"),
+    ("nvidia-cuda-cupti", "LicenseRef-NVIDIA-Proprietary"),
     ("nvidia-cusparselt-cu13", "NVIDIA Proprietary Software"),
     ("cuda-toolkit", "UNKNOWN"),
     ("pypdfium2", "BSD-3-Clause, Apache-2.0, dependency licenses"),

@@ -133,7 +133,7 @@ filelock that fixes the advisories present in 3.29.4, including
 [GHSA-v4x8-3wr5-3wq8](https://github.com/advisories/GHSA-v4x8-3wr5-3wq8)
 (`ReadWriteLock`) and [GHSA-69hj-f68j-2879](https://github.com/advisories/GHSA-69hj-f68j-2879)
 (`UnixFileLock`, which `datasets` and `huggingface-hub` use; the lockfile holds
-4.3.3).
+4.7.0).
 
 These usage restrictions do not patch the upstream packages. Reassess them when
 changing evaluation or caching behavior and update when fixes become available.
