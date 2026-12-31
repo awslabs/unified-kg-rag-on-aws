@@ -1,6 +1,6 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import { AnswerText, CitationList } from "../components/AnswerText";
 import { EvidenceTrace } from "../components/EvidenceTrace";
 import { StrategyPicker } from "../components/StrategyPicker";
@@ -199,10 +199,10 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
   }
 
   const current = turns.find((turn) => turn.id === selected) ?? turns[turns.length - 1];
-  const select = (id: number, rank: number | null = null) => {
+  const select = useCallback((id: number, rank: number | null = null) => {
     setSelected(id);
     setOpenRank(rank);
-  };
+  }, []);
   const cited = new Set((current?.result?.citations ?? []).filter((c) => c.cited).map((c) => c.marker));
   const openInGraph = (source: Source) => {
     if (!current) return;
@@ -273,8 +273,7 @@ export function AskPage({ status, namespace }: { status: Status | null; namespac
                 key={turn.id}
                 turn={turn}
                 selected={turn.id === current?.id}
-                onSelect={() => select(turn.id)}
-                onOpenCitation={(citation) => select(turn.id, citation.source_rank)}
+                onSelect={select}
               />
             ))}
           </div>
@@ -521,17 +520,17 @@ function truncate(text: string, length: number): string {
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
 
-function TurnView({
+// Memoized: a chunk or a key typed renders the turn it changes, not the conversation.
+const TurnView = memo(function TurnView({
   turn,
   selected,
   onSelect,
-  onOpenCitation,
 }: {
   turn: Turn;
   selected: boolean;
-  onSelect: () => void;
-  onOpenCitation: (citation: Citation) => void;
+  onSelect: (id: number, rank?: number | null) => void;
 }) {
+  const onOpenCitation = (citation: Citation) => onSelect(turn.id, citation.source_rank);
   const { t, number, usd, seconds, locale } = useI18n();
   const result = turn.result;
   return (
@@ -629,7 +628,7 @@ function TurnView({
               {t("ask.meta.rerank")} <strong>{result.rerank ? t(`rerank.${result.rerank.status}`) : "—"}</strong>
             </span>
             {!selected ? (
-              <button className="link-button meta-item" onClick={onSelect}>
+              <button className="link-button meta-item" onClick={() => onSelect(turn.id)}>
                 {t("ask.showEvidence")}
               </button>
             ) : null}
@@ -647,4 +646,4 @@ function TurnView({
       </section>
     </article>
   );
-}
+});

@@ -6,6 +6,7 @@ import { I18nProvider, useI18n, type Locale } from "../i18n/i18n";
 import { ApiError, errorMessage } from "../lib/api";
 import { TrailProvider } from "../lib/trail";
 import type { Status } from "../lib/types";
+import * as contentLanguage from "../lib/contentLang";
 import { AskPage, graphParams, processingRows, searchTypeOf, turnErrorText } from "./AskPage";
 
 const status = { config_path: "c.yaml", namespace: "default", jobs: [], sample_questions: ["Who ships parts?"], max_top_k: 40 } as unknown as Status;
@@ -338,5 +339,39 @@ describe("the query processing panel", () => {
     fireEvent.click(await screen.findByText("Who ships parts?"));
     expect(await screen.findAllByText("The guardrail blocked this question or its answer")).toHaveLength(2);
     expect(screen.queryByText("The answer model was given no context for this question.")).toBeNull();
+  });
+});
+
+describe("a long conversation", () => {
+  it("draws only the turn that changes, not the earlier ones", async () => {
+    serve(true);
+    const read = fetch;
+    const answers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      String(url).endsWith("/api/ask") ? Promise.resolve(new Response(new ReadableStream({ start: (controller) => void answers.push(controller) }), { status: 200 })) : read(url, init),
+    );
+    const send = (event: object) => answers.at(-1)!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    renderAsk();
+    fireEvent.click(await screen.findByText("Who ships parts?"));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    send({ kind: "result", answer: "Umbra Freight.", citations: [{ marker: 1, cited: true, source_rank: 1, label: "a.pdf" }], unknown_citation_markers: [], sources: [], unpriced_models: [], processed_query: { entities: [] }, strategy: "local", namespace: "default", latency_seconds: 1 });
+    answers[0]!.close();
+    await screen.findByText("Umbra Freight.");
+    // Each drawing of a turn reads its question's language.
+    const drawn = vi.spyOn(contentLanguage, "contentLang");
+    const box = screen.getByLabelText("Question");
+    fireEvent.change(box, { target: { value: "And how fast?" } });
+    expect(drawn).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    drawn.mockClear();
+    send({ kind: "chunk", text: "Within ten days" });
+    await screen.findByText("Within ten days");
+    expect(drawn.mock.calls.map(([text]) => text)).toContain("And how fast?");
+    expect(drawn.mock.calls.map(([text]) => text)).not.toContain("Who ships parts?");
+    drawn.mockRestore();
+    // The earlier turn is still picked by its own button.
+    fireEvent.click(screen.getByRole("button", { name: "Show its sources" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Show its sources" })).not.toBeInTheDocument());
   });
 });
