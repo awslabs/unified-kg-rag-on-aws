@@ -569,8 +569,10 @@ def test_a_failed_run_names_the_first_stage_error_and_the_next_step() -> None:
     step = runner._next_step(context)
     assert "set models.embedding.dimension (--embedding-dimension)" in step
     assert "rerun with --pipeline-id run-7" in step
-    context.stage_results[1].error_message = "throttled"
-    assert "models.embedding" not in runner._next_step(context)
+    # Nor does an error that only mentions dimensions (a summary tree's size).
+    for other in ("throttled", "about 50 KiB per text unit at 1,024 dimensions"):
+        context.stage_results[1].error_message = other
+        assert "models.embedding" not in runner._next_step(context)
 
 
 # --- a suffix nothing was ingested under --------------------------------

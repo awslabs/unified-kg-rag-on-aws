@@ -1014,7 +1014,7 @@ class IngestionPipelineRunner:
             if r.status == PipelineStageStatus.FAILED
         )
         step = ""
-        if "dimension" in error.lower():
+        if "dimension mismatch" in error.lower():
             step = (
                 "The embedding dimension does not match the index: set "
                 "models.embedding.dimension (--embedding-dimension) to what "
