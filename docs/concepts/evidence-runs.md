@@ -457,6 +457,23 @@ These runs took each hit's chunks in chunk-id order. `weight` orders them as
 upstream LightRAG does, those more matched hits cite first, then by chunk id;
 no run has compared the two orders.
 
+**The candidate pool of `mix`.** LightRAG's own code and `mix` were given the
+same extraction, vectors and questions: 100 multi-hop questions on the MuSiQue
+index of 1,895 paragraphs, each question as its own keywords. One Cohere Rerank
+3.5 call a question scored every candidate of every pool. Compared is the share
+of the supporting paragraphs in the first 20 chunks, 95% intervals by question:
+
+| Pool | Candidates | After the rerank | Against `mix` | Without a reranker |
+|---|---|---|---|---|
+| `mix` | 40 | 86.1% | | 75.4% |
+| LightRAG | 123 | 86.2% | +0.2 [-2.2, +2.6], n.s. | 85.6%, +10.2 [+5.8, +14.8] |
+| `mix` over the merged entity and relationship lists, the naive stream's chunks kept, no cut of a side | 96 | 88.8% | +2.7 [+0.3, +5.1] | 78.2% without the diversity cut, +2.8 [-2.2, +7.7], n.s. |
+
+The question fixed before the run was whether LightRAG's pool holds more once
+it is reranked, as it is by default. It does not, so the pool stays; without a
+reranker `mix` reads less of the supporting text than LightRAG would. The cut
+for diversity after the rerank is not part of this comparison.
+
 ## Hybrid weights
 
 A run in December 2026 (package at commit `87529835`) measured
