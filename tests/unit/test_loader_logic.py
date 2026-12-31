@@ -267,6 +267,18 @@ def test_a_file_that_is_no_document_records_what_its_json_names(
             },
             "page_content: Input should be a valid string",
         ),
+        (
+            {"document_id": 7, "file_name": "a.pdf", "file_path": "a.pdf"},
+            "document_id: Value error, must be a non-empty string",
+        ),
+        (
+            [{"document_id": "Acme"}],
+            "<root>: Input should be a valid dictionary or instance of Document",
+        ),
+        (
+            None,
+            "<root>: Input should be a valid dictionary or instance of Document",
+        ),
     ],
 )
 def test_a_document_that_is_not_valid_says_which_field(
