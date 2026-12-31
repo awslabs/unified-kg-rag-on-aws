@@ -598,7 +598,7 @@ models:
   leaves `search.model_timeout_seconds` for the answer; a round past that is
   cancelled and the answer reads what the earlier rounds found.
 - **Languages.** The follow-up queries and bridge names are written in the
-  query's language (the index's when translation is off).
+  index language, whatever the question's.
 - **Filters** apply in every round. **Sources** are the passages and graph
   items the answer model read, with the same provenance as the base's.
 - **Insufficient context.** When the controller still finds the context

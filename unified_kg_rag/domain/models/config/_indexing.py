@@ -672,7 +672,7 @@ class CommunityCompactionConfig(ConfigSection):
         ge=1,
         description="Recommend indexing.reset: true (a WARNING after the "
         "commit) once this many incremental commits ran since the last full "
-        "build clustered the graph. A suffix whose full build predates the "
+        "build clustered the graph. A namespace whose full build predates the "
         "counters starts counting at its next full build. null turns this "
         "check off.",
         json_schema_extra=evidence("operational"),
@@ -680,7 +680,7 @@ class CommunityCompactionConfig(ConfigSection):
     max_community_growth: float | None = Field(
         default=1.5,
         gt=1.0,
-        description="Recommend indexing.reset: true once the suffix holds "
+        description="Recommend indexing.reset: true once the namespace holds "
         "this many times the communities its last full build clustered "
         "(each commit adds the communities it appended and subtracts those "
         "its removals deleted; the community_growth_ratio metric). null "

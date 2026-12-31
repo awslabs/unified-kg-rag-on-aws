@@ -91,16 +91,18 @@ as `metadata.question_group`, and `prepared.json` the rule
 questions share no sub-question).
 
 ```bash
-# One sample and one index hold both halves.
-prepare-benchmark musique --output-directory bench/musique --limit 400
+# One sample and one index hold both halves (musique400.yaml: musique.yaml with
+# namespace: musique400).
+prepare-benchmark musique --output-directory bench/musique400 --limit 400
+run-ingestion --source-directory bench/musique400/corpus --config-path musique400.yaml
 
 # Choose a setting on the tune half...
-run-eval --data-path bench/musique/eval_data.json --namespace musique --split tune \
-  --search-strategy local --arm norerank=norerank.yaml --repeats 2 --config-path musique.yaml
+run-eval --data-path bench/musique400/eval_data.json --namespace musique400 --split tune \
+  --search-strategy local --arm norerank=norerank.yaml --repeats 2 --config-path musique400.yaml
 
 # ...and report the chosen one, once, on the test half.
-run-eval --data-path bench/musique/eval_data.json --namespace musique --split test \
-  --search-strategy local --arm norerank=norerank.yaml --repeats 2 --config-path musique.yaml
+run-eval --data-path bench/musique400/eval_data.json --namespace musique400 --split test \
+  --search-strategy local --arm norerank=norerank.yaml --repeats 2 --config-path musique400.yaml
 ```
 
 - Read the test half once, for the setting the tune half chose; choosing

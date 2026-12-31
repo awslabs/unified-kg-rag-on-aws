@@ -135,8 +135,7 @@ the methodology: GraphRAG's (§6.1) and LightRAG's (§6.2), the wrapper
   hit that shares a term with the name while neither name covers the other
   (a one-word lookalike: "Acme Supplies" for an absent "Zorblax Supplies")
   seeds nothing; a hit sharing no term (semantic or alias: "New York City"
-  for "NYC") or covering either way seeds as before, so the measured
-  seeding is otherwise unchanged. Requiring full coverage, as `cover` does,
+  for "NYC") or covering either way seeds. Requiring full coverage, as `cover` does,
   is an unmeasured experiment. A focus none of whose names is a stored
   entity among its own hits, is written in the query (as the evaluators
   read a phrase in a text, `domain/languages/reading.py`: 제5조 in 제5조의;
@@ -335,7 +334,7 @@ as upstream starts at level 0
   more: "the leaves") starts the step-down at the deepest depth the stores
   hold, whose cut holds the same leaves, found by bisection in about
   log2(`community_depth`) one-report probes (a failed probe walks every
-  depth as before): the walk took one browse per empty depth, 25.9 s at
+  depth instead). Walking takes one browse per empty depth, 25.9 s at
   depth 2,000 on a 450-document store against 2.2 s at depth 2, both
   mapping the same 75 reports. MS GraphRAG has no cap and maps the whole cut; the
   coarser levels are this hierarchy's own. The depth-0 cut outgrows the cap

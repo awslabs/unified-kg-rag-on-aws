@@ -87,7 +87,8 @@ reads. `local` orders its text units by HippoRAG 2's PageRank by default.
 
 Every strategy but `global` fuses its candidates through the same hybrid
 scorer: BM25, vector search and graph signals (`simple` and `naive` read
-no graph), fused by Reciprocal Rank Fusion, reranked and diversified.
+no graph), fused by Reciprocal Rank Fusion (`simple`: by each index's
+normalized scores), reranked and diversified.
 `global` maps community reports into key points instead (it fuses text
 units only with `search.global_search.text_unit_slots`), so it does not see
 [the text no report covers](./retrieval.md#what-global-does-not-see).

@@ -250,7 +250,7 @@ exposes a best-effort `close()` / `aclose()` that never raises:
 The CDK domain runs OpenSearch 2.19 (`OPENSEARCH_VERSION`,
 `iac/stacks/storage_stack.py`), the last 2.x line, and the local stack
 (`docker/compose.local.yaml`) runs the same minor version. The application
-itself is version-agnostic within 2.x: it works on 2.13 clusters as before.
+itself is version-agnostic within 2.x: it works on 2.13 clusters too.
 
 - **Why 2.19, not 3.x.** OpenSearch Service upgrades any 2.x domain to 2.19
   in one step, and reaches 3.x only from 2.19. 2.19 has the longer support

@@ -1035,7 +1035,7 @@ class StructuredSearchConfig(ConfigSection):
         le=100_000,
         description=(
             "Entities read to build the observed profile (one bounded read "
-            "per suffix and profile_ttl_seconds), so a large graph costs no "
+            "per namespace and profile_ttl_seconds), so a large graph costs no "
             "scan."
         ),
         json_schema_extra=evidence("operational"),
@@ -1050,7 +1050,7 @@ class StructuredSearchConfig(ConfigSection):
     profile_ttl_seconds: float = Field(
         default=600.0,
         ge=0,
-        description="Seconds a strategy reuses a suffix's profile (0: read it on every query).",
+        description="Seconds a strategy reuses a namespace's profile (0: read it on every query).",
         json_schema_extra=evidence("operational"),
     )
     max_example_values: int = Field(

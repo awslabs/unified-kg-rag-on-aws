@@ -91,7 +91,7 @@ links its group):
 | `SearchType` | enum | `unified_kg_rag.domain.models.retrieval` |  |
 | `Methodology` | enum | `unified_kg_rag.domain.models.methodology` | A retrieval methodology: the index artifacts its strategies read. |
 | `MemoryManager` | class | `unified_kg_rag.adapters.retrieval.memory_manager` | In-process conversation histories, keyed by `ConversationKey`. |
-| `ConversationKey` | class | `unified_kg_rag.adapters.retrieval.memory_manager` | Who a conversation belongs to: its index namespace (the query's `suffix`), end user and conversation id. |
+| `ConversationKey` | class | `unified_kg_rag.adapters.retrieval.memory_manager` | Who a conversation belongs to: its index namespace, end user and conversation id. |
 
 ## Serving an index to agents (the mcp extra)
 
@@ -158,7 +158,7 @@ links its group):
 | `RerankFactoryPort` | protocol | `unified_kg_rag.ports.model_factory` | Rerank-model factory: `None` for an id it has no record for. |
 | `TokenCounterPort` | protocol | `unified_kg_rag.ports.model_factory` | Counts (and truncates by) tokens for one model. |
 | `GraphIndexer` | class | `unified_kg_rag.ports.indexer` | Write-side port for the knowledge-graph backend (full + delta). |
-| `GraphQueryPort` | protocol | `unified_kg_rag.ports.graph_query` | Structured queries over the graph of one suffix. |
+| `GraphQueryPort` | protocol | `unified_kg_rag.ports.graph_query` | Structured queries over the graph of one namespace. |
 | `VectorIndexer` | class | `unified_kg_rag.ports.indexer` | Write-side port for the vector/lexical backend (full + delta). |
 | `SchemaAnnotationStore` | protocol | `unified_kg_rag.ports.indexer` | The schema annotations a store holds for its entities and relationships, read back and rewritten in place by a schema edit (`IndexingManager.reannotate`), without extraction. |
 | `ExtractionRecordStore` | protocol | `unified_kg_rag.ports.indexer` | The extraction store: each text unit's extraction records by key (`domain.ingestion.contributions.record_key`), so a text extracted before under the same settings is not extracted again (docs/design/ingestion.md, extraction records). |
@@ -225,8 +225,8 @@ links its group):
 | `Claim` | class | `unified_kg_rag.domain.models.covariate` |  |
 | `SummaryNode` | class | `unified_kg_rag.domain.models.summary_node` | One summary of a cluster of text units (level 1) or of summaries (higher levels). |
 | `IndexArtifact` | enum | `unified_kg_rag.domain.models.methodology` | What an ingestion run stores for a methodology to read. |
-| `IndexBuildRecord` | class | `unified_kg_rag.domain.models.pipeline` | What built an index suffix: recorded by ingestion, read by evaluation. |
-| `ReportCoverage` | class | `unified_kg_rag.domain.models.pipeline` | What of a suffix's text its community reports cover. |
+| `IndexBuildRecord` | class | `unified_kg_rag.domain.models.pipeline` | What built a namespace's index: recorded by ingestion, read by evaluation. |
+| `ReportCoverage` | class | `unified_kg_rag.domain.models.pipeline` | What of a namespace's text its community reports cover. |
 | `IndexingStats` | class | `unified_kg_rag.ports.indexer` |  |
 | `StoredAnnotation` | class | `unified_kg_rag.ports.indexer` | The schema annotations a store holds for one item, with the type they follow (`domain.ingestion.schema_annotation`). |
 | `GraphCensusRow` | class | `unified_kg_rag.ports.indexer` | The fields of one stored entity vertex or relationship edge a graph census digests (`GraphIndexer.scan_census_rows`), decoded as the full reads decode them (an absent rank or weight is the model's default). |

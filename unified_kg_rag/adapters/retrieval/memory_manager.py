@@ -45,8 +45,8 @@ def history_buffer(
 
 
 class ConversationKey(NamedTuple):
-    """Who a conversation belongs to: its index namespace (the query's
-    ``suffix``), end user and conversation id.
+    """Who a conversation belongs to: its index namespace, end user
+    and conversation id.
 
     Two tenants or users that pick the same conversation id get separate
     histories.

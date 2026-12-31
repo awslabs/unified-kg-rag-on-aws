@@ -32,7 +32,7 @@ from unified_kg_rag.domain.models.graph_query import (
 
 @runtime_checkable
 class GraphQueryPort(Protocol):
-    """Structured queries over the graph of one suffix."""
+    """Structured queries over the graph of one namespace."""
 
     async def adescribe(
         self,
