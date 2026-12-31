@@ -226,14 +226,18 @@ def warn_ineffective_settings(config: Config) -> None:
         _logger.warning("Config: %s", message)
 
 
-def yaml_error_text(error: yaml.YAMLError) -> str:
+def yaml_error_text(error: Exception) -> str:
     """What is wrong in a config read from a stream (the error of a string
     quotes the line), and where. An alias, a node name or a tag is told by its
-    place alone: a password that starts with "*", "&" or "!" reads as one."""
+    place alone: a password that starts with "*", "&" or "!" reads as one.
+    ``safe_load`` lets what ``int()`` or a date raises through, which may
+    quote the value and names no place."""
     text = str(error)
-    if isinstance(error, ComposerError | ConstructorError) or "tag handle" in text:
+    if not isinstance(error, yaml.YAMLError):
+        text = "a value is not the date, number or !! type it is written as: quote it"
+    elif isinstance(error, ComposerError | ConstructorError) or "tag handle" in text:
         mark = getattr(error, "problem_mark", None) or ""
-        text = f"a value that starts with '*', '&' or '!' needs quotes{mark}"
+        text = f"a value that starts with '*', '&', '!' or '{{' needs quotes{mark}"
     return text
 
 
@@ -378,7 +382,7 @@ class ConfigLoader:
             raise ConfigurationError(
                 f"Cannot read configuration file '{config_path}': {e.strerror or e}"
             ) from e
-        except yaml.YAMLError as e:
+        except Exception as e:  # noqa: BLE001 - see yaml_error_text
             # One line: the YAML error names the file, line and column.
             raise ConfigurationError(
                 "Invalid YAML in configuration file: "
