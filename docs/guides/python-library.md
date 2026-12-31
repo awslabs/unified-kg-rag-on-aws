@@ -179,7 +179,8 @@ existing file only with `overwrite=True`); both read the stores only.
 - The errors to tell apart are exported from the package root:
   `ConfigurationError` (a setting to fix; `StoreRequestRejectedError` among
   them), `InvalidFilterError`, `InvalidArgumentError` (an invalid query
-  input or tool argument, an output file that exists), `IndexNotFoundError`, `StoreConnectionError`,
+  input or tool argument, a `format` or `max_items` `export_graph` does not
+  take, an output file that exists), `IndexNotFoundError`, `StoreConnectionError`,
   `QueryTimeoutError`, `NamespaceLeaseError`, `DocumentNotFoundError`,
   `ModelError` (a model call that failed: `LanguageModelError`, among them
   `LLMContentFilteredError`, the provider's content filter stopped it, and
@@ -193,16 +194,6 @@ existing file only with `overwrite=True`); both read the stores only.
   `PipelineInterrupted` (a `KeyboardInterrupt`); all but the last are
   `GraphRAGException`s. `DataIngestionPipeline(...)` raises `SeedGraphError`
   (a `ConfigurationError`) for a seed graph it cannot import.
-- `export_graph` is the one function that raises `ConfigurationError`, not
-  `InvalidArgumentError`, for a bad argument: an unknown `format` or a
-  `max_items` below 1 (class `configuration`, which a CLI exits 2 on as it
-  does `invalid_argument`); an existing `path` without `overwrite=True` is an
-  `InvalidArgumentError`, as elsewhere. The two classes are siblings, so
-  `except InvalidArgumentError` does not catch it. The next minor release
-  is planned to raise `InvalidArgumentError` for these too, a *Breaking*
-  change then: a caller that catches
-  `(ConfigurationError, InvalidArgumentError)` around `export_graph` works
-  with both.
 - `DataIngestionPipeline.run` raises `ConfigurationError`,
   `StoreConnectionError`, `NamespaceLeaseError` and
   `ConfirmationDeclinedError` as they are, and wraps any other crash outside

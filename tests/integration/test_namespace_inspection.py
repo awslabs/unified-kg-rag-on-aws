@@ -24,8 +24,10 @@ from unified_kg_rag.application.cli import run_describe
 from unified_kg_rag.application.storage import inspection
 from unified_kg_rag.shared.exceptions import (
     ConfigurationError,
+    ErrorClass,
     InvalidArgumentError,
     StoreConnectionError,
+    classify,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("no_aws")]
@@ -428,8 +430,22 @@ def test_max_items_bounds_each_kind(ingested, tmp_path: Path) -> None:
     assert "entity" in exported.truncated
     # A sample takes no census: it would read the whole graph store.
     assert exported.graph is None and exported.graph_unavailable is None
-    with pytest.raises(ConfigurationError, match="format"):
-        export_graph(config, tmp_path / "g.x", providers=providers, format="csv")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("given", "says"),
+    [({"format": "csv"}, "format 'csv': jsonl"), ({"max_items": 0}, "max_items")],
+)
+def test_export_graph_refuses_a_bad_argument_as_every_other_function(
+    ingested, tmp_path: Path, given: dict[str, Any], says: str
+) -> None:
+    config, providers = ingested
+    path = tmp_path / "g.x"
+    with pytest.raises(InvalidArgumentError, match=says) as refused:
+        export_graph(config, path, providers=providers, **given)
+    assert classify(refused.value) is ErrorClass.INVALID_ARGUMENT
+    assert not isinstance(refused.value, ConfigurationError)
+    assert not path.exists()
 
 
 def test_run_describe_prints_one_json_document(
