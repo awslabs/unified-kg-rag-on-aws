@@ -137,6 +137,8 @@ _PACKAGE_DIR = Path(__file__).resolve().parents[1]
 # Per reported source, in rank order: (file names it names directly,
 # text-unit ids whose files it derives from).
 SourceProvenance = list[tuple[list[str], list[str]]]
+# An answer's result and the provenance its sources are attributed by.
+_Built = tuple[EvaluationResult, SourceProvenance]
 
 # Raises ``InvalidFilterError`` for filter keys a strategy refuses
 # (``GraphRAGChain.check_filter_keys``).
@@ -910,7 +912,7 @@ class EvaluationManager:
         spent: dict[int, _AnswerSpend] = {}
         inputs: list[dict[str, Any]] = []
         arm_of: dict[int, int] = {}
-        query_ids: dict[int, str] = {}
+        query_of: dict[int, EvaluationQuery] = {}
         parent = current_meter()
         meters = [UsageMeter(parent=parent) for _ in arms]
 
@@ -923,7 +925,7 @@ class EvaluationManager:
                     "query": query.question,
                 }
                 arm_of[id(single_input)] = a
-                query_ids[id(single_input)] = query.query_id
+                query_of[id(single_input)] = query
                 inputs.append(single_input)
             return inputs
 
@@ -950,23 +952,34 @@ class EvaluationManager:
                     record.end = time.monotonic()
                     record.add_stages(stages)
 
+        async def answer_and_build(single_input: dict[str, Any]) -> _Built:
+            # Built at once: the chain's output holds every source with its
+            # metadata, several times the size of the result, and would be
+            # kept until the last answer.
+            raw = await answer_one(single_input)
+            key = id(single_input)
+            manager: EvaluationManager = arms[arm_of[key]].manager
+            return manager._build_result(query_of[key], raw, spent[key])
+
         # The error an answer failed every attempt with, by its input's
         # index; each answer's log lines carry its dataset query_id.
         errors: dict[int, BaseException] = {}
-        raw_results = await self.batch_processor.aexecute_with_fallback(
+        built = await self.batch_processor.aexecute_with_fallback(
             items_to_process=order,
             prepare_inputs_func=prepare_inputs,
-            sequential_func=answer_one,
+            sequential_func=answer_and_build,
             task_name="Answer Generation",
             show_progress=show_progress,
             errors=errors,
-            item_ids=lambda single_input: {"query_id": query_ids[id(single_input)]},
+            item_ids=lambda single_input: {
+                "query_id": query_of[id(single_input)].query_id
+            },
         )
-        raw_by_arm: list[list[Any]] = [[None] * count for _ in arms]
+        built_by_arm: list[list[Any]] = [[None] * count for _ in arms]
         records_by_arm: list[list[_AnswerSpend | None]] = [[None] * count for _ in arms]
         errors_by_arm: list[dict[int, BaseException]] = [{} for _ in arms]
-        for index, ((a, j), raw) in enumerate(zip(order, raw_results, strict=True)):
-            raw_by_arm[a][j] = raw
+        for index, ((a, j), one) in enumerate(zip(order, built, strict=True)):
+            built_by_arm[a][j] = one
             if index in errors:
                 errors_by_arm[a][j] = errors[index]
             if index < len(inputs):
@@ -974,7 +987,7 @@ class EvaluationManager:
         answered = []
         for a, arm in enumerate(arms):
             results = await arm.manager._build_results(
-                arm.queries, raw_by_arm[a], records_by_arm[a], errors_by_arm[a]
+                arm.queries, built_by_arm[a], records_by_arm[a], errors_by_arm[a]
             )
             answered.append((results, LLMUsage.model_validate(meters[a].snapshot())))
         return answered
@@ -982,91 +995,103 @@ class EvaluationManager:
     async def _build_results(
         self,
         queries: list[EvaluationQuery],
-        raw_results: list[Any],
+        built: list[Any],
         records: list[_AnswerSpend | None],
         errors: dict[int, BaseException] | None = None,
     ) -> list[EvaluationResult]:
-        """One ``EvaluationResult`` per query from the chain's raw results,
-        sources attributed to files; ``errors``: the error each answer that
-        failed every attempt failed with, by its query's index."""
-        results = []
-        provenance: list[SourceProvenance] = []
-        for index, (query, raw_result, record) in enumerate(
-            zip(queries, raw_results, records, strict=True)
-        ):
-            provenance.append(self._extract_source_provenance(raw_result))
-            try:
-                rag_metadata = self._extract_from_result(raw_result, "metadata", {})
-                error_message = self._detect_generation_error(
-                    raw_result, rag_metadata, (errors or {}).get(index)
-                )
-                answer = self._extract_from_result(raw_result, "answer", "")
-                results.append(
-                    EvaluationResult(
-                        query_id=query.query_id,
-                        question=query.question,
-                        generated_answer=answer,
-                        ground_truth="",
-                        retrieved_contexts=self._extract_from_result(
-                            raw_result, "sources", []
-                        ),
-                        **self._extract_source_details(raw_result),
-                        cited_source_ids=cited_source_ids(raw_result),
-                        cited_section_types=cited_section_types(raw_result),
-                        citations=citation_records(raw_result),
-                        search_strategy=rag_metadata.get("search_strategy"),
-                        response_time=_response_time(
-                            rag_metadata.get("processing_time"), record
-                        ),
-                        # The query's, else the one the chain's config
-                        # searched with.
-                        search_type=query.metadata.get("search_type")
-                        or self.config.search.search_type.value,
-                        top_k=query.metadata.get("top_k"),
-                        retrieval_multiplier=query.metadata.get("retrieval_multiplier"),
-                        metadata=query.metadata,
-                        error=error_message is not None,
-                        error_message=error_message,
-                        abstained=error_message is None
-                        and self._is_abstention(answer, rag_metadata),
-                        **self._decline_details(rag_metadata),
-                        rerank_status=(rag_metadata.get("rerank") or {}).get("status"),
-                        degraded_error=self._degraded_error(rag_metadata),
-                        degraded_steps=self._degraded_steps(rag_metadata),
-                        guardrail_blocked=self._guardrail_block(rag_metadata),
-                        category=query.category,
-                        usage=_answer_usage(rag_metadata.get("usage"), record),
-                        stage_seconds=_stage_seconds(record),
-                    )
-                )
-            except Exception as e:  # noqa: BLE001 - isolate one query's failure
-                # The error may quote the answer: a digest at ERROR, the
-                # traceback at DEBUG.
-                log_failure(
-                    logger,
-                    logging.ERROR,
-                    "Failed to process result for query '%s': %s",
-                    query.query_id,
-                    error=e,
-                    traceback=True,
-                )
-                failure = result_error_text(e)
-                results.append(
-                    EvaluationResult(
-                        query_id=query.query_id,
-                        question=query.question,
-                        generated_answer="",
-                        ground_truth="",
-                        metadata={"error": failure},
-                        error=True,
-                        error_message=failure,
-                        response_time=_elapsed(record),
-                        usage=_answer_usage(None, record),
-                        stage_seconds=_stage_seconds(record),
-                    )
-                )
-        await self._attribute_sources(queries, results, provenance)
+        """One ``EvaluationResult`` per query, sources attributed to files:
+        those ``built`` when their answers came, and one for each item that
+        failed every attempt (``errors``: its error, by its query's index)."""
+        made = [
+            (
+                one
+                if isinstance(one, tuple)
+                else self._build_result(query, one, record, (errors or {}).get(index))
+            )
+            for index, (query, one, record) in enumerate(
+                zip(queries, built, records, strict=True)
+            )
+        ]
+        results = [result for result, _ in made]
+        await self._attribute_sources(queries, results, [p for _, p in made])
         return results
+
+    def _build_result(
+        self,
+        query: EvaluationQuery,
+        raw_result: Any,
+        record: _AnswerSpend | None,
+        error: BaseException | None = None,
+    ) -> _Built:
+        """The chain's raw result as an ``EvaluationResult``, with the
+        provenance its sources are attributed by."""
+        provenance: SourceProvenance = []
+        try:
+            provenance = self._extract_source_provenance(raw_result)
+            rag_metadata = self._extract_from_result(raw_result, "metadata", {})
+            error_message = self._detect_generation_error(
+                raw_result, rag_metadata, error
+            )
+            answer = self._extract_from_result(raw_result, "answer", "")
+            result = EvaluationResult(
+                query_id=query.query_id,
+                question=query.question,
+                generated_answer=answer,
+                ground_truth="",
+                retrieved_contexts=self._extract_from_result(raw_result, "sources", []),
+                **self._extract_source_details(raw_result),
+                cited_source_ids=cited_source_ids(raw_result),
+                cited_section_types=cited_section_types(raw_result),
+                citations=citation_records(raw_result),
+                search_strategy=rag_metadata.get("search_strategy"),
+                response_time=_response_time(
+                    rag_metadata.get("processing_time"), record
+                ),
+                # The query's, else the one the chain's config
+                # searched with.
+                search_type=query.metadata.get("search_type")
+                or self.config.search.search_type.value,
+                top_k=query.metadata.get("top_k"),
+                retrieval_multiplier=query.metadata.get("retrieval_multiplier"),
+                metadata=query.metadata,
+                error=error_message is not None,
+                error_message=error_message,
+                abstained=error_message is None
+                and self._is_abstention(answer, rag_metadata),
+                **self._decline_details(rag_metadata),
+                rerank_status=(rag_metadata.get("rerank") or {}).get("status"),
+                degraded_error=self._degraded_error(rag_metadata),
+                degraded_steps=self._degraded_steps(rag_metadata),
+                guardrail_blocked=self._guardrail_block(rag_metadata),
+                category=query.category,
+                usage=_answer_usage(rag_metadata.get("usage"), record),
+                stage_seconds=_stage_seconds(record),
+            )
+        except Exception as e:  # noqa: BLE001 - isolate one query's failure
+            # The error may quote the answer: a digest at ERROR, the
+            # traceback at DEBUG.
+            log_failure(
+                logger,
+                logging.ERROR,
+                "Failed to process result for query '%s': %s",
+                query.query_id,
+                error=e,
+                traceback=True,
+            )
+            failure = result_error_text(e)
+            result = EvaluationResult(
+                query_id=query.query_id,
+                question=query.question,
+                generated_answer="",
+                ground_truth="",
+                metadata={"error": failure},
+                error=True,
+                error_message=failure,
+                response_time=_elapsed(record),
+                usage=_answer_usage(None, record),
+                stage_seconds=_stage_seconds(record),
+            )
+        return result, provenance
 
     async def _attribute_sources(
         self,
