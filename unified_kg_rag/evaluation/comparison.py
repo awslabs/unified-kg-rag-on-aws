@@ -627,11 +627,12 @@ def _precision_delta(
     resamples: int,
     confidence: float,
     seed: int,
+    groups: Mapping[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Paired delta of the decline precision over the queries both answered.
 
     Precision is a ratio over the declines, not a mean over queries, so the
-    interval resamples the queries (as ``bootstrap_ci``) and recomputes both
+    interval resamples the queries, or their ``groups``, and recomputes both
     sides' precision on each resample; a resample where one side declined
     nothing is left out. ``pairs`` counts the queries either side declined:
     the ones the ratio rests on. ``None`` when either side declined none.
@@ -645,12 +646,16 @@ def _precision_delta(
         return None
     point = float((two * hit).sum() / two.sum() - (one * hit).sum() / one.sum())
     rng = np.random.default_rng(seed)
-    index = rng.integers(0, len(paired), size=(resamples, len(paired)))
-    one_total, two_total = one[index].sum(axis=1), two[index].sum(axis=1)
+    names, member = np.unique(
+        [(groups or {}).get(q, q) for q in paired], return_inverse=True
+    )
+    index = rng.integers(0, names.size, size=(resamples, names.size))
+    one_total, two_total, one_hit, two_hit = (
+        np.bincount(member, weights=declines)[index].sum(axis=1)
+        for declines in (one, two, one * hit, two * hit)
+    )
     valid = (one_total > 0) & (two_total > 0)
-    diffs = (two * hit)[index].sum(axis=1)[valid] / two_total[valid] - (one * hit)[
-        index
-    ].sum(axis=1)[valid] / one_total[valid]
+    diffs = two_hit[valid] / two_total[valid] - one_hit[valid] / one_total[valid]
     tail = (1.0 - confidence) / 2 * 100
     low, high = np.percentile(diffs, [tail, 100 - tail]) if diffs.size else (point,) * 2
     return {
@@ -928,7 +933,7 @@ def _paired_comparison(
                 by_metric[key] = delta
         if declines[baseline][1] or declines[strategy][1]:
             precision_delta = _precision_delta(
-                declines[baseline], declines[strategy], **stats
+                declines[baseline], declines[strategy], groups=groups, **stats
             )
             if precision_delta is not None:
                 by_metric[ABSTENTION_PRECISION] = precision_delta
