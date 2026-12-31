@@ -105,10 +105,56 @@ _EMBEDDING_ON_DEMAND_REGIONS: dict[EmbeddingModelId, frozenset[str]] = {
     EmbeddingModelId.EMBED_V4: frozenset({"us-east-1", "eu-west-1", "ap-northeast-1"}),
 }
 
+
+def _adaptive_claude(**facts: Any) -> LanguageModelInfo:
+    """The record of a Claude 4.7 or later: what their rows share, and the
+    row's own ``facts``."""
+    return LanguageModelInfo(
+        **{
+            "context_window_size": 1000000,
+            "max_output_tokens": 128000,
+            "supports_prompt_caching": True,
+            "supports_1h_cache_ttl": True,
+            "min_cache_tokens": 512,
+            "supports_thinking": True,
+            "supports_1m_context_window": True,
+            "native_1m_context_window": True,
+            "adaptive_thinking_only": True,
+            "token_estimate_multiplier": _CLAUDE_4_7_TOKENIZER_MULTIPLIER,
+            "tokenizer": CLAUDE_TOKENIZER,
+            "supported_efforts": _ANTHROPIC_EFFORTS_ALL,
+            "supports_sampling_params": False,
+            "requires_inference_profile": True,
+            "supports_count_tokens": False,
+            **facts,
+        }
+    )
+
+
+def _gpt(**facts: Any) -> LanguageModelInfo:
+    """The record of an OpenAI GPT, as :func:`_adaptive_claude`."""
+    return LanguageModelInfo(
+        **{
+            "provider": "openai",
+            "context_window_size": 1050000,
+            "max_output_tokens": 128000,
+            "supports_thinking": True,
+            "supports_1m_context_window": True,
+            "native_1m_context_window": True,
+            "supported_efforts": _OPENAI_EFFORTS,
+            "supports_sampling_params": False,
+            "requires_inference_profile": True,
+            "supports_count_tokens": False,
+            **facts,
+        }
+    )
+
+
 # Capability sources: the Amazon Bedrock model cards
 # (docs.aws.amazon.com/bedrock/latest/userguide/model-card-<provider>-<model>.html),
 # the adaptive-thinking guide (claude-messages-adaptive-thinking.html) and, for
-# min_cache_tokens, the prompt-caching guide (prompt-caching.html).
+# min_cache_tokens and supports_1h_cache_ttl, the model table of the
+# prompt-caching guide (prompt-caching.html): 1 hour from Claude 4.5 on.
 # Request-shape fields (effort levels, thinking/temperature acceptance,
 # CountTokens) for the Claude 4.6+ and GPT entries were checked against live
 # bedrock-runtime responses, but for GPT-6.3 Astra's effort levels, which
@@ -122,170 +168,35 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # accepted only at their default values, no CountTokens. Opus 5.6 needs an
     # account in the aws_review data retention mode; the refusal of any other
     # is a configuration error naming it (bedrock_configuration_error).
-    LanguageModelId.CLAUDE_V5_6_SONNET: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.CLAUDE_V5_6_OPUS: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.CLAUDE_V5_6_SONNET: _adaptive_claude(),
+    LanguageModelId.CLAUDE_V5_6_OPUS: _adaptive_claude(),
     # --- Claude 5.5 -----------------------------------------------------
     # 1M context / 128K output; adaptive thinking with effort low..max. All
     # reject temperature ("deprecated for this model") and budget_tokens
     # thinking; CountTokens rejects them on bedrock-runtime.
-    LanguageModelId.CLAUDE_V5_5_SONNET: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.CLAUDE_V5_5_OPUS: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.CLAUDE_V5_5_SONNET: _adaptive_claude(),
+    LanguageModelId.CLAUDE_V5_5_OPUS: _adaptive_claude(),
     # Haiku 5.5 also thinks by default but, unlike Sonnet/Opus 5.5, accepts
     # thinking disabled; it takes no budget_tokens and its tokenizer counts
     # ~30% more tokens than Haiku 4.5 for the same text. It supports Converse
     # (so ConverseStream). langchain-aws 1.9.0 streams "claude-haiku-5"; the
     # 1.8.x the dependency range still allows does not, hence the explicit
     # supports_streaming.
-    LanguageModelId.CLAUDE_V5_5_HAIKU: LanguageModelInfo(
-        supports_streaming=True,
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.CLAUDE_V5_5_HAIKU: _adaptive_claude(supports_streaming=True),
     # --- Claude 5 -------------------------------------------------------
     # 1M context is the default (and the maximum), so no beta opt-in header.
     # Both take adaptive thinking only (effort low..max, live) and reject
-    # sampling parameters; Sonnet 5 also accepts thinking disabled.
-    LanguageModelId.CLAUDE_V5_SONNET: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.CLAUDE_V5_OPUS: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=512,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        # Opus 5 also accepts {'type': 'disabled'}, but only at effort <= high.
-        # We always send adaptive, so that cap never applies.
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    # sampling parameters. Sonnet 5 also accepts thinking disabled, Opus 5 only
+    # at effort <= high: we always send adaptive, so that cap never applies.
+    LanguageModelId.CLAUDE_V5_SONNET: _adaptive_claude(min_cache_tokens=1024),
+    LanguageModelId.CLAUDE_V5_OPUS: _adaptive_claude(),
     # --- Claude 4.6 - 4.8 -----------------------------------------------
     # 1M context per the model cards. Opus 4.7 and 4.8 reject the budget_tokens
     # shape and temperature, accept effort low..max, and allow
     # {'type': 'disabled'}; we always send adaptive so 'effort' is honoured.
     # CountTokens rejects both.
-    LanguageModelId.CLAUDE_V4_8_OPUS: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.CLAUDE_V4_7_OPUS: LanguageModelInfo(
-        context_window_size=1000000,
-        max_output_tokens=128000,
-        supports_prompt_caching=True,
-        min_cache_tokens=4096,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        adaptive_thinking_only=True,
-        token_estimate_multiplier=_CLAUDE_4_7_TOKENIZER_MULTIPLIER,
-        tokenizer=CLAUDE_TOKENIZER,
-        supported_efforts=_ANTHROPIC_EFFORTS_ALL,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.CLAUDE_V4_8_OPUS: _adaptive_claude(min_cache_tokens=1024),
+    LanguageModelId.CLAUDE_V4_7_OPUS: _adaptive_claude(min_cache_tokens=4096),
     # 4.6 still accepts sampling params, disabled thinking and budget_tokens, so
     # thinking stays opt-in; when requested it uses adaptive + effort because
     # budget_tokens is deprecated there. Neither accepts 'xhigh'. CountTokens
@@ -294,6 +205,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         context_window_size=1000000,
         max_output_tokens=128000,
         supports_prompt_caching=True,
+        supports_1h_cache_ttl=True,
         min_cache_tokens=4096,
         supports_thinking=True,
         supports_1m_context_window=True,
@@ -306,6 +218,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         context_window_size=1000000,
         max_output_tokens=64000,
         supports_prompt_caching=True,
+        supports_1h_cache_ttl=True,
         supports_thinking=True,
         supports_1m_context_window=True,
         native_1m_context_window=True,
@@ -323,6 +236,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         context_window_size=200000,
         max_output_tokens=64000,
         supports_prompt_caching=True,
+        supports_1h_cache_ttl=True,
         min_cache_tokens=4096,
         requires_inference_profile=True,
     ),
@@ -330,6 +244,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         context_window_size=200000,
         max_output_tokens=64000,
         supports_prompt_caching=True,
+        supports_1h_cache_ttl=True,
         supports_thinking=True,
         supports_1m_context_window=True,
         requires_inference_profile=True,
@@ -345,6 +260,7 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
         context_window_size=200000,
         max_output_tokens=64000,
         supports_prompt_caching=True,
+        supports_1h_cache_ttl=True,
         min_cache_tokens=4096,
         supports_thinking=True,
         supports_1m_context_window=True,
@@ -363,193 +279,28 @@ _LANGUAGE_MODEL_INFO: dict[str, LanguageModelInfo] = {
     # took a cachePoint and read it back (on 2026-10-05 it was refused): until
     # AWS documents it, a marker is a model_overrides choice. Without one, their
     # implicit caching bills each prompt of 1,024 tokens or more as a write.
-    LanguageModelId.GPT_V6_3_ASTRA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
+    LanguageModelId.GPT_V6_3_ASTRA: _gpt(
         # The card's limit, which Converse enforces (OpenAI's page: 128,000).
-        max_output_tokens=130000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
+        max_output_tokens=130000
     ),
-    LanguageModelId.GPT_V6_2_ASTRA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
+    LanguageModelId.GPT_V6_2_ASTRA: _gpt(),
+    LanguageModelId.GPT_V6_2_SOL: _gpt(),
+    LanguageModelId.GPT_V6_1_SOL: _gpt(
+        context_window_size=1000000, max_output_tokens=131072
     ),
-    LanguageModelId.GPT_V6_2_SOL: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V6_1_SOL: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1000000,
-        max_output_tokens=131072,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V6_1_TERRA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V6_ASTRA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V6_SOL: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V6_LUNA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V5_6_SOL: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V5_6_TERRA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V5_6_LUNA: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.GPT_V6_1_TERRA: _gpt(),
+    LanguageModelId.GPT_V6_ASTRA: _gpt(),
+    LanguageModelId.GPT_V6_SOL: _gpt(),
+    LanguageModelId.GPT_V6_LUNA: _gpt(),
+    LanguageModelId.GPT_V5_6_SOL: _gpt(),
+    LanguageModelId.GPT_V5_6_TERRA: _gpt(),
+    LanguageModelId.GPT_V5_6_LUNA: _gpt(),
     # The GPT-5.5 / GPT-5.4 cards list bedrock-mantle only, but Converse on
     # bedrock-runtime serves both through their us./global. profiles.
-    LanguageModelId.GPT_V5_5: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS_NO_MAX,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
-    LanguageModelId.GPT_V5_4: LanguageModelInfo(
-        provider="openai",
-        supported_efforts=_OPENAI_EFFORTS_NO_MAX,
-        context_window_size=1050000,
-        max_output_tokens=128000,
-        supports_thinking=True,
-        supports_1m_context_window=True,
-        native_1m_context_window=True,
-        supports_sampling_params=False,
-        requires_inference_profile=True,
-        supports_count_tokens=False,
-    ),
+    LanguageModelId.GPT_V5_5: _gpt(supported_efforts=_OPENAI_EFFORTS_NO_MAX),
+    LanguageModelId.GPT_V5_4: _gpt(supported_efforts=_OPENAI_EFFORTS_NO_MAX),
     # NOTE: add new models here
 }
-
-# Claude 4.5 and later. Their prompt-cache checkpoints accept a 1-hour TTL
-# ("Supported TTL: 5 minutes, 1 hour" in the prompt-caching guide's model
-# table; every older curated Claude row lists 5 minutes only).
-_CLAUDE_4_5_AND_LATER: frozenset[str] = frozenset(
-    {
-        LanguageModelId.CLAUDE_V5_6_SONNET,
-        LanguageModelId.CLAUDE_V5_6_OPUS,
-        LanguageModelId.CLAUDE_V5_5_SONNET,
-        LanguageModelId.CLAUDE_V5_5_OPUS,
-        LanguageModelId.CLAUDE_V5_5_HAIKU,
-        LanguageModelId.CLAUDE_V5_SONNET,
-        LanguageModelId.CLAUDE_V5_OPUS,
-        LanguageModelId.CLAUDE_V4_8_OPUS,
-        LanguageModelId.CLAUDE_V4_7_OPUS,
-        LanguageModelId.CLAUDE_V4_6_OPUS,
-        LanguageModelId.CLAUDE_V4_6_SONNET,
-        LanguageModelId.CLAUDE_V4_5_OPUS,
-        LanguageModelId.CLAUDE_V4_5_SONNET,
-        LanguageModelId.CLAUDE_V4_5_HAIKU,
-    }
-)
-for _model_id in _CLAUDE_4_5_AND_LATER:
-    _LANGUAGE_MODEL_INFO[_model_id] = _LANGUAGE_MODEL_INFO[_model_id].model_copy(
-        update={"supports_1h_cache_ttl": True}
-    )
 
 _RERANK_MODEL_INFO: dict[str, RerankModelInfo] = {
     RerankModelId.AMAZON_RERANK_V1: RerankModelInfo(
