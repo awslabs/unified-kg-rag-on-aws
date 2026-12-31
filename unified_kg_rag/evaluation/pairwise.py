@@ -104,7 +104,6 @@ CRITERIA = tuple(PairwiseComparisonPrompt.output_variables or ())
 _VERDICTS = frozenset({"1", "2", "tie"})
 # A decided pair's score for the candidate, per outcome.
 _SCORES = {"candidate": 1.0, "tie": 0.5, "baseline": 0.0}
-_BOOTSTRAP: dict[str, Any] = {"resamples": 2000, "confidence": 0.95, "seed": 0}
 # The keys of the differential mode's statement split.
 _OVERLAP_KEYS = ("shared", "unique_1", "unique_2")
 # The differential mode's split slot orders: which answer the split reads
@@ -241,6 +240,11 @@ class PairwiseJudge:
 
     def __init__(self, config: Config, providers: Providers | None = None) -> None:
         self.config = config
+        self.bootstrap: dict[str, Any] = {
+            "resamples": config.evaluation.resamples,
+            "confidence": 0.95,
+            "seed": 0,
+        }
         providers = Providers.resolve(config, providers)
         self.mode = config.evaluation.pairwise_mode
         overall = config.evaluation.pairwise_overall
@@ -540,12 +544,12 @@ class PairwiseJudge:
             rate, low, high, p_value = None, None, None, None
             if judged_keys:
                 rate = float(np.mean(values))
-                low, high = bootstrap_ci(values, **_BOOTSTRAP)
+                low, high = bootstrap_ci(values, **self.bootstrap)
                 # Unadjusted; adjust_for_multiplicity adds the Holm value.
                 p_value = sign_flip_p_value(
                     [v - _SCORES["tie"] for v in values],
-                    resamples=_BOOTSTRAP["resamples"],
-                    seed=_BOOTSTRAP["seed"],
+                    resamples=self.bootstrap["resamples"],
+                    seed=self.bootstrap["seed"],
                 )
             criteria[criterion] = {
                 "candidate_wins": counts["candidate"],
@@ -597,7 +601,7 @@ class PairwiseJudge:
             "both_errors": errors["both_errors"],
             "unanswerable_skipped": errors["unanswerable_skipped"],
             "position_consistency": consistency,
-            "bootstrap": dict(_BOOTSTRAP),
+            "bootstrap": dict(self.bootstrap),
             "criteria": criteria,
             "per_query": per_query,
             # Judged pairs only: a pair decided by a failed answer has no

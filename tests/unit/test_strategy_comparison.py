@@ -194,10 +194,10 @@ class _FakeChain:
 
 
 class TestPairwiseJudge:
-    def _judge(self, mocker) -> pairwise.PairwiseJudge:
+    def _judge(self, mocker, config: Config | None = None) -> pairwise.PairwiseJudge:
         mocker.patch.object(pairwise, "setup_chain", return_value=_FakeChain())
         mocker.patch.object(pairwise.Providers, "resolve")
-        return pairwise.PairwiseJudge(Config())
+        return pairwise.PairwiseJudge(config or Config())
 
     def test_position_bias_is_a_tie_and_a_stable_verdict_wins(self, mocker) -> None:
         judge = self._judge(mocker)
@@ -316,6 +316,20 @@ class TestPairwiseJudge:
         # Three of the four criteria flip with the order.
         assert out["position_consistency"] == 0.25
         assert out["bootstrap"] == {"resamples": 2000, "confidence": 0.95, "seed": 0}
+
+    def test_the_configured_resamples_set_the_judge_s_p_values(self, mocker) -> None:
+        judge = self._judge(mocker, Config(evaluation={"resamples": 9000}))
+        ids = [f"q{i}" for i in range(20)]
+        out = asyncio.run(
+            judge.acompare(
+                [_result(q, "short") for q in ids],
+                [_result(q, "detailed") for q in ids],
+            )
+        )
+        # Every pair won: the p-value is the Monte Carlo floor.
+        won = out["criteria"]["comprehensiveness"]
+        assert won["p_value"] == pytest.approx(1 / 9001)
+        assert out["bootstrap"]["resamples"] == 9000
 
     def test_every_repeat_is_judged_and_clustered_by_query(self, mocker) -> None:
         # Before, only the first repeat's answers were judged. Query "a" wins
