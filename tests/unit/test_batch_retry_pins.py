@@ -69,11 +69,12 @@ def test_each_wait_is_drawn_for_its_retry_and_logged(
     with caplog.at_level(logging.WARNING):
         assert flaky() == "ok"
     assert slept == [0.25, 0.5, 1.0]
+    # The error by its type, never its message, which may quote corpus text.
     retries = [r.getMessage() for r in caplog.records if "Retrying" in r.getMessage()]
     assert retries == [
-        "Retrying 'extract' (attempt 1 failed). Waiting 0.2s",
-        "Retrying 'extract' (attempt 2 failed). Waiting 0.5s",
-        "Retrying 'extract' (attempt 3 failed). Waiting 1.0s",
+        "Retrying 'extract' (attempt 1 failed: TimeoutError). Waiting 0.2s",
+        "Retrying 'extract' (attempt 2 failed: TimeoutError). Waiting 0.5s",
+        "Retrying 'extract' (attempt 3 failed: TimeoutError). Waiting 1.0s",
     ]
 
 
