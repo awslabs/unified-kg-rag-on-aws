@@ -664,6 +664,18 @@ class DataIngestionPipeline:
             stages.append(stage)
             name_to_type_map[stage.name] = stage_type
 
+        # Loading keys each parsed document and diffs it with the registry:
+        # indexed without it, a text gets an id no later run finds.
+        if (
+            doc_status is not None
+            and PipelineStageType.DOCUMENT_LOADING.value in disabled_stages
+            and {"document_parsing", "indexing"}.isdisjoint(disabled_stages)
+        ):
+            raise ConfigurationError(
+                "The run's enabled stages parse and index documents without "
+                "'document_loading', so the doc-status registry would not know "
+                "what the run stores: add document_loading (--enabled-stages)"
+            )
         if disabled_stages:
             logger.info("Disabled stages: %s", disabled_stages)
 
