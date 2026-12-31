@@ -524,6 +524,7 @@ def exits_on_sigterm(main: Callable[_P, _R]) -> Callable[_P, _R]:
             if not _exit_at_once["enabled"]:
                 # main returned: the process goes on (the test suite).
                 mark_process_stopping(False)
+                _stop["signum"] = None
         _exit_finished(code)
         if exited is not None:
             raise exited
@@ -639,6 +640,9 @@ def signal_stopped_server(config: Any) -> Any:
         @contextlib.contextmanager
         def capture_signals(self) -> Iterator[None]:
             with super().capture_signals():
+                if (signum := _stop["signum"]) is not None:
+                    # A stop that came before (see stoppable).
+                    self.handle_exit(signum, None)
                 try:
                     yield
                 finally:
@@ -662,8 +666,13 @@ async def stoppable(main: Awaitable[_R]) -> _R:
     :func:`exits_on_sigterm`.
 
     While it runs, a stop signal wakes the loop (:func:`_signals_wake_loop`),
-    so an idle loop takes it wherever the kernel delivered it."""
-    _stop["task"] = asyncio.current_task()
+    so an idle loop takes it wherever the kernel delivered it. A stop that
+    came before and did not end the CLI (Python drops an exception raised in
+    a weakref callback or a ``__del__``, as the imports run them) cancels it
+    here."""
+    _stop["task"] = task = asyncio.current_task()
+    if task is not None and _stop["signum"] is not None:
+        task.cancel()
     with _signals_wake_loop():
         return await main
 
