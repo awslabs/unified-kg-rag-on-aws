@@ -336,14 +336,13 @@ class HybridScorer:
         Guarantees text chunks (and each other type) their reserved slots instead of
         losing every slot to a single dominant type under flat RRF ties.
 
-        A quota is a CAP as well as a floor. The back-fill
-        used to re-offer over-quota leftovers to any type, so `text`'s 20-slot
-        chunk quota silently became 40 (the two chunk streams' full width) — while
-        upstream LightRAG truncates the MERGED chunk pool to `chunk_top_k` (20)
-        before it ever reaches the context (`utils.process_chunks_unified` steps
-        1+3, called from `operate._build_context_str`). The surplus chunks consumed
-        window that upstream spends on the KG sections. Types with no quota entry still
-        back-fill, so non-mix strategies (which pass no quota at all) are unchanged.
+        A quota is a CAP as well as a floor: over-quota leftovers are not offered
+        again. Upstream LightRAG likewise truncates the MERGED chunk pool to
+        `chunk_top_k` (20) before it reaches the context
+        (`utils.process_chunks_unified` steps 1+3, called from
+        `operate._build_context_str`), leaving the rest of the window to the KG
+        sections. Types with no quota entry back-fill, and so does every type of a
+        strategy that passes no quota.
 
         ``top_k`` bounds only that back-fill of unquotaed types; the quotaed types
         are bounded by their own entries. A quota is therefore an explicit, larger
@@ -390,9 +389,8 @@ class HybridScorer:
 
         # Pure RRF: an item's score is the sum of weight/(k+rank) over the
         # buckets it appears in. Within one bucket that is already the bucket's
-        # own order, so nothing else is needed to keep it; a native score
-        # blended in (it was, scaled to one rank step at rank 1) is larger than
-        # the rank steps deeper in the list and reordered them.
+        # own order, so nothing else is needed to keep it: a native score
+        # blended in would outweigh the rank steps deeper in the list.
         for name, results in result_map.items():
             weight = weights.get(name, 1.0)
             for rank, result in enumerate(self._once_per_bucket(results), 1):
