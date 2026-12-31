@@ -28,12 +28,13 @@ __all__ = [
 # The one set of sentence and clause marks the chunker, the context
 # truncation and sentence_ends cut at.
 # Stops that end a sentence wherever they stand (Chinese, Japanese, Myanmar
-# and Khmer write no space after them).
-UNSPACED_STOPS = "。．｡！？‼⁇⁈⁉။។"
+# and Khmer write no space after them; the Ethiopic one needs none).
+UNSPACED_STOPS = "。．｡！？‼⁇⁈⁉။។።"
 # Stops that end one only before whitespace or the end of the text: the
 # Latin ones (also Cyrillic's and Korean's), the Devanagari danda and double
-# danda, the Arabic question mark and the Urdu full stop.
-SPACED_STOPS = ".!?…।॥؟۔"
+# danda, the Arabic question mark, the Urdu and Armenian full stops and the
+# Tibetan shad.
+SPACED_STOPS = ".!?…।॥؟۔։།"
 # Clause marks a text without spaces may be cut at when no stop is near.
 CLAUSE_MARKS = "、，；"
 

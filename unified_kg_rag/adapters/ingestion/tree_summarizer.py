@@ -34,7 +34,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
     tree_summary_fingerprint,
 )
 from unified_kg_rag.domain.ingestion.summary_tree import Cluster, summary_input_key
-from unified_kg_rag.domain.languages import profile, profiles
+from unified_kg_rag.domain.languages import SEGMENTING_ANALYZERS, profile, profiles
 from unified_kg_rag.domain.models import (
     Config,
     LanguageCode,
@@ -53,13 +53,14 @@ logger = get_logger(__name__)
 
 # Languages whose length hint counts characters: those of a script that
 # needs no spaces (Japanese, Chinese and Thai write none between words, a
-# Korean word is several tokens); the others' counts words.
+# Korean word is several tokens), and those without a profile that write no
+# space between words (Lao, Khmer, Myanmar); the others' counts words.
 _CHARACTER_LANGUAGES = frozenset(
     language.code
     for language in profiles()
     if language.script is not None
     and script_named(language.script).spacing is not Spacing.SPACED
-)
+).union(SEGMENTING_ANALYZERS)
 
 # The share of max_summary_tokens the length hint asks for: a model's length
 # is approximate, and what is over the budget is cut. Claude Haiku wrote about
