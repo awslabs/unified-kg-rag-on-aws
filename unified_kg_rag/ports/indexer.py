@@ -87,6 +87,11 @@ class IndexingStats(BaseModel):
         """
         return max(0, self.failed_items - len(self.failed_ids))
 
+    def failed_among(self, ids: Collection[str]) -> set[str]:
+        """Those of ``ids`` whose write or delete failed: every one when a
+        failure names no id, since it may be any of them."""
+        return set(ids if self.unattributed_failures else self.failed_ids) & set(ids)
+
     def failed_beyond(self, max_failure_rate: float) -> bool:
         """Whether the write failed as a whole: it wrote nothing of what it
         had (one that raised before it counted its items has failures alone),

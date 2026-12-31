@@ -308,12 +308,13 @@ class ReportRefresh:
             emptied -= {outdated[c].id for c in kept if c in outdated}
         if emptied:
             # A full build has no report for such a community.
-            results[f"vector_emptied_reports_{suffix}"] = vector.delete_by_id(
+            stats = vector.delete_by_id(
                 sorted(emptied),
                 manager.config.indexing.opensearch.community_reports_index_prefix,
                 suffix,
             )
-            emptied -= set(results[f"vector_emptied_reports_{suffix}"].failed_ids)
+            results[f"vector_emptied_reports_{suffix}"] = stats
+            emptied -= stats.failed_among(emptied)
         written = self._write(suffix, communities, hierarchy, outdated, graph, results)
         return RefreshedReports(
             written,
@@ -573,10 +574,7 @@ class ReportRefresh:
             )
             return set(empty)
         results[f"graph_emptied_communities_{suffix}"] = stats
-        if stats.unattributed_failures:
-            # A failure naming no vertex keeps them all.
-            return set(empty)
-        return set(stats.failed_ids) & empty
+        return stats.failed_among(empty)
 
     def _with_attributes(self, communities: list[Community], graph: nx.Graph) -> None:
         """Set the detector's attributes of each of ``communities`` (size,
@@ -691,10 +689,8 @@ class ReportRefresh:
             return set()
         stats = vector.upsert_community_reports(reports)
         results[f"vector_refreshed_reports_{suffix}"] = stats
-        written = {r.id for r in reports} - set(stats.failed_ids)
-        if stats.failed_items and not stats.failed_ids:
-            # A write that failed without naming its items wrote none.
-            written = set()
+        written = {r.id for r in reports}
+        written -= stats.failed_among(written)
         logger.info(
             "Wrote %d outdated community reports of '%s' again from their "
             "communities' current members",
