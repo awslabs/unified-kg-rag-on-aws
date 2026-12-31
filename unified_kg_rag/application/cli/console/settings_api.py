@@ -343,7 +343,7 @@ def parse(text: str) -> dict[str, Any]:
     """
     try:
         data = yaml.safe_load(io.StringIO(text)) if text.strip() else {}
-    except yaml.YAMLError as e:
+    except Exception as e:  # noqa: BLE001 - see yaml_error_text
         raise InvalidArgumentError(f"not valid YAML: {yaml_error_text(e)}") from e
     if data is None:
         return {}
@@ -352,13 +352,13 @@ def parse(text: str) -> dict[str, Any]:
     return data
 
 
-def _load(
+def _loader(
     data: dict[str, Any],
     config_path: Path | None,
     flags: Mapping[str, Any] | None,
     allow_unknown_keys: bool,
-) -> Config:
-    """``data`` loaded as the file at ``config_path`` would be (relative
+) -> ConfigLoader:
+    """Loads ``data`` as the file at ``config_path`` would be (relative
     paths resolve against its directory), with the same layers, checks and
     errors as a run: a loader whose file read returns ``data``, under
     ``flags`` and ``allow_unknown_keys`` (the console's own flags). It logs
@@ -378,7 +378,7 @@ def _load(
         allow_unknown_keys=allow_unknown_keys,
         warn_ineffective=False,
         flags=flags,
-    ).load_config()
+    )
 
 
 def validate(
@@ -395,7 +395,7 @@ def validate(
     warnings: list[str] = []
     unknown = unknown_keys(data, Config)
     try:
-        config = _load(data, config_path, flags, allow_unknown_keys)
+        config = _loader(data, config_path, flags, allow_unknown_keys).load_config()
     except ConfigurationError as e:
         errors.append(str(e))
     else:
@@ -495,10 +495,9 @@ class SettingsFile:
             parse_error = str(e)
         effective: dict[str, Any] | None = None
         load_error = None
+        loader = _loader(data, self.path, self.flags, self.allow_unknown_keys)
         try:
-            effective = _load(
-                data, self.path, self.flags, self.allow_unknown_keys
-            ).model_dump(mode="json")
+            effective = loader.load_config().model_dump(mode="json")
         except ConfigurationError as e:
             load_error = str(e)
         return {
@@ -509,7 +508,9 @@ class SettingsFile:
             # does not parse may: masking YAML text in place could not be
             # trusted to catch every form.
             "text": None if secrets or parse_error else text,
-            "data": masked(data),
+            # Not the keys the config does not define: no secret is looked for
+            # there, and one may repeat it (a YAML node the secret refers to).
+            "data": masked(loader.file_data),
             "secrets_in_file": secrets,
             "parse_error": parse_error,
             "load_error": load_error,

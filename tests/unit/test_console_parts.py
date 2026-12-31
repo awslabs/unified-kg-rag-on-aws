@@ -31,6 +31,7 @@ from unified_kg_rag.application.cli.console.paths import (
     walk_files,
 )
 from unified_kg_rag.application.cli.console.store import ConsoleStore
+from unified_kg_rag.application.config import ConfigLoader
 from unified_kg_rag.application.ingestion.pipeline import DataIngestionPipeline
 from unified_kg_rag.application.presentation.answer_view import SourceView
 from unified_kg_rag.domain.models import (
@@ -41,6 +42,7 @@ from unified_kg_rag.domain.models import (
     Source,
 )
 from unified_kg_rag.domain.models.config import ObservabilityBackend
+from unified_kg_rag.shared.exceptions import ConfigurationError
 
 pytestmark = pytest.mark.unit
 
@@ -148,6 +150,43 @@ def test_secrets_are_found_and_masked() -> None:
     assert masked["providers"]["llm"]["api_key"] == settings_api.MASK
     assert data["providers"]["llm"]["api_key"] == "sk-1"  # not modified
     assert "sk-1" not in json.dumps(masked)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "mine: &k sk-1\nproviders:\n  llm:\n    api_key: *k\n",
+        "mine: &k {api_key: sk-1}\nproviders:\n  llm:\n    <<: *k\n",
+        # The error of each quotes the value, and no YAMLError.
+        "providers:\n  llm:\n    api_key: !!int sk-1\n",
+        "providers:\n  llm:\n    api_key: !!bool sk-1\n",
+    ],
+)
+def test_a_secret_under_another_key_or_type_is_not_shown(
+    text: str, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(text)
+    view = settings_api.SettingsFile(path).view()
+    assert view["load_error"] or view["parse_error"]
+    assert "sk-1" not in json.dumps(view)
+
+
+@pytest.mark.parametrize(
+    ("value", "says"),
+    [
+        ("2024-13-45", "a value is not the date"),
+        ("!!timestamp soon", "a value is not the date"),
+        ("{{ LIMIT }}", "or '{' needs quotes in "),
+    ],
+)
+def test_a_value_yaml_cannot_read_is_a_configuration_error(
+    value: str, says: str, tmp_path: Path
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text(f"search:\n  max_concurrency: {value}\n")
+    with pytest.raises(ConfigurationError, match=says):
+        ConfigLoader(path).load_config()
 
 
 def test_every_file_and_directory_key_of_the_config_is_confirmed() -> None:
