@@ -697,8 +697,13 @@ class JobManager:
         job.started = time.time()
         job.identity = process_identity(job.process.pid)
         self.jobs[job.id] = job
-        self.store.save_job(job.record())
         job.watcher = asyncio.create_task(self._watch(job), name=f"job-{job.id}")
+        try:
+            self.store.save_job(job.record())
+        except Exception:
+            # The start is refused: its child does not run on, unrecorded.
+            await self.stop(job.id)
+            raise
         logger.info(
             "Started %s job %s (pid %s)", job.kind.value, job.id, job.process.pid
         )
@@ -761,7 +766,9 @@ class JobManager:
     # -- stopping ---------------------------------------------------------
 
     async def stop(self, job_id: str) -> Job:
-        """Ask a running job to stop (SIGTERM); kill it after the grace.
+        """Ask a running job to stop (SIGTERM); kill it after the grace. A
+        store that cannot take the record (a full disk) is logged: the job
+        stops all the same, and so do the others at a shutdown.
 
         Raises:
             KeyError: No such job.
@@ -769,11 +776,20 @@ class JobManager:
         job = self.jobs[job_id]
         if job.status is JobStatus.RUNNING and job.process is not None:
             job.status = JobStatus.STOPPING
-            self.store.save_job(job.record())
             # The CLI's own stop (it stops its workers and checkpoints).
             with contextlib.suppress(ProcessLookupError):
                 job.process.send_signal(signal.SIGTERM)
             asyncio.get_running_loop().call_later(STOP_GRACE_SECONDS, self._kill, job)
+            try:
+                self.store.save_job(job.record())
+            except Exception as e:  # noqa: BLE001 - see above
+                log_error(
+                    logger,
+                    logging.WARNING,
+                    "Recording the stop of job %s failed: %s",
+                    job.id,
+                    error=e,
+                )
         return job
 
     def _kill(self, job: Job) -> None:

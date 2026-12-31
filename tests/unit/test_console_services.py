@@ -318,6 +318,55 @@ def test_pipeline_ids_differ_per_folder_and_name(tmp_path: Path) -> None:
     assert _pipeline_id(paths[0], "tenant") != ids[0]
 
 
+@pytest.mark.parametrize("fails_at", ["start", "stop", "shutdown"])
+async def test_a_job_whose_record_fails_does_not_run_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails_at: str
+) -> None:
+    """A full disk refused the start with 503 while the child ran on, its
+    namespace taken until a restart; Stop sent it no signal, and a shutdown
+    left every job running."""
+    manager = _manager(tmp_path)
+
+    def full(record: dict[str, Any]) -> None:
+        raise OSError("disk full")
+
+    def job(name: str) -> jobs_module.Job:
+        return jobs_module.Job(
+            id=name,
+            kind=jobs_module.JobKind.EVALUATE,
+            namespace=name,
+            params={},
+            argv=[sys.executable, "-c", "import time; time.sleep(60)"],
+            env={},
+            work_dir=tmp_path,
+            log_path=tmp_path / name,
+        )
+
+    jobs = [job("a"), job("b")]
+    if fails_at == "start":
+        monkeypatch.setattr(manager.store, "save_job", full)
+    for one in jobs:
+        if fails_at == "start":
+            with pytest.raises(OSError, match="disk full"):
+                await manager._launch(one)
+        else:
+            await manager._launch(one)
+    monkeypatch.setattr(manager.store, "save_job", full)
+    if fails_at == "stop":
+        for one in jobs:
+            await manager.stop(one.id)
+    elif fails_at == "shutdown":
+        await manager.shutdown()
+    watchers = [one.watcher for one in jobs if one.watcher is not None]
+    assert len(watchers) == 2
+    await asyncio.wait(watchers, timeout=30)
+    for watcher in watchers:  # the ended record fails too
+        assert isinstance(watcher.exception(), OSError)
+    for one in jobs:
+        assert one.status is JobStatus.STOPPED
+        manager._claim(one.namespace, "next")  # the namespace is free
+
+
 def test_the_question_a_run_stopped_at_is_named() -> None:
     for reason, question in INTEGRITY_QUESTIONS.items():
         error = f"Confirmation required ({question}); pass --confirm-integrity"
