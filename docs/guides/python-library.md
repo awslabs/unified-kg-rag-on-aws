@@ -85,7 +85,9 @@ guard.
   load. Assigning a setting (`config.search.max_concurrency = 5`) validates that
   field and its section's own checks, and an invalid value raises and
   keeps the old one; assigning a whole section (`config.search = ...`)
-  validates it and runs the checks across sections.
+  validates it and runs the checks across sections. The chunk sizes are the
+  exception, since you may set several in any order: they are checked
+  together when `DataIngestionPipeline` is built, before any model call.
 
 ## Documents from memory
 
