@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import weakref
 from pathlib import Path
 from typing import Any
 
@@ -133,6 +134,34 @@ async def test_interleaved_runs_leave_the_drift_out_of_the_latency_delta(
         for p in summaries
     )
     assert answered == [300, 30000]
+
+
+async def test_an_answer_s_sources_are_not_kept_until_the_last_answer(
+    eval_config, tmp_path
+) -> None:
+    # Each with its metadata: about 1.4 MB for a ``mix`` answer, of which the
+    # result keeps a fifth.
+    class _Source(dict[str, Any]):
+        """Weakly referable."""
+
+    alive: weakref.WeakValueDictionary[int, _Source] = weakref.WeakValueDictionary()
+    most = 0
+
+    class _Chain(_DriftingChain):
+        async def ainvoke(self, inputs: dict[str, Any], config: Any = None) -> Any:
+            nonlocal most
+            output = await super().ainvoke(inputs, config)
+            source = _Source(content="Vendor ships.", metadata={"file_name": "a.txt"})
+            alive[self.calls] = source
+            most = max(most, len(alive))
+            return {**output, "sources": [source]}
+
+    eval_config.processing.max_concurrency = 2
+    chain = _Chain()
+    runner = run_evaluation.EvaluationRunner(_args(tmp_path), chain, eval_config)
+    assert await runner.run() == 0
+    assert chain.calls >= 60
+    assert most <= 4  # the two in flight, and the frames that just ended
 
 
 async def test_each_repeat_resamples_the_query_extractions(
