@@ -849,8 +849,44 @@ questions:
 The `mix` and `local` rows are from the run of 2026-11-06 (package at
 `1d11766b`) on the same questions and index.
 
+That tree was clustered on 10 principal axes; `kmeans` clusters on 100 since
+0.5.0 (below), and the answers were not measured again.
+
 Not measured: a `[raptor]`-only namespace (no graph signal), `graph_signal:
 off`, long documents, `scope: document` and `algorithm: gmm`.
+
+**The reduction before the clustering.** The first level of the tree over the
+1,895 Titan vectors of the smaller MuSiQue index, 9 seeds of `random_state`,
+against RAPTOR's own code on the same vectors (5 seeds of its UMAP; the
+original sets none):
+
+| Clustering | Text units of one article in one cluster (303 pairs) | Supporting paragraphs of one question in one cluster (182 pairs) | Clusters |
+|---|---|---|---|
+| PCA to 10, the default before | 34.9% [30, 38] | 3.7% [2, 5] | 316 |
+| PCA to 100 | 61.7% [58, 65] | 13.3% [10, 16] | 316 |
+| no reduction | 63.4% [56, 70] | 14.3% [11, 18] | 316 |
+| RAPTOR (UMAP to 10, Gaussian mixtures) | 61.4% [58, 65] | 15.2% [14, 19] | 221-269 |
+
+Then a tree of Haiku 5.5 summaries was built on 10 and on 100 axes, over that
+index and over 452 Korean, Japanese and Chinese text units in one English
+index. Compared was the share of a question's supporting text units under its
+nearest first-level summaries, averaged over the nearest 1 to 10 (`tree` keeps
+10); one seed, 95% intervals by question:
+
+| Questions | PCA to 10 | PCA to 100 | Difference |
+|---|---|---|---|
+| MuSiQue, multi-hop (100) | 53.9% | 66.7% | +12.8 [+7.6, +18.1] |
+| MuSiQue, single-hop (287) | 74.3% | 83.7% | +9.4 [+4.5, +14.5] |
+| Korean (500) | 60.0% | 67.3% | +7.3 [+3.4, +11.2] |
+| Japanese (498) | 74.7% | 75.3% | +0.6 [-2.8, +4.0], n.s. |
+| Chinese (498) | 66.1% | 71.9% | +5.8 [+2.2, +9.6] |
+
+The passages `tree` returns did not change (recall@20 +0.1 [-0.7, +0.9] and
+0.0 [-0.2, +0.2]): the gain is in what the summaries beside them cover, and no
+answer was measured. No reduction was not taken: with the mean of a cluster's
+vectors for its summary, it held 1.3 points [-2.3, -0.4] less than PCA to 10
+on 298 Chinese questions. Clustering 100,000 text units takes 71 s and 1.2 GB
+on 100 axes, against 43 s and 1.1 GB on 10 (4 threads).
 
 ## Sensemaking strategies
 

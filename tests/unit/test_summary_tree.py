@@ -119,6 +119,32 @@ def test_reduction_is_sign_fixed_rounded_and_scale_free() -> None:
     assert reduce_dimensions(vectors[:5], 10).shape == (5, 4)
 
 
+def test_kmeans_groups_by_what_the_first_ten_axes_do_not_show() -> None:
+    # 60 topics of 6 units each, a direction a topic, under ten axes every
+    # unit varies along whatever its topic: those are the first ten principal
+    # axes. Reduced to them, a topic's units met by chance.
+    rng = np.random.default_rng(0)
+    vectors = np.zeros((360, 128))
+    vectors[:, :10] = rng.normal(0.0, 0.2, (360, 10))
+    vectors[np.arange(360), 10 + np.arange(360) % 60] = 1.0
+
+    def together(settings: TreeSettings) -> float:
+        labels = np.empty(360, dtype=int)
+        for label, members in enumerate(kmeans_clusters(vectors, settings)):
+            labels[members] = label
+        topics = labels.reshape(6, 60)
+        return float(np.mean(topics[0] == topics[1:]))
+
+    assert together(TreeSettings()) > 0.8
+    assert together(TreeSettings(reduction_dims=10)) < 0.2
+
+
+def test_each_algorithm_has_its_own_reduction() -> None:
+    assert TreeSettings().dims == 100
+    assert TreeSettings(algorithm="gmm").dims == 10  # RAPTOR's
+    assert TreeSettings(algorithm="gmm", reduction_dims=5).dims == 5
+
+
 def test_kmeans_is_seeded_and_finds_separated_blobs() -> None:
     points = reduce_dimensions(_blobs(80, centers=4), 10)
     labels = kmeans(points, 4, seed=1)

@@ -406,9 +406,15 @@ incremental run does, rather than every index of a full build.
 flip a tie):
 
 - *Reduce.* L2-normalize, center, project onto the top
-  `min(reduction_dims (10), n - 1)` principal axes (an eigendecomposition of
+  `min(reduction_dims, n - 1)` principal axes, 100 for `kmeans` and 10 for
+  `gmm` unless the config names a number (an eigendecomposition of
   the covariance with numpy, equivalent to an SVD of the centered points; each axis's
-  largest loading made positive). This replaces UMAP.
+  largest loading made positive). This replaces UMAP. RAPTOR's 10 dimensions
+  are of UMAP, which keeps neighbours together; the first 10 principal axes
+  put related text units into different clusters, and 100 group them about
+  as RAPTOR's own clustering does
+  ([evidence](../concepts/evidence-runs.md#raptor-summary-tree)). `gmm` keeps
+  10: its mixtures fit a full covariance.
 - *Partition one level.* `algorithm: kmeans` (default): Lloyd's iterations
   (at most 100), `k = ceil(n / target_children)` (6), hard assignments, an
   empty cluster re-seeded at the farthest point; two steps (about `sqrt(k)`
@@ -420,14 +426,17 @@ flip a tie):
   changed every later pick and a delta re-clustered, and re-summarized, the
   whole tree. On 2,000 synthetic leaves (40 blobs, 64 dimensions) a 1% delta
   reused 39% of the summaries with this start against 0.8% with k-means++,
-  a 10% delta 8% against 0.6%. On real embeddings it keeps far less: on
+  a 10% delta 8% against 0.6%. On real embeddings it keeps far less. On 10
+  dimensions, on
   1,895 Titan Text Embeddings v2 leaves (MuSiQue paragraphs), a 0.5% delta
   (10 leaves added, or 10 removed) kept 23-25% of the level-0 clusters
   (73-78 of 316) and an incremental run reused 55 of 352 summaries (16%),
   asking the model for the other 297. The start is stable, but the level's
   projection is refitted over all its nodes and `k` moves with `n`: with
   the old leaves' coordinates and the old `k`, 87% of the level-0 clusters
-  were kept; with either one new, 22-32%. So a delta to a `raptor`
+  were kept; with either one new, 22-32%. On 100 dimensions a 0.5% delta
+  keeps 28-49% of them and asks for 58-76% of the tree's summaries again
+  (15 deltas, no model call). So a delta to a `raptor`
   namespace costs close to a rebuild of its summary tree; the run's log
   line counts the summaries reused and asked.
   `algorithm: gmm` (RAPTOR's): its two steps, a global Gaussian mixture,
@@ -690,7 +699,7 @@ Deviations from upstream, each deliberate:
 
 | # | Upstream | Here | Why |
 |---|---|---|---|
-| 1 | UMAP (unseeded) | PCA (numpy eigendecomposition of the covariance), sign-fixed, rounded | determinism, no numba/llvmlite, scale (Zhou et al.: GMM with UMAP did not finish in two days on the largest sets) |
+| 1 | UMAP to 10 dimensions (unseeded) | PCA (numpy eigendecomposition of the covariance) to 100 (`gmm`: 10), sign-fixed, rounded | determinism, no numba/llvmlite, scale (Zhou et al.: GMM with UMAP did not finish in two days on the largest sets) |
 | 2 | GMM, BIC over 1..49 | `kmeans` by default (`target_children` a parent); `gmm` with a bounded grid, `upstream` grid optional | scale, stability on deltas |
 | 3 | a one-node cluster is summarized | promoted without a call | no summary that only paraphrases one child |
 | 4 | the recursion resets the reduction, threshold and tokenizer to defaults | the recursion keeps the configured ones | an upstream quirk |
@@ -700,7 +709,7 @@ Deviations from upstream, each deliberate:
 | 8 | one tree per input text | `corpus` scope by default, `document` available | multi-document corpora |
 | 9 | stop at ≤ 11 nodes or 5 layers | the same, plus a stop when a level shrinks less than 20% (`min_level_shrink`) | no near-identical levels |
 | 10 | a node with no posterior above the threshold joins no cluster (it leaves the tree) | it joins its most likely cluster | every leaf stays reachable |
-| 10a | GMM and k-means start from scikit-learn's k-means++ | farthest-first from a hash-ranked sample of the node ids | a node added or removed changes the start by one node, so a delta does not re-cluster for that alone (on real embeddings a 0.5% delta still kept only 23-25% of the level-0 clusters: §6.5, Reduce and Partition) |
+| 10a | GMM and k-means start from scikit-learn's k-means++ | farthest-first from a hash-ranked sample of the node ids | a node added or removed changes the start by one node, so a delta does not re-cluster for that alone (on real embeddings a 0.5% delta still keeps only 28-49% of the level-0 clusters: §6.5, Reduce and Partition) |
 | 11 | collapsed tree: cosine, `top_k` 10, 3,500 tokens | BM25 + kNN + graph signal, RRF, rerank, level quotas (`summary_top_k`), passage expansion | hybrid-retrieval requirement; provenance |
 | 12 | an in-memory pickle, no updates | a stored index, rebuilt with reuse, fail-closed removal, filters, tenancy | production indexing |
 | 13 | 100-token summaries (`summarization_length`, `tree_builder.py`) | `max_summary_tokens` 300 | a cluster here holds the repository's longer chunks, up to 8,000 tokens (rows 5 and 6); unmeasured |

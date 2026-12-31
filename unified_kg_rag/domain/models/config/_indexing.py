@@ -753,13 +753,15 @@ class SummaryTreeConfig(ConfigSection):
         "exceeds this (RAPTOR's threshold), its likeliest one when none does.",
         json_schema_extra=evidence("upstream", "RAPTOR's GMM threshold, 0.1"),
     )
-    reduction_dims: int = Field(
-        default=10,
+    reduction_dims: int | None = Field(
+        default=None,
         ge=2,
         le=100,
         description="PCA dimensions the vectors are reduced to before "
-        "clustering (RAPTOR's reduction_dimension; PCA replaces its UMAP).",
-        json_schema_extra=evidence("upstream", "RAPTOR's reduction_dimension, 10"),
+        "clustering. null: 100 for kmeans, 10 for gmm (its mixtures fit a full "
+        "covariance). RAPTOR's reduction_dimension, 10, is of UMAP: PCA to 10 "
+        "separates related text units.",
+        json_schema_extra=evidence("measured", "#raptor-summary-tree"),
     )
     max_levels: int = Field(
         default=5,
