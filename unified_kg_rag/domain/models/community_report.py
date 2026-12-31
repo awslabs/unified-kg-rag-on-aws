@@ -57,7 +57,7 @@ class CommunityReport(Named):
         description="Rank of the report, used for sorting. Higher means more important",
     )
     size: int | None = Field(
-        None, description="The size of the report (Amount of text units)"
+        None, description="The size of the report's community (how many entities)"
     )
     period: str | None = Field(None, description="The period of the report")
     # `default=` (not a positional default) so the fields are genuinely optional

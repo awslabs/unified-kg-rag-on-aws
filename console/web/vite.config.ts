@@ -16,7 +16,6 @@ export default defineConfig({
     sourcemap: false,
     // Fonts stay files (never inlined): the CSP allows font-src 'self'.
     assetsInlineLimit: 0,
-    // One bundle with every locale's catalog (about 0.6 MB, 0.2 MB gzipped).
     chunkSizeWarningLimit: 900,
   },
   server: {

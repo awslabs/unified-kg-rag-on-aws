@@ -100,7 +100,8 @@ preset points at `localhost` ([containers](#local-stores-in-containers)).
   server's queue too: the preset sends up to `processing.max_concurrency` (20; a Bedrock LLM keeps 40) ingestion calls at
   once, and Ollama serves `OLLAMA_NUM_PARALLEL` of them at a time and queues
   the rest, so on a slow server lower `processing.max_concurrency` to that
-  number or raise the limit. Token counts and so context budgets are estimates. A
+  number or raise the limit. The preset also gives a query more time
+  (`search.model_timeout_seconds` 300, `search.query_timeout_seconds` 900). Token counts and so context budgets are estimates. A
   server that refuses a call (HTTP 4xx) or stays unreachable fails the query
   with the client's error instead of answering "could not find".
 - **Runaway answers on a CPU server.** There the output limit, not the

@@ -285,7 +285,7 @@ Then deploy and start runs as usual:
   the community vertices.
 - **Deleting a summary tree** no methodology reads any more (after a run that
   wrote the namespace without `raptor`): the tree is one index behind the
-  alias `<summary_nodes_index_prefix>-<suffix>[-<additional_suffix>]`
+  alias `<summary_nodes_index_prefix>-<namespace>[-<additional_suffix>]`
   (default `graphrag-summary-nodes-default`), and its record lives in that
   index's metadata. From inside the VPC, with credentials as in
   [OpenSearch replicas](#opensearch-replicas) whose IAM policy allows
@@ -293,7 +293,7 @@ Then deploy and start runs as usual:
   delete that index (the alias goes with it):
 
   ```bash
-  curl "https://<OpenSearch endpoint>/_alias/graphrag-summary-nodes-<suffix>" \
+  curl "https://<OpenSearch endpoint>/_alias/graphrag-summary-nodes-<namespace>" \
     --aws-sigv4 "aws:amz:<region>:es" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" \
     -H "x-amz-security-token: $AWS_SESSION_TOKEN"
   curl -X DELETE "https://<OpenSearch endpoint>/<index the alias names>" \
@@ -306,7 +306,7 @@ Then deploy and start runs as usual:
   two requests with botocore, which the image has:
 
   ```bash
-  ALIAS=graphrag-summary-nodes-<suffix> python - <<'PY'
+  ALIAS=graphrag-summary-nodes-<namespace> python - <<'PY'
   import json, os, urllib.request
   import boto3
   from botocore.auth import SigV4Auth
@@ -344,7 +344,7 @@ Then deploy and start runs as usual:
 | Stage checkpoints (local) | `<--cache-directory>/<pipeline_id>/` (default `cache/`) | Reused on resume |
 | Stage checkpoints (S3) | `s3://<bucket>/<--s3-prefix>/<pipeline_id>/` (default `pipeline-runs`) | With `--s3-sync`: uploaded after every stage and on SIGTERM, so a fresh task resumes from it. A failed download or final upload fails the run with `CacheSyncError`; a failed per-stage or on-stop upload only warns (the next upload retries it), and a stop after a lost lease skips the upload. Expired by the bucket lifecycle, not `cache.ttl_seconds` |
 | LLM response cache | `<stage checkpoint dir>/llm-cache/` | Reused by a re-run with the same pipeline id; `cache.llm_responses.enabled: false` turns it off, `--force-rebuild` ignores it |
-| Extraction store | `graphrag-extraction-records-<suffix>` (`indexing.opensearch.extraction_records_index_prefix`) | Per-chunk extraction results and the intelligent chunker's per-pre-chunk boundary answers, reused by later runs while a stored text unit names them, the community report answers of full builds, kept while a stored report names them (a full build drops the others), the notes a removal (`pending-strip`, `stripped-summaries`, `outdated-reports`, `removed-records`) or a commit (`pending-commit`) keeps until it finished, which a resumed run needs, and the item writes a store rejected (`pending-writes`), kept until a later run wrote them. `clear` and `--force-rebuild` keep it; to drop it, delete the index only after a run that succeeded and noted no failed writes (no `noted for the next run` WARNING), or run `indexing.reset: true` next |
+| Extraction store | `graphrag-extraction-records-<namespace>` (`indexing.opensearch.extraction_records_index_prefix`) | Per-chunk extraction results and the intelligent chunker's per-pre-chunk boundary answers, reused by later runs while a stored text unit names them, the community report answers of full builds, kept while a stored report names them (a full build drops the others), the notes a removal (`pending-strip`, `stripped-summaries`, `outdated-reports`, `removed-records`) or a commit (`pending-commit`) keeps until it finished, which a resumed run needs, and the item writes a store rejected (`pending-writes`), kept until a later run wrote them. `clear` and `--force-rebuild` keep it; to drop it, delete the index only after a run that succeeded and noted no failed writes (no `noted for the next run` WARNING), or run `indexing.reset: true` next |
 | Visualization data | `<cache directory>/<pipeline_id>/visualization/` unless `graph.visualization.outputs_directory` is set | Synced with the stage cache (`.json` only); rendered by [`run-visualization`](./guides/visualize.md) |
 
 The CDK bucket expires `pipeline-runs/` after 30 days: keep the corpus under another prefix (`corpus/`), since an expired file
@@ -815,7 +815,7 @@ lookup by vertex id faster than a property filter, and concurrent writes
 by vertex id raise fewer `ConcurrentModificationException`s
 ([Neptune guide](https://docs.aws.amazon.com/neptune/latest/userguide/best-practices-content-15.html)).
 The label is part of the id because a vertex id is unique in the whole
-graph, while the same entity id is stored once per suffix. Labels hold
+graph, while the same entity id is stored once per namespace. Labels hold
 only letters, digits, `-` and `_`, so the first `:` separates the two parts.
 The `id` property is still written. Edges keep their ids, and each edge is
 still written in its own request. The embedded SQLite graph store ignores
@@ -1534,8 +1534,8 @@ other run ended.
   ([Scopes and namespaces](./concepts/scopes-and-namespaces.md#namespace)).
   Different namespaces can run side by side.
 
-**Without the registry nothing locks** and concurrent runs on one index
-suffix are not supported: a full reindex swaps the alias and deletes the older
+**Without the registry nothing locks** and concurrent runs on one
+namespace are not supported: a full reindex swaps the alias and deletes the older
 indices, so one run can delete the index the other is writing. The direct
 `IncrementalIndexer` API takes no lease either.
 
@@ -1954,24 +1954,24 @@ just-finished build. OpenSearch is unaffected (one endpoint).
 **The namespace is a naming separation, not an access-control boundary.**
 `RAGInput.namespace` / `--namespace` selects the indices and labels a query reads
 (validated so it cannot widen the target), but any holder of the query role
-can name any suffix. A multi-tenant serving layer must set it server-side
+can name any namespace. A multi-tenant serving layer must set it server-side
 from the authenticated principal (a tenant claim in the caller's token),
 never from a request field. To isolate tenants in the infrastructure:
 
 - OpenSearch: one query role per tenant whose `es:ESHttpGet`, `es:ESHttpHead`
   and `es:ESHttpPost` resources name only its indices
-  (`<domain ARN>/graphrag-*-<suffix>` and `<domain ARN>/graphrag-*-<suffix>/*`;
-  pick suffixes that never end in `-<another suffix>`, or distinct index
+  (`<domain ARN>/graphrag-*-<namespace>` and `<domain ARN>/graphrag-*-<namespace>/*`;
+  pick namespaces that never end in `-<another namespace>`, or distinct index
   prefixes), keeping the deny on the document and bulk APIs. For document- or
   field-level rules, enable fine-grained access control and map each tenant
-  role to an OpenSearch role limited to `*-<suffix>*`.
+  role to an OpenSearch role limited to `*-<namespace>*`.
 - Neptune: IAM authorizes a whole cluster, so a tenant whose graph others must
   not read needs its own cluster (one deployment or `env_name` per tenant).
 - Bedrock and the guardrail are shared and hold no tenant data.
 
 The `structured` strategy needs no other grant: its graph queries are
 reads (`neptune-db:ReadDataViaQuery`), compiled by code, scoped to the
-query's suffix label and checked before they are sent
+query's namespace label and checked before they are sent
 ([guide](./guides/structured-queries.md#safety)). Each carries a
 server-side `evaluationTimeout` (`search.structured.store_timeout_seconds`,
 10 s, at most 90% of `search.store_timeout_seconds`); Neptune also applies its

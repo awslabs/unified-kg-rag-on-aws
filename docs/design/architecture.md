@@ -169,7 +169,7 @@ unified_kg_rag/
 │  │                    #   load_seed_graphs
 │  ├─ config.py         #   get_config / ConfigLoader: file + environment -> Config
 │  ├─ observability.py  #   configure_observability: installs the tracing backend
-│  └─ plugins.py        #   loads the plugin modules the configuration names
+│  └─ plugins.py        #   loads the plugins of the entry points, or of UKR_PLUGINS
 ├─ shared/              # leaf kernel (logging, exceptions, metrics, observability hooks,
 │                       #   write fence, utils/: hashing, ids, concurrency, scripts)
 └─ evaluation/          # real logic package: evaluation_manager / graph_aware /

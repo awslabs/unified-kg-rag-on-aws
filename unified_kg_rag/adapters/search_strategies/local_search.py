@@ -725,15 +725,8 @@ class LocalSearchStrategy(PPRRankingMixin):
 
     @staticmethod
     async def _rank_text_unit_ids(entity_nodes: list[RetrievalResult]) -> list[str]:
-        # Chunk candidates used to come from
-        # `_get_ids(nodes, "text_unit_ids")`, which unions them into a SET — so
-        # all ordering was lost, and `_retrieve_documents` then fetches them by
-        # id filter with `query=""` (an ID batch fetch, no relevance score). The
-        # chunk stream therefore reached fusion in arbitrary order with score 0,
-        # and whatever the per-type quota sliced off was an arbitrary subset.
-        # That is invisible while expansion is narrow and every chunk is
-        # on-topic, but it makes widening the expansion actively harmful: more
-        # candidate chunks then means fewer relevant ones survive the quota.
+        # Ranked here because the fetch by id gives no relevance score: the
+        # per-type quota would cut an arbitrary subset.
         #
         # MS GraphRAG local (mixed_context._build_text_unit_context) orders
         # the candidate text units by the rank of the first selected entity

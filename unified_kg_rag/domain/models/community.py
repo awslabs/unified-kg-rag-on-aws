@@ -45,9 +45,7 @@ class Community(Named):
     text_unit_ids: list[str] | None = Field(
         None, description="List of text unit IDs related to the community"
     )
-    size: int | None = Field(
-        None, description="The size of the community (Amount of text units)"
-    )
+    size: int | None = Field(None, description="How many entities the community holds")
     period: str | None = Field(None, description="The period of the community")
     depth: int | None = Field(
         None,

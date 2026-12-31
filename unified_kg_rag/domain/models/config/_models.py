@@ -497,8 +497,9 @@ class ModelsConfig(ConfigSection):
         min_length=1,
         description=(
             "Model of the 'default' tier (extraction, gleaning, claims, "
-            "community reports, output fixing, query entity/keyword "
-            "extraction, answer generation; evaluation with another "
+            "community reports, summary tree, output fixing, query "
+            "entity/keyword extraction, graph query plans, answer generation; "
+            "evaluation with another "
             "provider than Bedrock, see roles.evaluation). null = "
             f"{DEFAULT_MODEL_ID} on Bedrock; required with another provider."
         ),
@@ -509,8 +510,9 @@ class ModelsConfig(ConfigSection):
         min_length=1,
         description=(
             "Model of the 'fast' tier (chunking, translation, description "
-            "summarization, global/DRIFT search steps, query translation, "
-            f"rewriting and routing). null = {FAST_MODEL_ID} on Bedrock, the "
+            "summarization, global/DRIFT/iterative search steps, query "
+            "translation, rewriting and routing, run-eval's answer spans and "
+            f"differential split). null = {FAST_MODEL_ID} on Bedrock, the "
             "default tier's model with another provider."
         ),
         json_schema_extra=ESSENTIAL,

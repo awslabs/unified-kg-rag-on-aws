@@ -543,21 +543,19 @@ class PipelineMetrics(BaseModel):
     community_growth_ratio: float = Field(
         default=0.0,
         description="Runs that recorded community counters: the stored "
-        "communities over those the last full build clustered (the largest "
-        "of the run's suffixes; 0 without communities)",
+        "communities over those the last full build clustered (0 without "
+        "communities)",
     )
     runs_since_clustering: int = Field(
         default=0,
         description="Runs that recorded community counters: incremental "
-        "commits since the last full build clustered the graph (the largest "
-        "of the run's suffixes)",
+        "commits since the last full build clustered the graph",
     )
     rebuild_due_reasons: int = Field(
         default=0,
         description="Why an index namespace the run wrote is due for a "
         "rebuild with indexing.reset (the run result's rebuild_due): the "
-        "number of reasons (the largest of the run's suffixes; 0 when none "
-        "is due)",
+        "number of reasons (0 when none is due)",
     )
     total_extraction_failures: int = Field(
         default=0,

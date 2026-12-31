@@ -392,7 +392,7 @@ resolution did not merge included. Variable-length patterns on hubs are
 bounded by `max_hops`, distinct vertices and the server timeout, and fall
 back when they time out.
 
-**Not in this release** (decision record, maintainer 2026-11-07): raw
+**Not in this release:** raw
 openCypher, as a mode or an escape hatch; the planner as a tool inside
 `local`/`mix` or an agentic loop of several plans; seed properties written
 as typed vertex properties (`queryable_properties`), to add once the

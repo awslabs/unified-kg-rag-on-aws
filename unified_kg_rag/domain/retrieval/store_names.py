@@ -18,7 +18,7 @@ def namespace_suffix(suffix: str | None) -> str:
     """The suffix a store name ends in for ``suffix``: itself, else
     ``Constants.DEFAULT_SUFFIX``. For an item or a store request, which name
     their suffix themselves (an item without one was written by a run
-    without ``index_value``); a query or a run resolves its own
+    without a namespace); a query or a run resolves its own
     with :func:`resolve_namespace`."""
     return suffix or Constants.DEFAULT_SUFFIX.value
 

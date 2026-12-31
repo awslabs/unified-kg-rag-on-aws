@@ -131,10 +131,8 @@ Because the types are flat:
            filters={"type_iri": [EX + "Organization", EX + "Vendor", EX + "Buyer"]})
   ```
 
-  The command line cannot say this: `run-rag --filters` takes each key
-  once and `set-filter` one value, and a comma is read as part of the
-  value. Use `RAGInput.filters` or the `filters` of a `run-eval` dataset
-  item for a list.
+  On the command line a list goes in `run-rag --filters-json`; `--filters`
+  takes each key once and reads a comma as part of the value.
 
 - The pattern check is not hierarchy-aware: under `strict`, an
   `ORGANIZATION` pattern does not admit a `VENDOR` endpoint, which is why

@@ -103,7 +103,7 @@ def _pick_by_weighted_polling(
 
     The point of the gradient is the ``min_related_chunks=1`` floor: the LAST
     matched KG item still gets one chunk. A global "rank all lineage chunks by
-    citation count" cut — what this strategy did previously — instead
+    citation count" cut instead
     lets chunks cited by many entities take every slot, and the one low-citation
     chunk that uniquely carries a multi-hop question's second hop is dropped.
     """
@@ -610,11 +610,6 @@ class LightRAGSearchStrategy(BaseSearchStrategy):
            already returned (upstream ``operate.py`` passes ``entity_chunks``
            into the relation pass for exactly this, then round-robin merges
            the three streams under one ``seen_chunk_ids``).
-
-        The relationship side used to drop every chunk any entity hit cited,
-        selected or not, and the two sides were cut to ``limit`` together, so
-        the entity side's slots came first and a relationship's chunks almost
-        never reached the context.
         """
         cap = self._lightrag_config.related_chunk_number
         base = set(exclude or ())

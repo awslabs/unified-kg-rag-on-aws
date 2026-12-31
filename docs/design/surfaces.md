@@ -23,7 +23,7 @@ writes memory; no tool takes an index name, an endpoint or a file path.
 | `kg_get_entity` | the entities index by `id`, `iri` or exact `name.keyword`; without an exact match, a lexical search of `name` | none | up to `limit` entities, how they matched |
 | `kg_neighbors` | the graph walk from one entity (`max_hops`, the configured per-hop budget) and its incident relationships | none | the neighbours (hop distance, path) and the relationships with their text units and documents |
 | `kg_get_chunks` | the text-units index by `id` (`graph_lookup.text_units`, the one fetch by id of the citations, `text_units.fetch_text_units`), under the caller's filters the index declares (another key refused) | none | the chunks in the order asked (text, document, relative path, pages, communities, document filters, at most `mcp.max_top_k`), and the ids that name none (`missing`, an excluded chunk alike) |
-| `kg_describe_schema` | the namespace's build record and held artifacts, the resolved extraction schema | none (a schema source may read its file or S3 object once) | held methodologies, the strategies they serve, the build, why it is due for a rebuild (`rebuild_due`), entity and relationship types and patterns, the filter keys |
+| `kg_describe_schema` | the namespace's build record and held artifacts, the resolved extraction schema | none (a schema source may read its file or S3 object once) | held methodologies, the strategies they serve, the build, why it is due for a rebuild (`rebuild`), entity and relationship types and patterns, the filter keys |
 
 **Supporting-content record.** Every search hit, answer source, entity and
 relationship comes back in one chunk-oriented shape, mapped from the one
