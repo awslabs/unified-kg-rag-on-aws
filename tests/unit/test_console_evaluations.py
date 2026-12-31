@@ -115,3 +115,29 @@ def test_declines_are_counted_over_every_repeat(tmp_path: Path) -> None:
     (question,) = evaluations.question_scores(tmp_path, None)["questions"]
     assert question["answers"]["local"]["declined"] == 2
     assert question["answers"]["local"]["repeats"] == 3
+
+
+def test_the_preview_counts_a_question_with_only_expected_relationships(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "eval.json"
+    edge = {"source": "Vendor", "target": "Buyer"}
+    items = [
+        {"question": "q1", "expected_relationships": [edge]},
+        {"question": "q2", "expected_entities": ["Vendor"]},
+        # One question, not two.
+        {
+            "question": "q3",
+            "expected_entities": ["Vendor"],
+            "expected_relationships": [edge],
+        },
+        {"question": "q4", "expected_relationships": []},
+    ]
+    path.write_text(json.dumps(items), encoding="utf-8")
+    feeds = evaluations.preview_dataset(path)["feeds"]
+    assert feeds == {
+        "answer_match": 0,
+        "retrieval": 0,
+        "graph_aware": 3,
+        "assertion": 0,
+    }
