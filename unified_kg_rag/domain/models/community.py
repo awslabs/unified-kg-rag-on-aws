@@ -46,7 +46,6 @@ class Community(Named):
         None, description="List of text unit IDs related to the community"
     )
     size: int | None = Field(None, description="How many entities the community holds")
-    period: str | None = Field(None, description="The period of the community")
     depth: int | None = Field(
         None,
         description="Its depth below the first Leiden pass over the whole "

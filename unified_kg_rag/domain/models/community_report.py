@@ -59,7 +59,6 @@ class CommunityReport(Named):
     size: int | None = Field(
         None, description="The size of the report's community (how many entities)"
     )
-    period: str | None = Field(None, description="The period of the report")
     # `default=` (not a positional default) so the fields are genuinely optional
     # at construction: existing call sites that predate them keep type-checking.
     #

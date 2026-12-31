@@ -863,7 +863,6 @@ def _strategy_chain(config: Config) -> GraphRAGChain:
         # and mix and hybrid read the graph only with graph expansion on.
         ("mix", "level", False),
         ("hybrid", "level", False),
-        ("local", "period", False),
         ("drift", "children", False),
         ("local", "size", False),
         ("mix", "parent", False),
