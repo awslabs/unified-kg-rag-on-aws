@@ -378,9 +378,11 @@ class _Chain:
     def __init__(self, output: RAGOutput, gate: asyncio.Event | None = None) -> None:
         self.output = output
         self.gate = gate
+        self.asked = asyncio.Event()
         self.closed = 0
 
     async def aquery_events(self, *_: Any, **__: Any) -> AsyncIterator[Any]:
+        self.asked.set()
         if self.gate is not None:
             await self.gate.wait()
         yield QueryResult(output=self.output)
@@ -405,7 +407,7 @@ async def test_a_replaced_chain_closes_once_its_question_finishes(
     )
     first = chains[0]
     pending = asyncio.create_task(_drain(service, "q1"))
-    await asyncio.sleep(0.05)
+    await first.asked.wait()
     service.reset()  # an ingestion ended while q1 is answered
     await asyncio.sleep(0.05)
     assert first.closed == 0

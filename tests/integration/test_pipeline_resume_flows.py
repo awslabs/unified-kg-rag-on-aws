@@ -643,12 +643,14 @@ def test_a_claims_failure_on_a_delta_naming_no_entity_still_commits(
     ("block", "stage"),
     [("gleaning", "gleaning"), ("claim_extraction", "claim_extraction")],
 )
+@pytest.mark.parametrize("incremental", [True, False])
 def test_a_stage_switched_on_for_an_existing_pipeline_id_runs(
-    harness: _Harness, block: str, stage: str
+    harness: _Harness, block: str, stage: str, incremental: bool
 ) -> None:
     # The stage was off when the pipeline first ran, so it has no recorded
     # result; the re-run must start there rather than after the last
-    # recorded stage.
+    # recorded stage. Without the registry no other rewind moves it there.
+    harness.incremental = incremental
     getattr(harness.config.processing, block).enabled = False
     assert harness.run("--pipeline-id", "p1") == 0
     assert stage not in {
