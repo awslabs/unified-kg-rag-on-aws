@@ -128,8 +128,8 @@ choices:
   quotes the context, so it names the gold beside a wrong answer (11 of 72
   hits on a 3B local model's answers). Containment reads the first line
   (`first_answer_line`, the same line `first_line` and a number gold read),
-  whatever `answer_span` says; a set gold reads as before. How the first
-  line is found (headings, lead-ins, citation markers) is in
+  whatever `answer_span` says; a set gold reads on, since a list may follow
+  that line. How the first line is found (headings, lead-ins, citation markers) is in
   [Evaluation output: answer_match](../reference/evaluation-output.md#answer_match).
   The rule is the same for every `search.answer_prompt_style`: a
   `comprehensive` answer (`global`'s default) opens with the direct answer,

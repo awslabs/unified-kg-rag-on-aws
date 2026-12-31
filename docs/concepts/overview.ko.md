@@ -72,8 +72,8 @@ HippoRAG 2(엔티티와 패시지에 대한 개인화 PageRank), 그리고 선�
 PageRank로 텍스트 단위의 순서를 정합니다.
 
 `global`을 뺀 모든 전략은 같은 하이브리드 점수 계산기를 거칩니다. BM25, 벡터 검색, 그래프
-신호(`simple`과 `naive`는 그래프를 읽지 않음)를 RRF(Reciprocal Rank Fusion)로 합치고,
-재순위화하고, 다양성을 맞춥니다. `global`은 대신 커뮤니티 리포트를 핵심 요점으로 map합니다
+신호(`simple`과 `naive`는 그래프를 읽지 않음)를 RRF(Reciprocal Rank Fusion)로 합치고(`simple`은
+인덱스마다 정규화한 점수로), 재순위화하고, 다양성을 맞춥니다. `global`은 대신 커뮤니티 리포트를 핵심 요점으로 map합니다
 (텍스트 단위는 `search.global_search.text_unit_slots`를 설정할 때만 합침). 그래서
 [어느 리포트도 다루지 않는 텍스트](./retrieval.ko.md#global이-보지-못하는-것)는 보지 못합니다.
 기본값인 `auto`는 LLM 라우터가 질의마다 `local`, `mix`, `global`, `iterative`(다중 홉 질문) 중 하나를 고릅니다. 언제 어떤

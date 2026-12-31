@@ -64,7 +64,7 @@ class EvaluationConfig(ConfigSection):
             "different invocations are never mixed in one directory. "
             "run-eval --from-results and --baseline-results read a directory "
             "and its run subdirectories. false writes into the directory "
-            "itself (the behaviour before)."
+            "itself."
         ),
     )
     enabled_evaluators: list[EvaluatorType] = Field(
@@ -321,7 +321,7 @@ class EvaluationConfig(ConfigSection):
             "repeat still share their extractions. It costs the "
             "extraction calls of a query (models.roles.entity_extraction) "
             "once per repeat instead of once. "
-            "'reuse' shares them across repeats (the behaviour before), so "
+            "'reuse' shares them across repeats, so "
             "the repeats only resample the answer. No effect with one repeat "
             "or search.query_extraction_cache_size 0."
         ),

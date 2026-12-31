@@ -135,7 +135,7 @@ citations):
   characters a second by default, and AWS's long-context guidance starts
   from chunks of 12; a longer section is checked alone), then, for a chunk whose check intervened
   (recorded in `metadata.guardrail` with `scope: joined`), one per section
-  (`search.max_concurrency` at a time), each masked or dropped as before. A marker has at most three digits,
+  (`search.max_concurrency` at a time), each masked or dropped. A marker has at most three digits,
   read and stripped alike, so a bracketed year (`[2020]`) is text; an
   earlier answer reaches the follow-up rewrite without its markers
   (`history_buffer`). The lineage read runs alongside the answer call
@@ -220,7 +220,7 @@ guardrail on, the bounded turns are screened as the query is (`INPUT`): one
 check over all of them, and only when it intervenes one per turn; a masked
 turn is replaced and a blocked one dropped (recorded in `metadata.guardrail`),
 so a client replaying a refused turn is not refused forever. `history` and
-`use_memory` together are refused (`ValueError`); without `history` memory
-works as before, and a query with `history` writes nothing to memory.
+`use_memory` together are refused (`ValueError`), and a query with `history`
+writes nothing to memory.
 
 ---

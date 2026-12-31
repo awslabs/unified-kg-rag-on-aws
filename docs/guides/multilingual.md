@@ -57,8 +57,8 @@ question as asked, a document's scores for the two summed: BM25 matches
 terms, so the translation alone finds nothing in text written in the
 question's language (a Korean question on Korean documents indexed as
 written under the default `source_language: en`), while the vector half,
-which embeds the translation, matches across languages. A question searched
-as written is searched as before.
+which embeds the translation, matches across languages. A question that is
+not translated is searched as written, once.
 
 **One index language.** The corpus is indexed in `target_language` when
 translation runs and in `source_language` otherwise. Every component follows
@@ -70,7 +70,9 @@ global search's map points are written in it. A language a query requests
 (`RAGInput.target_language`) is the query translation's only: the text units
 carry a `translated_text_<language>` field per additional target, which its
 lexical search reads, while the graph indexes hold the index language alone.
-The answer is written in the language of the query. With `enabled: false`,
+The model is asked to answer in the language of the query, which it does not
+always do: on a Japanese corpus, 6 of 48 `naive` answers to English questions
+were in Japanese. With `enabled: false`,
 `target_language` therefore has no effect but the translated-text fields'
 mapping.
 
@@ -174,8 +176,10 @@ unit holds any more are deleted by the next full build
   is an English (Latin) one; the sample reads as the language of the
   script most documents are in, so one Korean document among English ones
   does not make it Korean. Languages of one script are told apart by their
-  function words; where these are few (a language without a profile, a table
-  of names), the warning names no language. The run goes on.
+  function words. Where these are few (a language without a profile, a table
+  of names), the warning names no language, and there is none under a setting
+  of the same script: nothing tells a Turkish, Romanian or Finnish corpus left
+  at `en`, so set its code yourself. The run goes on.
 - **Unicode.** Text and queries are NFC-normalized, so decomposed Hangul (NFD)
   matches its composed form. A query is also searched (lexically and by its
   embedding) without the invisible format characters inside it (a zero-width

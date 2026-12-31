@@ -649,7 +649,7 @@ class CitationConfig(ConfigSection):
         description=(
             "Text units of a graph section's lineage (entity, relationship, "
             "claim, report, summary) that name its documents, those in the "
-            "context first, counting only units the query's suffix and "
+            "context first, counting only units the query's namespace and "
             "filters let through. The others are read in batched fetches by "
             "id, in pages that double what a section still lacks, at most 4 "
             "a query (a section reads at most 15 times this many of its "

@@ -117,7 +117,8 @@ significant difference ([evidence](./defaults-and-evidence.md#lightrag-chunk-pic
 Every strategy but `global` (which maps community reports, and fuses text
 units only with `search.global_search.text_unit_slots`) fuses its
 per-source results (BM25, vector and, except `simple` and `naive`, graph)
-by reciprocal rank fusion, weighted per bucket by
+by reciprocal rank fusion (`simple`, whose buckets are whole indexes, by each
+index's normalized scores), weighted per bucket by
 `search.fusion.fusion_weights`, reranks them, applies MMR diversity and
 cuts them to a per-type quota, in that order, so a cut on fused scores cannot
 drop what the reranker ranks first

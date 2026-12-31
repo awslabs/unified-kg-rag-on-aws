@@ -130,7 +130,7 @@ class CommunityChange(BaseModel):
 
 
 class ReportCoverage(BaseModel):
-    """What of a suffix's text its community reports cover.
+    """What of a namespace's text its community reports cover.
 
     Global search answers from the reports (and at most the text units of
     their communities), so it does not see what none of them covers: a text
@@ -169,7 +169,7 @@ class ReportCoverage(BaseModel):
 
 
 class IndexBuildRecord(BaseModel):
-    """What built an index suffix: recorded by ingestion, read by evaluation.
+    """What built a namespace's index: recorded by ingestion, read by evaluation.
 
     The vector store keeps the record of the latest run that wrote a suffix
     (its index mappings' ``_meta``), so a run manifest can name the index it

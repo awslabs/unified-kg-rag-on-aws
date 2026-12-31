@@ -622,8 +622,8 @@ of the documents plus the configured seeds. No model reads a seed.
   sets the schema annotations: `None` for an item no seed unit cites,
   else the sorted kinds (`["document", "seed_graph"]` or
   `["seed_graph"]`). It is derived, left out of records, and written only
-  when set, so an item no seed states is stored byte for byte as before
-  and nothing is embedded again. Seed text units carry a `source_kind`
+  when set, so an item no seed states is stored byte for byte as without
+  seed graphs and nothing is embedded again. Seed text units carry a `source_kind`
   keyword (no filter key). Graph edges store the list as a sorted JSON
   string (`encoded_source_kinds`); `SEED_ONLY_SOURCE_KINDS` is the one
   encoding of a seed-only edge.
@@ -890,7 +890,7 @@ LightRAG-only corpus never pays for GraphRAG's communities and reports.
   `graphrag`'s required artifacts and the reports
   (`REPORT_READER_ARTIFACTS`): with
   `graph.community_detection.report_generation.enabled: false` a namespace
-  holds `graphrag` for `local` (as before profiles), the two are refused
+  holds `graphrag` for `local`, the two are refused
   naming that switch, and a WARNING at load says so.
   `GraphRAGChain` reads the namespace's build record through the document
   retriever (`GraphRAGChain.aread_build_record`, cached per suffix for

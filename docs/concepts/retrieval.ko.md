@@ -102,7 +102,8 @@ RRF, 재순위화)를 쓰며, `simple`과 `naive`는 그래프를 읽지 않습�
 
 `global`(커뮤니티 리포트를 map하며, 텍스트 단위는 `search.global_search.text_unit_slots`를
 설정할 때만 융합)을 뺀 모든 전략은 출처별 결과(BM25, 벡터, 그리고 `simple`과 `naive`를 뺀
-전략의 그래프)를 RRF(reciprocal rank fusion)로 융합하되 버킷마다 `search.fusion.fusion_weights`로
+전략의 그래프)를 RRF(reciprocal rank fusion)로 융합하되(인덱스 하나가 버킷 하나인 `simple`은
+인덱스마다 정규화한 점수로 융합) 버킷마다 `search.fusion.fusion_weights`로
 가중치를 준 뒤 재순위화하고, MMR 다양성을 적용하고, 유형별 할당량으로 자릅니다. 이 순서이므로
 융합 점수로 자르다가 재순위화 모델이 맨 위에 놓을 결과를 잃는 일이 없습니다
 ([설계 §7](../design/scoring-and-citations.md#7-hybrid-scoring-and-token-management), 영문). 재순위화 결과는

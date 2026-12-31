@@ -346,7 +346,7 @@ indexing:
   methodologies: [raptor]                     # 텍스트 유닛과 트리만
   # methodologies: [graphrag, lightrag, raptor]  # 그래프와 함께 트리도
   summary_tree:
-    algorithm: kmeans          # 또는 gmm(RAPTOR의 가우스 혼합, 더 느림)
+    algorithm: kmeans          # 또는 gmm(RAPTOR의 가우스 혼합, 텍스트 유닛이 수천 개를 넘으면 느림)
     partition_by: [category]   # 선택: 필터 값마다 트리 하나
 ```
 
@@ -362,6 +362,9 @@ indexing:
   (`indexing.reset: true`, 또는 레지스트리 없는 모든 실행)은 더 만들지 않는 벡터 인덱스를 비우듯
   그래프 엔드포인트가 설정되어 있으면 그래프를 지웁니다. 엔드포인트가 없으면 그래프가 남으므로,
   지우려면 엔드포인트를 설정하고 그 재설정을 한 번 실행하세요.
+- **`gmm`과 크기.** 클러스터링 시간이 텍스트 유닛 수의 제곱에 가깝게 늘어납니다. CPU 하나와 1,024차원
+  벡터로 1,000개에 3초, 3,000개에 23초, 10,000개에 3.6분이 걸렸고 `kmeans`는 10,000개에 4초였습니다.
+  문서 하나만 바뀐 증분 실행도 이 시간을 다시 씁니다.
 - **나중에 `raptor` 추가.** 다음 실행에서(코퍼스가 그대로여도) 또는 `run-ingestion
   --enabled-stages summary_tree`로, 저장된 텍스트 유닛에서 트리만 만듭니다. 다시 추출하거나
   네임스페이스를 재구축하지 않습니다. 이 단계는 저장소만 읽으므로, 업그레이드로 앞 단계의 캐시

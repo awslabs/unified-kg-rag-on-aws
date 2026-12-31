@@ -441,7 +441,7 @@ indexing:
   methodologies: [raptor]                     # text units and the tree only
   # methodologies: [graphrag, lightrag, raptor]  # the tree beside the graph
   summary_tree:
-    algorithm: kmeans          # or gmm (RAPTOR's Gaussian mixture, slower)
+    algorithm: kmeans          # or gmm (RAPTOR's Gaussian mixture; slow over a few thousand text units)
     partition_by: [category]   # optional: one tree per filter value
 ```
 
@@ -462,6 +462,10 @@ indexing:
   it, as it empties the vector indices of what it no longer builds, when a
   graph endpoint is configured. Without one the graph stays: run that reset
   once with the endpoint set to delete it.
+- **`gmm` and size.** The time its clustering takes grows about with the
+  square of the text units: on one CPU and 1,024-dimension vectors 3 s for
+  1,000, 23 s for 3,000 and 3.6 minutes for 10,000, where `kmeans` took 4 s.
+  An incremental run that changes one document takes it again.
 - **Adding `raptor` later** builds only the tree, on the next run (an
   unchanged corpus included) or with `run-ingestion --enabled-stages
   summary_tree`, from the stored text units: no re-extraction and no
