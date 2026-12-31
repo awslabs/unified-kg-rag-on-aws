@@ -287,7 +287,9 @@ class DynamoDBDocStatusStore:
 
     def get(self, doc_id: str) -> DocStatusRecord | None:
         with self._registry_errors("read a record"):
-            response = self.client.get_item(TableName=self.table_name, Key=_key(doc_id))
+            response = self.client.get_item(
+                TableName=self.table_name, Key=_key(doc_id), ConsistentRead=True
+            )
         item = response.get("Item")
         return self._deserialize(item) if item else None
 
@@ -310,7 +312,12 @@ class DynamoDBDocStatusStore:
         return records
 
     def _batch_get(self, keys: list[str]) -> list[dict[str, Any]]:
-        request: dict[str, Any] = {self.table_name: {"Keys": [_key(k) for k in keys]}}
+        # Consistent, as every read here: the end of a run writes back the open
+        # attempts it reads right after the commit, and a stale one would turn
+        # a committed record into a pending one.
+        request: dict[str, Any] = {
+            self.table_name: {"Keys": [_key(k) for k in keys], "ConsistentRead": True}
+        }
         items: list[dict[str, Any]] = []
         resend = _Resends(self.config.retry.registry_batch)
         while True:
@@ -417,6 +424,7 @@ class DynamoDBDocStatusStore:
     def _items(self, namespace: str | None, **kwargs: Any) -> Iterator[dict[str, Any]]:
         """The items of ``namespace`` (one paginated Query), or of the whole
         table (a Scan) for ``None``."""
+        kwargs["ConsistentRead"] = True
         if namespace is None:
             paginator = self.client.get_paginator("scan")
             pages = paginator.paginate(TableName=self.table_name, **kwargs)
