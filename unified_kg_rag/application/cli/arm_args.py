@@ -30,7 +30,7 @@ from unified_kg_rag.domain.models.config import (
     RENAMED_KEYS,
     unknown_key_note,
     unknown_keys,
-    without_keys,
+    without_unknown_keys,
 )
 from unified_kg_rag.shared.exceptions import ConfigurationError
 from unified_kg_rag.shared.utils.validation import format_validation_errors
@@ -156,7 +156,7 @@ def arm_config(
             f"in '{path}' (fix or remove them"
             + (")" if renamed else ", or pass --allow-unknown-keys)")
         )
-    data = without_keys(data, unknown)
+    data = without_unknown_keys(data, Config)
     warnings = []
     for key in unknown:
         warnings.append(

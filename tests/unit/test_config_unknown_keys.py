@@ -164,3 +164,31 @@ def test_the_model_refuses_unknown_keys_without_the_loader() -> None:
     message = str(raised.value)
     assert "search.local_search.entity_frequency_treshold" in message
     assert "serch" in message
+
+
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        ("on: 1\n", "'True'"),  # YAML 1.1
+        ("search:\n  1: x\n", "'search.1'"),
+        ("search.max_concurrency: 7\n", "'search.max_concurrency'"),
+    ],
+)
+def test_a_key_that_is_no_name_is_an_unknown_key(
+    text: str, named: str, tmp_path: Path
+) -> None:
+    # ``on:`` ended in a TypeError, and the flag dropped none of them.
+    path = tmp_path / "config.yaml"
+    path.write_text(text)
+    with pytest.raises(ConfigurationError, match=f"Unknown config keys: {named}"):
+        ConfigLoader(path).load_config()
+    assert ConfigLoader(path, allow_unknown_keys=True).load_config() == Config()
+
+
+def test_a_key_with_dots_does_not_take_the_setting_it_spells_with_it(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "config.yaml"
+    path.write_text("search.max_concurrency: 7\nsearch:\n  max_concurrency: 5\n")
+    config = ConfigLoader(path, allow_unknown_keys=True).load_config()
+    assert config.search.max_concurrency == 5

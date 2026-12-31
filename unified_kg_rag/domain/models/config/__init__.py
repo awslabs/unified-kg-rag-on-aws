@@ -89,7 +89,7 @@ from ._migration import (
     subclass_keys,
     unknown_key_note,
     unknown_keys,
-    without_keys,
+    without_unknown_keys,
 )
 from ._models import (
     DEFAULT_MODEL_ID,
@@ -291,5 +291,5 @@ __all__ = [
     "unknown_key_note",
     "unknown_keys",
     "VisualizationConfig",
-    "without_keys",
+    "without_unknown_keys",
 ]

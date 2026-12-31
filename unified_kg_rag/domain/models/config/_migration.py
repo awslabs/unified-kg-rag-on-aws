@@ -70,6 +70,21 @@ def unknown_keys(data: Any, model: type[BaseModel], prefix: str = "") -> list[st
     return found
 
 
+def without_unknown_keys(data: Any, model: type[BaseModel]) -> Any:
+    """``data`` without the keys ``unknown_keys`` finds in it, copied where it
+    holds sections: what ``allow_unknown_keys`` validates. Dropped where they
+    stand, not by the dotted path, which a number, a YAML ``on`` or a key with
+    dots in it does not lead back to."""
+    if not isinstance(data, dict):
+        return data
+    known: dict[str, Any] = {}
+    for key, value in data.items():
+        if (field := model.model_fields.get(key)) is not None:
+            nested = nested_model(field.annotation)
+            known[key] = without_unknown_keys(value, nested) if nested else value
+    return known
+
+
 def _sections(
     model: type[BaseModel], prefix: str = ""
 ) -> Iterator[tuple[str, type[BaseModel]]]:
@@ -137,20 +152,3 @@ def unknown_key_note(path: str, root: type[BaseModel]) -> str:
     if path in RENAMED_KEYS:
         return f" (renamed: set {' and '.join(RENAMED_KEYS[path])})"
     return _taken_by_note(subclass_keys(root).get(path, ()))
-
-
-def without_keys(data: dict[str, Any], paths: list[str]) -> dict[str, Any]:
-    """``data`` without the dotted ``paths`` (``unknown_keys``), copied
-    where it changes: what ``allow_unknown_keys`` validates."""
-    stripped = dict(data)
-    for path in paths:
-        *parents, last = path.split(".")
-        node = stripped
-        for key in parents:
-            child = node.get(key)
-            if not isinstance(child, dict):
-                break
-            node[key] = node = dict(child)
-        else:
-            node.pop(last, None)
-    return stripped
