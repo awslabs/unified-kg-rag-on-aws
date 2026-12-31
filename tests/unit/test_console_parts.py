@@ -746,15 +746,16 @@ def test_the_dashboard_prices_usage_and_leaves_unpriced_models_out(
                 "runs": [
                     {
                         "usage": {
-                            "answer_generation": {
-                                "llm_calls": 4,
-                                "input_tokens": 40,
-                                "output_tokens": 4,
-                            }
+                            "answer_generation": _usage("m", 4, 40_000, 4_000),
+                            "scoring": _usage("m", 1, 1_000, 0),
                         }
                     }
                 ],
-                "comparison": {"cost": {"strategies": {"local": {"usd_total": 0.5}}}},
+                "comparison": {
+                    # The answers' alone (evaluation.comparison).
+                    "cost": {"strategies": {"local": {"usd_total": 0.18}}},
+                    "pairwise_usage": _usage("m", 3, 20_000, 1_000),
+                },
             },
         }
     )
@@ -779,9 +780,10 @@ def test_the_dashboard_prices_usage_and_leaves_unpriced_models_out(
     assert models["other"]["cost_usd"] is None
     # Interpolated between the two latencies (1 s and 3 s), as run-eval reads.
     assert summary["strategies"][0]["latency_p95"] == pytest.approx(2.9)
-    assert (
-        summary["jobs"][0]["llm_calls"] == 4 and summary["jobs"][0]["cost_usd"] == 0.5
-    )
+    # Every call of the evaluation: its answers', its scoring's and its judge's.
+    job = summary["jobs"][0]
+    assert job["llm_calls"] == 8 and job["tokens"] == 66_000
+    assert job["cost_usd"] == pytest.approx((61_000 * 3 + 5_000 * 15) / 1e6)
     assert summary["jobs"][0]["duration_seconds"] == 10.0
     assert store.clear_queries() == 2 and store.queries() == []
     store.close()
@@ -1228,6 +1230,23 @@ def test_a_job_s_cost_is_the_one_its_run_recorded() -> None:
     job["result"] = {"token_usage": usage}
     assert dashboard.job_cost(job, priced) == pytest.approx(0.002)
     assert dashboard.job_cost(job, Config()) is None
+
+
+def test_an_evaluation_whose_judge_has_no_price_has_no_cost_and_names_it() -> None:
+    job = {
+        "id": "e",
+        "kind": "evaluate",
+        "status": "succeeded",
+        "created": 1.0,
+        "result": {
+            "runs": [{"usage": {"answer_generation": _usage("m", 1, 1000, 0)}}],
+            "comparison": {"pairwise_usage": _usage("judge", 1, 1000, 0)},
+        },
+    }
+    price = {"input_per_million_tokens": 2.0, "output_per_million_tokens": 0}
+    summary = summarize_rows([], [job], Config(models={"prices": {"m": price}}))
+    assert summary["jobs"][0]["cost_usd"] is None
+    assert summary["unpriced_models"] == ["judge"]
 
 
 def test_a_saved_run_is_traced_to_the_console_job_that_wrote_it(tmp_path: Path) -> None:

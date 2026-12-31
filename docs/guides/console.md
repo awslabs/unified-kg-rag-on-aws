@@ -346,9 +346,10 @@ room to answer);
 questions and median time per day; per
 strategy, model and role the calls, tokens and cost (these charts and
 tables once a question was asked in that time); and the jobs with
-their duration, calls, tokens and cost (an ingestion's priced from its
-calls, a run stopped at its budget included; the Ingest page's job card
-shows it too). Costs need `models.prices`
+their duration, calls, tokens and cost (an ingestion's, a run stopped at its
+budget included, which the Ingest page's job card shows too; an evaluation's
+answers, scoring and judges, where its comparison's cost is the answers'
+alone). Costs need `models.prices`
 ([Cost and prices](./evaluate.md#comparing-strategies)); a model without a
 price is listed and left out instead of counted as free. A cancelled
 question (its page closed or stopped it before the answer) is counted apart,
