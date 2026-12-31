@@ -224,13 +224,12 @@ class TestAutoResume:
             recomputed or restored
         ), f"resumed at '{start}' with records={context.unit_extractions!r}"
 
-    def test_legacy_cache_is_recomputed_and_the_legacy_key_is_named(
+    def test_legacy_cache_is_recomputed_and_the_missing_output_is_named(
         self, tmp_path, mocker, caplog
     ) -> None:
         # A legacy entry carries no record of the inputs that produced it, so it
-        # cannot be verified against the current configuration: treat it as a
-        # miss, and say which key was found so the one-time recomputation on
-        # upgrade is explained rather than silent.
+        # cannot be verified against the current configuration: a miss like any
+        # other, which names the output the cache does not hold.
         _record_legacy_run(_pipeline(Config(), tmp_path))
 
         with caplog.at_level(logging.WARNING):
