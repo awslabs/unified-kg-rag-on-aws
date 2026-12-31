@@ -473,6 +473,7 @@
   "metric.answer_length": "Longitud de la respuesta en caracteres, junto a las métricas de cobertura (que crecen con ella).",
   "metric.hit_at_k": "1 si un archivo de referencia está entre los k primeros archivos de las fuentes.",
   "metric.recall_at_k": "Proporción de los archivos de referencia entre los k primeros archivos de las fuentes.",
+  "metric.ndcg_at_k": "Calidad del orden de los archivos de referencia entre los k primeros archivos de las fuentes (nDCG): 1 si aparecen primero.",
   "metric.mrr": "Inverso del rango del primer archivo de referencia entre las fuentes.",
   "metric.attributable_fraction": "Proporción de las fuentes atribuibles a un archivo: cuánto del contexto ven las métricas de rango.",
   "metric.citation_precision": "Proporción de las citas de la respuesta que nombran un archivo de referencia.",

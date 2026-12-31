@@ -439,6 +439,7 @@
   "metric.answer_length": "答案长度（字符数），与随之增长的覆盖指标并列显示。",
   "metric.hit_at_k": "报告来源的前 k 个文件中包含参考文件时为 1。",
   "metric.recall_at_k": "报告来源的前 k 个文件中参考文件的比例。",
+  "metric.ndcg_at_k": "参考文件在报告来源的前 k 个文件中排名有多靠前（nDCG）。排在最前时为 1。",
   "metric.mrr": "报告来源中第一个参考文件排名的倒数。",
   "metric.attributable_fraction": "可归属到文件的报告来源比例：排名指标能看到多少上下文。",
   "metric.citation_precision": "答案引用中指向参考文件的比例。",

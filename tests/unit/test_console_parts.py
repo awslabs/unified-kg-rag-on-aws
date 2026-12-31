@@ -1262,6 +1262,18 @@ def test_every_error_class_is_named_in_every_locale() -> None:
         assert missing == [], path.name
 
 
+def test_every_metric_is_explained_on_the_evaluate_page() -> None:
+    """A metric without a text (``metric.<type>``) was the one row of the
+    results that said only which way is better (``ndcg_at_k``). The vitest
+    catalog test holds every locale to the English keys."""
+    from unified_kg_rag.domain.models.evaluation import EvaluationMetricType
+
+    locales = Path(__file__).parents[2] / "console/web/src/i18n/locales"
+    catalog = json.loads((locales / "en.json").read_text(encoding="utf-8"))
+    metrics = [metric.value for metric in EvaluationMetricType]
+    assert [m for m in metrics if f"metric.{m}" not in catalog] == []
+
+
 def _reason_heads() -> set[str]:
     """The heads of the degraded reasons the package records: a reason
     given as a literal (``"query_limit"``) or a ``"<head>: ..."`` prefix,
