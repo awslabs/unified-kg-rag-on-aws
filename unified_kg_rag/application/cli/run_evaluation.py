@@ -2616,30 +2616,10 @@ class EvaluationRunner:
             if closed
             else None
         )
+        # Without a baseline, each --arm run against the same strategy's base
+        # run, the base strategies against the first.
+        pairs = pairs or arm_pairs(names)
         if pairs:
-            comparison = baseline_comparison(
-                {label: runs[label] for label in dict.fromkeys(pairs.values())},
-                measured.runs,
-                pairs,
-                categories=measured.categories,
-                prices=prices,
-                unmetered_usage=unmetered,
-                resamples=self.config.evaluation.resamples,
-                closed_book=strata,
-            )
-            rows = [
-                row
-                for strategy, label in pairs.items()
-                for row in per_query_rows(
-                    {label: runs[label], strategy: runs[strategy]},
-                    measured.categories,
-                    prices,
-                )
-            ]
-        elif arms_paired := arm_pairs(names):
-            # Each --arm run against the same strategy's base run, the
-            # base strategies against the first.
-            pairs = arms_paired
             comparison = baseline_comparison(
                 {label: runs[label] for label in dict.fromkeys(pairs.values())},
                 {label: runs[label] for label in pairs},
@@ -2652,9 +2632,9 @@ class EvaluationRunner:
             )
             rows = [
                 row
-                for label, base in pairs.items()
+                for strategy, label in pairs.items()
                 for row in per_query_rows(
-                    {base: runs[base], label: runs[label]},
+                    {label: runs[label], strategy: runs[strategy]},
                     measured.categories,
                     prices,
                 )
