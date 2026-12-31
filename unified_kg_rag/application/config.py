@@ -22,7 +22,7 @@ from unified_kg_rag.domain.models.config import (
     subclass_keys,
     unknown_key_note,
     unknown_keys,
-    without_keys,
+    without_unknown_keys,
 )
 from unified_kg_rag.domain.models.provider_config import SQLITE, apply_backend_preset
 from unified_kg_rag.shared.exceptions import ConfigurationError
@@ -287,7 +287,7 @@ class ConfigLoader:
         unknown = unknown_keys(config_data, Config)
         # Refused or warned on below (_check_unknown), after the errors the
         # rest of the config has; the model refuses them too.
-        config_data = without_keys(config_data, unknown)
+        config_data = without_unknown_keys(config_data, Config)
         self.file_data = config_data
         env_data, unknown_env, env_paths = self._environment_layer(config_data)
         try:
