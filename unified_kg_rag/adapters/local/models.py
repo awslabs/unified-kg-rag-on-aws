@@ -743,6 +743,30 @@ class OpenAICompatibleLanguageModelFactory(_LocalLanguageModelFactory):
 _SHOW_TIMEOUT_SECONDS = 10.0
 
 
+@functools.cache
+def _identified_chat_ollama(base: type[Any]) -> type[Any]:
+    """``ChatOllama`` naming its model and generation settings as identifying
+    parameters. Upstream names none, so LangChain's ``llm_string``, and with it
+    the response cache's key, was the same for every model."""
+
+    class IdentifiedChatOllama(base):
+        @property
+        def _identifying_params(self) -> dict[str, Any]:
+            return {
+                name: getattr(self, name, None)
+                for name in (
+                    "model",
+                    "temperature",
+                    "num_predict",
+                    "num_ctx",
+                    "reasoning",
+                )
+            }
+
+    IdentifiedChatOllama.__name__ = IdentifiedChatOllama.__qualname__ = base.__name__
+    return IdentifiedChatOllama
+
+
 class OllamaLanguageModelFactory(_LocalLanguageModelFactory):
     """Chat models on an Ollama server (``ChatOllama``).
 
@@ -826,9 +850,10 @@ class OllamaLanguageModelFactory(_LocalLanguageModelFactory):
         if self.transport is not None:
             client_kwargs["transport"] = self.transport
         reasoning = {"reasoning": True} if self.thinks(model_id) else {}
+        chat_class = _identified_chat_ollama(module.ChatOllama)
 
         def build() -> BaseChatModel:
-            chat: BaseChatModel = module.ChatOllama(
+            chat: BaseChatModel = chat_class(
                 model=model_id,
                 base_url=self.settings.base_url,
                 temperature=temperature,
