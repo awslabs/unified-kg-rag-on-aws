@@ -301,7 +301,7 @@ Amazon Cognito로 인증하는 내부 ALB 뒤에서 이 서버를 실행하는 E
 보았습니다(신원 헤더, 처리 중인 호출이 있을 때의 중지, 스팬과 지표). 기본 IAM 인바운드 인증을 쓰는
 AgentCore Runtime(`serverProtocol: MCP`)에서도 실행해 보았습니다. 서명이 없거나 잘못된 요청은
 AgentCore가 403으로 거부해 서버에 닿지 않고, SigV4로 서명한 `tools/list`와 `kg_answer` 호출은
-답을 받습니다. 그곳에서는 세 가지가 다릅니다.
+답을 받습니다. 그곳에서는 네 가지가 다릅니다.
 
 - **검증된 신원이 없습니다.** AgentCore는 `requestHeaderAllowlist`에 지정한 헤더
   (`X-Amzn-Bedrock-AgentCore-Runtime-Custom-*`)를 클라이언트가 보낸 그대로 전달할 뿐, 자신이
@@ -309,6 +309,9 @@ AgentCore가 403으로 거부해 서버에 닿지 않고, SigV4로 서명한 `to
   아닙니다**. 런타임을 호출할 수 있는 클라이언트라면 누구든 그 헤더에 아무 사용자나 적을 수
   있습니다. 신뢰하는 클라이언트들 사이에서 호출을 구분하는 표시로만 쓰고, 접근 제어나 누가
   물었는지에 대한 감사에는 쓰지 마세요.
+- **거부도 200으로 옵니다.** 서버가 거부한 서명된 요청은(신뢰 신원 헤더가 없어 401로 거부한 요청 등)
+  클라이언트에 결과 없는 HTTP 200으로 도착합니다. 상태 코드가 아니라 본문의 JSON-RPC `error`를
+  확인하세요. 서버는 거부를 WARNING으로 기록합니다.
 - **이미지 자체의 명령.** AgentCore는 이미지의 `CMD`를 실행하며 명령을 바꿀 수 없는데, 데이터
   플레인 이미지의 `CMD`는 `run-ingestion --help`입니다. MCP 이미지는 `CMD ["run-mcp-server",
   "--transport", "streamable-http", "--host", "0.0.0.0", "--allow-remote"]`로 빌드하세요
