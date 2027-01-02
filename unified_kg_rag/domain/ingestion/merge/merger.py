@@ -27,7 +27,10 @@ from unified_kg_rag.domain.ingestion.graph_resolver import (
     ENTITY_KEYS_ATTRIBUTE,
     entity_keys,
 )
-from unified_kg_rag.domain.ingestion.names import entity_types_compatible
+from unified_kg_rag.domain.ingestion.names import (
+    entity_types_compatible,
+    relationship_type_key,
+)
 from unified_kg_rag.domain.ingestion.relationship_weights import (
     apply_text_unit_weights,
     overlay_weights,
@@ -38,7 +41,7 @@ from unified_kg_rag.domain.ingestion.seed_graph import (
     merged_iri,
     seed_only,
 )
-from unified_kg_rag.domain.models import Claim, Constants, Entity, Relationship
+from unified_kg_rag.domain.models import Claim, Entity, Relationship
 from unified_kg_rag.shared import get_logger
 from unified_kg_rag.shared.utils.common import entity_key
 
@@ -230,10 +233,9 @@ def relationship_key(
     source_id: str, target_id: str, rel: Relationship
 ) -> tuple[str, str, str]:
     """The key two relationships merge by: endpoints and type."""
-    # An untyped relationship is stored (and read back) as the default type,
-    # so both forms must share a key.
-    rel_type = rel.type or Constants.DEFAULT_RELATIONSHIP_TYPE.value
-    return source_id, target_id, rel_type.strip().lower()
+    # An untyped or blank relationship is stored (and read back) as the default
+    # type, so both forms must share a key.
+    return source_id, target_id, relationship_type_key(rel.type)
 
 
 def merge_relationships(

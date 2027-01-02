@@ -18,6 +18,7 @@ from unified_kg_rag.domain.ingestion.graph_rank import with_graph_ranks
 from unified_kg_rag.domain.ingestion.names import (
     display_name_order,
     normalize_entity_type,
+    relationship_type_key,
 )
 from unified_kg_rag.domain.ingestion.relationship_endpoints import (
     sync_relationship_endpoint_names,
@@ -545,9 +546,10 @@ class RelationshipResolver(BaseResolver):
         groups_dict = defaultdict(list)
         for rel in relationships:
             # Normalize the type so case/whitespace variants of the same relation
-            # ("WORKS_FOR" vs "works_for") merge instead of staying split
-            # (consistent with the gleaner and incremental merge_relationships).
-            rel_type = (rel.type or "").strip().lower()
+            # ("WORKS_FOR" vs "works_for") and untyped/blank edges (stored as
+            # DEFAULT_RELATIONSHIP_TYPE) merge instead of staying split
+            # (consistent with incremental merge_relationships and derive).
+            rel_type = relationship_type_key(rel.type)
             key = (rel.source_id, rel.target_id, rel_type)
             groups_dict[key].append(rel)
         return list(groups_dict.values())

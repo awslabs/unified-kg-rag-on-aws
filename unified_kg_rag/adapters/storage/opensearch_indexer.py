@@ -45,6 +45,7 @@ from unified_kg_rag.domain.ingestion.contributions import (
     RECORD_KINDS,
 )
 from unified_kg_rag.domain.ingestion.methodologies import artifacts_to_build
+from unified_kg_rag.domain.ingestion.names import relationship_type_label
 from unified_kg_rag.domain.ingestion.report_references import (
     FINDINGS_RECORD_IDS_FIELD,
     REPORT_FINDINGS_FIELD,
@@ -1551,7 +1552,7 @@ class OpenSearchIndexer(VectorIndexer):
             # The edge's label (neptune_codec.relationship_label): a
             # relationship without a description (every seed edge an RDF
             # seed states) reads as its endpoints and type alone.
-            "type": rel.type or Constants.DEFAULT_RELATIONSHIP_TYPE.value,
+            "type": relationship_type_label(rel.type),
             "description": rel.description or "",
             "description_embedding": embeddings[0],
             "weight": rel.weight if rel.weight is not None else 1.0,

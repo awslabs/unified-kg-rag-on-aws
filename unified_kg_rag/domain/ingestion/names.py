@@ -14,6 +14,7 @@ import re
 from difflib import SequenceMatcher
 
 from unified_kg_rag.domain.languages.legal_forms import strip_legal_forms
+from unified_kg_rag.domain.models.config import Constants
 from unified_kg_rag.domain.models.schema import schema_key
 from unified_kg_rag.shared.utils import entity_key, normalize_name
 from unified_kg_rag.shared.utils.scripts import (
@@ -29,6 +30,8 @@ __all__ = [
     "entity_types_compatible",
     "head_character",
     "normalize_entity_type",
+    "relationship_type_key",
+    "relationship_type_label",
 ]
 
 # Multi-letter Roman numerals ("ii", "iv", "xii"); single letters ("i", "v",
@@ -224,3 +227,15 @@ def entity_types_compatible(type_a: str | None, type_b: str | None) -> bool:
     """
     a, b = normalize_entity_type(type_a), normalize_entity_type(type_b)
     return not a or not b or a == b
+
+
+def relationship_type_label(rel_type: str | None) -> str:
+    """Return the label a relationship is stored under (the default type when
+    absent or whitespace-only)."""
+    cleaned = (rel_type or "").strip()
+    return cleaned or Constants.DEFAULT_RELATIONSHIP_TYPE.value
+
+
+def relationship_type_key(rel_type: str | None) -> str:
+    """Return the normalized key two relationships' types compare and merge by."""
+    return relationship_type_label(rel_type).lower()
