@@ -303,3 +303,15 @@ def test_a_turn_with_an_unknown_key_is_refused() -> None:
         RAGInput.checked(
             query="q", history=[{"role": "user", "content": "q", "name": "bob"}]
         )
+
+
+async def test_a_query_with_history_and_an_id_writes_no_memory(
+    config: Config,
+) -> None:
+    chain, _, _ = _chain(config)
+    query = _query(_TURNS)
+    query.conversation_id = "c-1"
+
+    await chain.ainvoke(query)
+
+    assert chain.memory_manager._memories == {}

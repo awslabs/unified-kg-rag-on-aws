@@ -3854,7 +3854,8 @@ class GraphRAGChain(Runnable[RAGInput, RAGOutput]):
         return rag_input, input_dict
 
     async def _save_memory(self, output: RAGOutput, rag_input: RAGInput) -> None:
-        if not output.conversation_id:
+        # A query that brings its own history writes nothing to memory.
+        if not output.conversation_id or rag_input.history is not None:
             return
 
         try:
