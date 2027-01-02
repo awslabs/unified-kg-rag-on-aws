@@ -87,7 +87,7 @@ def _pipeline(root: Path, config: Config) -> tuple[DataIngestionPipeline, object
 
 def _play(steps: list[Step], deduplicate: bool) -> list[tuple[str, ...]]:
     """The registry after ``steps``, its scopes relative to the run's root."""
-    root = Path(tempfile.mkdtemp(prefix="ukr-dedup-pair-"))
+    root = Path(tempfile.mkdtemp(prefix="ukr-dedup-pair-")).resolve()
     try:
         corpus = root / "corpus"
         corpus.mkdir()

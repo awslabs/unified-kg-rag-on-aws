@@ -13,6 +13,7 @@ error's type, code and status) still are.
 
 from __future__ import annotations
 
+import errno
 import io
 import json
 import logging
@@ -425,28 +426,23 @@ def test_a_saved_result_names_the_cause_an_own_message_leaves_out() -> None:
     # rv32: an error whose whole message is the package's (own_text=True),
     # raised from another, was named by its type alone, losing the "from"
     # its error_name gives when the message does not name the cause.
-    cause = ConnectionRefusedError(111, MARKER)
+    cause = ConnectionRefusedError(errno.ECONNREFUSED, MARKER)
+    # 111 on Linux, 61 on macOS.
+    refused = f"ConnectionRefusedError [Errno {errno.ECONNREFUSED}] Connection refused"
     try:
         raise with_own_text(LanguageModelError("Model call failed")) from cause
     except LanguageModelError as error:
         shown = result_error_text(error)
     _assert_no_marker(shown)
-    assert shown == (
-        "[failure] LanguageModelError from ConnectionRefusedError [Errno 111] "
-        "Connection refused: Model call failed"
-    )
+    assert shown == f"[failure] LanguageModelError from {refused}: Model call failed"
     # A message that names its cause names it once.
     try:
         raise with_own_text(
-            LanguageModelError(
-                "Model call failed: ConnectionRefusedError [Errno 111] "
-                "Connection refused"
-            )
+            LanguageModelError(f"Model call failed: {refused}")
         ) from cause
     except LanguageModelError as error:
         assert result_error_text(error) == (
-            "[failure] LanguageModelError: Model call failed: "
-            "ConnectionRefusedError [Errno 111] Connection refused"
+            f"[failure] LanguageModelError: Model call failed: {refused}"
         )
 
 
