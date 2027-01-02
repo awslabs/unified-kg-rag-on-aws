@@ -75,6 +75,21 @@ def test_stored_iris_are_kept_and_relationships_use_them() -> None:
     ) in text
 
 
+def test_a_stored_value_without_a_scheme_gets_a_minted_iri() -> None:
+    out = io.StringIO()
+    writer = _NQuads(out, "a")
+    entity = {"id": "e1", "type": "ORGANIZATION", "iri": "acme-001", "type_iri": "Org"}
+    edge = {"source_id": "e1", "target_id": "e2", "type": "USES", "predicate_iri": "p"}
+    writer.item(SectionType.ENTITY, entity, [])
+    writer.item(SectionType.RELATIONSHIP, edge, [])
+
+    rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    assert out.getvalue().splitlines() == [
+        f"<urn:ukr:a:entity:e1> <{rdf_type}> <urn:ukr:a:type:ORGANIZATION> .",
+        "<urn:ukr:a:entity:e1> <urn:ukr:a:relation:USES> <urn:ukr:a:entity:e2> .",
+    ]
+
+
 @requires_ontology
 def test_the_export_parses_as_n_quads_with_a_graph_per_document() -> None:
     import rdflib
