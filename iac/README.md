@@ -88,6 +88,9 @@ aws ecs list-task-definitions --status INACTIVE --family-prefix <stack prefix>Or
 aws ecs delete-task-definitions --task-definitions <arn> ...   # up to 10 per call
 ```
 
+The KMS key of the alarm topic is scheduled for deletion, not deleted: it
+shows as `PendingDeletion` for 30 days and does not bill meanwhile.
+
 Every log group the stacks' resources write to belongs to a stack, with
 `log_retention_days`, the `use_cmk` key and the `removal_destroy` policy: the
 groups of the three Lambda functions CDK adds as custom-resource handlers

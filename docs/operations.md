@@ -366,6 +366,9 @@ when:
   build;
 - the local checkpoint directories and LLM response caches of earlier runs:
   until you delete them; the S3 checkpoints: until the expiry above;
+- an index generation a reset replaced while OpenSearch Service took its
+  hourly snapshot, which refuses the deletion (a WARNING names the index; no
+  query reads it): until the next run of the namespace;
 - the stores' [backups](#backup-and-restore): until their window ends.
 
 OpenSearch shards: each namespace holds up to 7 single-shard indices (14

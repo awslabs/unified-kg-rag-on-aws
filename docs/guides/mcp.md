@@ -350,7 +350,7 @@ stop with a call in flight, the spans and the metrics). So has AgentCore
 Runtime (`serverProtocol: MCP`) with its default IAM inbound
 authorization: an unsigned or wrongly signed request gets AgentCore's 403
 and never reaches the server, and SigV4-signed `tools/list` and `kg_answer`
-calls are answered. Three things differ there:
+calls are answered. Four things differ there:
 
 - **No verified identity.** AgentCore forwards the headers its
   `requestHeaderAllowlist` names (`X-Amzn-Bedrock-AgentCore-Runtime-Custom-*`)
@@ -359,6 +359,10 @@ calls are answered. Three things differ there:
   every client allowed to invoke the runtime can name any user in it. Use
   it at most to label calls among clients you trust, never for access
   control or for an audit of who asked.
+- **A refusal inside a 200.** A signed request the server refuses, such as one
+  without the trusted identity header (401), reaches the client as HTTP 200
+  with no result. Read the JSON-RPC `error` of the body, not the status; the
+  server logs the refusal as a WARNING.
 - **The image's own command.** AgentCore runs the image's `CMD` and has no
   command override, while the data-plane image's `CMD` is
   `run-ingestion --help`. Build the MCP image with `CMD ["run-mcp-server",
