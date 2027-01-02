@@ -133,8 +133,9 @@ The export's `counts`, `truncated` and `missing` (in `run-describe
   provenance is a graph name a SPARQL `GRAPH` pattern queries; a statement
   stated by several documents is written once per document, and one no
   document states (a seed graph's) in the default graph. The default graph
-  also labels each document graph with its path. Stored IRIs are kept
-  (`iri`, `type_iri`, `predicate_iri`); the others are minted as
+  also labels each document graph with its path. Stored IRIs with a scheme
+  are kept (`iri`, `type_iri`, `predicate_iri`); the others, a value without
+  one (a seed's internal id) included, are minted as
   `urn:ukr:<namespace>:entity:<id>`, `type:<type>`, `relation:<type>` and
   `document:<path>` (percent-encoded). Communities, claims and summary
   nodes are not written. The file reads back as a `kind: rdf` seed graph

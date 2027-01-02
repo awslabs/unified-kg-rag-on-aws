@@ -819,6 +819,8 @@ _RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
 _RDFS_COMMENT = "http://www.w3.org/2000/01/rdf-schema#comment"
 # What an IRI may not hold as written (N-Triples' IRIREF): percent-encoded.
 _IRI_INVALID = re.compile(r'[\x00-\x20<>"{}|^`\\]')
+# A scheme and its colon (RFC 3986): what makes an IRI absolute.
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 # Also encoded in a segment of a minted IRI: "%", which would read as an
 # escape, and ":", "/" and "#", which would end the local name.
 _SEGMENT_INVALID = re.compile(r'[\x00-\x20<>"{}|^`\\%:/#]')
@@ -829,6 +831,13 @@ def _percent(match: re.Match[str]) -> str:
     return "".join(f"%{b:02X}" for b in match.group().encode())
 
 
+def _absolute_iri(value: Any) -> str | None:
+    """``value`` when it is an IRI with a scheme. N-Quads requires one, and a
+    seed's ``iri`` may hold a bare id: an IRI is minted for it then."""
+    text = str(value or "")
+    return text if _SCHEME.match(text) else None
+
+
 def _iri_part(text: str) -> str:
     """``text`` as one segment of a minted IRI."""
     return _SEGMENT_INVALID.sub(_percent, text)
@@ -837,8 +846,8 @@ def _iri_part(text: str) -> str:
 class _NQuads(_Writer):
     """N-Quads: an entity is ``<iri> rdf:type <type>``, ``rdfs:label`` its
     name and ``rdfs:comment`` its description; a relationship
-    ``<source> <predicate> <target>``. Stored IRIs are kept (``iri``,
-    ``type_iri``, ``predicate_iri``); the others are minted under
+    ``<source> <predicate> <target>``. Stored IRIs with a scheme are kept
+    (``iri``, ``type_iri``, ``predicate_iri``); the others are minted under
     ``urn:ukr:<namespace>:`` (``entity:<id>``, ``type:<type>``,
     ``relation:<type>``, ``document:<path>``), so the local name a reader
     takes after the last ``:`` is the id or the type as stored.
@@ -887,11 +896,11 @@ class _NQuads(_Writer):
     def item(self, kind: str, item: dict[str, Any], documents: list[str]) -> None:
         if kind == SectionType.ENTITY:
             entity_id = str(item["id"])
-            if iri := item.get("iri"):
-                self.entity_iris[entity_id] = str(iri)
+            if iri := _absolute_iri(item.get("iri")):
+                self.entity_iris[entity_id] = iri
             subject = self._iri(self._entity(entity_id))
             statements = []
-            if type_ := item.get("type_iri") or (
+            if type_ := _absolute_iri(item.get("type_iri")) or (
                 item.get("type") and self._minted("type", str(item["type"]))
             ):
                 statements.append(f"{subject} <{_RDF_TYPE}> {self._iri(str(type_))}")
@@ -904,7 +913,7 @@ class _NQuads(_Writer):
                     f"{subject} <{_RDFS_COMMENT}> {self._literal(str(description))}"
                 )
         elif kind == SectionType.RELATIONSHIP:
-            predicate = item.get("predicate_iri") or self._minted(
+            predicate = _absolute_iri(item.get("predicate_iri")) or self._minted(
                 "relation", str(item.get("type") or "RELATED_TO")
             )
             statements = [
