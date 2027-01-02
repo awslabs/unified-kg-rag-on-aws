@@ -248,6 +248,32 @@ def test_csv_rows_follow_dictreader_shapes(corpus: Path) -> None:
     assert rows[3].page_content.endswith("\nNone: extra,fields")
 
 
+def test_csv_columns_with_a_repeated_or_blank_header_are_all_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "amounts.csv"
+    path.write_text("id,amount,amount,,\n1,10,20,a,b\n", encoding="utf-8")
+
+    (row,) = CsvFileLoader(path).load()
+
+    assert row.page_content == "id: 1\namount: 10\namount (2): 20\n: a\n(2): b"
+
+
+def test_csv_empty_repeats_of_a_blank_header_add_no_line(tmp_path: Path) -> None:
+    # A spreadsheet export's trailing commas, also where rows differ in
+    # length: the one line each row had before.
+    path = tmp_path / "export.csv"
+    path.write_text("id,amount,,,\n1,10,,,\n2,20\n3,30,\n", encoding="utf-8")
+
+    rows = CsvFileLoader(path).load()
+
+    assert [r.page_content for r in rows] == [
+        "id: 1\namount: 10\n: ",
+        "id: 2\namount: 20\n: None",
+        "id: 3\namount: 30\n: None",
+    ]
+
+
 def test_registered_loaders_are_the_direct_ones() -> None:
     spec = ParserFactory.loader_spec
     assert spec(".txt").loader_class is TextFileLoader
