@@ -112,7 +112,11 @@ re-run with `indexing.reset: true`.
 
 Set `indexing.reset: true` for one run to index the whole corpus again
 without taking the namespace offline. Quarantined documents are skipped and keep
-their records. A failed reset drops nothing, so it is safe to re-run. **Set
+their records. A failed reset is safe to re-run. One that fails before the
+indexing stage changes nothing that a query reads. One that fails in the
+indexing stage may already have rebuilt some indices, the graph or both, and
+those no longer hold what the reset leaves out: the documents gone from the
+corpus and the other source scopes whose removal you confirmed. **Set
 `indexing.reset` back to `false` afterwards**, or every run rebuilds.
 
 A reset rebuilds the namespace from this run's corpus alone: the documents it
