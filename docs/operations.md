@@ -344,7 +344,7 @@ Then deploy and start runs as usual:
 | Stage checkpoints (local) | `<--cache-directory>/<pipeline_id>/` (default `cache/`) | Reused on resume |
 | Stage checkpoints (S3) | `s3://<bucket>/<--s3-prefix>/<pipeline_id>/` (default `pipeline-runs`) | With `--s3-sync`: uploaded after every stage and on SIGTERM, so a fresh task resumes from it. A failed download or final upload fails the run with `CacheSyncError`; a failed per-stage or on-stop upload only warns (the next upload retries it), and a stop after a lost lease skips the upload. Expired by the bucket lifecycle, not `cache.ttl_seconds` |
 | LLM response cache | `<stage checkpoint dir>/llm-cache/` | Reused by a re-run with the same pipeline id; `cache.llm_responses.enabled: false` turns it off, `--force-rebuild` ignores it |
-| Extraction store | `graphrag-extraction-records-<namespace>` (`indexing.opensearch.extraction_records_index_prefix`) | Per-chunk extraction results and the intelligent chunker's per-pre-chunk boundary answers, reused by later runs while a stored text unit names them, the community report answers of full builds, kept while a stored report names them (a full build drops the others), the notes a removal (`pending-strip`, `stripped-summaries`, `outdated-reports`, `removed-records`) or a commit (`pending-commit`) keeps until it finished, which a resumed run needs, and the item writes a store rejected (`pending-writes`), kept until a later run wrote them. `clear` and `--force-rebuild` keep it; to drop it, delete the index only after a run that succeeded and noted no failed writes (no `noted for the next run` WARNING), or run `indexing.reset: true` next |
+| Extraction store | `graphrag-extraction-records-<namespace>` (`indexing.opensearch.extraction_records_index_prefix`) | Per-chunk extraction results and the intelligent chunker's per-pre-chunk boundary answers, reused by later runs while a stored text unit names them, the community report answers of full builds and of reports written again, kept while a stored report names them (a removal and a full build drop the others), the notes a removal (`pending-strip`, `stripped-summaries`, `outdated-reports`, `removed-records`) or a commit (`pending-commit`) keeps until it finished, which a resumed run needs, and the item writes a store rejected (`pending-writes`), kept until a later run wrote them. `clear` and `--force-rebuild` keep it; to drop it, delete the index only after a run that succeeded and noted no failed writes (no `noted for the next run` WARNING), or run `indexing.reset: true` next |
 | Visualization data | `<cache directory>/<pipeline_id>/visualization/` unless `graph.visualization.outputs_directory` is set | Synced with the stage cache (`.json` only); rendered by [`run-visualization`](./guides/visualize.md) |
 
 The CDK bucket expires `pipeline-runs/` after 30 days: keep the corpus under another prefix (`corpus/`), since an expired file
@@ -353,6 +353,20 @@ keeps its earlier version for 30 days (under `pipeline-runs/`, which every
 stage overwrites, for 1 day). A `--s3-prefix` other than `pipeline-runs`
 gets neither the expiry nor the 1-day rule. Check a reused bucket's own
 lifecycle rules and versioning.
+
+To delete a document completely, remove it and re-run: its text leaves the
+stores in that run, the kept model answers included. What stays, and until
+when:
+
+- a report the run could not write again (flagged `outdated`), with its
+  answer: until a later run writes it;
+- what the run does not build (reports and their answers without `graphrag`,
+  claim records with claims off): until a full build that builds it;
+- the records of a document that only stopped runs had read: until a full
+  build;
+- the local checkpoint directories and LLM response caches of earlier runs:
+  until you delete them; the S3 checkpoints: until the expiry above;
+- the stores' [backups](#backup-and-restore): until their window ends.
 
 OpenSearch shards: each namespace holds up to 7 single-shard indices (14
 with the replica a multi-node domain sets), and a reset rebuild holds the

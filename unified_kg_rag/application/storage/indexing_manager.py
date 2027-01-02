@@ -41,8 +41,8 @@ from unified_kg_rag.application.storage.stored_items import (
 from unified_kg_rag.domain.ingestion.cache_keys import unbuilt_record_prefixes
 from unified_kg_rag.domain.ingestion.community_hierarchy import attach_report_hierarchy
 from unified_kg_rag.domain.ingestion.contributions import (
-    REPORT_RECORD_ATTRIBUTE,
     record_keys,
+    report_record_keys,
 )
 from unified_kg_rag.domain.ingestion.derivation import Derived
 from unified_kg_rag.domain.ingestion.methodologies import (
@@ -191,8 +191,8 @@ class IndexingManager:
         self._annotator = SchemaAnnotator(
             config.processing.graph_extraction.extraction_schema()
         )
-        # Extraction-store keys named by removed text units, by suffix: the
-        # candidates of collect_extraction_records.
+        # Extraction-store keys named by removed text units and the reports
+        # citing them, by suffix: candidates of collect_extraction_records.
         self._removed_record_keys: dict[str, set[str]] = {}
         # By suffix, the stored ids derivation re-keyed to follow the current
         # name -> their new ids: the items are written under the new ids,
@@ -449,18 +449,14 @@ class IndexingManager:
         also_named: Collection[str],
     ) -> None:
         """Keep only the extraction records the stored text units and
-        community reports name (``REPORT_RECORD_ATTRIBUTE``): the records of
+        community reports name (``report_record_keys``): the records of
         other extraction settings, and of texts no stored unit holds any more
         (deleted or edited documents), go, but the keys of ``also_named``.
         Best-effort: a failure keeps the records, which cost space only.
         """
-        keys = set(also_named)
+        keys = {*also_named, *report_record_keys(community_reports)}
         for unit in text_units:
             keys.update(record_keys(unit).values())
-        for report in community_reports:
-            key = (report.attributes or {}).get(REPORT_RECORD_ATTRIBUTE)
-            if isinstance(key, str):
-                keys.add(key)
         try:
             kept = self.vector_indexer.retain_extraction_records(
                 sorted(keys), suffix=suffix
@@ -1509,8 +1505,8 @@ class IndexingManager:
         same run's commit (``ReportRefresh``), once its writes succeeded,
         with the graph vertices of the communities kept with no outdated
         report (``stale_communities``).
-        The extraction-store keys the removed text units named are kept for
-        :meth:`collect_extraction_records`.
+        The extraction-store keys the removed text units and the reports
+        citing them named are kept for :meth:`collect_extraction_records`.
 
         A failed read is reported as failed items, so the caller keeps the
         documents' registry rows and retries the removal.
@@ -1546,17 +1542,19 @@ class IndexingManager:
         )
 
     def collect_extraction_records(self) -> dict[str, IndexingStats]:
-        """Delete the extraction records the removed text units named that no
-        stored text unit names any more (see :meth:`remove_text_units`), but
-        those of a kind the run does not produce (claim records with claims
-        off, ``unbuilt_record_prefixes``), which a run that builds it again
-        reuses.
+        """Delete the extraction records the removed text units and the
+        reports citing them named that nothing stored names any more (see
+        :meth:`remove_text_units`), and with them, and after a refresh, every
+        other report answer no stored report names (it may quote removed
+        text), but those of a kind the run does not produce (claim records
+        with claims off, ``unbuilt_record_prefixes``), which a run that builds
+        it again reuses.
 
-        Run after the delta is written: a changed document's unchanged chunk
-        names the same record as its removed copy. The keys a removal of a
-        run killed before this noted (``REMOVED_RECORDS``) are collected
-        too, on the run's suffix and the removals'. Best-effort: a failure
-        leaves records no text unit names, which cost space only.
+        Run after the delta and the refresh are written: a changed document's
+        unchanged chunk names the same record as its removed copy. The keys a
+        removal of a run killed before this noted (``REMOVED_RECORDS``) are
+        collected too, on the run's suffix and the removals'. Best-effort: a
+        failure leaves records nothing names.
         """
         return self._removal.collect_extraction_records()
 

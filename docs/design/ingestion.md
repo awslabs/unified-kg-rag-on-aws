@@ -127,7 +127,8 @@ gets its models and stores from the run's `Providers` bundle.
   rebuilds come between, and one that builds nothing from the records
   (`raptor` alone) keeps every record, so adding the methodology (or claims)
   back asks no model for them again; an incremental run deletes the records
-  only removed text units named.
+  only removed text units named and, after a removal, the report answers no
+  stored report names.
 - **Chunk boundaries are records too.** The intelligent chunker stores each
   pre-chunk's boundary answer in the same index, keyed by
   `<cache_keys.chunk_boundary_fingerprint>:<SHA-256 of the pre-chunk>` (the

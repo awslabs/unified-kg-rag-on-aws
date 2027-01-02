@@ -331,7 +331,11 @@ unless noted.
    parses. An OpenAI-compatible server's context-length rejection that
    counts the requested `max_tokens` is a setting. The response behind a
    failed graph or claim extraction check is logged at DEBUG. Extraction
-   records only removed text units named are then deleted (best effort).
+   records only removed text units named are then deleted (best effort), and
+   with them every community report answer no stored report names: that of a
+   report the removal deleted, or that the refresh or a delta's report
+   replaced, may quote the removed text. A later run that writes an outdated
+   report again deletes its old answer too.
 
 **Limitation:** shared communities keep their clustering, and a community a
 re-keyed entity's old id, until a full rebuild (§5.5); their reports are
