@@ -705,7 +705,7 @@ class ExtractionRecordStore(Protocol):
     ) -> IndexingStats:
         """Store text-unit extraction records by key (an upsert; see
         :meth:`read_extraction_records`). The keys are content-derived:
-        a record goes when no stored text unit names it any more (an
+        a record goes when no stored text unit or report names it (an
         incremental removal, :meth:`delete_extraction_records`) or a full
         build or reset keeps only its own units' records
         (:meth:`retain_extraction_records`). Default stores nothing."""

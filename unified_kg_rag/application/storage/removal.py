@@ -45,6 +45,7 @@ from unified_kg_rag.application.storage.stored_items import (
     write_claims_new_ids_first,
 )
 from unified_kg_rag.domain.ingestion.cache_keys import (
+    community_report_fingerprint,
     index_language,
     unbuilt_record_prefixes,
 )
@@ -55,7 +56,9 @@ from unified_kg_rag.domain.ingestion.community_hierarchy import (
 from unified_kg_rag.domain.ingestion.contributions import (
     RECORD_KEYS_ATTRIBUTE,
     RECORD_KINDS,
+    REPORT_RECORD_ATTRIBUTE,
     attribute_record_keys,
+    report_record_keys,
 )
 from unified_kg_rag.domain.ingestion.derivation import Derived
 from unified_kg_rag.domain.ingestion.graph_resolver import entity_keys
@@ -427,6 +430,10 @@ class TextUnitRemoval:
                 stored_unit_attributes(vector, text_unit_ids, suffix) or {}
             ).values()
             for key in attribute_record_keys(attributes).values()
+        )
+        # And the answers of the reports citing them, which may quote them.
+        m._removed_record_keys[suffix] |= report_record_keys(
+            vector.read_community_reports(sorted(reports), suffix) or []
         )
         # What an earlier strip merged or re-keyed and may not have
         # finished (see _note_pending_strip): the items need not cite the
@@ -1278,6 +1285,7 @@ class TextUnitRemoval:
         results: dict[str, IndexingStats] = {}
         vector = m.vector_indexer
         prefix = m.config.indexing.opensearch.text_units_index_prefix
+        report_prefix = f"{community_report_fingerprint(m.config)}:"
         # The records of a kind this run does not produce (claims with
         # claims off) stay, as a reset keeps them: the units it extracted
         # again name none, and a run that builds the kind again reuses them.
@@ -1293,7 +1301,7 @@ class TextUnitRemoval:
                 keys = m._removed_record_keys.get(suffix, set()) | note_ids(
                     note, "keys"
                 )
-                if not keys:
+                if not keys and not m.refreshed_reports.get(suffix):
                     continue
                 naming = _units_naming(vector, prefix, keys, suffix)
                 if naming is None:
@@ -1324,6 +1332,24 @@ class TextUnitRemoval:
                     for attributes in naming_attributes.values()
                     for key in attribute_record_keys(attributes).values()
                 }
+                # And by the stored reports: of every answer, as one a refresh or
+                # a delta replaced earlier is named by no report a removal finds.
+                answers = (
+                    vector.extraction_record_keys([report_prefix], suffix=suffix)
+                    or set()
+                )
+                keys |= answers
+                naming_reports = vector.find_documents(
+                    m.config.indexing.opensearch.community_reports_index_prefix,
+                    f"attributes.{REPORT_RECORD_ATTRIBUTE}",
+                    sorted(keys),
+                    suffix,
+                )
+                # None: a store that cannot read reports keeps every answer.
+                held = vector.read_community_reports(
+                    sorted(naming_reports or ()), suffix
+                )
+                still_named |= answers if held is None else report_record_keys(held)
                 unused = sorted(
                     key
                     for key in keys - still_named
@@ -1332,8 +1358,8 @@ class TextUnitRemoval:
                 deleted = None
                 if unused:
                     logger.info(
-                        "Deleting %d extraction records no text unit of '%s' "
-                        "names any more",
+                        "Deleting %d extraction records no text unit or report "
+                        "of '%s' names any more",
                         len(unused),
                         suffix,
                     )

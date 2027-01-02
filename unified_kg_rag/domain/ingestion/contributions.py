@@ -44,6 +44,7 @@ from unified_kg_rag.domain.ingestion.seed_graph import (
 )
 from unified_kg_rag.domain.models import (
     Claim,
+    CommunityReport,
     Constants,
     Entity,
     Relationship,
@@ -238,6 +239,12 @@ def attribute_record_keys(attributes: dict[str, Any] | None) -> dict[str, str]:
     if not isinstance(keys, dict):
         return {}
     return {kind: key for kind, key in keys.items() if isinstance(key, str)}
+
+
+def report_record_keys(reports: Iterable[CommunityReport]) -> set[str]:
+    """The keys of the answers ``reports`` name (``REPORT_RECORD_ATTRIBUTE``)."""
+    keys = ((r.attributes or {}).get(REPORT_RECORD_ATTRIBUTE) for r in reports)
+    return {key for key in keys if isinstance(key, str)}
 
 
 def text_hash(text: str) -> str:

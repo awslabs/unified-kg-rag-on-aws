@@ -36,6 +36,7 @@ from unified_kg_rag.domain.ingestion.cache_keys import (
 from unified_kg_rag.domain.ingestion.contributions import (
     CHUNKS_RECORD_KIND,
     RECORD_KEYS_ATTRIBUTE,
+    REPORT_RECORD_ATTRIBUTE,
     claims_from_payload,
     claims_payload,
     record_from_payload,
@@ -48,6 +49,7 @@ from unified_kg_rag.domain.ingestion.relationship_weights import (
 )
 from unified_kg_rag.domain.models import (
     Claim,
+    CommunityReport,
     Config,
     Entity,
     LanguageCode,
@@ -1257,6 +1259,60 @@ class TestChunkBoundaryRecords:
     def test_a_failed_read_reads_nothing(self) -> None:
         store = ExtractionStore(Config(), lambda: _Broken())
         assert store.read_records({"default": ["b:1"]}) == {}
+
+
+class TestReportAnswers:
+    """The report answers a removal collects with its text units' records
+    (``IndexingManager.collect_extraction_records``)."""
+
+    @pytest.mark.parametrize(
+        ("methodology", "reads", "kept"),
+        [
+            (Methodology.GRAPHRAG, True, {"named"}),
+            # A store that cannot read reports by id cannot tell.
+            (Methodology.GRAPHRAG, False, {"named", "unnamed"}),
+            # A run that builds no report keeps them for one that does.
+            (Methodology.LIGHTRAG, True, {"named", "unnamed"}),
+        ],
+    )
+    def test_those_no_stored_report_names_go(
+        self, methodology: Methodology, reads: bool, kept: set[str]
+    ) -> None:
+        from unified_kg_rag.ports import VectorIndexer
+
+        class CannotRead(FakeVectorStore):
+            read_community_reports = VectorIndexer.read_community_reports
+
+        config = Config()
+        config.indexing.methodologies = [methodology]
+        cls = FakeVectorStore if reads else CannotRead
+        vector = cls(opensearch_config=config.indexing.opensearch)
+        keys = {
+            name: record_key(community_report_fingerprint(config), name)
+            for name in ("named", "unnamed")
+        }
+        vector.upsert_community_reports(
+            [
+                CommunityReport(
+                    id="r1",
+                    community_id="c1",
+                    name="Trade",
+                    attributes={REPORT_RECORD_ATTRIBUTE: keys["named"]},
+                )
+            ]
+        )
+        vector.write_extraction_records({**{k: {} for k in keys.values()}, "g:1": {}})
+        manager = IndexingManager(
+            config=config, vector_indexer=vector, graph_indexer=FakeGraphStore()
+        )
+
+        # Nothing was removed and no report written again: nothing is read.
+        assert manager.collect_extraction_records() == {}
+        manager._removed_record_keys["default"] = {"g:1"}
+        manager.collect_extraction_records()
+
+        stored = vector.read_extraction_records([*keys.values(), "g:1"])
+        assert set(stored) == {keys[name] for name in kept}
 
 
 class TestUnbuiltRecordKinds:

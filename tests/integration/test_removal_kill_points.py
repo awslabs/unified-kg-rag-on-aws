@@ -211,6 +211,10 @@ def _state(config: Config, providers: Any, units: set[str]) -> dict[str, Any]:
             graph.read_communities(sorted(communities or ()), suffix="default")
         )
         state["notes"] = _scrub(vectors.read_extraction_records(_NOTES, "default"))
+        # Every extraction record's key (a fingerprint's hex digits first).
+        state["record_keys"] = sorted(
+            vectors.extraction_record_keys(list("0123456789abcdef"), "default")
+        )
         record = vectors.read_build_record("default") or {}
         state["build_record"] = _scrub(record)
         state["registry"] = _scrub(registry.list_namespace("default"))
@@ -364,6 +368,19 @@ def test_a_removal_killed_before_any_store_write_converges(
         config, providers, _ = reports._forest(root, harness, files)
         full = _state(config, providers, set())
     assert _core(want) == _core(full)
+
+    # No record the deleted documents left: each is named by a text unit or,
+    # a report's answer, by a report.
+    named = {
+        key
+        for unit in want["text_units"].values()
+        for key in unit["attributes"]["extraction_records"].values()
+    }
+    answers = {
+        report["attributes"]["report_record"]
+        for report in want["community_reports"].values()
+    }
+    assert set(want["record_keys"]) == named | answers
 
     want_now = _communities_now(want)
     diverged = {}

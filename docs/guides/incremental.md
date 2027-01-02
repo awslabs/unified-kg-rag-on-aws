@@ -60,7 +60,11 @@ re-run with `indexing.reset: true`.
   run cannot write again (the model failed) may still state what the deleted
   document said: it is flagged `outdated` where it is read (a query's source
   metadata), its namespace lists a rebuild reason
-  ([Rebuild due](#rebuild-due)), and the next run tries again. A corpus run
+  ([Rebuild due](#rebuild-due)), and the next run tries again. The model
+  answers kept for those reports go with the text; what else may hold it,
+  the checkpoints and backups among them, and until when:
+  [Operator Runbook: Caches and prefixes](../operations.md#caches-and-prefixes).
+  A corpus run
   cannot delete the last document: a source directory with no file left
   fails at `document_parsing` ("No supported source files found"), or, for a
   corpus of pre-parsed `Document` JSON, at `document_loading` ("received 0
