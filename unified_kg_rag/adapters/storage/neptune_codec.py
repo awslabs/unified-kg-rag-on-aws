@@ -32,12 +32,15 @@ import json
 from collections.abc import Callable, Collection, Mapping
 from typing import Any
 
-from unified_kg_rag.domain.ingestion.names import compact_name_key
+from unified_kg_rag.domain.ingestion.names import (
+    compact_name_key,
+    relationship_type_label,
+)
 from unified_kg_rag.domain.ingestion.seed_graph import (
     SOURCE_KINDS_FIELD,
     encoded_source_kinds,
 )
-from unified_kg_rag.domain.models import Community, Constants, Entity, Relationship
+from unified_kg_rag.domain.models import Community, Entity, Relationship
 from unified_kg_rag.domain.retrieval.filters import ATTRIBUTE_KEY_PREFIX
 from unified_kg_rag.ports.indexer import (
     AnnotatedKind,
@@ -167,7 +170,7 @@ def relationship_properties(rel: Relationship, max_length: int) -> dict[str, Any
 
 def relationship_label(rel: Relationship) -> str:
     """The edge label a relationship is written under."""
-    return rel.type or Constants.DEFAULT_RELATIONSHIP_TYPE.value
+    return relationship_type_label(rel.type)
 
 
 def property_values(value: Any) -> list[Any]:

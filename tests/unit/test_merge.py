@@ -440,6 +440,35 @@ class TestMergeRelationships:
         # No text-unit lineage -> falls back to the surviving edge's own weight.
         assert merged[0].weight == 1.0
 
+    @pytest.mark.parametrize("untyped", [None, "", "   "])
+    def test_untyped_and_blank_types_merge_with_default_type(
+        self, untyped: str | None
+    ) -> None:
+        old = [
+            Relationship(
+                id="r1",
+                source_id="e1",
+                target_id="e2",
+                type=untyped,
+                weight=2.0,
+                text_unit_ids=["u1"],
+            )
+        ]
+        delta = [
+            Relationship(
+                id="r2",
+                source_id="e1",
+                target_id="e2",
+                type="RELATED_TO",
+                weight=3.0,
+                text_unit_ids=["u2"],
+            )
+        ]
+        merged = merge_relationships(old, delta)
+        assert len(merged) == 1
+        assert merged[0].weight == 5.0
+        assert set(merged[0].text_unit_ids) == {"u1", "u2"}
+
 
 class TestRemoveTextUnits:
     def test_strips_units_and_recomputes_counts_of_affected_items_only(

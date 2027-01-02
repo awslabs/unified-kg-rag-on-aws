@@ -56,6 +56,18 @@ def test_prepare_relationship_doc_degrades_none_to_empty() -> None:
     assert doc["text_unit_ids"] == []  # None lineage -> empty list
 
 
+@pytest.mark.parametrize("blank", [None, "", "   "])
+def test_relationship_label_and_doc_type_default_when_blank(
+    blank: str | None,
+) -> None:
+    from unified_kg_rag.adapters.storage.neptune_codec import relationship_label
+
+    rel = Relationship(id="r1", source_id="e1", target_id="e2", type=blank)
+    assert relationship_label(rel) == "RELATED_TO"
+    doc = OpenSearchIndexer._prepare_relationship_doc(rel, ([0.0],))
+    assert doc["type"] == "RELATED_TO"
+
+
 def test_relationships_mapping_has_knn_vector(config) -> None:
     # Build the indexer without touching AWS by stubbing the heavy __init__ deps.
     indexer = OpenSearchIndexer.__new__(OpenSearchIndexer)

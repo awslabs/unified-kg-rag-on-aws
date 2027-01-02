@@ -979,3 +979,51 @@ def test_a_claim_endpoint_no_underived_entity_holds_follows_its_unit() -> None:
     (claim,) = derived.claims
     assert (claim.object_id, claim.object_name) == (_id("Acme Corp"), "Acme Corp")
     assert claim.id != given.id and derived.id_remap == {given.id: claim.id}
+
+
+@pytest.mark.parametrize("untyped", [None, "", "   "])
+def test_untyped_and_default_type_edges_merge_without_dropping_evidence(
+    untyped: str | None,
+) -> None:
+    def edge(rel_type: str | None, unit: str, weight: float, desc: str) -> Relationship:
+        rel = Relationship(
+            id=BaseProcessor._generate_relationship_id("Acme", "Buyer", rel_type or ""),
+            source_id=_id("Acme"),
+            target_id=_id("Buyer"),
+            source_name="Acme",
+            target_name="Buyer",
+            type=rel_type,
+            weight=weight,
+            description=desc,
+            text_unit_ids=[unit],
+        )
+        apply_text_unit_weights(rel, {unit: weight})
+        return rel
+
+    r_untyped = edge(untyped, "u1", 2.0, "From seed")
+    r_default = edge("RELATED_TO", "u2", 3.0, "From doc")
+    # Distinct ids when one is blank and the other is explicitly RELATED_TO.
+    if untyped == "   ":
+        r_untyped = r_untyped.model_copy(
+            update={
+                "id": BaseProcessor._generate_relationship_id("Acme", "Buyer", "   ")
+            }
+        )
+    records = {
+        "u1": _record(
+            "u1", _entity("Acme", "u1"), _entity("Buyer", "u1"), edges=[r_untyped]
+        ),
+        "u2": _record(
+            "u2", _entity("Acme", "u2"), _entity("Buyer", "u2"), edges=[r_default]
+        ),
+    }
+    entities = [_stored("Acme", ["u1", "u2"]), _stored("Buyer", ["u1", "u2"])]
+
+    derived = derive(Config(), entities, [r_untyped, r_default], [], records)
+
+    (merged,) = derived.relationships
+    assert merged.weight == 5.0
+    assert set(merged.text_unit_ids) == {"u1", "u2"}
+    assert "From seed" in merged.description
+    assert "From doc" in merged.description
+    assert derived.dropped == []

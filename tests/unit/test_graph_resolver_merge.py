@@ -288,6 +288,38 @@ def test_group_similar_relationships_normalizes_type(resolver: GraphResolver) ->
     assert len(resolved) == 1
 
 
+@pytest.mark.parametrize("untyped", [None, "", "   "])
+def test_group_similar_relationships_merges_untyped_with_default_type(
+    resolver: GraphResolver, untyped: str | None
+) -> None:
+    rels = [
+        Relationship(
+            id="r1",
+            source_id="a",
+            target_id="b",
+            type=untyped,
+            weight=2.0,
+            description="From seed",
+            text_unit_ids=["u1"],
+        ),
+        Relationship(
+            id="r2",
+            source_id="a",
+            target_id="b",
+            type="RELATED_TO",
+            weight=3.0,
+            description="From doc",
+            text_unit_ids=["u2"],
+        ),
+    ]
+    resolved, _ = resolver.relationship_resolver.resolve(rels, {})
+    assert len(resolved) == 1
+    assert resolved[0].weight == 5.0
+    assert resolved[0].text_unit_ids == ["u1", "u2"]
+    assert "From seed" in resolved[0].description
+    assert "From doc" in resolved[0].description
+
+
 def test_relationship_weight_sums_strengths_per_text_unit(
     resolver: GraphResolver,
 ) -> None:

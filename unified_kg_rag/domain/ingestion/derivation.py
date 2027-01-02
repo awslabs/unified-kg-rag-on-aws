@@ -50,7 +50,10 @@ from unified_kg_rag.domain.ingestion.graph_resolver import (
     GraphResolver,
     entity_keys,
 )
-from unified_kg_rag.domain.ingestion.names import compact_name_key
+from unified_kg_rag.domain.ingestion.names import (
+    compact_name_key,
+    relationship_type_key,
+)
 from unified_kg_rag.domain.ingestion.relationship_weights import (
     apply_text_unit_weights,
     overlay_weights,
@@ -59,7 +62,6 @@ from unified_kg_rag.domain.ingestion.relationship_weights import (
 from unified_kg_rag.domain.models import (
     Claim,
     Config,
-    Constants,
     Entity,
     Relationship,
     TextUnitExtraction,
@@ -95,10 +97,6 @@ class Derived(BaseModel):
     rewired: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
-
-
-def _type_key(value: str | None) -> str:
-    return (value or Constants.DEFAULT_RELATIONSHIP_TYPE.value).strip().lower()
 
 
 def _union(lists: Iterable[list[str] | None]) -> list[str]:
@@ -559,7 +557,9 @@ def _derive_relationships(
     for rel in resolved_relationships:
         source = derived_of.get(rel.source_id, rel.source_id)
         target = derived_of.get(rel.target_id, rel.target_id)
-        resolved_edges.setdefault((source, target, _type_key(rel.type)), rel)
+        resolved_edges.setdefault(
+            (source, target, relationship_type_key(rel.type)), rel
+        )
     edge_key = {rel.id: key for key, rel in resolved_edges.items()}
     resolved_by_id = {rel.id: rel for rel in resolved_edges.values()}
     # Stored edges of one resolved edge become one, like the entities; a
@@ -567,7 +567,7 @@ def _derive_relationships(
     # their parts it shares text units with.
     edge_candidates: dict[str, list[Entity | Relationship]] = {}
     for rel in relationships:
-        type_ = _type_key(rel.type)
+        type_ = relationship_type_key(rel.type)
         edge_candidates[rel.id] = [
             resolved_edges[(source, target, type_)]
             for source in endpoint_ids(rel.source_id, rel.text_unit_ids or ())
