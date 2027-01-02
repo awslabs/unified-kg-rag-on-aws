@@ -114,7 +114,7 @@ run-ingestion --source-directory ./documents --config-path config.yaml \
 `cache.llm_responses`(기본값 켜짐). 수집 단계의 모델 응답은 모두 실행의 캐시 디렉터리
 `llm-cache/`에 두고 함께 동기화하므로, 같은 pipeline id로 다시 실행하면 중지되거나 비정상
 종료된 단계가 하지 않은 호출만 다시 합니다. 키는 렌더링한 프롬프트와 모델 ID, 최대 토큰,
-temperature, 추론 설정입니다.
+temperature, 추론 설정입니다(Ollama는 컨텍스트 창 `num_ctx`도).
 
 - 이전 실행의 응답만, 실행마다 한 번까지만 씁니다. 출력 토큰 한도에서 잘린 응답은
   보관하지 않습니다. temperature가 0보다 크면 다시 실행할 때 이전 샘플을 재사용합니다.

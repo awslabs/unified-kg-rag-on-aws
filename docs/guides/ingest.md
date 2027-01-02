@@ -128,7 +128,8 @@ a reset of an unchanged corpus pays only for what changed
 kept under `llm-cache/` in the run's cache directory (synced with it), so a
 re-run with the same pipeline id repays only the calls a stopped or crashed
 stage had not made. The key is the rendered prompt plus the model id, max
-tokens, temperature and reasoning.
+tokens, temperature and reasoning (on Ollama also the context window,
+`num_ctx`).
 
 - Only earlier runs' responses are served, each at most once per run; a
   response cut off at the output-token limit is not kept. Above temperature 0

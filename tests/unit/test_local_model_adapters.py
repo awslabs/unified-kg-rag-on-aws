@@ -38,6 +38,10 @@ from unified_kg_rag.adapters.llm.reachability import (
     is_unreachable_error,
     named_model_error,
 )
+from unified_kg_rag.adapters.llm.response_cache import (
+    CachingLLMFactory,
+    LLMResponseCache,
+)
 from unified_kg_rag.adapters.llm.token_estimate import (
     estimate_token_count,
     truncate_to_estimate,
@@ -1503,3 +1507,29 @@ def test_an_ingestion_floor_leaves_reasoning_room_only_for_a_model_that_may_reas
     factory.get_model("synthetic-chat", min_output_tokens=20000).invoke("hello")
     _, body = server.requests[-1]
     assert body["options"]["num_predict"] == 20000
+
+
+@pytest.mark.parametrize(
+    ("model_id", "settings"),
+    [("new-model", {}), ("old-model", {"temperature": 0.9})],
+    ids=["another model", "another temperature"],
+)
+def test_the_response_cache_keys_ollama_by_model_and_temperature(
+    tmp_path, model_id: str, settings: dict[str, Any]
+) -> None:
+    def ask(name: str, reply: str, **llm: Any) -> str:
+        server = FakeServer(reply=reply)
+        factory = OllamaLanguageModelFactory(
+            _config("ollama", **llm), transport=httpx.MockTransport(server)
+        )
+        cache = LLMResponseCache(flush_every=1)
+        cache.open(tmp_path)
+        model = CachingLLMFactory(factory, cache).get_model(
+            name, model_purpose=ModelPurpose.INGESTION
+        )
+        answer = model.invoke([HumanMessage(content="same prompt")]).content
+        cache.close()
+        return str(answer)
+
+    assert ask("old-model", "OLD") == "OLD"
+    assert ask(model_id, "NEW", **settings) == "NEW"
