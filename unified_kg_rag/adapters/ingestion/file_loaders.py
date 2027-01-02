@@ -80,10 +80,32 @@ class TextFileLoader(BaseLoader):
         )
 
 
+def _distinct_names(names: list[str]) -> list[str]:
+    """``names`` with each repeat numbered ("amount", "amount (2)"):
+    ``csv.DictReader`` keeps one value per name, so a repeated or blank header
+    would drop every column but its last."""
+    taken: set[str] = set()
+    # The number each name was last given, so a wide header is numbered once.
+    numbered: dict[str, int] = {}
+    out = []
+    for name in names:
+        distinct, number = name, numbered.get(name, 1)
+        while distinct in taken:
+            number += 1
+            distinct = f"{name} ({number})"
+        numbered[name] = number
+        taken.add(distinct)
+        out.append(distinct)
+    return out
+
+
 class CsvFileLoader(BaseLoader):
     """Load a CSV file as one document per row.
 
-    A row becomes one ``column: value`` line per column (values stripped).
+    A row becomes one ``column: value`` line per column (values stripped); a
+    repeated header name is numbered, so each column is kept. A numbered repeat
+    of a blank header (trailing commas) adds no line while it has no value, and
+    a row with no value under a blank header keeps the one line it had.
     A row longer than the header lists its extra values under ``None``
     (comma-joined), and a short row shows ``None`` for its missing values,
     as ``csv.DictReader`` reports them. ``csv_args`` are passed to
@@ -111,9 +133,25 @@ class CsvFileLoader(BaseLoader):
             csv_args = self.csv_args
             if not {"delimiter", "dialect"} & csv_args.keys():
                 csv_args = csv_args | {"delimiter": _csv_delimiter(file, csv_args)}
-            for row_number, row in enumerate(csv.DictReader(file, **csv_args)):
+            reader = csv.DictReader(file, **csv_args)
+            # The numbered repeats of each blank header name, in column order.
+            blank_repeats: dict[str, list[str]] = {}
+            if names := reader.fieldnames:
+                reader.fieldnames = distinct = _distinct_names(list(names))
+                for old, new in zip(names, distinct, strict=True):
+                    if new != old and not old.strip():
+                        blank_repeats.setdefault(old, []).append(new)
+            numbered = {name for names in blank_repeats.values() for name in names}
+            for row_number, row in enumerate(reader):
+                for first, repeats in blank_repeats.items():
+                    if not any(_cell(row.get(name)) for name in (first, *repeats)):
+                        # No value under this blank name: the row keeps the one
+                        # line it had, which showed the last column's cell.
+                        row[first] = row.get(repeats[-1])
                 content = "\n".join(
-                    f"{_strip(key)}: {_cell(value)}" for key, value in row.items()
+                    f"{_strip(key)}: {_cell(value)}"
+                    for key, value in row.items()
+                    if key not in numbered or _cell(value)
                 )
                 yield LangChainDocument(
                     page_content=content,
