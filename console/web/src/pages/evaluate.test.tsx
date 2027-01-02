@@ -196,3 +196,60 @@ describe("the strategies an evaluation starts with", () => {
     expect(await startAndSend()).toEqual(["ppr", "tree"]);
   });
 });
+
+describe("starting an evaluation", () => {
+  const info = (value: string) => ({ value, methodology: "graphrag", available: true }) as unknown as StrategyInfo;
+  const status = { config_path: "c.yaml", namespace: "default", jobs: [] } as unknown as Status;
+
+  async function start(job: Record<string, unknown>, budget: string) {
+    const posted: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const [path] = String(url).replace(/^\/api\//, "").split("?");
+        if (init?.method === "POST") {
+          posted.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify({ ...job, status: "running", result: null }), { status: 200 });
+        }
+        const answers: Record<string, unknown> = {
+          datasets: { datasets: [{ ref: "dataset:a", name: "a", items: 1 }] },
+          "datasets/preview": { items: 1, unanswerable: 0, feeds: {}, sample: [] },
+          evaluations: { runs: [] },
+          jobs: { jobs: [] },
+          strategies: { strategies: [info("local"), info("mix")] },
+          "jobs/j1": job,
+        };
+        return new Response(JSON.stringify(answers[path!] ?? {}), { status: 200 });
+      }),
+    );
+    render(
+      <I18nProvider initial="en">
+        <TrailProvider>
+          <EvaluatePage status={status} namespace="default" onJobsChanged={() => undefined} />
+        </TrailProvider>
+      </I18nProvider>,
+    );
+    const button = await screen.findByRole("button", { name: "Start evaluation" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.change(screen.getByPlaceholderText("1.0"), { target: { value: budget } });
+    fireEvent.click(button);
+    await waitFor(() => expect(posted.length).toBe(1));
+    return posted[0]!;
+  }
+
+  const failed = {
+    id: "j1", kind: "evaluate", status: "failed", namespace: "default", command: [], created: 0, started: 1, ended: 2,
+    exit_code: 1, error: "store unreachable", pipeline_id: null, output_directory: null, plan: [], total_runs: 2,
+    params: { fail_if: ["answer_match/token_f1:ci_high<-0.02"] }, result: { status: "failed", exit_code: 1 },
+  };
+
+  it.each([["0,05", 0.05], ["5%", 0.05], [" 5 % ", 0.05], ["0.2", 0.2], ["%", "%"], ["abc", "abc"]])("reads the failure budget %s", async (typed, rate) => {
+    expect((await start(failed, typed)).max_failure_rate).toBe(rate);
+  });
+
+  it("does not say the gate passed for a run that compared nothing", async () => {
+    await start(failed, "");
+    await screen.findByText(/store unreachable/, {}, { timeout: 4000 });
+    expect(screen.queryByText(/gate passed/i)).toBeNull();
+  });
+});

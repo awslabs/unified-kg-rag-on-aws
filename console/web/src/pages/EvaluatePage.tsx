@@ -86,7 +86,7 @@ export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Sta
         closed_book: closedBook,
         pairwise_judge: pairwise,
         fail_if: gates.split("\n").map((g) => g.trim()).filter(Boolean),
-        max_failure_rate: budget.trim() ? Number(budget) : null,
+        max_failure_rate: failureBudget(budget),
       });
       setJobId(job.id);
       onJobsChanged();
@@ -238,6 +238,18 @@ export function EvaluatePage({ status, namespace, onJobsChanged }: { status: Sta
   );
 }
 
+/** The typed failure budget as a share: a decimal comma and a percent sign are
+ * read; other text is sent as typed, which the server refuses (a dropped gate
+ * would pass silently). */
+function failureBudget(typed: string): number | string | null {
+  const text = typed.trim().replace(",", ".");
+  if (!text) return null;
+  const percent = text.endsWith("%");
+  const digits = percent ? text.slice(0, -1).trim() : text;
+  const rate = Number(digits) / (percent ? 100 : 1);
+  return digits && Number.isFinite(rate) ? rate : typed;
+}
+
 function GateResult({ job }: { job: JobRecord }) {
   const { t } = useI18n();
   const result = job.result as { gate_failures?: string[]; failure_budget_breaches?: string[] } | null;
@@ -245,8 +257,9 @@ function GateResult({ job }: { job: JobRecord }) {
   const gates = (job.params.fail_if as string[] | undefined) ?? [];
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {gates.length ? (
-        result.gate_failures?.length ? (
+      {/* A run that failed or was stopped compared nothing: no gate_failures. */}
+      {gates.length && result.gate_failures ? (
+        result.gate_failures.length ? (
           <Notice tone="bad" title={t("evaluate.gateFailed")}>
             {result.gate_failures.join("; ")}
           </Notice>
